@@ -9,9 +9,10 @@ import json
 from pathlib import Path
 import struct
 import subprocess
-import sys
 
 import numpy as np
+
+from compression_libs import compression_library
 
 
 def decode_frames(cache, entries, width, height, lz4):
@@ -226,7 +227,7 @@ def approved_motion_ending(clip, expected, cache, first, entries, lz4):
 def encode(args):
     catalog = json.loads(args.catalog.read_text())
     approved = catalog["budget_modes"]["6.25"]["clips"]
-    lz4 = ctypes.CDLL(args.lz4)
+    lz4 = ctypes.CDLL(compression_library("lz4", args.lz4))
     lz4.LZ4_decompress_safe.argtypes = [
         ctypes.c_char_p,
         ctypes.c_void_p,
@@ -327,12 +328,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("frames", "catalog", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument(
-        "--lz4",
-        default="liblz4.so.1"
-        if sys.platform == "linux"
-        else "/opt/homebrew/opt/lz4/lib/liblz4.dylib",
-    )
+    parser.add_argument("--lz4", metavar="PATH", help="override the lz4 library path")
     codec = parser.add_mutually_exclusive_group()
     codec.add_argument(
         "--attract-mpeg1", action="store_true", help="reproduce the cartridge MPEG-1 attract clips"

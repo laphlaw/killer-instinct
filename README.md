@@ -19,7 +19,7 @@ Screenshots from the macOS build.
 SummerCart64 or EverDrive 64 v2.5.
 
 - [Windows 11 with WSL](N64-Windows.md)
-- [Mac with Apple silicon](N64.md)
+- [Mac with Apple silicon or Intel](N64.md)
 
 For desktop builds, start with [your arcade files](BUILD.md#make-the-assets).
 

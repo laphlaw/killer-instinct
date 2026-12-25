@@ -10,9 +10,9 @@ import shutil
 from pathlib import Path
 import struct
 import subprocess
-import sys
 import tempfile
 
+from compression_libs import compression_library
 from playable_assets import MANIFEST, accepted
 from playable_audio import GYM_PAGE_BYTES, read_gym_pages
 from pack_sky_fall import pack_sky_fall, pack_desert_fall
@@ -356,8 +356,8 @@ def package(args):
     assert hashlib.sha256(base).hexdigest() in accepted(
         json.loads(MANIFEST.read_text())["assets.dfs"]
     )
-    zstd = Zstd(args.zstd)
-    lz4 = SelectionLz4(args.lz4)
+    zstd = Zstd(compression_library("zstd", args.zstd))
+    lz4 = SelectionLz4(compression_library("lz4", args.lz4))
     catalog = json.loads(args.catalog.read_text())
     approved = catalog["budget_modes"]["6.25"]
     metadata = (args.streams / "ending-metadata.bin").read_bytes()
@@ -537,18 +537,8 @@ def main():
     parser.add_argument("--attract-mpeg1", type=Path)
     parser.add_argument("--opening", type=Path, help="root containing the opening logo modules")
     parser.add_argument("--versus-mpeg1", type=Path)
-    parser.add_argument(
-        "--zstd",
-        default="libzstd.so.1"
-        if sys.platform == "linux"
-        else "/opt/homebrew/opt/zstd/lib/libzstd.dylib",
-    )
-    parser.add_argument(
-        "--lz4",
-        default="liblz4.so.1"
-        if sys.platform == "linux"
-        else "/opt/homebrew/opt/lz4/lib/liblz4.dylib",
-    )
+    parser.add_argument("--zstd", metavar="PATH", help="override the zstd library path")
+    parser.add_argument("--lz4", metavar="PATH", help="override the lz4 library path")
     args = parser.parse_args()
     package(args)
 

@@ -13,12 +13,14 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 N64 = Path(__file__).resolve().parents[2]
 ROOT = N64.parents[1]
 sys.path.insert(0, str(N64 / "tools/packaging"))
 import build_playable_assets as bundle  # noqa: E402
 import cart64_fmv  # noqa: E402
+import compression_libs  # noqa: E402
 import cartridge_cinematics  # noqa: E402
 import fighter_pages  # noqa: E402
 import pack_sky_fall  # noqa: E402
@@ -53,6 +55,30 @@ def gym_trace(frames):
             struct.pack_into(">H", record, 80, words)
             trace += record + b"".join(struct.pack(">I", n << 16 | 1) for n in range(words))
     return bytes(trace)
+
+
+class CompressionLibraryTest(unittest.TestCase):
+    @patch("sys.platform", "darwin")
+    @patch("compression_libs.subprocess.check_output")
+    def test_active_homebrew(self, brew):
+        for root in ("/usr/local", "/opt/homebrew", "/custom brew"):
+            for name in ("lz4", "zstd"):
+                with self.subTest(root=root, name=name):
+                    prefix = f"{root}/opt/{name}"
+                    brew.return_value = prefix + "\n"
+                    with patch.object(Path, "is_file", return_value=True):
+                        actual = compression_libs.compression_library(name)
+                    self.assertEqual(actual, f"{prefix}/lib/lib{name}.dylib")
+                    brew.assert_called_with(["brew", "--prefix", name], text=True)
+
+    @patch("compression_libs.subprocess.check_output")
+    def test_override_and_linux_skip_brew(self, brew):
+        with patch("sys.platform", "darwin"):
+            self.assertEqual(compression_libs.compression_library("lz4", "custom"), "custom")
+        with patch("sys.platform", "linux"):
+            for name in ("lz4", "zstd"):
+                self.assertEqual(compression_libs.compression_library(name), f"lib{name}.so.1")
+        brew.assert_not_called()
 
 
 class CartridgeUiTest(unittest.TestCase):
