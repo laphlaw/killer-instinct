@@ -1,0 +1,2 @@
+tools/docker/*.sh text eol=lf
+*.patch text eol=lf

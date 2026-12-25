@@ -1,0 +1,25 @@
+# Only source inputs belong in the image. Mount roms/ at runtime.
+**
+!Makefile
+!version.mk
+!warnings.mk
+!tools/
+!platform/
+!runtime/
+!third_party/
+!tests/
+!content/
+!core/
+core/generated/*
+!core/generated/fighter_cinematics.h
+platform/n64/src/policy/common/core/generated/
+platform/n64/src/audio/gym_native_audio.bin
+content/packs/**/assets/
+**/__pycache__/
+**/*.local.json
+**/*.z64
+**/*.chd
+**/*.raw
+**/*.zip
+**/*.dfs
+**/*.elf

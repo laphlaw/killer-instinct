@@ -21,3 +21,7 @@ __pycache__/
 # Local per-worktree launchers; never publish machine-specific test shortcuts.
 /*.command
 /*.cmd
+
+# Local Docker inputs and cartridge builds.
+/roms/
+/output/

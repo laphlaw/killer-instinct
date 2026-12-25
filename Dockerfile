@@ -1,0 +1,24 @@
+# Keep the compiler layer independent of game and asset changes.
+FROM ubuntu:24.04 AS sdk
+ENV N64_SDK_ROOT=/opt/libdragon GIT_LFS_SKIP_SMUDGE=1
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential bzip2 ca-certificates curl file git libmpc-dev libmpfr-dev patch perl \
+    python3 texinfo zlib1g-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /setup
+COPY tools/ci/n64-toolchain.sha256 tools/ci/n64-sdk.txt tools/ci/
+COPY tools/setup_n64.py tools/
+RUN python3 -u tools/setup_n64.py -j4
+
+FROM ubuntu:26.04 AS game
+ENV N64_SDK_ROOT=/opt/libdragon PYTHONUNBUFFERED=1
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential ca-certificates git patch python3 python3-venv ffmpeg mame-tools \
+    liblz4-1 libzstd1 libmpc3 libmpfr6 zlib1g-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /ki
+COPY tools/assets/requirements.txt /tmp/requirements.txt
+RUN python3 -m venv build/asset-python && \
+    build/asset-python/bin/pip install --no-cache-dir -r /tmp/requirements.txt && \
+    sha256sum /tmp/requirements.txt | cut -d' ' -f1 > build/asset-python/requirements.sha256
+COPY --from=sdk /opt/libdragon /opt/libdragon
+COPY . .
+ENTRYPOINT ["bash", "tools/docker/build-n64.sh"]

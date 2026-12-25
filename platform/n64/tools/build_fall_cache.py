@@ -185,9 +185,12 @@ def main():
         "output_capacity": capacity,
         "header_words": words,
         "compiler": run([a.cc, "--version"], "compiler"),
-        "source_commit": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip(),
+        # ZIP downloads and Docker build contexts have no Git metadata.
+        "source_commit": (
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+            if (ROOT / ".git").exists()
+            else None
+        ),
     }
     (work / "acceptance.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(

@@ -1,0 +1,14 @@
+x-builder: &builder
+  build: .
+  network_mode: none
+  volumes:
+    - ./roms:/roms:ro
+    - ./output:/output
+
+services:
+  summercart:
+    <<: *builder
+    command: ["summercart"]
+  everdrive:
+    <<: *builder
+    command: ["everdrive"]
