@@ -70,6 +70,18 @@ def check_practice_shortcuts(qa, practice):
     assert not any(line.startswith("AUDIO_RESET ") for line in qa.lines[before_shortcuts:]), (
         qa.log_path
     )
+    # Unbound Z+R used to launch a demo or switch the Canyon deck renderer.
+    for port in ("p1", "p2"):
+        qa.command(f"input hold {port}:z 600000")
+        wait_in_fight()
+        qa.command(f"input hold {port}:r 600000")
+        wait_in_fight()
+        qa.command("input release all")
+        wait_in_fight()
+    assert not any(
+        line.startswith(("RESET ", "CANYON_DECK_RENDERER ")) for line in qa.lines[before_shortcuts:]
+    ), qa.log_path
+    assert reset_count() == 2, qa.log_path
     return dict(
         reset=reset, reset_frame_vi_delta=first_frame["dvi"], chord=health, restored=restored
     )
