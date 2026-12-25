@@ -105,9 +105,11 @@ The [setup command](../../BUILD.md#make-the-assets) makes the cartridge media.
 
 - Setup encodes the cartridge streams and ending metadata into
   `build/n64-media/streams` from the frame caches in
-  `assets/generated/selection`. It skips this step when that folder exists.
-  To encode them again, for example after the catalog's `ending_metadata`
-  hash changes, run
+  `assets/generated/selection`. Setup checks the sizes and hashes against the
+  [movie catalog](tools/packaging/cart64_fmv_catalog.json) and regenerates
+  incomplete or outdated streams. The encoder uses the same CPU-independent
+  settings on Intel and ARM and omits the x264 version tag.
+  To force a new encode, run
   `gmake n64-cart64-fmv-media N64_FMV_FRAMES="$PWD/assets/generated/selection"`.
   To use streams kept elsewhere, set `N64_FMV_STREAMS` to their absolute
   directory.

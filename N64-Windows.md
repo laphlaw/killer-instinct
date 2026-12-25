@@ -56,6 +56,11 @@ python3 tools/assets/setup.py --rom-dir /mnt/c/kinst --target n64
 Ubuntu sees `C:\kinst` as `/mnt/c/kinst`. Wait for **All assets are ready**.
 Keep the Ubuntu window open.
 
+If an earlier build stopped at `AssertionError: selection-04`, run
+`git pull --ff-only` in the `killer-instinct` folder and repeat the
+`python3 tools/assets/setup.py` command above. It replaces incomplete
+or outdated movies automatically.
+
 ## 4. Build for your cartridge
 
 Choose **one** section. The last command opens the output folder in

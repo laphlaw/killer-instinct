@@ -35,6 +35,23 @@ def decode_frames(cache, entries, width, height, lz4):
     return ((rgb << 3) | (rgb >> 2)).tobytes()
 
 
+def encode_video(command, rgb, expected, name):
+    # SIMD scaling and MPEG transforms differ across x86 and ARM. libx264
+    # detects CPU features separately, so disable its assembly below too.
+    result = subprocess.run(
+        ["ffmpeg", "-cpuflags", "0", *command], input=rgb, stdout=subprocess.PIPE, check=True
+    )
+    video = result.stdout
+    digest = hashlib.sha256(video).hexdigest()
+    if len(video) != expected["bytes"] or digest != expected["sha256"]:
+        raise ValueError(
+            f"{name}: FFmpeg produced {len(video)} bytes (SHA-256 {digest}), "
+            f"expected {expected['bytes']} bytes (SHA-256 {expected['sha256']}). "
+            "Check your FFmpeg and libx264 versions."
+        )
+    return video
+
+
 def approved_stream(clip, crf, cache, first, entries, lz4):
     name = clip["id"]
     width, height = clip["width"], clip["height"]
@@ -42,7 +59,6 @@ def approved_stream(clip, crf, cache, first, entries, lz4):
     rgb = decode_frames(cache, entries[first : first + count], width, height, lz4)
     assert len(rgb) == count * width * height * 3
     command = [
-        "ffmpeg",
         "-nostdin",
         "-v",
         "error",
@@ -80,21 +96,21 @@ def approved_stream(clip, crf, cache, first, entries, lz4):
         "-sc_threshold",
         "0",
         "-x264-params",
-        "no-deblock=1:no-info=1:slices=1:weightp=1:cabac=0:8x8dct=0",
+        "asm=0:no-deblock=1:no-info=1:slices=1:weightp=1:cabac=0:8x8dct=0",
         "-color_range",
         "pc",
         "-colorspace",
         "bt709",
+        # Drop the x264 version string in the encoder SEI. The packer adds
+        # libdragon's own slice-size SEI after validating the stream.
+        "-bsf:v",
+        "filter_units=remove_types=6",
         "-f",
         "h264",
         "pipe:1",
     ]
-    video = subprocess.run(command, input=rgb, stdout=subprocess.PIPE, check=True).stdout
     expected = clip["encodes"][str(crf)]
-    assert (
-        len(video) == expected["bytes"] and hashlib.sha256(video).hexdigest() == expected["sha256"]
-    ), name
-    return name, video
+    return name, encode_video(command, rgb, expected, name)
 
 
 def approved_mpeg1(clip, expected, cache, first, entries, lz4, quantizer):
@@ -124,7 +140,6 @@ def approved_mpeg1(clip, expected, cache, first, entries, lz4, quantizer):
     # Smaller slices let the cartridge decoder yield between rows of macroblocks.
     slices = ["-slices", str(expected["slices"])] if "slices" in expected else []
     command = [
-        "ffmpeg",
         "-v",
         "error",
         "-nostdin",
@@ -157,11 +172,7 @@ def approved_mpeg1(clip, expected, cache, first, entries, lz4, quantizer):
         "mpeg1video",
         "pipe:1",
     ]
-    video = subprocess.run(command, input=rgb, stdout=subprocess.PIPE, check=True).stdout
-    assert (
-        len(video) == expected["bytes"] and hashlib.sha256(video).hexdigest() == expected["sha256"]
-    )
-    return clip["id"], video
+    return clip["id"], encode_video(command, rgb, expected, clip["id"])
 
 
 def approved_motion_ending(clip, expected, cache, first, entries, lz4):
@@ -179,7 +190,6 @@ def approved_motion_ending(clip, expected, cache, first, entries, lz4):
         interpolation += f",lutyuv=y=16+(val-16)*{expected['luma_scale']}"
     output_frames = count * cadence // 2
     command = [
-        "ffmpeg",
         "-nostdin",
         "-v",
         "error",
@@ -214,12 +224,7 @@ def approved_motion_ending(clip, expected, cache, first, entries, lz4):
         "mpeg1video",
         "pipe:1",
     ]
-    video = subprocess.run(command, input=rgb, stdout=subprocess.PIPE, check=True).stdout
-    if "sha256" in expected:
-        assert (
-            len(video) == expected["bytes"]
-            and hashlib.sha256(video).hexdigest() == expected["sha256"]
-        ), name
+    video = encode_video(command, rgb, expected, name)
     assert video.count(b"\0\0\1\0") == output_frames, name
     return name, video
 

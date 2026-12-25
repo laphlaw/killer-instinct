@@ -37,6 +37,32 @@ def chd_header(data_sha1, chd_sha1):
     return bytes(header)
 
 
+class N64MovieTest(unittest.TestCase):
+    def test_partial_or_mismatched_streams_need_encoding(self):
+        def record(data):
+            return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+        catalog = {
+            "ending_metadata": record(b"meta"),
+            "budget_modes": {"6.25": {"clips": {"selection-04": 32}}},
+            "clips": [
+                {"id": "selection-04", "encodes": {"32": record(b"movie")}},
+                {"id": "ending-00", "mpeg1": record(b"end")},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.assertFalse(setup.n64_streams_ready(directory, catalog))
+            (directory / "ending-metadata.bin").write_bytes(b"meta")
+            clip = directory / "selection-04.h264"
+            clip.write_bytes(b"movie")
+            self.assertFalse(setup.n64_streams_ready(directory, catalog))
+            (directory / "ending-00.m1v").write_bytes(b"end")
+            self.assertTrue(setup.n64_streams_ready(directory, catalog))
+            clip.write_bytes(b"stale")
+            self.assertFalse(setup.n64_streams_ready(directory, catalog))
+
+
 class IdentifyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

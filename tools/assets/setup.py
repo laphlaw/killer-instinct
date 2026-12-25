@@ -74,7 +74,7 @@ VENV = ROOT / "build/asset-python"
 YEAR_CANDIDATE = ARCADE / "ultra64-2025-candidate.wav"
 YEAR_CLIP = ROOT / "content/audio/ultra64/year-2025.mp3"
 PROVENANCE = ROOT / "content/audio/ultra64/provenance.json"
-# The N64 movie streams, encoded from the frame caches unless they exist.
+# Reuse only complete N64 movie streams matching the active catalog.
 STREAMS = ROOT / "build/n64-media/streams"
 REQUIREMENTS = HERE / "requirements.txt"
 
@@ -379,6 +379,24 @@ def python_packages():
     return python
 
 
+def n64_streams_ready(directory, catalog):
+    rates = catalog["budget_modes"]["6.25"]["clips"]
+    files = {"ending-metadata.bin": catalog["ending_metadata"]}
+    for clip in catalog["clips"]:
+        name = clip["id"]
+        if "mpeg1" in clip:
+            files[f"{name}.m1v"] = clip["mpeg1"]
+        else:
+            files[f"{name}.h264"] = clip["encodes"][str(rates[name])]
+    for filename, expected in files.items():
+        path = directory / filename
+        if not path.is_file() or path.stat().st_size != expected["bytes"]:
+            return False
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected["sha256"]:
+            return False
+    return True
+
+
 def check_tools(targets):
     """Return a list of missing or unsuitable programs."""
     problems = []
@@ -576,7 +594,8 @@ def main():
                 "n64: N64 asset bundle, assets/generated/n64-playable/assets.dfs: "
                 "the bundle rule failed; see its message above"
             )
-        if not STREAMS.exists():
+        catalog = ROOT / "platform/n64/tools/packaging/cart64_fmv_catalog.json"
+        if not n64_streams_ready(STREAMS, json.loads(catalog.read_text())):
             frames = ROOT / "assets/generated/selection"
             run_make(["n64-cart64-fmv-media", f"N64_FMV_FRAMES={frames}"], env)
     year_clip = args.year_clip.expanduser().resolve()
