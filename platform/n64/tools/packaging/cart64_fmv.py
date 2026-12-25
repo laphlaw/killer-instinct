@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 
 from playable_assets import MANIFEST, accepted
@@ -536,8 +537,18 @@ def main():
     parser.add_argument("--attract-mpeg1", type=Path)
     parser.add_argument("--opening", type=Path, help="root containing the opening logo modules")
     parser.add_argument("--versus-mpeg1", type=Path)
-    parser.add_argument("--zstd", default="/opt/homebrew/opt/zstd/lib/libzstd.dylib")
-    parser.add_argument("--lz4", default="/opt/homebrew/opt/lz4/lib/liblz4.dylib")
+    parser.add_argument(
+        "--zstd",
+        default="libzstd.so.1"
+        if sys.platform == "linux"
+        else "/opt/homebrew/opt/zstd/lib/libzstd.dylib",
+    )
+    parser.add_argument(
+        "--lz4",
+        default="liblz4.so.1"
+        if sys.platform == "linux"
+        else "/opt/homebrew/opt/lz4/lib/liblz4.dylib",
+    )
     args = parser.parse_args()
     package(args)
 

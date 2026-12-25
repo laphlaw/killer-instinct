@@ -1,7 +1,7 @@
 # Build Killer Instinct
 
-**Building for a flash cartridge?** Start with the [N64 quick start](N64.md)
-for SummerCart64 or EverDrive 64 v2.5.
+**Building for a flash cartridge?** Follow the N64 guide for
+[Windows](N64-Windows.md) or [Mac](N64.md).
 
 Run commands from the repository root. Use GNU Make 4.3 or newer. The
 examples use `gmake`, the name Homebrew installs on macOS. Use `make` for
@@ -111,7 +111,7 @@ python3 tools/local_config.py -- gmake arcade-program arcade-ram
 
 ## N64
 
-For an SD card, follow the [SummerCart64 or EverDrive instructions](N64.md).
+For an SD card, choose [Windows](N64-Windows.md) or [Mac](N64.md).
 The steps below cover developer verification and release builds.
 
 The N64 target builds the self-contained KI1 game with embedded movies within

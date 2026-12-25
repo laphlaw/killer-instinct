@@ -15,9 +15,11 @@ Screenshots from the macOS build.
 
 ## Quick start
 
-**Playing on Nintendo 64?** Follow the [step-by-step N64 guide](N64.md)
-to build a ROM for [SummerCart64](N64.md#summercart64) or
-[EverDrive 64 v2.5](N64.md#everdrive-64-v25).
+**Playing on Nintendo 64?** Choose your computer to build a ROM for
+SummerCart64 or EverDrive 64 v2.5.
+
+- [Windows 11 with WSL](N64-Windows.md)
+- [Mac with Apple silicon](N64.md)
 
 For desktop builds, start with [your arcade files](BUILD.md#make-the-assets).
 

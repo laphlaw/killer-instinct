@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 
 import numpy as np
 
@@ -326,7 +327,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("frames", "catalog", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--lz4", default="/opt/homebrew/opt/lz4/lib/liblz4.dylib")
+    parser.add_argument(
+        "--lz4",
+        default="liblz4.so.1"
+        if sys.platform == "linux"
+        else "/opt/homebrew/opt/lz4/lib/liblz4.dylib",
+    )
     codec = parser.add_mutually_exclusive_group()
     codec.add_argument(
         "--attract-mpeg1", action="store_true", help="reproduce the cartridge MPEG-1 attract clips"
