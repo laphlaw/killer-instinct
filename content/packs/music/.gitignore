@@ -1,0 +1,11 @@
+# Keep user recordings and local import receipts out of Git.
+# Preserve the active pack definitions, cue mappings, loops and mix levels.
+*
+!.gitignore
+!ki-enhanced/
+!ki-enhanced/pack.json
+!ki-enhanced/sources.json
+!ki-enhanced/fingerprints.json
+!ki2/
+!ki2/pack.json
+!ki2/sources.json

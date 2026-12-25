@@ -1,0 +1,260 @@
+/* Specials and match finishers follow the Killer Instinct Classic manual.
+ * Regular enders use the arcade v1.5d commands. */
+static const KiPracticeMove moves_tj_combo[] = {
+    {"Spinning Backfist", "(Hold B), F + LP"},
+    {"Double backfist", "(Hold F), B + LP"},
+    {"Rollercoaster", "(Hold B), F + MP"},
+    {"Triple Rollercoaster", "(Long hold B), F + MP"},
+    {"Powerline", "(Hold B), F + HP (long hold B: no knockdown)"},
+    {"Cyclone", "(Long hold HP), (Release HP), HP"},
+    {"Flying Knee", "(Hold B), F + LK/HK"},
+    {"Knee KO", "(Hold B), F + MK"},
+    {"Combo Breaker", "B,F+K"},
+    {"Shadow Powerline", "Hold HP, (Hold B), F+(Release HP)"},
+
+    {"Knee KO", "(Hold B), F + MK"},
+    {"Rollercoaster", "(Hold B), F + MP"},
+    {"Flying Knee", "(Hold B), F + HK"},
+    {"Powerline", "(Hold B), F + HP"},
+    {"Spinning Backfist", "(Hold B), F + LP"},
+    {"Crouching HP", "D + HP"},
+
+    {"Ultra Combo", "(Hold F), B + HP"},
+    {"Ultimate - Screen Punch", "F, DF, D, DB, B + MK"},
+    {"Chiropractor", "B, F, F + MP"},
+    {"Screen Punch", "B, DB, D, DF, F + HK"},
+    {"Humiliation", "D, D, D + LP"},
+};
+static const KiPracticeMove moves_fulgore[] = {
+    {"Plasma Slice", "F, D, DF + P"},
+    {"Cyber Dash", "(Hold B), F + K"},
+    {"Laser Storm (Single)", "D, DF, F + P"},
+    {"Laser Storm (Double)", "B, B, D, DF, F + LP"},
+    {"Laser Storm (Triple)", "F, B, B, D, DF, F + LP"},
+    {"Eye Laser", "DF, D, DB + HK"},
+    {"Plasma-port (Front)", "B, D, DB + P"},
+    {"Plasma-port (Behind)", "B, D, DB + K"},
+    {"Reflect", "D, DB, B + P"},
+    {"Combo Breaker", "F, D, DF + P"},
+    {"Shadow Plasma Slice", "(Hold HP), F, D, DF + (Release HP)"},
+    {"Cyber Dash", "(Hold HK), (Hold B), F + (Release HK)"},
+
+    {"Cyber Dash", "(Hold B), F + MK"},
+    {"Plasma-port", "B, D, DB + LP"},
+    {"Laser Storm", "D, DF, F + MP"},
+    {"Plasma Slice", "F, D, DF + HP"},
+
+    {"Ultimate Gun 'em Down", "DF, D, DB + MP"},
+    {"Ultra Combo", "F, D, DF + LP"},
+    {"Eye Laser", "F, DF, D, DB, B + HP"},
+    {"Gun 'em Down", "B, DB, D, DF, F + HK"},
+    {"Humiliation", "B, DB, D, DF, F + MK"},
+};
+static const KiPracticeMove moves_sabrewulf[] = {
+    {"Flaming Bat", "D, DB, B + P"},
+    {"Sabre-Spin", "(Hold B), F + P"},
+    {"Reverse Sabre-Spin", "(Hold F), B + MP"},
+    {"Sabre-Roll", "(Hold B), F + LK"},
+    {"Sabre-Slap", "(Hold B), F + MK"},
+    {"Sabre-Pounce", "(Hold B), F + HK"},
+    {"Fast Sabre-Pounce", "(Hold HK), (Hold B), F + (Release HK)"},
+    {"Howl", "DF D DB + HK (breaker effect)"},
+    {"Combo Breaker", "B, F + K"},
+    {"Double Sabre-Spin", "(Hold B), F + P"},
+    {"Double Sabre-Roll", "(Hold B), F + LK"},
+    {"Long Sabre-Pounce", "(Hold B), F + HK"},
+
+    {"Sabre-Spin", "(Hold B), F + LP"},
+    {"Sabre-Roll", "(Hold B), F + LK"},
+    {"Sabre-Slap", "(Hold B), F + MK"},
+    {"Sabre-Pounce", "(Hold B), F + HK"},
+
+    {"Ultimate Claw Stab", "B, DB, D, DF, F + HP"},
+    {"Ultra Combo", "(Hold F), B + LK"},
+    {"Claw Stab", "B, B + MK"},
+    {"Screen Punch", "B, B, F + MP"},
+    {"Humiliation", "F, F, F + LP"},
+};
+static const KiPracticeMove moves_jago[] = {
+    {"Endokuken", "D, DF, F + P"},
+    {"Yellow Endokuken", "(Hold LP), D, DF, F + (Release LP)"},
+    {"Tiger Fury", "F, D, DF + P"},
+    {"Sliding Tiger Fury", "(Hold F), D, DF + P"},
+    {"Laser Sword", "DF, D, DB + HP"},
+    {"Wind Kick", "DF, D, DB + K"},
+    {"Fast Wind Kick", "(Hold HK), DF, D, DB + (Release HK)"},
+    {"Combo Breaker", "F, D, DF+P"},
+    {"Red Endokuken", "(Hold HP), D, DF, F + (Release HP)"},
+    {"Shadow Wind Kick", "(Hold HK), DF, D, DB + (Release HK)"},
+
+    {"Tiger Fury", "F, D, DF + LP/MP/HP"},
+    {"Endokuken", "D, DF, F + LP"},
+    {"Wind Kick", "DF, D, DB + MK"},
+    {"Crouching HP", "D + HP"},
+
+    {"Ultimate Sword Stab", "B, DB, D, DF, F + HP"},
+    {"Ultra Combo", "DF, D, DB + LK"},
+    {"Sword Stab", "B, F, F + LP"},
+    {"Falling Car", "B, B, F, F + MP"},
+    {"Humiliation", "F, DF, D, DB, B + MK"},
+};
+static const KiPracticeMove moves_b_orchid[] = {
+    {"Lasaken", "D, DF, F + P"},
+    {"Flick Flak", "(Hold B), F + K"},
+    {"Fire Cat", "(Hold B), F + P"},
+    {"Turbo Fire Cat", "(Hold HP), (Hold B), F + (Release HP)"},
+    {"Spinning Sword", "DF, D, DB + HP"},
+    {"Ichi", "DF, D, DB + LP/MP"},
+    {"Ni", "F + LP"},
+    {"San", "B + LP"},
+    {"Back Flip", "B + HK"},
+    {"Combo Breaker", "B, F + K"},
+    {"Shadow Ichi", "(Hold MP), DF, D, DB + (Release MP)"},
+    {"Shadow Fire Cat", "(Hold HP), (Hold B), F + (Release HP)"},
+
+    {"Flick Flak", "(Hold B), F + LK/MK"},
+    {"Lasaken", "D, DF, F + HP"},
+    {"Spinning Sword", "DF, D, DB + HP"},
+
+    {"Ultimate Heart Attack", "F, DF, D, DB, B + MK"},
+    {"Ultra Combo", "(Hold B), F + MP"},
+    {"Frog Stomp", "D, F, B + LK  wait  HK"},
+    {"Heart Attack", "B, F, F + LP"},
+    {"Humiliation", "F, DF, D, DB, B + HP"},
+};
+static const KiPracticeMove moves_chief_thunder[] = {
+    {"Phoenix", "D, DF, F + K"},
+    {"Fast Phoenix", "(Hold MK), D, DF, F + (Release MK)"},
+    {"Flying Mohawk", "D, DB, B + LP/MP"},
+    {"Sammamish", "F, DF, D, DB, B + HP"},
+    {"Triplax", "(Hold B), F + P"},
+    {"Reverse Triplax", "(Hold F), B + MP"},
+    {"Tomahawk", "D, DB, B + HP (air)"},
+    {"Combo Breaker", "D, DB, B + P"},
+    {"Shadow Tomahawk", "(Hold HP), D, DB, B + (Release HP) (air)"},
+    {"Giant Phoenix", "(Hold MK), D, DF, F + (Release MK)"},
+
+    {"Phoenix", "D, DF, F + LK/MK/HK"},
+    {"Triplax", "(Hold B), F + HP"},
+    {"Flying Mohawk", "D, DB, B + MP"},
+    {"Tomahawk", "D, DB, B + HP"},
+
+    {"Ultimate Rain Dance", "DF, D, DB + MP"},
+    {"Ultra Combo", "(Hold B), F + LP"},
+    {"Rain Dance", "B, DB, D, DF, F + HP"},
+    {"Axe Uppercut", "F, DF, D, DB, B + HK"},
+    {"Humiliation", "D, D, F + LK"},
+};
+static const KiPracticeMove moves_glacius[] = {
+    {"Ice Lance", "DF, D, DB + LP"},
+    {"Cold Shoulder", "(Hold B), F + P"},
+    {"Shockwave", "D, DF, F + P"},
+    {"Liquidize", "D, DF, F + LK"},
+    {"Liquidize and Uppercut", "D, DF, F + MK/HK"},
+    {"Combo Breaker", "B, F + P"},
+    {"Fast Shockwave", "(Hold LP D, DF, F + (Release LP)"},
+
+    {"Puddle Uppercut", "D, DF, F + MK/HK"},
+    {"Ice Lance", "DF, D, DB + LP"},
+    {"Shockwave", "D, DF, F + HP"},
+
+    {"Ultimate Acid Puddle", "F, DF, D, DB, B + LP"},
+    {"Ultra Combo", "(Hold B), F + HP"},
+    {"Blob Engulf", "F, DF, D, DB, B + MK"},
+    {"Ice Pick", "B, DB, D, DF, F MP"},
+    {"Acid Puddle", "B, B, B + HK"},
+    {"Humiliation", "F, F, B + LK"},
+};
+static const KiPracticeMove moves_cinder[] = {
+    {"Inferno", "F, F + K or (Hold B), F + K"},
+    {"Heat Fist", "B, B + LP"},
+    {"Heatsink", "F, DF, D, DB, B + HP"},
+    {"Mirage", "F, DF, D, DB, B + MP"},
+    {"Trailblazer", "(Hold B), F + P (ground)"},
+    {"Flip Kick", "F, D, DF + K"},
+    {"Combo Breaker", "F, D, DF + K"},
+    {"Heatsink Teleport (Front)", "F, DF, D, DB, B + LP"},
+    {"Heatsink Teleport (Behind)", "(Hold LP), F, DF, D, DB, B + (Release LP)"},
+
+    {"Flip Kick", "F, D, DF + LK/MK/HK"},
+    {"Trailblazer", "(Hold B), F + MP / F, F + MP"},
+
+    {"Ultimate Meltdown", "F, DF, D, DB, B + MK"},
+    {"Ultra Combo", "(Hold B), F + HP / F, F + HP"},
+    {"Lava Pool", "B, B, B + MP"},
+    {"Meltdown", "B, DB, D, DF, F LK"},
+    {"Humiliation", "B, B + HK"},
+};
+static const KiPracticeMove moves_riptor[] = {
+    {"Claw Uppercut", "DF, D, DB + LP"},
+    {"Flaming Venom", "D, DB, B + P (ground or air)"},
+    {"Dragon Breath", "DF, D, DB + HP"},
+    {"Tail Flip", "DF, D, DB + K"},
+    {"Air Tail Flip", "DF, D, DB + HK"},
+    {"Jump Rake", "(Hold B), F + K"},
+    {"Reverse Jump Rake", "(Hold F), B + LK/MK"},
+    {"Rampage", "(Hold B), F + P"},
+    {"Combo Breaker", "B, F + K"},
+    {"Blue Flaming Venom", "(Hold MP), D, DB, B + (Release MP)"},
+
+    {"Tail Flip", "DF, D, DB + MK"},
+    {"Jump Rake", "(Hold B), F + HK"},
+    {"Flaming Venom", "D, DB, B + HP"},
+    {"Claw Uppercut", "DF, D, DB + LP"},
+
+    {"Ultimate Eat Opponent", "B, DB, D, DF, F + LP"},
+    {"Ultra Combo", "(Hold B), F + LK"},
+    {"Eat Opponent", "B, DB, D, DF, F + MP"},
+    {"Deadly Venom", "B, B, B + MK"},
+    {"Tail Stab", "F, F, B + HK"},
+    {"Humiliation", "D, F, F + HP"},
+};
+static const KiPracticeMove moves_spinal[] = {
+    {"Power Devour", "B + (Hold LP) (absorb for a skull)"},
+    {"Soul Sword", "(Hold B), F + MP"},
+    {"Soul Sword", "(Hold F), B + MP"},
+    {"Bone Shaker", "F, F + P"},
+    {"Skeleport Front", "D, D + P"},
+    {"Skeleport Behind", "D, D + K"},
+    {"Air Skeleport Front", "(Hold LP), Jump, D, D + (Release LP) (air)"},
+    {"Air Skeleport Behind", "(Hold LK), Jump, D, D + (Release LK) (air)"},
+    {"Weak Sliding Kick", "DB, D, DF + HK"},
+    {"Combo Breaker", "F, F + P (3 skulls)"},
+    {"Searing Skull", "D, DF, F + P (1 skull)"},
+    {"Super Searing Skull", "B, DB, D, DF, F + P (2 skulls)"},
+    {"Double Soul Sword", "(Hold B), F + MP (1 skull)"},
+
+    {"Bone Shaker", "F, F + LP/MP/HP"},
+    {"Morph", "D, D + P/K"},
+
+    {"Ultimate Skeleton Grab", "DF, D, DB + LP"},
+    {"Ultra Combo", "D, DF, F + HP"},
+    {"Skeleton Grab", "B, B, B + MK"},
+    {"Shield Stab", "B, B, F + LK"},
+    {"Humiliation", "B, DB, D, DF, F + HK"},
+};
+static const KiPracticeMove moves_eyedol[] = {
+    {"Headbutt", "B, F + LP"},
+    {"Golf Swing", "B, F + HP"},
+    {"Fireball", "D, DF, F + P"},
+    {"Jump and Swing", "B, F + K"},
+    {"Stomp", "B + MP (Tap MP to exit)"},
+    {"Regenerate", "B + MP (Keep holding MP)"},
+    {"Triple Fireball", "During Stomp, D, DF, F + HP"},
+    {"Golf Swing", "B, F + P"},
+
+    {"Golf Swing", "(Hold B), F + HP"},
+
+    {"Ultra Combo", "(Hold B), F + MP"},
+};
+#define MOVE_LIST(rows, specials, enders, finishers)                                               \
+    {rows, sizeof rows / sizeof *rows, specials, enders, finishers}
+static const MoveList move_lists[] = {
+    MOVE_LIST(moves_tj_combo, 10, 6, 2),  MOVE_LIST(moves_fulgore, 12, 4, 2),
+    MOVE_LIST(moves_sabrewulf, 12, 4, 2), MOVE_LIST(moves_jago, 10, 4, 2),
+    MOVE_LIST(moves_b_orchid, 12, 3, 2),  MOVE_LIST(moves_chief_thunder, 10, 4, 2),
+    MOVE_LIST(moves_glacius, 7, 3, 2),    MOVE_LIST(moves_cinder, 9, 2, 2),
+    MOVE_LIST(moves_riptor, 10, 4, 2),    MOVE_LIST(moves_spinal, 13, 2, 2),
+    MOVE_LIST(moves_eyedol, 8, 1, 1),
+};
+#undef MOVE_LIST

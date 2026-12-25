@@ -1,0 +1,13 @@
+{
+  "reason": "Main at 64203e08 after the lit title logo (#218): growth now warns, and this records where main stands.",
+  "rom_sha256": "a2c12530971f31e07ff2fe87c190c3685d6f5e3a79b6f81fd9ec8bde0e796b9d",
+  "rom_bytes": 66961408,
+  "rom_limit": 66977792,
+  "program": {
+    "text": 1589464,
+    "data": 977712,
+    "bss": 421501
+  },
+  "program_bytes": 2988677,
+  "boot_heap_free": 42208
+}

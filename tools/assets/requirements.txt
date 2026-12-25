@@ -1,0 +1,5 @@
+# Python packages the asset tools use. tools/assets/setup.py installs them in
+# build/asset-python. The pins are the versions that made the reference assets.
+numpy==2.4.4
+Pillow==12.2.0
+scipy==1.17.1

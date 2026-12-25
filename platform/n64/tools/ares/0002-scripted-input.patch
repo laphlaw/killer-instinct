@@ -1,0 +1,233 @@
+Inject controller input from commands and startup scripts
+
+Holds buttons or axes for a fixed time, ahead of the host mapping. Input
+names match the device's input names, case-insensitively (for example
+"a", "start", "d-up").
+
+  press <name>               hold a button for 120 ms
+  hold <name> <ms>           hold a button for <ms>
+  input press <name> [ms]    as press, default 120 ms
+  input hold <name> <ms>     as hold
+  input axis <name> <v> <ms> hold an axis at v (-32768..32767)
+  input release <name|all>   release one input or all
+  release inputs             release all
+
+  --input-script path, --input-script-start-ms n
+      Load "<ms> <command>" lines (blank lines and "#" comments ignored)
+      and run each command at that boot-relative time plus the offset.
+
+Depends on 0001.
+
+diff --git a/desktop-ui/desktop-ui.cpp b/desktop-ui/desktop-ui.cpp
+index 3a94c90d2..37d719e71 100644
+--- a/desktop-ui/desktop-ui.cpp
++++ b/desktop-ui/desktop-ui.cpp
+@@ -100,6 +100,12 @@ auto nall::main(Arguments arguments) -> void {
+   if(string screenshotCommandFile; arguments.take("--screenshot-command-file", screenshotCommandFile)) {
+     program.screenshotCommandFile = screenshotCommandFile;
+   }
++  if(string inputScript; arguments.take("--input-script", inputScript)) {
++    program.startupInputScriptPath = inputScript;
++  }
++  if(string inputScriptStartMs; arguments.take("--input-script-start-ms", inputScriptStartMs)) {
++    program.startupInputScriptStartMs = inputScriptStartMs.natural();
++  }
+   if(string screenshotAtMs; arguments.take("--screenshot-at-ms", screenshotAtMs)) {
+     program.screenshotAtMsList = screenshotAtMs;
+   }
+@@ -181,6 +187,8 @@ auto nall::main(Arguments arguments) -> void {
+     print("  --settings-file path  Specify a settings file override (settings.bml)\n");
+     print("  --save-state slot     Specify a save state slot to load (1-9)\n");
+     print("  --screenshot-command-file path  Poll this file for runtime screenshot commands\n");
++    print("  --input-script path             Startup script: '<ms> <command>' per line\n");
++    print("  --input-script-start-ms n       Offset to apply to all input-script timestamps\n");
+     print("  --screenshot-at-ms list         Comma-separated boot-relative screenshot times in ms\n");
+     print("  --screenshot-dir path           Output directory used by --screenshot-at-ms\n");
+     print("\n");
+diff --git a/desktop-ui/emulator/emulator.cpp b/desktop-ui/emulator/emulator.cpp
+index 8e0e1d32b..8c133d843 100644
+--- a/desktop-ui/emulator/emulator.cpp
++++ b/desktop-ui/emulator/emulator.cpp
+@@ -285,10 +285,30 @@ auto Emulator::input(ares::Node::Input::Input input) -> void {
+       for(auto& inputNode : inputDevice.inputs) {
+         if(inputNode.name != input->name()) continue;
+         if(auto button = input->cast<ares::Node::Input::Button>()) {
++          auto now = chrono::millisecond();
++          string key = inputNode.name;
++          key.downcase();
++          {
++            std::lock_guard guard(program.injectMutex);
++            auto it = program.injectButtonUntilMs.find((const char*)key);
++            if(it != program.injectButtonUntilMs.end() && now < it->second) {
++              return button->setValue(1);
++            }
++          }
+           auto pressed = inputNode.effectiveMapping().pressed();
+           return button->setValue(pressed);
+         }
+         if(auto axis = input->cast<ares::Node::Input::Axis>()) {
++          auto now = chrono::millisecond();
++          string key = inputNode.name;
++          key.downcase();
++          {
++            std::lock_guard guard(program.injectMutex);
++            auto it = program.injectAxisUntilMs.find((const char*)key);
++            if(it != program.injectAxisUntilMs.end() && now < it->second.second) {
++              return axis->setValue(it->second.first);
++            }
++          }
+           auto value = inputNode.effectiveMapping().value();
+           return axis->setValue(value);
+         }
+diff --git a/desktop-ui/program/program.cpp b/desktop-ui/program/program.cpp
+index 3d909dea1..5fd13cb16 100644
+--- a/desktop-ui/program/program.cpp
++++ b/desktop-ui/program/program.cpp
+@@ -16,6 +16,26 @@ auto Program::scheduleStartupCommand(u64 atMs, const string& command) -> void {
+   startupCommands.push_back({atMs, command, false});
+ }
+ 
++auto Program::loadStartupInputScript() -> void {
++  if(!startupInputScriptPath) return;
++  if(!inode::exists(startupInputScriptPath)) return;
++  std::ifstream ifs((const char*)startupInputScriptPath, std::ios::binary);
++  if(!ifs) return;
++  std::string lineStd;
++  while(std::getline(ifs, lineStd)) {
++    string line = lineStd.c_str();
++    line.strip();
++    if(!line || line.beginsWith("#")) continue;
++    auto parts = nall::split(line, " ", 1L);
++    if(parts.size() != 2) continue;
++    u64 offsetMs = string{parts[0]}.natural();
++    string cmd = parts[1];
++    cmd.strip();
++    if(!cmd) continue;
++    scheduleStartupCommand(startupInputScriptStartMs + offsetMs, cmd);
++  }
++}
++
+ auto Program::scheduleStartupScreenshots() -> void {
+   if(!screenshotAtMsList) return;
+   auto parts = nall::split(screenshotAtMsList, ",");
+@@ -32,7 +52,72 @@ auto Program::processCommand(string command) -> void {
+   command.strip();
+   if(!command) command = "screenshot";
+ 
+-  if(command.beginsWith("screenshot ")) {
++  auto normalizeKey = [](string key) -> std::string {
++    key.downcase();
++    return (const char*)key;
++  };
++  auto setButtonHold = [&](string key, u64 ms) {
++    auto until = chrono::millisecond() + ms;
++    std::lock_guard guard(injectMutex);
++    injectButtonUntilMs[normalizeKey(key)] = until;
++  };
++  auto clearButtonHold = [&](string key) {
++    std::lock_guard guard(injectMutex);
++    auto keyNorm = normalizeKey(key);
++    injectButtonUntilMs.erase(keyNorm);
++    injectAxisUntilMs.erase(keyNorm);
++  };
++  auto clearAllInputHolds = [&] {
++    std::lock_guard guard(injectMutex);
++    injectButtonUntilMs.clear();
++    injectAxisUntilMs.clear();
++  };
++  auto setAxisHold = [&](string key, s16 value, u64 ms) {
++    auto until = chrono::millisecond() + ms;
++    std::lock_guard guard(injectMutex);
++    injectAxisUntilMs[normalizeKey(key)] = std::pair<s16, u64>{value, until};
++  };
++
++  if(command == "release inputs") {
++    clearAllInputHolds();
++  } else if(command.beginsWith("press ")) {
++    auto key = command.slice(6).strip();
++    setButtonHold(key, 120);
++  } else if(command.beginsWith("hold ")) {
++    auto args = nall::split(command.slice(5).strip(), " ", 1L);
++    if(args.size() == 2) {
++      auto key = string{args[0]};
++      auto ms = args[1].natural();
++      setButtonHold(key, ms);
++    }
++  } else if(command.beginsWith("input ")) {
++    auto rest = command.slice(6).strip();
++    auto parts = nall::split(rest, " ");
++    if(parts.size() >= 2) {
++      string op = parts[0];
++      op.downcase();
++      if(op == "press") {
++        string name = parts[1];
++        u64 ms = parts.size() >= 3 ? string{parts[2]}.natural() : 120;
++        setButtonHold(name, ms);
++      } else if(op == "hold" && parts.size() >= 3) {
++        string name = parts[1];
++        u64 ms = string{parts[2]}.natural();
++        setButtonHold(name, ms);
++      } else if(op == "release") {
++        string name = parts[1];
++        name.downcase();
++        if(name == "all" || name == "*") clearAllInputHolds();
++        else clearButtonHold(name);
++      } else if(op == "axis" && parts.size() >= 4) {
++        string name = parts[1];
++        s64 raw = string{parts[2]}.integer();
++        raw = std::clamp<s64>(raw, -32768, 32767);
++        u64 ms = string{parts[3]}.natural();
++        setAxisHold(name, (s16)raw, ms);
++      }
++    }
++  } else if(command.beginsWith("screenshot ")) {
+     screenshotRequestPath = command.slice(11).stripLeft();
+     requestScreenshot = true;
+   } else if(command == "screenshot") {
+@@ -87,6 +172,7 @@ auto Program::create() -> void {
+             bootEpochMs = chrono::millisecond();
+             startupCommands.clear();
+             screenshotCaptureIndex = 0;
++            loadStartupInputScript();
+             scheduleStartupScreenshots();
+             std::sort(startupCommands.begin(), startupCommands.end(), [](const auto& a, const auto& b) {
+               return a.atMs < b.atMs;
+@@ -107,6 +193,7 @@ auto Program::create() -> void {
+         bootEpochMs = chrono::millisecond();
+         startupCommands.clear();
+         screenshotCaptureIndex = 0;
++        loadStartupInputScript();
+         scheduleStartupScreenshots();
+         std::sort(startupCommands.begin(), startupCommands.end(), [](const auto& a, const auto& b) {
+           return a.atMs < b.atMs;
+diff --git a/desktop-ui/program/program.hpp b/desktop-ui/program/program.hpp
+index 2759ca591..e96d3cc7f 100644
+--- a/desktop-ui/program/program.hpp
++++ b/desktop-ui/program/program.hpp
+@@ -84,6 +84,8 @@ struct Program : ares::Platform {
+   bool requestScreenshot = false;
+   string screenshotRequestPath;
+   string screenshotCommandFile;
++  string startupInputScriptPath;
++  u64 startupInputScriptStartMs = 0;
+   string screenshotAtMsList;
+   string screenshotOutputDirectory;
+ 
+@@ -95,6 +97,9 @@ struct Program : ares::Platform {
+   std::vector<ScheduledCommand> startupCommands;
+   u64 bootEpochMs = 0;
+   u32 screenshotCaptureIndex = 0;
++  std::mutex injectMutex;
++  std::unordered_map<std::string, u64> injectButtonUntilMs;
++  std::unordered_map<std::string, std::pair<s16, u64>> injectAxisUntilMs;
+   bool keyboardCaptured = false;
+   atomic<bool> pendingKioskExit = false;
+ 
+@@ -134,6 +139,7 @@ struct Program : ares::Platform {
+ private:
+   auto processCommand(string command) -> void;
+   auto scheduleStartupCommand(u64 atMs, const string& command) -> void;
++  auto loadStartupInputScript() -> void;
+   auto scheduleStartupScreenshots() -> void;
+   auto processStartupCommands() -> void;
+   /// Routine used while the emulator thread is waiting for work to complete that modifies its state.

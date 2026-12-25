@@ -1,0 +1,21 @@
+/* Looks up arcade AI data bytes in the generated banks. */
+
+#include "core/ai/cpu_ai_data.h"
+#include "core/combat/commands.h"
+#include "build/generated/cpu_ai_data.h"
+
+bool ki_cpu_ai_data_read_byte(void *context, uint32_t address, uint8_t *value) {
+    (void)context;
+    if (!value) {
+        return false;
+    }
+    for (unsigned i = 0; i < KI_ORIGINAL_CPU_AI_BANK_COUNT; ++i) {
+        const KiOriginalCpuAiDataBank *bank = &ki_original_cpu_ai_banks[i];
+        uint32_t offset = address - bank->original_address;
+        if (offset < bank->size) {
+            *value = bank->bytes[offset];
+            return true;
+        }
+    }
+    return ki_commands_read_permission_byte(address, value);
+}

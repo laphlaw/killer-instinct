@@ -1,0 +1,53 @@
+/* Shared retained original complete-call setup. Requires the accepted native
+ * engine fixture helpers; this adds no production RAM reader or mapper. */
+static void cycle_fixture_counts(Random *r, const char *path) {
+    FILE *file = fopen(path, "r");
+    assert(file);
+    char tag[40];
+    assert(fscanf(file, "%39s %x", tag, &r->count) == 2 && !strcmp(tag, "CPU_AI_ENGINE_COUNTS_V1"));
+    assert((r->count == 2 || r->count == 3) && r->count <= MAX_DRAWS);
+    for (unsigned i = 0; i < r->count; ++i) {
+        assert(fscanf(file, "%" SCNx32 " %" SCNx32 " %" SCNx32, &r->draws[i].count,
+                      &r->draws[i].result, &r->draws[i].caller) == 3);
+    }
+    assert(r->draws[0].caller == 0x8800f2ecu);
+    assert(r->draws[1].caller == (r->count == 2 ? 0x8800f56cu : 0x8800f5a0u));
+    if (r->count == 3) {
+        assert(r->draws[2].caller == 0x880101f4u);
+    }
+    char extra[2];
+    assert(fscanf(file, "%1s", extra) == EOF && !ferror(file) && !fclose(file));
+}
+
+static KiCpuAiNativeEngineContext original_case(KiGame *game, Random *rng, const char *pre_path,
+                                                const char *counts_path) {
+    initialize(game);
+    KiCpuAiNativeEngineContext ctx = bind(game, 1);
+    FILE *pre = fopen(pre_path, "rb");
+    assert(pre);
+    ram_bytes(pre, 0x88089cc8u, &game->cpu_ai_state, sizeof(game->cpu_ai_state));
+    ram_bytes(pre, 0x88087280u, game->cpu_ai_output, sizeof(game->cpu_ai_output));
+    uint8_t actors[2][256];
+    ram_bytes(pre, 0x8808bc00u, actors, sizeof(actors));
+    for (unsigned p = 0; p < 2; ++p) {
+        load_actor(game, p, actors[p]);
+    }
+    ctx.boundary.round_ticks = (uint8_t)ram_value(pre, 0x88086228u, 1);
+    ctx.boundary.result_owner = (uint8_t)ram_value(pre, 0x88088522u, 1);
+    ctx.danger_lock = (uint8_t)ram_value(pre, 0x88088521u, 1);
+    ctx.result_ticks = (uint8_t)ram_value(pre, 0x88088523u, 1);
+    ctx.world_axis_x = ram_value(pre, 0x88087b4cu, 4);
+    ctx.world_axis_z = ram_value(pre, 0x88087b50u, 4);
+    game->simulation.separation_distance_q8 = signed_word(ram_value(pre, 0x880861f4u, 4));
+    KiCpuAiNativeSharedGlobals *shared = &game->cpu_ai_globals;
+    shared->difficulty = (KiCpuAiDifficultyState){(uint8_t)ram_value(pre, 0x8808dc2cu, 1),
+                                                  (uint8_t)ram_value(pre, 0x8808dc2eu, 1),
+                                                  ram_value(pre, 0x88088578u, 4)};
+    shared->global_danger = (uint8_t)ram_value(pre, 0x8808623cu, 1);
+    shared->opponent_size = (uint8_t)ram_value(pre, 0x88088518u, 1);
+    ram_bytes(pre, 0x88087b78u, shared->selection_latch, 4);
+    *rng = (Random){.state = ram_value(pre, 0x88087268u, 4)};
+    cycle_fixture_counts(rng, counts_path);
+    assert(!fclose(pre));
+    return ctx;
+}

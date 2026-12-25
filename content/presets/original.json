@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "original",
+  "selections": {
+    "music": "original",
+    "sfx": "original",
+    "voices": "original",
+    "graphics": "original",
+    "fmvs": "original",
+    "viewport": "original-4:3",
+    "stages": "ki1",
+    "gameplay": "original"
+  }
+}

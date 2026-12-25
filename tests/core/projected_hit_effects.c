@@ -1,0 +1,91 @@
+#include "core/effects/effects.h"
+#include "core/generated/hit_effects_data.h"
+#include <assert.h>
+#include <stdio.h>
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    static uint8_t bank[KI_FX_BYTES];
+    FILE *file = fopen(argv[1], "rb");
+    assert(file && fread(bank, 1, sizeof bank, file) == sizeof bank);
+    fclose(file);
+    for (unsigned victim = 0; victim < 2; ++victim) {
+        KiSimulation s = {.stage = 7, .axis_x = 154, .axis_z = -205};
+        s.fighters[0] = (KiFighter){.character = KI_CHARACTER_COMBO,
+                                    .x_q8 = -30000,
+                                    .depth_q8 = 40000,
+                                    .elevation_q8 = 3000};
+        s.fighters[1] = (KiFighter){.character = KI_CHARACTER_COMBO,
+                                    .x_q8 = 22000,
+                                    .depth_q8 = -36000,
+                                    .elevation_q8 = 5000};
+        KiEffectsState fx;
+        ki_effects_reset(&fx);
+        const unsigned attacker = 1 - victim;
+        uint8_t response[32] = {[9] = 1, [11] = 1, [25] = 16, [26] = 10};
+        ki_effects_spawn_from(&fx, bank, &s, attacker, victim, 1, response, false,
+                              &s.fighters[attacker]);
+        int sign = victim ? -1 : 1;
+        assert(fx.actors[2].dx == sign * s.axis_x && fx.actors[2].dz == sign * s.axis_z);
+        assert(fx.actors[3].dx == -sign * s.axis_x && fx.actors[3].dz == -sign * s.axis_z);
+        assert(fx.actors[3].z == 68608 + s.fighters[attacker].depth_q8);
+        fx.actors[2].count = 1;
+        fx.actors[2].offset_x = 16;
+        /* Allocate the child in an already-visited slot to sample its birth. */
+        fx.actors[4] = fx.actors[2];
+        fx.actors[2] = (KiEffect){0};
+        ki_effects_tick(&fx, bank, &s);
+        assert(fx.actors[2].type == 17);
+        assert(fx.actors[2].x == s.fighters[victim].x_q8 + sign * 16 * s.axis_x);
+        assert(fx.actors[2].z == 68608 + s.fighters[victim].depth_q8 + sign * 16 * s.axis_z);
+        assert(!fx.errors);
+
+        KiEffect *blood = &fx.actors[2];
+        assert(blood->dx == (victim ? 124 : -123) && blood->dz == (victim ? 223 : -222));
+        s.prior_fighters[0].projection_scale = 4000;
+        s.prior_fighters[1].projection_scale = 4400;
+        blood->x = 25334;
+        blood->z = 68023;
+        blood->y = 1465;
+        blood->vy = 953;
+        blood->gravity = 80;
+        blood->speed = 655;
+        blood->dx = 116;
+        blood->dz = -226;
+        blood->scale = 4375;
+        blood->timer = 512;
+        ki_effects_tick(&fx, bank, &s);
+        /* Original Chicago Rooftop slot 7 between clocks 321 and 322, mirrored X/Z.
+         * A scale of 4375 is behind the retained-fighter threshold of 4462. */
+        assert(blood->x == 25631 && blood->z == 67445);
+        assert(blood->y == 2338 && blood->vy == 873 && blood->speed == 647);
+        assert(blood->shadow_height == 2338);
+        assert(fx.order[27] == 2);
+
+        blood->z = 262144;
+        blood->y = 0;
+        blood->vy = -512;
+        blood->gravity = 0;
+        blood->pc = 0x208;
+        blood->timer = 0;
+        ki_effects_tick(&fx, bank, &s);
+        assert(blood->type == 17 && blood->y == -512 && blood->vy == -512);
+        assert(blood->shadow_height == 16776704);
+        assert(blood->frame == 15 && blood->pc == 0x208);
+
+        ki_effects_reset(&fx);
+        KiFighter *fighter = &s.fighters[victim];
+        fighter->motion_axis_x = 154;
+        fighter->motion_axis_z = -205;
+        fighter->impact_impulse_q8 = 512;
+        fighter->impact_axis_x = -154;
+        fighter->impact_axis_z = 205;
+        fx.status[victim] = (KiHitStatus){.ticks = 4, .height = 7};
+        ki_effects_status_tick(&fx, bank, &s, victim);
+        const KiEffect *status = &fx.actors[2];
+        assert(status->type == 26);
+        assert(status->x == fighter->x_q8 - 308 && status->z == 68608 + fighter->depth_q8 + 410);
+        assert(status->dx == -sign * 154 && status->dz == sign * 205);
+        assert(status->y == fighter->elevation_q8 + 7 * 256);
+    }
+}

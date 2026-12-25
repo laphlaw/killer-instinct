@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""Make the optional music and announcer packs from recordings you supply.
+
+    python3 tools/assets/build_packs.py [--source DIR ...]
+    python3 tools/assets/build_packs.py --list
+
+Each pack folder under content/packs that has a sources.json can be made this
+way. The manifest names every recording the pack needs by SHA-256, so the names
+of your files, their folders and any .zip around them do not matter. Each
+recording is converted with FFmpeg to the mono 31,250 Hz WAV the game plays and
+checked against the sample hash in the manifest. An entry with "trim" keeps
+only part of its recording, so one album track can make several files.
+
+A pack may also have a fingerprints.json that describes how some of its album
+tracks sound. Those tracks are also recognized in any other rip, in any format
+(see audio_match.py): the parts are cut where they fall in that rip, and the
+result is checked by its length and loudness instead of its hash.
+
+Without --source, the tool looks in the drop folders under sources/ (see
+SOURCE_FOLDERS). A pack is made only when every recording it needs is found,
+because the game refuses a pack with files missing, unless its manifest says
+"partial": true, as the music pack does: then it is made from the recordings
+found, and the game plays the original for the rest. Files already in place are
+left alone. A manifest's "copies" are copied where other builds read them,
+such as the N64 announcer calls. --list prints the recordings each pack needs. See
+docs/content-packs.md.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTENT = ROOT / "content"
+MANIFEST = "sources.json"
+# The git-ignored folders where users put their recordings, by product.
+SOURCE_FOLDERS = {
+    "ki2013": ROOT / "sources/ki2013",
+    "soundtrack": ROOT / "sources/soundtrack",
+}
+# Recordings made for this port, committed and always searched.
+COMMITTED_SOURCES = ROOT / "content/audio/announcer"
+# Members larger than this are not recordings; skip them without reading.
+LARGEST_SOURCE = 1 << 28
+FINGERPRINTS = "fingerprints.json"
+# Which files made from fingerprinted tracks are in place, by their own hash.
+RECEIPT = "made-by-sound.json"
+AUDIO_SUFFIXES = {".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".opus", ".aif", ".aiff", ".wma"}
+MATCHER = ROOT / "tools/assets/audio_match.py"
+ASSET_PYTHON = ROOT / "build/asset-python/bin/python3"
+# How far a file made from another rip may stray from the reference.
+LOUDNESS_TOLERANCE_DB = 1.5
+FRAME_TOLERANCE = 64
+
+
+class PackError(Exception):
+    pass
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def wav_samples(data):
+    """Return the bytes of a WAV file's data chunk."""
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise PackError("not a WAV file")
+    at = 12
+    while at + 8 <= len(data):
+        kind, size = data[at : at + 4], struct.unpack_from("<I", data, at + 4)[0]
+        if kind == b"data":
+            return data[at + 8 : at + 8 + size]
+        at += 8 + size + (size & 1)
+    raise PackError("WAV file has no data chunk")
+
+
+def load_manifests(content_root):
+    """Return [(pack folder, manifest)] for every pack with a sources.json."""
+    found = []
+    for path in sorted((content_root / "packs").glob(f"*/*/{MANIFEST}")):
+        manifest = json.loads(path.read_text())
+        if manifest.get("schema_version") != 1:
+            raise PackError(f"{path}: unknown schema_version")
+        found.append((path.parent, manifest))
+    return found
+
+
+class Source:
+    """One recording found in a folder: a file, or a member of a .zip.
+
+    offset is set for a rip found by how it sounds: how many seconds later the
+    music starts in it than in the reference recording, whose rate is rate and
+    whose loudness is lufs. seconds is set when the reference is part of a
+    longer track: the rip is that track, and the part lasts seconds.
+    """
+
+    def __init__(self, label, path, member=None, offset=None, rate=None, lufs=None, seconds=None):
+        self.label, self.path, self.member = label, path, member
+        self.offset, self.rate, self.lufs = offset, rate, lufs
+        self.seconds = seconds
+        self.gain = None
+
+    def read(self):
+        if self.member is None:
+            return self.path.read_bytes()
+        with zipfile.ZipFile(self.path) as archive:
+            return archive.read(self.member)
+
+
+def scan(folders, wanted):
+    """Find the wanted recordings in folders and in any .zip there.
+
+    wanted maps SHA-256 to size; only files of a wanted size are read.
+    Returns {sha256: Source}.
+    """
+    sizes = set(wanted.values())
+    found = {}
+
+    def consider(size, read, source):
+        if size in sizes:
+            digest = sha256_bytes(read())
+            if digest in wanted and digest not in found:
+                found[digest] = source
+
+    for folder in folders:
+        for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+            label = str(path.relative_to(folder))
+            if zipfile.is_zipfile(path):
+                with zipfile.ZipFile(path) as archive:
+                    for info in archive.infolist():
+                        if info.is_dir() or info.file_size > LARGEST_SOURCE:
+                            continue
+                        consider(
+                            info.file_size,
+                            lambda: archive.read(info),
+                            Source(f"{label}:{info.filename}", path, info.filename),
+                        )
+                continue
+            consider(path.stat().st_size, path.read_bytes, Source(label, path))
+    return found
+
+
+def load_fingerprints(manifests):
+    """Return {sha256: fingerprint} from every pack's fingerprints.json."""
+    found = {}
+    for folder, _ in manifests:
+        path = folder / FINGERPRINTS
+        if path.is_file():
+            data = json.loads(path.read_text())
+            if data.get("schema_version") != 1:
+                raise PackError(f"{path}: unknown schema_version")
+            found.update(data["tracks"])
+    return found
+
+
+def audio_files(folders, extract_to):
+    """Every audio file in folders; audio members of a .zip are extracted to extract_to."""
+    files = []
+    for folder in folders:
+        for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+            if zipfile.is_zipfile(path):
+                with zipfile.ZipFile(path) as archive:
+                    for number, info in enumerate(archive.infolist()):
+                        suffix = Path(info.filename).suffix.lower()
+                        if info.is_dir() or suffix not in AUDIO_SUFFIXES:
+                            continue
+                        if info.file_size > LARGEST_SOURCE:
+                            continue
+                        target = extract_to / f"{len(files)}-{number}{suffix}"
+                        target.write_bytes(archive.read(info))
+                        files.append((f"{path.name}:{info.filename}", target))
+            elif path.suffix.lower() in AUDIO_SUFFIXES:
+                files.append((str(path.relative_to(folder)), path))
+    return files
+
+
+def matcher_python():
+    """The Python with NumPy that setup.py installs, else this one."""
+    return ASSET_PYTHON if ASSET_PYTHON.is_file() else Path(sys.executable)
+
+
+def find_by_sound(folders, references, extract_to):
+    """Find fingerprinted tracks among the audio files in folders.
+
+    Returns {sha256: Source} for each reference found.
+    """
+    files = audio_files(folders, extract_to)
+    if not files or not references:
+        return {}
+    table = extract_to / "fingerprints.json"
+    table.write_text(json.dumps({"schema_version": 1, "tracks": references}))
+    result = subprocess.run(
+        [str(matcher_python()), str(MATCHER), "locate", str(table)]
+        + [str(path) for _, path in files],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode and "numpy" in result.stderr:
+        raise PackError(
+            "Matching recordings by sound needs NumPy; run tools/assets/setup.py, which "
+            f"installs it.\n{result.stderr.strip()}"
+        )
+    if result.returncode:
+        raise PackError(f"Matching recordings by sound failed.\n{result.stderr.strip()}")
+    labels = {str(path): label for label, path in files}
+    return {
+        digest: Source(
+            labels[match["path"]],
+            Path(match["path"]),
+            offset=match["offset"],
+            rate=references[digest]["rate"],
+            lufs=references[digest]["lufs"],
+            seconds=references[digest]["seconds"] if references[digest].get("within") else None,
+        )
+        for digest, match in json.loads(result.stdout).items()
+    }
+
+
+def wanted_sources(manifests):
+    return {
+        entry["source"]["sha256"]: entry["source"]["bytes"]
+        for _, manifest in manifests
+        for entry in manifest["files"]
+    }
+
+
+def unique_sources(manifest):
+    """The distinct recordings a pack needs, in manifest order."""
+    seen = {}
+    for entry in manifest["files"]:
+        seen.setdefault(entry["source"]["sha256"], entry["source"])
+    return list(seen.values())
+
+
+def trim_filter(entry):
+    """FFmpeg options that keep only the part of the recording an entry uses.
+
+    "trim" counts samples at the recording's own rate: start_sample is the first
+    one kept and end_sample the first one dropped, or null for the end.
+    """
+    trim = entry.get("trim")
+    if trim is None:
+        return []
+    start, end = trim.get("start_sample"), trim.get("end_sample")
+    if (
+        set(trim) != {"start_sample", "end_sample"}
+        or type(start) is not int
+        or start < 0
+        or not (end is None or (type(end) is int and end > start))
+    ):
+        raise PackError(f"{entry['file']}: trim needs start_sample and end_sample (or null)")
+    bounds = f"start_sample={start}" + ("" if end is None else f":end_sample={end}")
+    return ["-af", f"atrim={bounds},asetpts=N/SR/TB"]
+
+
+def sample_rate(path):
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries"]
+        + ["stream=sample_rate", "-of", "csv=p=0", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    try:
+        return int(result.stdout.strip().split(",")[0])
+    except ValueError:
+        raise PackError(f"cannot read the sample rate of {path}") from None
+
+
+def sound_filter(entry, source, rate):
+    """FFmpeg options that cut an entry's part out of a rip found by sound.
+
+    The trim counts samples of the reference recording; rate is the rip's. The
+    part is brought to the reference's loudness, since rips are mastered or
+    normalized differently.
+    """
+    trim = entry.get("trim") or {"start_sample": 0, "end_sample": None}
+    trim_filter({"file": entry["file"], "trim": trim})
+
+    def at(sample):
+        return round((sample / source.rate + source.offset) * rate)
+
+    start = at(trim["start_sample"])
+    end = trim["end_sample"]
+    if end is None and source.seconds is not None:
+        # The rip goes on past the part: stop where the reference ends.
+        end = round(source.seconds * source.rate)
+    bounds = f"start_sample={max(0, start)}"
+    if end is not None:
+        bounds += f":end_sample={at(end)}"
+    steps = [f"atrim={bounds}", "asetpts=N/SR/TB"]
+    if start < 0:
+        # The rip starts after the part does, usually because it lacks the
+        # reference's leading silence: put the silence back.
+        steps.append(f"adelay=delays={-start}S:all=1")
+    steps.append(f"volume={source.gain:.2f}dB")
+    return ["-af", ",".join(steps)]
+
+
+def receipt(folder):
+    path = folder / RECEIPT
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def installed(folder, entry):
+    path = folder / entry["file"]
+    if not path.is_file():
+        return False
+    digest = sha256_file(path)
+    return digest == entry["sha256"] or receipt(folder).get(entry["file"]) == digest
+
+
+def loudness(path):
+    """Integrated loudness in LUFS (EBU R128), measured by FFmpeg."""
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostats",
+            "-i",
+            str(path),
+            "-af",
+            "ebur128",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    values = [
+        line.split()[1] for line in result.stderr.splitlines() if line.strip().startswith("I:")
+    ]
+    if not values:
+        raise PackError(f"could not measure the loudness of {path}")
+    return float(values[-1])
+
+
+def fit_length(path, frames):
+    """Pad or shorten a mono 16-bit WAV to frames; return how many frames it was."""
+    with wave.open(str(path), "rb") as stream:
+        params = stream.getparams()
+        data = stream.readframes(params.nframes)
+    had = len(data) // 2
+    data = data[: frames * 2] + b"\0\0" * max(0, frames - had)
+    with wave.open(str(path), "wb") as stream:
+        stream.setparams(params)
+        stream.writeframes(data)
+    return had
+
+
+def cut_part(ffmpeg, path, source, staging):
+    """Copy the part of a longer rip that a reference describes, to measure it."""
+    part = staging / "part.wav"
+    subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path)]
+        + ["-ss", f"{max(0.0, source.offset):.4f}", "-t", f"{source.seconds:.4f}", str(part)],
+        check=True,
+        capture_output=True,
+    )
+    return part
+
+
+def check_by_sound(manifest, entry, source, output):
+    """Check a file made from a rip found by sound, and return a note about it."""
+    had = fit_length(output, entry["frames"])
+    # A part that runs to the end of the track may have more after it in a rip,
+    # such as a CD's silence; the extra is cut off. Any other length must match.
+    to_end = (entry.get("trim") or {}).get("end_sample") is None
+    if had < entry["frames"] - FRAME_TOLERANCE or (
+        not to_end and had > entry["frames"] + FRAME_TOLERANCE
+    ):
+        raise PackError(
+            f"{manifest['pack']}: {entry['file']} made from {source.label} has {had} frames, "
+            f"not {entry['frames']}; the rip may be a different version of the track"
+        )
+    level = loudness(output)
+    if abs(level - entry["lufs"]) > LOUDNESS_TOLERANCE_DB:
+        raise PackError(
+            f"{manifest['pack']}: {entry['file']} made from {source.label} plays at "
+            f"{level:.1f} LUFS, not {entry['lufs']:.1f}; the rip may be a different master"
+        )
+    return f"{entry['file']}: made from {source.label}, recognized by sound"
+
+
+class Result:
+    """What happened to one pack: made, present, partial, ready (check only) or missing.
+
+    A pack whose manifest has "partial": true is made from the recordings that
+    are found; the game plays the original wherever a missing one would play.
+    Its status is then partial, and missing names the rest.
+    """
+
+    def __init__(self, manifest, found):
+        self.pack = manifest["pack"]
+        self.fallback = manifest["fallback"]
+        sources = unique_sources(manifest)
+        self.total = len(sources)
+        self.missing = [source for source in sources if source["sha256"] not in found]
+        self.partial = False
+        self.status = "missing" if self.missing else "made"
+        self.notes = []
+        self.by_sound = set()
+
+
+def build_pack(folder, manifest, found, ffmpeg, check=False):
+    """Make one pack's recordings. Returns a Result."""
+    result = Result(manifest, found)
+    needed = [entry for entry in manifest["files"] if not installed(folder, entry)]
+    if not needed:
+        result.status, result.missing = "present", []
+        return result
+    # A recording whose files are all in place is not missing.
+    still = {entry["source"]["sha256"] for entry in needed}
+    result.missing = [source for source in result.missing if source["sha256"] in still]
+    result.partial = bool(manifest.get("partial")) and len(result.missing) < result.total
+    result.status = "made" if not result.missing else "partial" if result.partial else "missing"
+    if result.missing and not result.partial:
+        return result
+    needed = [entry for entry in needed if entry["source"]["sha256"] in found]
+    if check and needed:
+        result.status = "ready"
+    if check or not needed:
+        return result
+    made_by_sound = {}
+    with tempfile.TemporaryDirectory(prefix=".pack-", dir=folder) as temporary:
+        staging = Path(temporary)
+        for number, entry in enumerate(needed):
+            source = found[entry["source"]["sha256"]]
+            input_path = source.path
+            if source.member is not None:
+                input_path = staging / f"source-{number}{Path(source.member).suffix}"
+                input_path.write_bytes(source.read())
+            output = staging / f"output-{number}.wav"
+            by_sound = source.offset is not None
+            if by_sound and source.gain is None:
+                source.gain = source.lufs - loudness(
+                    input_path
+                    if source.seconds is None
+                    else cut_part(ffmpeg, input_path, source, staging)
+                )
+            subprocess.run(
+                [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(input_path)]
+                + (
+                    sound_filter(entry, source, sample_rate(input_path))
+                    if by_sound
+                    else trim_filter(entry)
+                )
+                + [*manifest["conversion"], str(output)],
+                check=True,
+                capture_output=True,
+            )
+            if by_sound:
+                result.notes.append(check_by_sound(manifest, entry, source, output))
+                made_by_sound[entry["file"]] = sha256_file(output)
+                continue
+            data = output.read_bytes()
+            samples = wav_samples(data)
+            if sha256_bytes(samples) != entry["pcm_sha256"] or len(samples) // 2 != entry["frames"]:
+                raise PackError(
+                    f"{manifest['pack']}: {entry['file']} made from {source.label} does not "
+                    "have the expected samples. The reference files were made with FFmpeg 8.0."
+                )
+            if sha256_bytes(data) != entry["sha256"]:
+                result.notes.append(
+                    f"{entry['file']}: same samples, different WAV header "
+                    "(another FFmpeg version names itself in the header)"
+                )
+        for number, entry in enumerate(needed):
+            target = folder / entry["file"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            (staging / f"output-{number}.wav").replace(target)
+    kept = {
+        name: digest
+        for name, digest in receipt(folder).items()
+        if name not in {entry["file"] for entry in needed}
+    }
+    kept.update(made_by_sound)
+    if kept:
+        (folder / RECEIPT).write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
+    elif (folder / RECEIPT).exists():
+        (folder / RECEIPT).unlink()
+    return result
+
+
+def build(folders, content_root=CONTENT, check=False):
+    """Make every pack whose recordings are in folders. Returns [Result]."""
+    manifests = load_manifests(content_root)
+    folders = [f for f in [*folders, COMMITTED_SOURCES] if f.is_dir()]
+    found = scan(folders, wanted_sources(manifests))
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None and not check:
+        raise PackError("FFmpeg is required to make the packs.")
+    fingerprints = load_fingerprints(manifests)
+    results = []
+    with tempfile.TemporaryDirectory(prefix="ki-packs-") as extracted:
+        unfound = {
+            digest: reference
+            for digest, reference in fingerprints.items()
+            if digest not in found and any(needs(folder, m, digest) for folder, m in manifests)
+        }
+        if unfound and ffmpeg is not None:
+            found.update(find_by_sound(folders, unfound, Path(extracted)))
+        for folder, manifest in manifests:
+            result = build_pack(folder, manifest, found, ffmpeg, check)
+            result.by_sound = {
+                d for d in fingerprints if d in {s["sha256"] for s in result.missing}
+            }
+            if result.status in ("made", "present", "partial") and not check:
+                copy_outputs(folder, manifest, content_root.parent, result)
+            results.append(result)
+    return results
+
+
+def needs(folder, manifest, digest):
+    """Whether a pack still needs a file made from the recording digest."""
+    return any(
+        entry["source"]["sha256"] == digest and not installed(folder, entry)
+        for entry in manifest["files"]
+    )
+
+
+def copy_outputs(folder, manifest, root, result):
+    """Copy pack files that another build reads from its own folder.
+
+    The N64 build may not read content/packs, so it takes its two announcer
+    calls from assets/generated/audio.
+    """
+    for copy in manifest.get("copies", ()):
+        if not (folder / copy["file"]).is_file():
+            continue
+        data = (folder / copy["file"]).read_bytes()
+        target = root / copy["to"]
+        if target.is_file() and target.read_bytes() == data:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged = target.with_name(f".{target.name}.tmp")
+        staged.write_bytes(data)
+        staged.replace(target)
+        result.notes.append(f"copied {copy['file']} to {copy['to']}")
+
+
+def describe(source, by_sound=False):
+    text = f"{source['name']} ({source['product']}"
+    if "album_track" in source:
+        text += f", cut from {source['album_track']!r}"
+    if by_sound:
+        return text + "; any rip of the track, in any format)"
+    return text + f"), SHA-256 {source['sha256']}"
+
+
+def report(results, where, out=sys.stdout):
+    """Print one summary per pack. where names the folders searched."""
+    for result in results:
+        found = result.total - len(result.missing)
+        if result.status == "present":
+            print(f"{result.pack}: in place", file=out)
+        elif result.status == "missing":
+            print(
+                f"{result.pack}: found {found} of {result.total} files in {where}; "
+                f"not made, so {result.fallback}. Missing:",
+                file=out,
+            )
+        elif result.missing:
+            verb = "can be made" if result.status == "ready" else "made"
+            print(
+                f"{result.pack}: found {found} of {result.total} files in {where}; {verb} "
+                f"without the rest, and where they would play, {result.fallback}. Missing:",
+                file=out,
+            )
+        else:
+            verb = "made" if result.status == "made" else "can be made"
+            print(
+                f"{result.pack}: found {found} of {result.total} files in {where}; {verb}", file=out
+            )
+        for source in result.missing:
+            print(f"  {describe(source, source['sha256'] in result.by_sound)}", file=out)
+        for note in result.notes:
+            print(f"  note: {note}", file=out)
+
+
+def list_sources(content_root=CONTENT, out=sys.stdout):
+    for _, manifest in load_manifests(content_root):
+        print(f"{manifest['pack']}:", file=out)
+        for key, text in manifest["products"].items():
+            print(f"  {key}: {text}", file=out)
+        for source in unique_sources(manifest):
+            print(f"    {source['sha256']}  {source['product']}  {source['name']}", file=out)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--source",
+        type=Path,
+        action="append",
+        help="a folder of recordings (default: the folders under sources/)",
+    )
+    parser.add_argument("--list", action="store_true", help="print the recordings each pack needs")
+    parser.add_argument("--check", action="store_true", help="only report what was found")
+    parser.add_argument("--content-root", type=Path, default=CONTENT)
+    args = parser.parse_args()
+    if args.list:
+        list_sources(args.content_root)
+        return
+    folders = [f.expanduser().resolve() for f in args.source or SOURCE_FOLDERS.values()]
+    for folder in args.source or ():
+        if not folder.is_dir():
+            parser.error(f"--source must be a folder: {folder}")
+    where = ", ".join(
+        str(f.relative_to(ROOT)) + "/" if f.is_relative_to(ROOT) else str(f) for f in folders
+    )
+    try:
+        results = build(folders, args.content_root.resolve(), args.check)
+    except PackError as error:
+        sys.exit(f"build_packs: {error}")
+    report(results, where)
+    if any(result.status == "missing" for result in results):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

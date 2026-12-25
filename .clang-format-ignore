@@ -1,0 +1,11 @@
+third_party/**
+platform/n64/third_party/**
+core/generated/**
+# RSP assembly
+platform/n64/src/arenas/flat/rsp_*.inc
+platform/n64/src/audio/audio_ifft_plan.inc
+platform/n64/src/audio/boxing_gym_native_audio.c
+platform/n64/src/audio/boxing_gym_native_audio_pages.h
+platform/n64/src/arenas/chicago_rooftop/chicago_rooftop_mesh.h
+# Generated logo data, committed as is
+platform/n64/assets/opening/**

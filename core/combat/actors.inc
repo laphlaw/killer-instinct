@@ -1,0 +1,1161 @@
+/* Interleaved actor callbacks: command windows, motion handoffs and boss lifecycle.
+ * Private implementation included by ../combat.c; do not compile separately. */
+
+#include "core/render/layered_ground.h"
+
+typedef struct {
+    KiCombatRuntime *runtime;
+    const KiCombatHooks *hooks;
+    KiInput *input;
+    unsigned guard_advanced, guard_finished_crouch, order_notice, landing_input, landing_crouch;
+    unsigned jump_before_direct;
+    KiAnimation prior_animation[2];
+    KiWorkingInputToken working[2]; /* Raw-mode02870..02088 lifetime per actor. */
+    unsigned raw_prepared, raw_completed;
+    uint16_t timeout_held[2], timeout_pressed[2];
+    unsigned timeout_input;
+} KiCombatActorContext;
+
+/* The game's motion input from an arcade word; opposite directions cancel. */
+static KiInput raw_input_view(uint32_t word) {
+    unsigned held = word & 0xffffu, pressed = word >> 16;
+    return (KiInput){.direction = (int8_t)(!!(held & 512) - !!(held & 256)),
+                     .up = !!(held & 64),
+                     .down = !!(held & 128),
+                     .attacks = (uint8_t)(held & 63),
+                     .pressed_attacks = (uint8_t)(pressed & 63),
+                     .pressed_up = !!(pressed & 64)};
+}
+
+/* 02870..02990 at this actor's entry, after earlier actors' writes. A reached
+ * absent gate (MISSING) writes nothing and keeps the published word. */
+static KiWorkingInputToken working_admit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
+                                         unsigned player) {
+    KiWorkingInputGates gates = hooks->working_gates(hooks->context, player);
+    return ki_combat_input_admit_raw(&runtime->input, hooks->working_input14, player, &gates);
+}
+
+/* 02870..02990: this actor's working input, or the input the timeout clears. */
+static bool actor_working_input(KiCombatActorContext *actor_context, KiCombatRuntime *runtime,
+                                const KiCombatHooks *hooks, unsigned player) {
+    if (hooks && hooks->working_gates && hooks->working_input14) {
+        KiWorkingInputToken *token = &actor_context->working[player];
+        *token = working_admit(runtime, hooks, player);
+        if (hooks->raw_actors && (hooks->raw_actors->slots & (1u << player)) &&
+            token->selection.disposition == KI_WORKING_MISSING) {
+            hooks->raw_actors->results[player] =
+                (KiRawActorPhaseResult){.status = KI_RAW_ACTOR_UNSUPPORTED,
+                                        .source_address = token->selection.decision_address};
+            return false;
+        }
+        if (token->phase == KI_WORKING_PHASE_ADMITTED) {
+            /* Native freeze returns before actor callbacks; this actor's7aec is0. */
+            (void)ki_combat_input_freeze_gate_raw(token, 0);
+            if (token->selection.disposition == KI_WORKING_REPLACE) {
+                actor_context->input[player] = raw_input_view(token->selection.replacement_word);
+            }
+        }
+    } else if (hooks && hooks->match_clock && !*hooks->match_clock &&
+               (hooks->finishing_locks ? hooks->finishing_locks[0] : runtime->finishing.type) !=
+                   90) {
+        /* 0289c–02990 clears this actor's working input, after history sampling.
+         * A pending move remains owned by the actor and can reopen the clock. */
+        actor_context->timeout_input |= 1u << player;
+        actor_context->timeout_held[player] = runtime->input.held[player];
+        actor_context->timeout_pressed[player] = runtime->input.pressed[player];
+        runtime->input.held[player] = runtime->input.pressed[player] =
+            runtime->input.released[player] = 0;
+        actor_context->input[player] = (KiInput){0};
+    }
+    return true;
+}
+
+static void actor_tick_counters(KiCombatActorContext *actor_context, KiCombatRuntime *runtime,
+                                const KiCombatHooks *hooks, KiSimulation *simulation,
+                                unsigned player) {
+    /* 02b88–02bec: decrement before action entry/physics; even values (including
+     * zero) copy the current pose into the first free shared actor slot. */
+    KiActorCommands *commands = &runtime->commands[player];
+    if (commands->afterimage && !(--commands->afterimage & 1) && hooks && hooks->afterimage) {
+        hooks->afterimage(hooks->context, simulation, player);
+    }
+    /* 02BF0..02C00: signedLH nonzero, decrement then low16 SH. Negative
+     * raw values decrement too; this is distinct from saturating A5 below. */
+    if (runtime->floor_refresh[player]) {
+        --runtime->floor_refresh[player];
+    }
+    if (runtime->commands[player].invulnerability) {
+        --runtime->commands[player].invulnerability; /* 02ba4 precedes lifecycle writes. */
+    }
+    if (finishing_input_locked(runtime)) {
+        actor_context->input[player] = (KiInput){0};
+        runtime->input.released[player] = 0;
+        simulation->fighters[player].forced_control = true;
+        simulation->fighters[player].forced_direction = 0;
+    }
+}
+
+static void actor_tick_holds(KiCombatRuntime *runtime, KiCombatState *state, KiFighter *fighter,
+                             unsigned player, bool raw_actor) {
+    /* 02d3c-02d6c: consume command metadata in actor order, after P1 may
+     * have written P2's continuation hold this tick (03834). */
+    if (!raw_actor && fighter->boundary_hold) {
+        --fighter->boundary_hold; /* 02c90–02ca0, paused with actor updates. */
+    }
+    if (!raw_actor && runtime->jump_gate[player]) {
+        --runtime->jump_gate[player]; /* 02CA4..02CB4: unsigned byte after DE. */
+    }
+    /* For raw actors, +A5/DD/DE/46/F4 already ran in prepare_actor, before
+     * score and the life checks. Other actors keep the older order. */
+    /* Tick this actor after earlier actors have executed opponent writes. */
+    if (!raw_actor && fighter->recovery_protection > 0) {
+        fighter->recovery_protection -= 2;
+        if (fighter->recovery_protection < 0) {
+            fighter->recovery_protection = 0;
+        }
+    }
+    /* 0x88002d14: deferred reaction entry clears the old attack pool and
+     * horizontal action velocity, then consumes its one-tick flag. */
+    if (state->flags & 32) {
+        for (unsigned i = 0; i < 32; ++i) {
+            if (runtime->attacks[i].owner == player) {
+                runtime->attacks[i].life = 0;
+            }
+        }
+        runtime->commands[player].attack_class = runtime->commands[player].priority = 0;
+        state->flags &= ~32u;
+        state->hit_life = 0;
+        state->hurt = 0;
+        fighter->velocity_x_q8 = 0;
+    }
+}
+
+static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simulation,
+                                  unsigned player, const KiInput *input) {
+    KiGuardState *guard = &runtime->guards[player];
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    /* 0x88003474: a buffered button may redirect the next actor tick, even
+     * after release. Up inhibits it; down must agree with the action stance. */
+    KiCancelState *cancel = &runtime->cancels[player];
+    bool redirect = false;
+    if (state->active && (cancel->mask & 0x8000)) {
+        /* 033e0–03470: signed masks test retained separation, then projected
+         * facing. 03428 subtracts own standing radius from the first remainder. */
+        static const unsigned radius[KI_CHARACTER_COUNT] = {30, 36, 36, 25, 26, 29,
+                                                            28, 30, 40, 29, 34};
+        unsigned threshold = runtime->round_ticks >= 33 ? 256 : cancel->mask & 0x7fff;
+        const KiFighter *other = &simulation->fighters[1 - player];
+        bool behind = fighter->facing > 0 ? other->screen_x < fighter->screen_x
+                                          : other->screen_x >= fighter->screen_x;
+        /* Eyedol's combo headbutt can push a grounded opponent ahead of
+         * its short strike threshold indefinitely. Give all three rushes
+         * a bounded approach before taking their registered strike branch. */
+        redirect =
+            (simulation->separation_distance_q8 >> 8) <
+                (int)(threshold + radius[fighter->character]) ||
+            behind ||
+            (state->age >= 90 && (cancel->script == 0x8807ccd4u || cancel->script == 0x8807cd74u));
+    } else if (state->active && (cancel->mask & cancel->pressed) && !input->up &&
+               (input->down == !!(state->flags & 1))) {
+        redirect = true;
+    }
+    if (redirect) {
+        state->script = cancel->script;
+        state->timer_q8 = 0;
+        cancel->mask = cancel->pressed = 0;
+        guard->block_script = 0;
+        return true;
+    }
+    return false;
+}
+
+/* 0x880034c0: a registered block branch interrupts the frame timer on
+ * the next actor tick, provided its originating group is still selected. */
+static bool actor_block_branch(KiCombatState *state, KiGuardState *guard) {
+    if (guard->block_script && (state->flags & 192) == 64 && state->group == guard->block_group) {
+        state->script = guard->block_script;
+        state->timer_q8 = 0;
+        guard->block_script = 0;
+        return true;
+    }
+    return false;
+}
+
+/* 03554: BF is tested after registered branches/landing, before new controls.
+ * Opcode53 wrote it during the preceding actor update, never dispatch inline. */
+static bool actor_queued_action(KiCombatActorContext *actor_context, KiCombatRuntime *runtime,
+                                const KiCombatHooks *hooks, KiSimulation *simulation,
+                                unsigned player, const KiInput *input) {
+    KiActorCommands *commands = &runtime->commands[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    if (commands->queued_action) {
+        /* 0330c–033dc runs before the queued action at 03554. A jump on
+         * this tick retains its impulse when the copied ender replaces it. */
+        if (!fighter->shadow_height_q8 && (fighter->action_mask & 64) && input->up &&
+            !fighter->forced_control && !runtime->jump_gate[player] &&
+            runtime->vitals[player].life_q8 && (uint8_t)runtime->round_ticks < 33 &&
+            fighter->character != KI_CHARACTER_EYEDOL) {
+            actor_context->jump_before_direct |= 1u << player;
+            return true;
+        }
+        unsigned action = commands->queued_action;
+        commands->queued_action = 0;
+        select_action(runtime, hooks, simulation, player, action, 0);
+        return true;
+    }
+    return false;
+}
+
+static void actor_landing_jump(KiCombatRuntime *runtime, KiSimulation *simulation, unsigned player,
+                               const KiInput *input, bool revived) {
+    KiGuardState *guard = &runtime->guards[player];
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    if (guard->ticks) {
+        --guard->ticks;
+    }
+    if (!guard->ticks) {
+        guard->source = guard->kind = guard->held_source = 0;
+    }
+    /* 0330c–033c4 tests held Up against actor50 before advancing the landing
+     * VM. Once the landing script restores bit 6, the next jump replaces it. */
+    if (state->active && state->flags == 4 && !state->reaction && !guard->active &&
+        fighter->animation == KI_ANIM_LANDING && input->up && (fighter->action_mask & 64) &&
+        !revived && !fighter->forced_control && !runtime->vitals[player].defeated &&
+        runtime->vitals[player].life_q8 && (uint8_t)runtime->round_ticks < 33 &&
+        !runtime->jump_gate[player] && !fighter->ground_drop_q8 &&
+        fighter->elevation_q8 == ki_simulation_ground(simulation, player)) {
+        state->active = 0;
+        state->script = 0;
+        state->timer_q8 = 0;
+        fighter->combat_lock = false;
+        fighter->action_visual = false;
+        fighter->motion_controls = true;
+    }
+}
+
+static bool actor_free_jump(KiCombatRuntime *runtime, KiSimulation *simulation, unsigned player,
+                            const KiInput *input) {
+    KiActorCommands *commands = &runtime->commands[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    bool eyedol = fighter->character == KI_CHARACTER_EYEDOL;
+    /* Canyon can move the floor between the previous actor pass and this
+     * one. A zero +98 still means grounded for Eyedol's scripted jump. */
+    bool eyedol_grounded = eyedol && !fighter->shadow_height_q8;
+    /* 03320–033b4 starts an allowed free jump before 0363c guard selection.
+     * Keep simulation's pending jump eligible instead of locking it in guard. */
+    /* Original08754 clamps any grounded nonpositive velocity to-1536 before03320.
+     * The regular profiles never start a free jump with zero table velocity. */
+    if (eyedol_grounded && fighter->velocity_y_q8 <= 0) {
+        fighter->velocity_y_q8 = -1536;
+    }
+    bool free_jump = (input->up || input->pressed_up) && (fighter->action_mask & 64) &&
+                     !fighter->combat_lock && fighter->motion_controls && !fighter->airborne &&
+                     (eyedol ? eyedol_grounded
+                             : fighter->elevation_q8 == ki_simulation_ground(simulation, player));
+    /* Original03320/033b4: Eyedol's zero-velocity jump table dispatches
+     * actions22/15/23 through063fc; it does not enter the regular free-jump VM.
+     * Preserve F6 and omit painter insertion, as that entry does. */
+    if (free_jump && eyedol && !fighter->forced_control && !runtime->vitals[player].defeated) {
+        unsigned variant = input->direction == 0 ? 0 : input->direction == fighter->facing ? 1 : 2;
+        uint16_t action_tick = commands->action_tick;
+        fighter->velocity_x_q8 = fighter->velocity_y_q8 = fighter->gravity = 0;
+        select_action(runtime, NULL, simulation, player,
+                      variant == 0   ? 22
+                      : variant == 1 ? 15
+                                     : 23,
+                      0);
+        commands->action_tick = action_tick;
+        fighter->motion_controls = false;
+        fighter->action_mask = fighter->command_mask = 63; /* 033bc–033c4 follows063fc. */
+    }
+    return free_jump;
+}
+
+static bool actor_guard_select(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
+                               KiSimulation *simulation, unsigned player, const KiInput *input,
+                               bool free_jump) {
+    KiGuardState *guard = &runtime->guards[player];
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    bool orbit_source = false;
+    if (hooks && hooks->effects && guard->source >= 3 && guard->source <= 32) {
+        const KiEffect *source = &hooks->effects->actors[guard->source - 1];
+        orbit_source = source->type == 18 && source->kind == 20;
+    } /* 03620–03634 */
+    if (!orbit_source && !free_jump && !fighter->forced_control &&
+        !runtime->vitals[player].defeated &&
+        (!state->active || guard->active || fighter->guard_interrupt) && guard->source &&
+        guard->kind < 11 && input->direction == -fighter->facing && fighter->velocity_y_q8 <= 0 &&
+        fighter->shadow_height_q8 < 3072) {
+        unsigned id = guard_selection[fighter->character][guard->kind * 2 + input->down];
+        if (id != guard->selection && id < 10) {
+            const uint8_t *d = guard_defs[fighter->character][id];
+            unsigned hits = state->hits;
+            runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
+            runtime->commands[player].previous_reaction = runtime->commands[player].hit_action =
+                runtime->commands[player].action = runtime->commands[player].pending =
+                    runtime->commands[player].links = 0;
+            runtime->commands[player].attack = runtime->commands[player].defense =
+                runtime->commands[player].attack_class = 0;
+            guard->selection = id;
+            guard->guard_class = d[7];
+            guard->active = 1;
+            *state = (KiCombatState){
+                .script = read_le32(d), .group = d[4], .flags = d[6], .active = 1, .hits = hits};
+            fighter->walk_phase_q8 = 0;
+            fighter->push_notice = 0;
+            fighter->action_mask = fighter->command_mask = input->down ? 127 : 255;
+            fighter->combat_lock = true;
+            fighter->action_visual = true;
+            fighter->crouching = (d[6] & 1) != 0;
+            /* 036c0 enters the guard VM after changing guard stance, bypassing
+             * 0377c attack selection for this input edge. */
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatRuntime *runtime,
+                                  const KiCombatHooks *hooks, KiSimulation *simulation,
+                                  unsigned player, const KiInput *input, bool revived) {
+    KiActorCommands *commands = &runtime->commands[player];
+    KiGuardState *guard = &runtime->guards[player];
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    /* 03294/032dc update height before 034f0 landing and 037e4 selection.
+     * Most selection can precede simulation, but a landing-boundary input must
+     * observe the landing masks/2E write and the new height in that order.
+     * A standing special can also cross zero without actor2E bit1. */
+    bool held_crouch = fighter->character != KI_CHARACTER_EYEDOL && state->active &&
+                       !state->reaction && !guard->active && !fighter->forced_control &&
+                       !runtime->vitals[player].defeated && (fighter->action_mask & 128) &&
+                       input->down &&
+                       !((runtime->input.pressed[player] & fighter->action_mask & 63) ||
+                         (runtime->input.released[player] & 63) || commands->pending);
+    bool landing_edge = (runtime->input.pressed[player] & 63) ||
+                        (runtime->input.released[player] & 63) || commands->pending;
+    if (!fighter->forced_control && !runtime->vitals[player].defeated &&
+        (landing_edge || held_crouch) &&
+        ((state->active && !state->reaction && state->air && fighter->reaction_landing) ||
+         fighter->animation == KI_ANIM_LANDING || fighter->shadow_height_q8 > 0)) {
+        int64_t velocity = (int64_t)fighter->velocity_y_q8 * 256 - fighter->gravity * 208;
+        int64_t next = fighter->elevation_q8 + ((velocity * 208) >> 16);
+        if (velocity <= 0 && next <= ki_simulation_ground(simulation, player) +
+                                         (fighter->reaction_landing ? 2048 : 0)) {
+            if (landing_edge) {
+                actor_context->landing_input |= 1u << player;
+            } else {
+                actor_context->landing_crouch |= 1u << player;
+            }
+            return false;
+        }
+    }
+    /* 037bc–03848: held Down selects action11 when mask80 opens,
+     * including a live landing VM. Attack/release/pending selection takes priority. */
+    if (held_crouch && !fighter->shadow_height_q8) {
+        fighter->reaction_landing = fighter->guard_interrupt = false;
+        if (!select_action(runtime, hooks, simulation, player, 11, 1)) {
+            return false;
+        }
+        fighter->animation = KI_ANIM_CROUCH;
+        fighter->motion_controls = false;
+    }
+    if (!revived && !fighter->forced_control && !runtime->vitals[player].defeated &&
+        !state->active &&
+        ((runtime->input.pressed[player] & fighter->action_mask & 63) ||
+         (runtime->input.released[player] & 63) || runtime->commands[player].pending)) {
+        if ((input->up || input->pressed_up) && !fighter->airborne && fighter->motion_controls) {
+            /* The arcade initializes jump velocity BEFORE choosing a normal. */
+            state->pending_attacks = input->pressed_attacks;
+        } else {
+            select_input_action(runtime, hooks, simulation, player,
+                                runtime->input.pressed[player] & 63,
+                                (fighter->shadow_height_q8 || fighter->velocity_y_q8 >= 385) ? 2
+                                : input->down                                                ? 1
+                                                                                             : 0,
+                                input);
+            if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) &&
+                runtime->players[player].error) {
+                return false;
+            }
+        }
+    }
+    /* Buffered script/blocked branches returned above; guard selection also
+     * precedes fresh attacks. Do not throw away inputs allowed during recovery. */
+    /* Idle selection above may already have dispatched this edge. Its new
+     * normal has age0 until advance; do not reinterpret the same release against
+     * its new flags and queue a duplicate pending command. Guard/reaction entry
+     * is independent of selection and still admits its permitted interrupts. */
+    if (state->active && (state->age || state->reaction || guard->active) &&
+        !fighter->forced_control && !runtime->vitals[player].defeated &&
+        ((runtime->input.pressed[player] & fighter->action_mask & 63) ||
+         (runtime->input.released[player] & 63) || commands->pending ||
+         fulgore_eye_laser_buffer_open(runtime, simulation, player))) {
+        select_input_action(runtime, hooks, simulation, player, runtime->input.pressed[player] & 63,
+                            (fighter->shadow_height_q8 || fighter->velocity_y_q8 >= 385) ? 2
+                            : input->down                                                ? 1
+                                                                                         : 0,
+                            input);
+        if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) &&
+            runtime->players[player].error) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void actor_advance_guard(KiCombatActorContext *actor_context, KiCombatRuntime *runtime,
+                                const KiCombatHooks *hooks, KiSimulation *simulation,
+                                unsigned player, const KiInput *input) {
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    if (runtime->guards[player].active) {
+        advance_fighter_script(runtime, hooks, simulation, player, input);
+        actor_context->guard_advanced |= 1u << player;
+        if (!state->active && fighter->crouching) {
+            actor_context->guard_finished_crouch |= 1u << player;
+            fighter->combat_lock = true;
+        }
+        if (state->active) {
+            fighter->action_group = state->group;
+            fighter->action_frame = state->frame;
+            fighter->action_glow = state->glow;
+            fighter->action_timer_q8 = state->timer_q8;
+        }
+    }
+}
+
+static void actor_before(void *context, KiSimulation *simulation, unsigned player) {
+    KiCombatActorContext *actor_context = context;
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiCombatHooks *hooks = actor_context->hooks;
+    if (hooks && runtime->players[player].error &&
+        (ki_combat_ai_hints_checked(hooks->ai_hints) ||
+         (hooks->raw_actors && (hooks->raw_actors->slots & (1u << player)) &&
+          vm_source_support_stop(runtime->players[player].error)))) {
+        return;
+    }
+    actor_context->prior_animation[player] = simulation->fighters[player].animation;
+    if (!actor_working_input(actor_context, runtime, hooks, player)) {
+        return;
+    }
+    bool raw_actor = hooks && hooks->raw_actors && (hooks->raw_actors->slots & (1u << player));
+    unsigned frame_clock = raw_actor ? hooks->raw_actors->frame_clock : simulation->tick;
+    if (hooks && hooks->effects &&
+        simulation->fighters[player].character == KI_CHARACTER_SABREWULF &&
+        !runtime->commands[player].morph_character && !(frame_clock & 31) &&
+        runtime->commands[player].orbit_count < 3) {
+        orbit_spawn(runtime, hooks->effects, simulation, player);
+    }
+    cinematic_advance(runtime, simulation, player);
+    uint16_t working_pressed = timer_working_pressed(runtime, hooks, player);
+    actor_tick_counters(actor_context, runtime, hooks, simulation, player);
+    bool revived =
+        prepare_actor(runtime, hooks, simulation, actor_context->input, player, working_pressed);
+    if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
+        return;
+    }
+    if (raw_actor && hooks->raw_actors->results[player].status == KI_RAW_ACTOR_UNSUPPORTED) {
+        return; /* Reached02C58 failure precedes DE/46/deferred reaction/physics. */
+    }
+    KiGuardState *guard = &runtime->guards[player];
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    const KiInput *input = &actor_context->input[player];
+    actor_tick_holds(runtime, state, fighter, player, raw_actor);
+    if (raw_actor) {
+        /* Physical motion must precede033E0/034F0/BF. Defer registered
+         * branches, guard/new controls and VM to the source phase hook. */
+        actor_context->raw_prepared |= 1u << player;
+        return;
+    }
+    if (actor_cancel_redirect(runtime, simulation, player, input) ||
+        actor_block_branch(state, guard) ||
+        actor_queued_action(actor_context, runtime, hooks, simulation, player, input)) {
+        return;
+    }
+    actor_landing_jump(runtime, simulation, player, input, revived);
+    bool free_jump = actor_free_jump(runtime, simulation, player, input);
+    if (!actor_guard_select(runtime, hooks, simulation, player, input, free_jump) &&
+        !actor_select_controls(actor_context, runtime, hooks, simulation, player, input, revived)) {
+        return;
+    }
+    actor_advance_guard(actor_context, runtime, hooks, simulation, player, input);
+    finishing_result_pose_begin(runtime, hooks, simulation, player);
+}
+
+static KiRawActorPhaseResult raw_actor_stop(KiRawActorPhaseResult result, uint32_t source,
+                                            uint32_t vm_error) {
+    result.status = KI_RAW_ACTOR_UNSUPPORTED;
+    result.source_address = vm_source_support_stop(vm_error) ? vm_error : source;
+    result.vm_error = vm_error;
+    return result;
+}
+
+/* The continuation at 03568 when +BF is zero. Returns 0 when it reaches the
+ * ordinary script; otherwise the arcade address of the first step that is
+ * not modelled. Uses the raw working input words, not KiInput. */
+static uint32_t raw_actor_guard_input(KiCombatRuntime *runtime, KiSimulation *simulation,
+                                      unsigned player) {
+    KiFighter *fighter = &simulation->fighters[player];
+    KiGuardState *guard = &runtime->guards[player];
+    KiActorCommands *commands = &runtime->commands[player];
+    uint8_t round = (uint8_t)runtime->round_ticks; /* 0356C LBU6228. */
+    uint32_t masks = (uint16_t)fighter->action_mask |
+                     ((uint32_t)(uint16_t)fighter->command_mask << 16); /* 03570 LW50. */
+    if (round >= 33) {
+        return 0;
+    }
+    uint8_t ticks = (uint8_t)guard->ticks;
+    if (ticks) {
+        guard->ticks = --ticks; /* 03594 SB, including the transition to0. */
+    }
+    if (!ticks) {
+        guard->source = guard->kind = guard->held_source = guard->ticks = 0; /* 03598 SW5C. */
+    }
+    bool guard_path = !commands->finish && fighter->guard_interrupt;
+    if (!guard_path) {
+        unsigned flags = (uint16_t)runtime->players[player].flags; /* 035B8 only when reached. */
+        guard_path = (flags & 8u) || !(flags & 6u);
+    }
+    if (guard_path && (uint8_t)guard->source) {
+        return 0x880035f0u; /* Reads the threat's +68; the game cannot answer it. */
+    }
+    if ((uint8_t)runtime->finishing.result_ticks == 190) {
+        return 0x880036e0u; /* First finishing-path dependency9F2C. */
+    }
+    uint32_t word = (uint16_t)runtime->input.held[player] |
+                    ((uint32_t)(uint16_t)runtime->input.pressed[player] << 16);
+    if (((word >> 16) & masks & 63u) || (runtime->input.released[player] & 63u)) {
+        return 0x88003814u; /* Source stance reads are represented; matcher call is not composed. */
+    }
+    if ((uint8_t)commands->pending) {
+        return 0x880037acu;
+    }
+    if (ki_character_original(fighter->character) == 11) {
+        return 0x88003814u;
+    }
+    if (word & masks & 128u) {
+        fighter->reaction_landing = fighter->guard_interrupt = false; /* 037E0 SB low2E. */
+        return 0x88003838u; /* Crouch setup is not part of this bounded continuation. */
+    }
+    return 0;
+}
+
+KiRawActorPhaseResult ki_combat_actor_phase_raw_state(KiCombatRuntime *runtime,
+                                                      const KiCombatHooks *hooks,
+                                                      KiSimulation *simulation, unsigned player,
+                                                      const KiInput *input, uint16_t frame_clock) {
+    KiRawActorPhaseResult result = {0};
+    if (!runtime || !simulation || !input || !hooks || !hooks->order || !hooks->ai_hints ||
+        !ki_combat_ai_hints_ready(hooks->ai_hints, true) || player >= 2 ||
+        simulation->fighters[player].character >= KI_CHARACTER_COUNT ||
+        (simulation->fighters[player].facing != -1 && simulation->fighters[player].facing != 1)) {
+        return raw_actor_stop(result, 0, 0);
+    }
+    KiCombatState *state = &runtime->players[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    KiCancelState *cancel = &runtime->cancels[player];
+    KiGuardState *guard = &runtime->guards[player];
+    if (state->error) {
+        return raw_actor_stop(
+            result, ki_combat_ai_hints_checked(hooks->ai_hints) ? state->error : 0x88006670u,
+            state->error);
+    }
+    if (!fighter->shadow_height_q8) {
+        /* 032F0..03308: a zero +9E calls 40F4, which writes nothing on flat
+         * stages 0 and 3. The SH of 20 comes before every jump check. */
+        /* Mountain Temple here includes every KI2 stage. */
+        if (simulation->stage != KI1_STAGE_BOXING_GYM &&
+            simulation->stage != KI1_STAGE_MOUNTAIN_TEMPLE) {
+            return raw_actor_stop(result, 0x880040f4u, 0);
+        }
+        runtime->floor_refresh[player] = 20;
+        /* 0330C..03334: +46 is read only when Up is held and +50 allows it.
+         * Up that is only pressed does not jump; the signed halfword's high
+         * bits are kept. */
+        if ((uint8_t)runtime->round_ticks < 33 &&
+            (runtime->input.held[player] & fighter->action_mask & 0x40u) &&
+            !runtime->jump_gate[player] && (uint16_t)runtime->vitals[player].life_q8) {
+            if (fighter->character != KI_CHARACTER_SABREWULF) {
+                return raw_actor_stop(result, 0x88003350u, 0);
+            }
+            if (player) {
+                return raw_actor_stop(result, 0x8800335cu, 0); /* Reads 0x8808BE68; not held. */
+            }
+            KiRawMotionResult jump = ki_combat_jump_raw_hooks_state(
+                runtime, hooks, simulation, player, (uint8_t)runtime->round_ticks,
+                runtime->jump_gate[player]);
+            if (jump.status == KI_RAW_MOTION_UNSUPPORTED_RANDOM ||
+                jump.status == KI_RAW_MOTION_STOPPED) {
+                return raw_actor_stop(result, jump.missing_frame, state->error);
+            }
+            if (jump.status != KI_RAW_MOTION_JUMP_STARTED) {
+                return raw_actor_stop(result, 0x88003350u, 0);
+            }
+        }
+    }
+    uint16_t mask = (uint16_t)cancel->mask;
+    if (mask & 0x8000u) {
+        return raw_actor_stop(result, 0x880033f0u, 0);
+    }
+    if ((mask & (uint16_t)cancel->pressed) &&
+        !((runtime->input.held[player] ^ ((state->flags & 1u) ? 0x80u : 0u)) & 0xc0u)) {
+        return raw_actor_stop(result, 0x880034a8u, 0);
+    }
+    if (guard->block_script && (state->flags & 0xc0u) == 0x40u &&
+        (uint8_t)state->group == (uint8_t)guard->block_group) {
+        return raw_actor_stop(result, 0x880034b0u, 0);
+    }
+    if (fighter->reaction_landing && fighter->shadow_height_q8 < 2049 &&
+        fighter->velocity_y_q8 <= 0) {
+        static const uint32_t landing[KI_CHARACTER_COUNT] = {
+            0x88047b94u, 0x8805f8ccu, 0x8806be54u, 0x88041778u, 0x88076df4u, 0x88053ae0u,
+            0x8805895cu, 0x880654acu, 0x88071764u, 0x8804d6ccu, 0x8807ca64u};
+        fighter->reaction_landing = false;
+        fighter->guard_interrupt = true; /* 03524 SH2 BEFORE05430. */
+        for (unsigned i = 0; i < 32; ++i) {
+            if (runtime->attacks[i].owner == player) {
+                runtime->attacks[i].life = 0;
+            }
+        }
+        cancel->mask = cancel->pressed = 0;
+        state->timer_q8 = 0;
+        guard->block_script = 0;
+        state->script = landing[fighter->character];
+        state->active = 1; /* Derived native script-presence bookkeeping, not actor2C. */
+        result.landed = true;
+        ++result.vm_calls;
+        advance_fighter_script_run(runtime, hooks, simulation, player, input, true, NULL,
+                                   &result.vm);
+        if (state->error) {
+            return raw_actor_stop(result, 0x8800354cu, state->error);
+        }
+    }
+    result.direct =
+        ki_combat_consume_direct_raw_state(runtime, hooks, simulation, player, frame_clock);
+    if (result.direct.status == KI_RAW_DIRECT_EMPTY) {
+        uint32_t stop = raw_actor_guard_input(runtime, simulation, player);
+        if (stop) {
+            return raw_actor_stop(result, stop, 0);
+        }
+    } else if (result.direct.status != KI_RAW_DIRECT_DISPATCHED) {
+        return raw_actor_stop(result, result.direct.source_address, state->error);
+    }
+    ++result.vm_calls;
+    advance_fighter_script_run(runtime, hooks, simulation, player, input, true, NULL, &result.vm);
+    if (state->error) {
+        return raw_actor_stop(result, 0x8800384cu, state->error);
+    }
+    result.status = KI_RAW_ACTOR_COMPLETE;
+    result.source_address = 0x88003854u;
+    return result;
+}
+
+static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simulation,
+                                              unsigned player, int32_t motion_ground) {
+    KiCombatActorContext *actor = context;
+    const KiCombatHooks *hooks = actor->hooks;
+    if (!hooks || !hooks->raw_actors || !(hooks->raw_actors->slots & (1u << player))) {
+        KiFighter *fighter = &simulation->fighters[player];
+        const unsigned stage = simulation->stage;
+        /* Mountain Temple here includes every KI2 stage. */
+        if ((stage == KI1_STAGE_BOXING_GYM || stage == KI1_STAGE_MOUNTAIN_TEMPLE ||
+             stage == KI1_STAGE_CANYON) &&
+            !fighter->ground_drop_q8 && fighter->elevation_q8 == motion_ground) {
+            /* 032f0–03308: refresh actor9e after a grounded motion step.
+             * On Canyon, expired contacts load the springs before mesh physics. */
+            if (stage == KI1_STAGE_CANYON && !actor->runtime->floor_refresh[player]) {
+                ki_canyon_ground_contact(fighter->x_q8, simulation->stage_mesh.node);
+            }
+            actor->runtime->floor_refresh[player] = 20;
+        }
+        if (actor->jump_before_direct & (1u << player)) {
+            KiActorCommands *commands = &actor->runtime->commands[player];
+            if (fighter->elevation_q8 == motion_ground && !fighter->ground_drop_q8) {
+                ki_simulation_jump_impulse(simulation, player, actor->input[player].direction);
+            }
+            unsigned action = commands->queued_action;
+            commands->queued_action = 0;
+            select_action(actor->runtime, hooks, simulation, player, action, 0);
+        }
+        return KI_ACTOR_PHASE_CONTINUE;
+    }
+    KiRawActorPhaseResult *result = &hooks->raw_actors->results[player];
+    KiFighter *fighter = &simulation->fighters[player];
+    int64_t height = (int64_t)fighter->elevation_q8 - motion_ground;
+    /* Mountain Temple here includes every KI2 stage. */
+    if (!(actor->raw_prepared & (1u << player)) ||
+        (simulation->stage != KI1_STAGE_BOXING_GYM &&
+         simulation->stage != KI1_STAGE_MOUNTAIN_TEMPLE) ||
+        fighter->ground_drop_q8 || height < INT32_MIN || height > INT32_MAX) {
+        *result = raw_actor_stop((KiRawActorPhaseResult){0}, 0x88008754u, 0);
+        return KI_ACTOR_PHASE_STOP;
+    }
+    fighter->shadow_height_q8 = (int32_t)height;
+    /* The game's actor code normally sets airborne later; HANDLED skips that
+     * code, so set it here the same way, regardless of +2C or the old value. */
+    fighter->airborne = fighter->elevation_q8 > motion_ground || fighter->animation == KI_ANIM_JUMP;
+    *result =
+        ki_combat_actor_phase_raw_state(actor->runtime, hooks, simulation, player,
+                                        &actor->input[player], hooks->raw_actors->frame_clock);
+    if (result->status != KI_RAW_ACTOR_COMPLETE) {
+        return KI_ACTOR_PHASE_STOP;
+    }
+    actor->raw_completed |= 1u << player;
+    return KI_ACTOR_PHASE_HANDLED;
+}
+
+/* 03884–03900 follows the VM for ordinary, guard and guard-exit paths. */
+static void cinder_accelerate(KiFighter *fighter, const KiCombatState *state, int direction) {
+    if (fighter->character != KI_CHARACTER_CINDER) {
+        return;
+    }
+    unsigned flags = state->active                           ? state->flags
+                     : fighter->animation == KI_ANIM_JUMP    ? 2
+                     : fighter->animation == KI_ANIM_LANDING ? 4
+                     : fighter->crouching                    ? 1
+                                                             : 0;
+    if (!(flags & 4)) {
+        fighter->velocity_x_q8 =
+            int_max(-1024, int_min(1024, fighter->velocity_x_q8 + 32 * direction));
+    }
+}
+
+static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                               unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    KiFighter *fighter = &simulation->fighters[player];
+    KiActorCommands *commands = &runtime->commands[player];
+    if (fighter->animation == KI_ANIM_CROUCH &&
+        actor_context->prior_animation[player] != KI_ANIM_CROUCH &&
+        !(actor_context->guard_finished_crouch & (1u << player))) {
+        /* Guard return preserves F6; only fresh crouch selects through03838. */
+        commands->action_tick =
+            (uint16_t)(simulation->tick + 222); /* Crouch action11 enters 03838/03848. */
+        if (!runtime->players[player].active) {
+            /* Fresh free crouch also takes the 063fc descriptor publication. */
+            runtime->players[player].flags = action_defs[fighter->character][11].flags;
+            runtime->players[player].script = crouch_free_scripts[fighter->character];
+        }
+    }
+    if (!runtime->players[player].active && fighter->animation == KI_ANIM_CROUCH) {
+        /* Every free crouch script tick reapplies mask 127. A return from a
+         * reaction or guard also replays its opcode 41(0), unlike a fresh
+         * crouch. This comes after command selection and can overwrite an
+         * earlier opcode 57. */
+        fighter->action_mask = fighter->command_mask = 127;
+        if (runtime->players[player].script == crouch_return_scripts[fighter->character]) {
+            runtime->players[player].flags = 1;
+            runtime->players[player].hurt = 2;
+            runtime->players[player].command_gate = 0;
+            fighter->reaction_landing = false;
+            fighter->guard_interrupt = false;
+            commands->attack = 0;
+        }
+    }
+}
+
+static void actor_jump_entry(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                             unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    KiFighter *fighter = &simulation->fighters[player];
+    KiActorCommands *commands = &runtime->commands[player];
+    if (fighter->animation == KI_ANIM_JUMP &&
+        actor_context->prior_animation[player] != KI_ANIM_JUMP) {
+        /* 033b4 calls 063fc with the jump-table action, without writing F6. */
+        commands->action = fighter->character == 9   ? 27 + fighter->motion_variant
+                           : fighter->character == 8 ? 26
+                           : (fighter->character == 6 || fighter->character == 7) ? 13
+                           : fighter->character == 5      ? 22 + fighter->motion_variant
+                           : fighter->character == 4      ? 6 + fighter->motion_variant
+                           : fighter->character == 2      ? 12
+                           : fighter->character == 1      ? 26
+                           : fighter->motion_variant == 0 ? 13
+                           : fighter->motion_variant == 1 ? 0
+                                                          : 1;
+        if (!runtime->players[player].active) {
+            /* 063fc/06558 publishes the selected jump descriptor's actor2c. */
+            runtime->players[player].flags =
+                action_defs[fighter->character][commands->action].flags;
+        }
+        commands->priority = commands->attack_class = commands->combo = commands->pending =
+            commands->links = commands->defense = 0;
+        runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
+    }
+}
+
+static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                                unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiCombatHooks *hooks = actor_context->hooks;
+    const KiInput *input = actor_context->input;
+    KiFighter *fighter = &simulation->fighters[player];
+    KiActorCommands *commands = &runtime->commands[player];
+    if (fighter->animation == KI_ANIM_LANDING &&
+        actor_context->prior_animation[player] != KI_ANIM_LANDING) {
+        if (!runtime->players[player].active) {
+            /* The free landing root publishes actor2c=4 before input selection. */
+            runtime->players[player].flags = 4;
+        }
+        /* 03520 calls05430 before either normal or special landing VM. */
+        for (unsigned i = 0; i < 32; ++i) {
+            if (runtime->attacks[i].owner == player) {
+                runtime->attacks[i].life = 0;
+            }
+        }
+        runtime->players[player].hit_life = 0;
+        commands->attack = 0;
+        if ((!runtime->players[player].active &&
+             actor_context->prior_animation[player] == KI_ANIM_JUMP) ||
+            runtime->players[player].reaction ||
+            (runtime->players[player].air && !(runtime->players[player].flags & 192))) {
+            /* Free motion, reactions and missed air normals take the sound prefix.
+             * A connected normal takes opcode24 past selector106 in the original.
+             * 33c40 -> TJ47ba4/Fulgore5f8e4/Sabre6be64 emits selector106. */
+            static const uint32_t landing_sound[] = {0x88047ba4, 0x8805f8e4, 0x8806be64, 0x8804178c,
+                                                     0x88076e04, 0x88053af4, 0x8805896c, 0x880654ac,
+                                                     0x88071774, 0x8804d6dc, 0x8807ca64};
+            emit_sound(runtime, hooks, simulation->tick + 1, fighter->character, player, 106, false,
+                       landing_sound[fighter->character]);
+        }
+        if (runtime->players[player].active && !runtime->players[player].reaction &&
+            (!runtime->players[player].air || fighter->character == KI_CHARACTER_JAGO ||
+             fighter->character == KI_CHARACTER_ORCHID ||
+             fighter->character == KI_CHARACTER_THUNDER ||
+             fighter->character == KI_CHARACTER_GLACIUS ||
+             fighter->character == KI_CHARACTER_CINDER ||
+             fighter->character == KI_CHARACTER_RIPTOR ||
+             fighter->character == KI_CHARACTER_SPINAL)) {
+            /* 034f0–03550 accepts actor2E bit1 for specials as well as reactions.
+             * Redirect to the character landing script without action-setup cleanup. */
+            /* 33c40 points to the branch prefix: blocked landings have a
+             * longer recovery. Preserve flags until op42/op24 select that path. */
+            static const uint32_t landing[] = {0x88047b94, 0x8805f8cc, 0x8806be54, 0x88041778,
+                                               0x88076df4, 0x88053ae0, 0x8805895c, 0x880654ac,
+                                               0x88071764, 0x8804d6cc, 0x8807ca64};
+            runtime->players[player].script = landing[fighter->character];
+            runtime->players[player].timer_q8 = 0;
+            runtime->players[player].air = 0;
+            runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
+            runtime->guards[player].block_script = 0;
+            fighter->combat_lock = true;
+            fighter->action_visual = true;
+            for (unsigned i = 0; i < 32; ++i) {
+                if (runtime->attacks[i].owner == player) {
+                    runtime->attacks[i].life = 0;
+                }
+            }
+            advance_fighter_script(runtime, hooks, simulation, player,
+                                   &input[player]); /* 0354c precedes ordinary0384c advance. */
+        }
+        /* Free-motion landing mirrors original script hurt1 (TJ47bb0,
+         * Fulgore5f8f4, Sabre6be76), including same-tick reaction retention. */
+        if (!runtime->players[player].active || runtime->players[player].reaction) {
+            runtime->players[player].hurt = 1;
+        }
+    }
+}
+
+static void actor_landing_exit(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                               unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    KiFighter *fighter = &simulation->fighters[player];
+    KiActorCommands *commands = &runtime->commands[player];
+    if (actor_context->prior_animation[player] == KI_ANIM_LANDING &&
+        fighter->animation != KI_ANIM_LANDING && !runtime->players[player].active) {
+        runtime->players[player].hurt = fighter->crouching ? 2 : 0;
+    }
+    if (actor_context->prior_animation[player] == KI_ANIM_LANDING &&
+        fighter->animation < KI_ANIM_CROUCH && !runtime->players[player].active) {
+        /* Landing opcode0 enters 066f8 and clears these retained command fields. */
+        commands->priority = commands->attack_class = commands->combo = commands->pending =
+            commands->links = commands->attack = commands->defense = 0;
+    }
+    if (!runtime->players[player].active &&
+        simulation->fighters[player].animation < KI_ANIM_CROUCH) {
+        runtime->guards[player].selection = runtime->guards[player].guard_class = 0;
+    }
+}
+
+static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                                     unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiCombatHooks *hooks = actor_context->hooks;
+    const KiInput *input = actor_context->input;
+    KiFighter *fighter = &simulation->fighters[player];
+    if ((actor_context->landing_crouch & (1u << player)) && !fighter->shadow_height_q8 &&
+        (fighter->action_mask & 128)) {
+        /* 032dc clamps the last positive height before 037bc tests held Down.
+         * Selecting against the previous height delays an open landing VM by one
+         * tick (Fulgore103: 242q8 -> 0). Preserve attack/release priority above. */
+        fighter->reaction_landing = fighter->guard_interrupt = false;
+        if (!select_action(runtime, hooks, simulation, player, 11, 1)) {
+            return false;
+        }
+        fighter->animation = KI_ANIM_CROUCH;
+        fighter->motion_controls = false;
+    }
+    if (actor_context->landing_input & (1u << player)) {
+        /* The free landing has started; stop the old air script before
+         * selecting on this edge, by its connection and current height. */
+        if (runtime->players[player].active && runtime->players[player].air &&
+            fighter->animation == KI_ANIM_LANDING) {
+            advance_fighter_script(runtime, hooks, simulation, player, &input[player]);
+        }
+        select_input_action(runtime, hooks, simulation, player, runtime->input.pressed[player] & 63,
+                            (fighter->shadow_height_q8 || fighter->velocity_y_q8 >= 385) ? 2
+                            : input[player].down                                         ? 1
+                                                                                         : 0,
+                            &input[player]);
+        if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) &&
+            runtime->players[player].error) {
+            return false;
+        }
+    }
+    if (runtime->players[player].reaction && !simulation->fighters[player].reaction_lock) {
+        runtime->players[player].active = 0;
+        runtime->players[player].reaction = 0;
+        if (fighter->animation != KI_ANIM_LANDING) {
+            runtime->players[player].hurt = 0;
+        }
+        runtime->vitals[player].chain_hits = 0;
+    }
+    if (runtime->players[player].pending_attacks) {
+        select_input_action(runtime, hooks, simulation, player,
+                            runtime->players[player].pending_attacks,
+                            simulation->fighters[player].airborne ? 2
+                            : input[player].down                  ? 1
+                                                                  : 0,
+                            &input[player]);
+        if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) &&
+            runtime->players[player].error) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* The actor's own phase, which a completed raw actor has already run. */
+static bool actor_action_phase(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                               unsigned player, unsigned *was_active) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiCombatHooks *hooks = actor_context->hooks;
+    const KiInput *input = actor_context->input;
+    KiFighter *fighter = &simulation->fighters[player];
+    actor_crouch_entry(actor_context, simulation, player);
+    actor_jump_entry(actor_context, simulation, player);
+    actor_landing_entry(actor_context, simulation, player);
+    actor_landing_exit(actor_context, simulation, player);
+    if (actor_context->guard_advanced & (1u << player)) {
+        if (actor_context->guard_finished_crouch & (1u << player)) {
+            /* 039e8–03ae0 still processes held direction on the guard exit tick;
+             * skip only the second crouch pose advance, not input phase/+3A. */
+            ki_simulation_crouch_input(fighter, input[player].direction);
+            fighter->combat_lock = false;
+        }
+        cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
+        return false;
+    }
+    if (!actor_deferred_selection(actor_context, simulation, player)) {
+        return false;
+    }
+    *was_active = runtime->players[player].active;
+    advance_fighter_script(runtime, hooks, simulation, player, &input[player]);
+    if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
+        return false;
+    }
+    return true;
+}
+
+static void actor_idle_entry(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                             unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiCombatHooks *hooks = actor_context->hooks;
+    KiFighter *fighter = &simulation->fighters[player];
+    KiActorCommands *commands = &runtime->commands[player];
+    /* 0x88003904 -> 0x88003ae4: flag2 precedes flag4 and moves after script. */
+    unsigned idle_entry = !runtime->players[player].active && hooks && hooks->idle_entry
+                              ? hooks->idle_entry(hooks->context, player, fighter)
+                              : 0;
+    if (idle_entry) {
+        /* 06678 PC0 and idle-script end both enter066f8 before free movement.
+         * Walking clears PC again, so its next VM tick replays these writes. */
+        KiCombatState *state = &runtime->players[player];
+        if (idle_entry & 2) {
+            fighter->recovery_protection = 0; /* 066f4, skipped by PC0 entry. */
+        }
+        fighter->motion_controls = true;
+        fighter->action_mask = fighter->command_mask = 255;
+        fighter->reaction_landing = false;
+        fighter->guard_interrupt = false;
+        fighter->velocity_x_q8 = 0;
+        fighter->gravity = 96;
+        state->flags = 0;
+        state->hurt = 0;
+        state->glow = 0;
+        state->command_gate = 0;
+        commands->pending = commands->priority = commands->attack_class = commands->combo =
+            commands->links = 0;
+        commands->attack = commands->defense = 0;
+        runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
+    }
+}
+
+static void actor_motion_tail(KiCombatActorContext *actor_context, KiSimulation *simulation,
+                              unsigned player) {
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiInput *input = actor_context->input;
+    KiFighter *fighter = &simulation->fighters[player];
+    /* 03884–03900: Cinder alone accelerates input velocity after VM/idle
+     * cleanup, except flag4. Free airborne movement must consume this new value. */
+    cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
+    if ((runtime->players[player].active && (runtime->players[player].flags & 2)) ||
+        (fighter->character == KI_CHARACTER_CINDER && fighter->animation == KI_ANIM_JUMP &&
+         !fighter->combat_lock)) {
+        int32_t motion = fighter->velocity_x_q8;
+        /* 03ae4–03b80 consumes relative velocity along retained actor74.
+         * While an Ultra overlaps or crosses, sprite facing can lag that axis. */
+        if (!ki_simulation_world_axes(simulation) && runtime->announcer.ultra_mode &&
+            fighter->motion_axis_x * fighter->facing * (player ? -1 : 1) < 0) {
+            motion = -motion;
+        }
+        ki_simulation_move(simulation, player,
+                           (motion * (fighter->motion_rate ? fighter->motion_rate : 208)) >> 8);
+        ki_simulation_clip_viewport(simulation, player);
+    }
+}
+
+static void actor_after_action(void *context, KiSimulation *simulation, unsigned player) {
+    KiCombatActorContext *actor_context = context;
+    KiCombatRuntime *runtime = actor_context->runtime;
+    const KiCombatHooks *hooks = actor_context->hooks;
+    const KiInput *input = actor_context->input;
+    if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
+        return;
+    }
+    unsigned was_active = 0;
+    if (!(actor_context->raw_completed & (1u << player)) &&
+        !actor_action_phase(actor_context, simulation, player, &was_active)) {
+        return;
+    }
+    actor_idle_entry(actor_context, simulation, player);
+    actor_motion_tail(actor_context, simulation, player);
+    if (!(actor_context->raw_completed & (1u << player)) && was_active &&
+        !runtime->players[player].active) {
+        KiFighter *fighter = &simulation->fighters[player];
+        if (fighter->forced_control && fighter->forced_direction) {
+            ki_simulation_round_retreat(simulation, player);
+        }
+        /* 039f0–03a4c selects held movement OR passive push once after recovery.
+         * Guards finish before simulation and already take its normal movement path. */
+        else if (fighter->animation < KI_ANIM_JUMP) {
+            /* A standing VM can finish with residual height; flags now permit
+             * the same input/passive-push phase as other idle/crouch returns. */
+            /* 03904 falls through to039e8 after a crouching reaction finishes
+             * through06830. Crouch skips the walking pose, not input phase/+3A. */
+            if (fighter->crouching) {
+                ki_simulation_crouch_input(fighter,
+                                           fighter->forced_control ? 0 : input[player].direction);
+            } else {
+                ki_simulation_resume_walk(simulation, player,
+                                          fighter->forced_control ? 0 : input[player].direction);
+            }
+        }
+    }
+}
+
+/* 03cf0/0ab14: destruction advances on its actor pass, never by rendering. */
+static void boss_death_tick(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
+                            KiSimulation *simulation, unsigned player) {
+    unsigned n = runtime->boss_death_ticks;
+    KiFighter *fighter = &simulation->fighters[player];
+    if (n <= 160 && (n & 15) == 2) {
+        runtime->finishing.flash = 28;
+        ki_simulation_shake(simulation, 6);
+        emit_sound(runtime, hooks, simulation->tick + 1, fighter->character, player, 4139, true,
+                   0x8800ab68);
+    } else if (n > 160 && n <= 224 && !(n & 15)) {
+        ki_simulation_shake(simulation, 3);
+        emit_sound(runtime, hooks, simulation->tick + 1, fighter->character, player, 4139, true,
+                   0x8800ab9c);
+    }
+    if (n == 240) {
+        runtime->finishing.tint = 0;
+        runtime->finishing.tint_target = 32;
+        runtime->finishing.tint_mask = 0x7fff;
+        emit_sound(runtime, hooks, simulation->tick + 1, fighter->character, player, 3, true,
+                   0x8800abd0);
+    }
+    if (n == 272) {
+        runtime->finishing.result_owner = player + 8;
+        runtime->finishing.result_ticks = 120;
+        runtime->vitals[player].defeated = 1;
+    }
+    fighter->script_rate = (uint16_t)((fighter->script_rate ? fighter->script_rate : 208) + 4);
+    if (runtime->boss_death_kind) {
+        fighter->ground_drop_q8 = n * 1024;
+    }
+}
+
+static unsigned actor_after(void *context, KiSimulation *simulation, unsigned player) {
+    actor_after_action(context, simulation, player);
+    KiCombatActorContext *working_context = context;
+    if (working_context->hooks && ki_combat_ai_hints_checked(working_context->hooks->ai_hints) &&
+        working_context->runtime->players[player].error) {
+        return 0;
+    }
+    KiWorkingInputToken *token = &working_context->working[player];
+    if (token->phase == KI_WORKING_PHASE_BODY) { /* 02088 ordinary exit restores the word. */
+        ki_combat_input_exit_normal_raw(&working_context->runtime->input,
+                                        working_context->hooks->working_input14, token);
+    }
+    if (working_context->timeout_input & (1u << player)) {
+        working_context->runtime->input.held[player] = working_context->timeout_held[player];
+        working_context->runtime->input.pressed[player] = working_context->timeout_pressed[player];
+    }
+    KiCombatActorContext *actor_context = context;
+    /* 03904–039b0: ordinary grounded actors reassert character draw priority
+     * every actor pass. Status sprites may have entered the front since the
+     * last action transition, so begin/finish ordering alone is insufficient. */
+    unsigned flags = actor_context->runtime->players[player].active
+                         ? actor_context->runtime->players[player].flags
+                         : 0;
+    if (!(flags & 6) && !simulation->fighters[player].airborne) {
+        if (!player) {
+            actor_context->order_notice = 1;
+        } else {
+            unsigned order = fighter_front_orders[simulation->fighters[1].character]
+                                                 [simulation->fighters[0].character];
+            if (actor_context->order_notice && order != 2 && actor_context->hooks &&
+                actor_context->hooks->order) {
+                actor_context->hooks->order(actor_context->hooks->context, player ^ order, 1);
+            }
+        }
+    }
+    bool boss = actor_context->runtime->boss_death_ticks &&
+                actor_context->runtime->boss_death_player == player;
+    if (boss && actor_context->runtime->boss_death_ticks < UINT16_MAX) {
+        ++actor_context->runtime->boss_death_ticks;
+    }
+    if (actor_context->hooks && actor_context->hooks->ambient) {
+        actor_context->hooks->ambient(actor_context->hooks->context, simulation,
+                                      player); /* 03c28/03ce8 before status03d30. */
+    }
+    if (boss) {
+        boss_death_tick(actor_context->runtime, actor_context->hooks, simulation, player);
+    }
+    if (actor_context->hooks && actor_context->hooks->effects &&
+        actor_context->hooks->effect_bank &&
+        !(simulation->fighters[player].character == KI_CHARACTER_CINDER &&
+          !((simulation->tick + 222) & 1))) {
+        /* 03c7c skips03d30 on Cinder's even-clock ember path, including
+         * when the small-particle pool is full. */
+        ki_effects_status_tick(actor_context->hooks->effects, actor_context->hooks->effect_bank,
+                               simulation, player);
+    }
+    return flags;
+}

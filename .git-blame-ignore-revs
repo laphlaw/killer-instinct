@@ -1,0 +1,5 @@
+# Formatting only. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Format the Python sources
+c65b83bab0fc9b31dafcc1e7c6049964176e99e6
+# Format the C sources
+be40ff8d123c4fb852c84cd89d3a959f50c47ad8

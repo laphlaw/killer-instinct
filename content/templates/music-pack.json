@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "my-soundtrack",
+  "kind": "music",
+  "version": "1.0.0",
+  "name": "My Soundtrack",
+  "tracks": {
+    "music.selection": {
+      "file": "audio/selection.wav",
+      "loop": null,
+      "gain_db": 0
+    },
+    "music.stage.glacius.slot0": {
+      "file": "audio/glacius.wav",
+      "loop": {"start_frame": 0, "end_frame": 441000},
+      "gain_db": -3
+    }
+  }
+}

@@ -1,0 +1,694 @@
+{
+  "schema_version": 1,
+  "pack": "voices/ki-enhanced",
+  "fallback": "Enhanced plays the original announcer",
+  "conversion": [
+    "-vn",
+    "-ac",
+    "1",
+    "-ar",
+    "31250",
+    "-c:a",
+    "pcm_s16le"
+  ],
+  "products": {
+    "ki2013-classic-announcer": "Killer Instinct (2013), PC: the Classic announcer's voice files (ANN_*_CS_*.wav)",
+    "ki2013-new-announcer": "Killer Instinct (2013), PC: the New announcer's voice files (ANN_*.wav)",
+    "owner": "Recordings made for this port by its maintainer, committed in content/audio/announcer"
+  },
+  "copies": [
+    {
+      "file": "audio/combo-finisher-ultracombo-mw.wav",
+      "to": "assets/generated/audio/ultra-combo.wav"
+    },
+    {
+      "file": "audio/combo-breaker.wav",
+      "to": "assets/generated/audio/combo-breaker.wav"
+    }
+  ],
+  "files": [
+    {
+      "file": "audio/combo-03-triplecombo-cs-03.wav",
+      "bytes": 99308,
+      "sha256": "841cde28e773df9963365a0254728a904afcc852c5dff7b5695c253826ee2fed",
+      "pcm_sha256": "a8320c6a1e147e8f325b0b15d84a67fece12ad25190dd840ab16110f4074b9ca",
+      "frames": 49615,
+      "source": {
+        "name": "ANN_TripleCombo_CS_03.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 420140,
+        "sha256": "2aa273acac5f222bd553de0af96add0b4605f71f03637c96f89ee0675e85ebb7"
+      }
+    },
+    {
+      "file": "audio/combo-03-triplecombo-mw-01.wav",
+      "bytes": 91870,
+      "sha256": "953b545d2d5044ad73aa4446a7d6951a4e589b2a32497e22d11e63513123b292",
+      "pcm_sha256": "cc3d0834b5775fcd82ca55ac1dc2102abfb39170835879474ab36cd252b5c4ed",
+      "frames": 45896,
+      "source": {
+        "name": "ANN_TripleCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 388652,
+        "sha256": "11ca7cac70d01ff3fdfccfa02e2f9bc8988aa2cfe8c2a739d1154eddd829f57c"
+      }
+    },
+    {
+      "file": "audio/combo-03-triplecombo-mw-02.wav",
+      "bytes": 81802,
+      "sha256": "4cae43a628ac92444483cf5fbec0799d95a1032bc05e8dc0eab12984bf1aa2e0",
+      "pcm_sha256": "af1ac4dfa44c6fc6b00be7570b6e251aa836b735df1962822a1e59bd63161b13",
+      "frames": 40862,
+      "source": {
+        "name": "ANN_TripleCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 346028,
+        "sha256": "62093e1b5fc547ecec94988bc278cac0973449663b910b0cc8a943397fe1e3c5"
+      }
+    },
+    {
+      "file": "audio/combo-03-triplecombo-mw-03.wav",
+      "bytes": 94682,
+      "sha256": "020df5d80fda25989825b808d4dea6b7ed1c3c7b0eb98514f31c68a89aac4423",
+      "pcm_sha256": "2fb11acc4bdc80e407fd3ae3262d93d01925c0da66b20c982f6d5c688660cb0a",
+      "frames": 47302,
+      "source": {
+        "name": "ANN_TripleCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 400556,
+        "sha256": "3d0d1e307f2878182dbfd026080c11ca70b42c7674698ff02b80ea00678942fa"
+      }
+    },
+    {
+      "file": "audio/combo-04-supercombo.wav",
+      "bytes": 163828,
+      "sha256": "58e7730dc257bf760fb20bc7de109e1d0c6b3acbb5f66dc6e30c356eec517bc4",
+      "pcm_sha256": "7d7643b21e47a95c50e4683eb9cef51a4fb1236849f5ca0a6f2494480bf08c10",
+      "frames": 81875,
+      "source": {
+        "name": "super-combo.mp3",
+        "product": "owner",
+        "bytes": 64617,
+        "sha256": "4ec72fe3d09aff73f3c5bfa33ac4939fbff8307273703b06051086a9e1176b75"
+      }
+    },
+    {
+      "file": "audio/combo-05-hypercombo-mw-01.wav",
+      "bytes": 117448,
+      "sha256": "d56c27b9105315887ad4282c43cbc4bf554e1b67d7e238af426a5835d0ca31ae",
+      "pcm_sha256": "65cdcd46b32817e44dc7ea3bec3bbda55ceeeaa2beb820d35c0d0cd9a5b70fe4",
+      "frames": 58685,
+      "source": {
+        "name": "ANN_HyperCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 496940,
+        "sha256": "b7339f50c4cad1d5e50ab9653bae07ddf0946771488aadc773b279ccf4bbe054"
+      }
+    },
+    {
+      "file": "audio/combo-05-hypercombo-mw-02.wav",
+      "bytes": 125340,
+      "sha256": "2c16bc65c6ae113a3b245af9354df9e3ed59f8603ed5a7d81c4c2e7e3b0299ab",
+      "pcm_sha256": "2b5a2355e293c48f0ab71198c5e65fdc17dce8f15602f50f96c6fd1e9b3554ad",
+      "frames": 62631,
+      "source": {
+        "name": "ANN_HyperCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 530348,
+        "sha256": "b9bce91a87ca39a63bc81c3fa3a493b406e5a233f6763c19eebf382d0f9ab3a4"
+      }
+    },
+    {
+      "file": "audio/combo-05-hypercombo-mw-03.wav",
+      "bytes": 140214,
+      "sha256": "11ad7cc90528099e98c243596ba439dbbfda005c17e9723b0c422715c972615b",
+      "pcm_sha256": "4629ca2c7fc530abe4052d254fcd2dc111d7ac5727c88d52bae35b1bc32ddc7a",
+      "frames": 70068,
+      "source": {
+        "name": "ANN_HyperCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 593324,
+        "sha256": "bb4e5e848cafb3339db99e70afc5b4bd8623ee8063cd58ec5f07661836032567"
+      }
+    },
+    {
+      "file": "audio/combo-06-brutalcombo-cs-01.wav",
+      "bytes": 91326,
+      "sha256": "6b74a3d9584fb0a53147229d63c57f7056dc34d2497bcc45edc2bf92253cddc9",
+      "pcm_sha256": "ab0829c13ae2d448d0d9a3a67adce42c60645469ea21cf3dbbb33b1e479a22c1",
+      "frames": 45624,
+      "source": {
+        "name": "ANN_BrutalCombo_CS_01.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 386348,
+        "sha256": "6d44eb518d4b863f56c0bda0e705a0f6171462b1edfb381cb370e6b3fe679e23"
+      }
+    },
+    {
+      "file": "audio/combo-06-brutalcombo-cs-02.wav",
+      "bytes": 104932,
+      "sha256": "94c0d72c08f944c9b2ec3a254640f4ba917030b7b7f79e1732b8b9e08af4deac",
+      "pcm_sha256": "65571966702c28f05a3010edc425dc738011d247d5f17d8dc8ce9fe876b4586c",
+      "frames": 52427,
+      "source": {
+        "name": "ANN_BrutalCombo_CS_02.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 443948,
+        "sha256": "9dacd07b01a79a504ac1e224f438a0e842cff5da5afd7f1431152715e7d9f0fc"
+      }
+    },
+    {
+      "file": "audio/combo-06-brutalcombo-cs-03.wav",
+      "bytes": 98038,
+      "sha256": "88b5f8b92cfd15b3b3f948325e1131b21793ab1955daa6c8080524638bca9122",
+      "pcm_sha256": "9782fe407fff49821f2058b5838b9c81f94e5433026050c6acb7a725f2bc1e72",
+      "frames": 48980,
+      "source": {
+        "name": "ANN_BrutalCombo_CS_03.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 414764,
+        "sha256": "ad5b7a8537e4632bd1de4be9b4cd4fa7d43e4339c1e9519c0f3821c8b6e6a42d"
+      }
+    },
+    {
+      "file": "audio/combo-06-brutalcombo-mw-01.wav",
+      "bytes": 124614,
+      "sha256": "3ea4e8d68ee40a6ec69258f69e9250b021dd95ef5ec69f8b3b6ed7fdf24dc48f",
+      "pcm_sha256": "b6dfc438eaa9000d67bd4c9c246dbfec7a9ae6d7e113f68e318d9ba389806c80",
+      "frames": 62268,
+      "source": {
+        "name": "ANN_BrutalCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 527276,
+        "sha256": "6e008d0cfe7ffda7cf83c8cd646c3423fe6a20641b1f4a284c8dfbac58d5d52c"
+      }
+    },
+    {
+      "file": "audio/combo-06-brutalcombo-mw-02.wav",
+      "bytes": 127244,
+      "sha256": "7da78c4e28ac2bedfd9dfedff85326953556bff45be2d573640df3a1fbfa836b",
+      "pcm_sha256": "dd4a10047d9eb677f6782b1aba0aca2d32bc41834265c984ba9446750467012a",
+      "frames": 63583,
+      "source": {
+        "name": "ANN_BrutalCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 538412,
+        "sha256": "a0fd3c023f3a6bc47ebb1fc5a6b739aebcdada876727e395425fee26c1eace11"
+      }
+    },
+    {
+      "file": "audio/combo-06-brutalcombo-mw-03.wav",
+      "bytes": 127878,
+      "sha256": "d3b4e8c3331569b41a020ce01668296466cd8e9171a8ce3330005a20bbbc569d",
+      "pcm_sha256": "a7aa8a19858ac81467967905837abafda9f32a550927391d5501bafbe70ac06c",
+      "frames": 63900,
+      "source": {
+        "name": "ANN_BrutalCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 541100,
+        "sha256": "575cfa1b2c241a94193e3da7e2b5945d9ba28a053b17b21cdbf66f363e37ad45"
+      }
+    },
+    {
+      "file": "audio/combo-07-mastercombo-cs-01.wav",
+      "bytes": 126336,
+      "sha256": "4c5d5ebc272b1586a7b4a31b7f7d23434a057ea417e6795e76f3dcfa1fb7d2fe",
+      "pcm_sha256": "fee5b8bf40dab1cfc303467f6835111cc0af330346e87f1b8a996adfe76eb3b7",
+      "frames": 63129,
+      "source": {
+        "name": "ANN_MasterCombo_CS_01.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 534572,
+        "sha256": "0ea24496144fc13f7bf66bcff608b47e83b5ba212cdd7ee8f0e3dee489c8669c"
+      }
+    },
+    {
+      "file": "audio/combo-07-mastercombo-cs-02.wav",
+      "bytes": 115452,
+      "sha256": "2144eaa434f04353572ffe8f7515ee1b329bc2dbfca2c7734a8918e655c31693",
+      "pcm_sha256": "3da9f9a188d49bcf41d8d4a4882b363f7a282eba1d5247a18361a21b63e699d8",
+      "frames": 57687,
+      "source": {
+        "name": "ANN_MasterCombo_CS_02.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 488492,
+        "sha256": "d86d91868b15bbb41f055a442cc861d75aa23d971228cefa829dde899c0bc996"
+      }
+    },
+    {
+      "file": "audio/combo-07-mastercombo-cs-03.wav",
+      "bytes": 117266,
+      "sha256": "78ec722e9f33e3c242c87624dc0d00aba43203ee72e0c01822fafc6d563d68a7",
+      "pcm_sha256": "d4dd5108b4eb727ff6bfe1a3e7f3315aa6c83d64b99526815f9856fbd321dcb1",
+      "frames": 58594,
+      "source": {
+        "name": "ANN_MasterCombo_CS_03.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 496172,
+        "sha256": "018f02db4dac5432ae1f9f6f3ff7c1954991bd353d1c448f8eac6ab99ca57753"
+      }
+    },
+    {
+      "file": "audio/combo-08-awesomecombo-cs-01.wav",
+      "bytes": 111916,
+      "sha256": "5bde0da61e2fd9ed667ac46fd20879903252182f7809c9e9b70d19fed513763d",
+      "pcm_sha256": "be5ff1cf77ae128aada8780fb3f9a3aa92b680817e7475b1f9a94991ec3c8cf4",
+      "frames": 55919,
+      "source": {
+        "name": "ANN_AwesomeCombo_CS_01.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 473516,
+        "sha256": "1ba520dbdf1557fccb3aa1238830675b3acdb5740e7cc86508e8dc717abb1b59"
+      }
+    },
+    {
+      "file": "audio/combo-08-awesomecombo-cs-02.wav",
+      "bytes": 100486,
+      "sha256": "81ac57e9422550532bcf3c71c37e997dd7aa3dbdad8f1f21eaabf30f1e57b262",
+      "pcm_sha256": "29d7eff7835947209b1bad38e03b7816d61b28ead1ec33b2a5891861a5eceb3c",
+      "frames": 50204,
+      "source": {
+        "name": "ANN_AwesomeCombo_CS_02.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 425132,
+        "sha256": "323c528038b71ccdd7e4246258849590819d365e22e696952c6a8ed9e32e163d"
+      }
+    },
+    {
+      "file": "audio/combo-08-awesomecombo-cs-04.wav",
+      "bytes": 129874,
+      "sha256": "4a968f755e97ac685db60afd8fbd8b4564d51048982970f6ced44064b9aecc54",
+      "pcm_sha256": "cec6f7281a03bb331519d165a98c7f616b6b604f5d877883a8b200a324feecae",
+      "frames": 64898,
+      "source": {
+        "name": "ANN_AwesomeCombo_CS_04.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 549548,
+        "sha256": "0eee12712a9902599cc09a9404d40119eb20b42044574aa0b8a2bc6218171b70"
+      }
+    },
+    {
+      "file": "audio/combo-08-awesomecombo-mw-02.wav",
+      "bytes": 148196,
+      "sha256": "f0f66ac2750bf54a9f726491c15109d2f3d4ea6140c432be4bedc999acd4f520",
+      "pcm_sha256": "505a8681ff9329c5b6308da5f35b5701b18568fac97c559f1b7eda733c666e1f",
+      "frames": 74059,
+      "source": {
+        "name": "ANN_AwesomeCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 627116,
+        "sha256": "8c677e24cb3b3936133d508c1a876e3465f9e9d9f2d95776817d42062b8f64e9"
+      }
+    },
+    {
+      "file": "audio/combo-08-awesomecombo-mw-03.wav",
+      "bytes": 151370,
+      "sha256": "99803c3975c27da47aa68ecb7fc8adc734bb85966474d319e888d943631081da",
+      "pcm_sha256": "46a915dcb0d02a1444473830c179ca0873ba43f7761da2d819e82e85aeee6666",
+      "frames": 75646,
+      "source": {
+        "name": "ANN_AwesomeCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 640556,
+        "sha256": "d74cd5049e9c1c0a36498ed3115b81de9c599a74f7ac339e0a6a1b05f6d93296"
+      }
+    },
+    {
+      "file": "audio/combo-09-blastercombo-cs-01.wav",
+      "bytes": 156450,
+      "sha256": "e059dcc23615903a90f796589462de0d233b39fcb8a70b94e0849092e81330b0",
+      "pcm_sha256": "b52bc7c09d9af47181fc681b2bdda713d18921901c3392c01b89a7074b337ac9",
+      "frames": 78186,
+      "source": {
+        "name": "ANN_BlasterCombo_CS_01.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 662060,
+        "sha256": "82533479c33f47c931f677124c9c781da388b3228f86fcd773cc766e26f81b24"
+      }
+    },
+    {
+      "file": "audio/combo-09-blastercombo-cs-02.wav",
+      "bytes": 113820,
+      "sha256": "0a08c664baa9f7876c40a3dbaeaf914b02f8ade508c9c3d6d23f7d7c8545270f",
+      "pcm_sha256": "d8dcc7a02fbe6902b230506a2987b6edadcba561ea40ff5e7d5731d08137fa7b",
+      "frames": 56871,
+      "source": {
+        "name": "ANN_BlasterCombo_CS_02.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 481580,
+        "sha256": "34cab07dbc47581b053e4cb8265591289e71b49af2f2586c347bef52dcbfe634"
+      }
+    },
+    {
+      "file": "audio/combo-09-blastercombo-cs-03.wav",
+      "bytes": 126246,
+      "sha256": "d74383679ac02de80560d6ecacda35b2d435a615afcde65763065b512d5ab127",
+      "pcm_sha256": "a160c097fc6d95eb32b984ffae6c1e5f7fc858c88504bf2900c868871ebae3f3",
+      "frames": 63084,
+      "source": {
+        "name": "ANN_BlasterCombo_CS_03.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 534188,
+        "sha256": "1dcde7d18a4a8432ca19680acf462594396d298839687d93d7c9ac65a829fe19"
+      }
+    },
+    {
+      "file": "audio/combo-09-blastercombo-mw-01.wav",
+      "bytes": 129692,
+      "sha256": "4be06651069bbca670fc9c7b24e410fa2505142255649268f91dd4923325fe1f",
+      "pcm_sha256": "6ed08db2b92c77f3694a6a6307bdd3a0c8f66052ffb4633bf4997318427f104e",
+      "frames": 64807,
+      "source": {
+        "name": "ANN_BlasterCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 548780,
+        "sha256": "dfff9e6edb443515b889a583335a8039b1be5b12eb758ccfe00064b13967224f"
+      }
+    },
+    {
+      "file": "audio/combo-09-blastercombo-mw-02.wav",
+      "bytes": 141302,
+      "sha256": "b77ac16f39df86e4315fadb0ed2757dbf0932edf5d5d3aac76f0b856930c128d",
+      "pcm_sha256": "92bfde2a36441c13c644161346157f16ab908e9c008811669a096f160fe85446",
+      "frames": 70612,
+      "source": {
+        "name": "ANN_BlasterCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 597932,
+        "sha256": "c1a523b7f04f8c34599fc16a8c4a41cb6dc4d890ca1b132cf04a98aef581d2d0"
+      }
+    },
+    {
+      "file": "audio/combo-09-blastercombo-mw-03.wav",
+      "bytes": 120986,
+      "sha256": "c6bf31c211f9867766f5c15b453444dedefc0e65b58154c425547d0a28fab4eb",
+      "pcm_sha256": "f12ec06651bda7e70d833dd38ef8d274bf971899112919d4f497a3b919113c89",
+      "frames": 60454,
+      "source": {
+        "name": "ANN_BlasterCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 511916,
+        "sha256": "2e99926b36c9671e404d21810f0517052da3c3102c89a15a3efb2f86a64a842b"
+      }
+    },
+    {
+      "file": "audio/combo-10-monstercombo-cs-02.wav",
+      "bytes": 148560,
+      "sha256": "5f9d02d3effe7edd15c4fc3e723161841c60fde1fc7aa83c95f6233b1c2edfd5",
+      "pcm_sha256": "1299de89992fad63a41c33f29768d6ac92071d303deaf7ec945e032bde9fda7a",
+      "frames": 74241,
+      "source": {
+        "name": "ANN_MonsterCombo_CS_02.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 628652,
+        "sha256": "a93a7d376cdb9d6c54eb4759ac55867bab57c85c8165920b8b0bb62c42de422e"
+      }
+    },
+    {
+      "file": "audio/combo-10-monstercombo-cs-03.wav",
+      "bytes": 153276,
+      "sha256": "28716df6c7c565909088b942ce55f0bdf8c33b44db761d63b07c22f53d8f0c36",
+      "pcm_sha256": "f1ce64a4e8b0f8e27159271f9e1e2de40a5118d89b33eaee2c093c774401c7dd",
+      "frames": 76599,
+      "source": {
+        "name": "ANN_MonsterCombo_CS_03.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 648620,
+        "sha256": "73a762cf03e466ccde7b3d4588dce69a239e155be1c69be8e6233dde0e33a083"
+      }
+    },
+    {
+      "file": "audio/combo-10-monstercombo-mw-01.wav",
+      "bytes": 141484,
+      "sha256": "992f9a83c2f49e63df993f4de1a5716c169538ae74e5a1ec3bce6681ff4b2171",
+      "pcm_sha256": "2a894a97ae070b35dbe62ce4dc65523e302de0e447a18640a1d965c905f5a17d",
+      "frames": 70703,
+      "source": {
+        "name": "ANN_MonsterCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 598700,
+        "sha256": "9830550b31645268c2d2cb32072707b4d78c4f9970b9d7b8769b2c31b4b1028a"
+      }
+    },
+    {
+      "file": "audio/combo-10-monstercombo-mw-02.wav",
+      "bytes": 155452,
+      "sha256": "5e7c37fb2353e3e26ff679dcd102a9ec966ecb618acfc594c22078745cd297d1",
+      "pcm_sha256": "09b5a88d007aa41a343b25f601fd1d08418d68e54fbdad9236aacf9c6abd72b9",
+      "frames": 77687,
+      "source": {
+        "name": "ANN_MonsterCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 657836,
+        "sha256": "f06e0b2dcc379400afa2a3c09994fe18c4df0807feb787e827a17923ea9a32ad"
+      }
+    },
+    {
+      "file": "audio/combo-10-monstercombo-mw-03.wav",
+      "bytes": 144658,
+      "sha256": "f6a80f5db66b2f8ab2e64000b0677a482fbb3a2a392d90a8024f7766327d14b3",
+      "pcm_sha256": "6d4a586ac8a87322961a8c1fcca9df8cd86ea0ec922dfc507b639e0c6a5be648",
+      "frames": 72290,
+      "source": {
+        "name": "ANN_MonsterCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 612140,
+        "sha256": "ac80a207b88019873e1e1f56b8d28a1a369439e6589f91b4b4d76b9fad942e1b"
+      }
+    },
+    {
+      "file": "audio/combo-11-kingcombo-cs-01.wav",
+      "bytes": 152732,
+      "sha256": "75bd4ab336650555e58cf88e4d0befd49d44e037c6bf5e3d3fde8036be1b0e2c",
+      "pcm_sha256": "b32e0f878afff125ad809f05d2d374cd5b8fa45b6ccca0322f181e02ca3208c4",
+      "frames": 76327,
+      "source": {
+        "name": "ANN_KingCombo_CS_01.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 646316,
+        "sha256": "37176353241f9500065dcd3b63db6e0084a907dc0f057f2770f9c96519fe1c38"
+      }
+    },
+    {
+      "file": "audio/combo-11-kingcombo-cs-02.wav",
+      "bytes": 113366,
+      "sha256": "a7c740d60503ae8749376f94098950ff59d236f37223cf784e35af21084e3c13",
+      "pcm_sha256": "1eee67c08733ca20e22074bc78687335b98170430798017e6adffc1d620cc63b",
+      "frames": 56644,
+      "source": {
+        "name": "ANN_KingCombo_CS_02.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 479660,
+        "sha256": "57f60425529321e72e8f100d3eccd0b3eba7e120e7d10fab7d9b7689e5f5d309"
+      }
+    },
+    {
+      "file": "audio/combo-11-kingcombo-cs-03.wav",
+      "bytes": 118446,
+      "sha256": "47d047583786dd54c2b9a596abd8b7a6de5d532b37462bb41936b2da9c2c743a",
+      "pcm_sha256": "b23b2887c67428e67b997303798fd1c6690768d639332d80b1ece7e05e845275",
+      "frames": 59184,
+      "source": {
+        "name": "ANN_KingCombo_CS_03.wav",
+        "product": "ki2013-classic-announcer",
+        "bytes": 501164,
+        "sha256": "4055a5a94f08fa63acc4807f7991b57e13d6485a13e7ecf6cce3f097277d6334"
+      }
+    },
+    {
+      "file": "audio/combo-11-kingcombo-mw-01.wav",
+      "bytes": 138582,
+      "sha256": "abb32715e3659826aa0f58dd442f1b55b86221ef6c8341d7485f84b6316e1362",
+      "pcm_sha256": "43dd07de1c25428ae782a26d15a998b1b226a7f1acf40aeae4c21c6e9a5a71a9",
+      "frames": 69252,
+      "source": {
+        "name": "ANN_KingCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 586412,
+        "sha256": "45bfc7639075e62b5fe646e1e0fb0359d14000836e82b3093022a48de4fae2b7"
+      }
+    },
+    {
+      "file": "audio/combo-11-kingcombo-mw-02.wav",
+      "bytes": 114274,
+      "sha256": "33189804d8d2ffc3c83410f914d3a6bfd14ba4c1670e6c21316b946238c96ebb",
+      "pcm_sha256": "97928dedeacea806c2580c0ad380eec8a89e188802d74f02ab7cc8fdda0fa5a9",
+      "frames": 57098,
+      "source": {
+        "name": "ANN_KingCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 483500,
+        "sha256": "b15514f1576803bc6c27bdcd93e8a35c52571a9a77718800711e49e885cec524"
+      }
+    },
+    {
+      "file": "audio/combo-11-kingcombo-mw-03.wav",
+      "bytes": 133322,
+      "sha256": "f9685800d6b283008c23c3166abda71853483d28f93fc5a2e1741105c3b634cf",
+      "pcm_sha256": "9436cee55bfeba6287684c2029827f2eb710d79273417fea020904e65a63edf9",
+      "frames": 66622,
+      "source": {
+        "name": "ANN_KingCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 564140,
+        "sha256": "a9678aa3adf4054ddacfb36e92d34dd07c1e01cc30fc0ee353cdd47eac22113b"
+      }
+    },
+    {
+      "file": "audio/combo-12-17-killercombo-mw-01.wav",
+      "bytes": 114182,
+      "sha256": "2945c4f878a58306cef80b50e14b8e65d2a5279a0e1cadfeaa3eed68ecb577b6",
+      "pcm_sha256": "dbf33e131d331734b09190ebbcfcb7dfcb7205564e85ec68976e0d8436b82a23",
+      "frames": 57052,
+      "source": {
+        "name": "ANN_KillerCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 483116,
+        "sha256": "df1dda500a364e74bdd4b489a521b2745b4c0242130864db9ae065de6f698d71"
+      }
+    },
+    {
+      "file": "audio/combo-12-17-killercombo-mw-03.wav",
+      "bytes": 123254,
+      "sha256": "053707e27f7561fef48a4c5653af8fa4ab3523b74dcd6b3f32b77880c5d93762",
+      "pcm_sha256": "61510a44b5374b9eaf21c3caec2a86b21eba2bd95b1d37930ebb5e7690903813",
+      "frames": 61588,
+      "source": {
+        "name": "ANN_KillerCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 521516,
+        "sha256": "d17d782899f848c4c1da38dd0e82524ac5dce0b0a125a9664e13349962b54e50"
+      }
+    },
+    {
+      "file": "audio/combo-18-29-comboinsane-1.wav",
+      "bytes": 89784,
+      "sha256": "eac47c5f540f7341d0115b90182085b75be9504f04685b7c4b4898bd6e48d243",
+      "pcm_sha256": "f53f41e47a4beb083fcbeed401e817ad69485f11db788e04c8e3f41fc3286e39",
+      "frames": 44853,
+      "source": {
+        "name": "ANN_ComboInsane_1.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 379820,
+        "sha256": "2615f34434e91b5d943f7864671306c3c14b0ac34c0be7613e1ccba7bbaface8"
+      }
+    },
+    {
+      "file": "audio/combo-18-29-comboinsane-3.wav",
+      "bytes": 89148,
+      "sha256": "2b1dd6aef3e182166bcdcdf09e8a3c865456c54af5824988d1973a8e50434d52",
+      "pcm_sha256": "67b151aa8e91331d311398b2327a065ff18756d3bcbe7404c6f30be3dcce50f2",
+      "frames": 44535,
+      "source": {
+        "name": "ANN_ComboInsane_3.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 377132,
+        "sha256": "268d0eee863f65a6254db67ff71766f23653c9085251ac3886608e9b8a8fe634"
+      }
+    },
+    {
+      "file": "audio/combo-18-29-insanecombo-mw-03.wav",
+      "bytes": 149376,
+      "sha256": "c4f2ecbdbc17bb4e53d46ac247fd4817d5e5a3ec5805c41bcb971c15c0ef2612",
+      "pcm_sha256": "b14330296d064897797dd7363d12e5c467e8a4c3749eff44e61717475cbd4c7c",
+      "frames": 74649,
+      "source": {
+        "name": "ANN_InsaneCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 632108,
+        "sha256": "01a3e3b94d23a47a76063989cbe93696608a8b1c643e221006dcf52cd7ba16b1"
+      }
+    },
+    {
+      "file": "audio/combo-18-crazycombo-mw-02.wav",
+      "bytes": 163888,
+      "sha256": "d365215659e468ca86249bef458b5253684b7f5d98179bb86777637a2b4bd2ae",
+      "pcm_sha256": "0d79ce86acd37cee8e31885d6c4d372468ecfe745a786175f6b9193820ac02a3",
+      "frames": 81905,
+      "source": {
+        "name": "ANN_CrazyCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 693548,
+        "sha256": "f3e4530ef92a9b94512f9f4f4b6dc87c00710a19a4fb9e9ddf12bf3840e005e4"
+      }
+    },
+    {
+      "file": "audio/combo-18-crazycombo-mw-03.wav",
+      "bytes": 152550,
+      "sha256": "e4115b14e1ad99ec6199436c1ad660dffe79e9301f33c49db38cf68a63115eef",
+      "pcm_sha256": "5b019ded789d4aa53a70295fa69285a8ced56600f3f795b3fbb31975330082d0",
+      "frames": 76236,
+      "source": {
+        "name": "ANN_CrazyCombo_MW_03.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 645548,
+        "sha256": "7e7c1c51beacde033d3e041bdda8289ce3a3658366bbbbf5b55082856df6bd31"
+      }
+    },
+    {
+      "file": "audio/combo-30-godlikecombo-mw-01.wav",
+      "bytes": 144478,
+      "sha256": "64ad0f5568462f87cce24d0c09b51dde1a801322391c79481a11813e68d892a7",
+      "pcm_sha256": "897fdb862e5b970117b0fda7150d6fc2f60e06bdb654b069b1e15a207a8dc6d7",
+      "frames": 72200,
+      "source": {
+        "name": "ANN_GodlikeCombo_MW_01.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 611372,
+        "sha256": "665a57d54dd9f26d79fd2d8e9481e1a7834a878c1f67196b89d49fd85f516188"
+      }
+    },
+    {
+      "file": "audio/combo-30-godlikecombo-mw-02.wav",
+      "bytes": 134682,
+      "sha256": "086625b606d13f20007ef5ba6a6611a1819a21b8c097fb0f5fdfff61c15dc599",
+      "pcm_sha256": "96dc6ad4baa5d63fc015c0c417b549e808bf5c3177eb96a81b8f5c856695d6b4",
+      "frames": 67302,
+      "source": {
+        "name": "ANN_GodlikeCombo_MW_02.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 569900,
+        "sha256": "9bff3250e2c9cf7225b9daeec4045f333b72f9f15d78fe27baa51eff1578f2dd"
+      }
+    },
+    {
+      "file": "audio/combo-breaker.wav",
+      "bytes": 176224,
+      "sha256": "9be09fab711fe370eac11809f877beb14b734ecbce72be3e380a83c801f49bb2",
+      "pcm_sha256": "874fdb2cc052078b880eb941ebec50f88afa4df2bb9d02c0575df2dfe746e96a",
+      "frames": 88073,
+      "source": {
+        "name": "ANN_ComboBreaker.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 745772,
+        "sha256": "b66d848561bb9ba069535fadff363c7c053428fb61fc28c8abc8cfa744b0bbb6"
+      }
+    },
+    {
+      "file": "audio/combo-finisher-ultimate-mw-04.wav",
+      "bytes": 151462,
+      "sha256": "4b56c08cb8b0c58689133f05411d44bb3351375f756501695cca5901046d762c",
+      "pcm_sha256": "b25a43ed6d06ef79028bbee1cb1f9e818f5ed12473e134d334d19d923c57a32a",
+      "frames": 75692,
+      "source": {
+        "name": "ANN_Ultimate_MW_04.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 640940,
+        "sha256": "90868f99a54f2b51a17b4930512407a3677a904b0f8cbc3188f133daeec7de01"
+      }
+    },
+    {
+      "file": "audio/combo-finisher-ultracombo-mw.wav",
+      "bytes": 247062,
+      "sha256": "cf6ad7edc02b43d645ddb061a0625c55ad0610746d5c30ba7781d196f062277e",
+      "pcm_sha256": "21a0e1a934402a6652d995094e4ec5fe510c90907a95c09a0167b6d5c015feb8",
+      "frames": 123492,
+      "source": {
+        "name": "ANN_ComboUltra_1.wav",
+        "product": "ki2013-new-announcer",
+        "bytes": 1045676,
+        "sha256": "bd5a0895d51926594b0c13c1371070cccfa4c1d9f633607e424167a38d4bc1ae"
+      }
+    }
+  ]
+}

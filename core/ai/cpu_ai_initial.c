@@ -1,0 +1,466 @@
+/* The initial script opcodes and their dispatch, declared in
+ * cpu_ai_initial.h. */
+
+#include "core/ai/cpu_ai_initial.h"
+#include "core/inline.h"
+#include "core/ai/cpu_ai_controls.h"
+#include <assert.h>
+
+static uint32_t word(const uint8_t *bytes) {
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) | ((uint32_t)bytes[2] << 16) |
+           ((uint32_t)bytes[3] << 24);
+}
+
+static void put_word(uint8_t *bytes, uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) {
+        bytes[i] = (uint8_t)(value >> (i * 8u));
+    }
+}
+
+static KiCpuAiInitialResult result(KiCpuAiInitialStatus status, uint32_t pc, uint32_t source,
+                                   uint32_t address) {
+    return (KiCpuAiInitialResult){status, pc, source, address};
+}
+
+static bool read_value(KiCpuAiInitialContext *context, uint32_t address, unsigned size, uint32_t pc,
+                       uint32_t source, uint32_t *value, KiCpuAiInitialResult *failure) {
+    uint32_t read = 0;
+    KiCpuAiVmDirectContext *vm = context->vm;
+    for (unsigned i = 0; i < size; ++i) {
+        uint8_t byte;
+        if (!vm->read_byte || !vm->read_byte(vm->read_context, address + i, &byte)) {
+            ki_cpu_ai_cycles_missing(context->cycles, source);
+            *failure = result(KI_CPU_AI_INITIAL_UNSUPPORTED_READ, pc, source, address + i);
+            return false;
+        }
+        read |= (uint32_t)byte << (i * 8u);
+    }
+    *value = read;
+    return true;
+}
+
+static int32_t signed_word(uint32_t value) {
+    return value & 0x80000000u ? -1 - (int32_t)~value : (int32_t)value;
+}
+
+static KiCpuAiInitialResult pointer_branch(KiCpuAiInitialContext *context, uint32_t pc, bool taken,
+                                           uint32_t target_source) {
+    uint32_t next = (pc + 8u) & ~UINT32_C(3);
+    KiCpuAiInitialResult failure;
+    if (taken && !read_value(context, next - 4u, 4, next, target_source, &next, &failure)) {
+        return failure;
+    }
+    return result(KI_CPU_AI_INITIAL_CONTINUE, next, 0x8800f394u, 0);
+}
+
+static uint8_t recent_flags(const KiCpuAiVmRecord *record) {
+    return (uint8_t)(record->bytes[0x10] | record->bytes[0x11] | record->bytes[0x12] |
+                     record->bytes[0x13]);
+}
+
+/* 2/3, fb20: branch on a masked byte of either actor. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_actor_branch(KiCpuAiInitialContext *context,
+                                                           KiCpuAiVmDirectContext *vm,
+                                                           uint32_t local_pc, uint32_t opcode,
+                                                           KiCpuAiInitialResult *failure) {
+    unsigned slot = opcode == 2 ? 1u - vm->self_slot : vm->self_slot;
+    uint32_t offset, mask, expected;
+    if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fb20u, &offset, failure) ||
+        !read_value(context, local_pc + 2u, 1, local_pc, 0x8800fb24u, &mask, failure) ||
+        !read_value(context, local_pc + 3u, 1, local_pc, 0x8800fb28u, &expected, failure)) {
+        return *failure;
+    }
+    uint8_t actor_byte;
+    if (!context->read_actor_byte || !context->read_actor_byte(context->actor_read_context, slot,
+                                                               (uint8_t)offset, &actor_byte)) {
+        return result(KI_CPU_AI_INITIAL_UNSUPPORTED_READ, local_pc, 0x8800fb30u,
+                      0x8808bc00u + slot * 0x100u + offset);
+    }
+    uint32_t next = (local_pc + 10u) & ~UINT32_C(3);
+    if (((uint32_t)actor_byte & mask) == expected &&
+        !read_value(context, next - 4u, 4, next, 0x8800fb4cu, &next, failure)) {
+        return *failure;
+    }
+    return result(KI_CPU_AI_INITIAL_CONTINUE, next, 0x8800f394u, 0);
+}
+
+/* 6/12: one direct VM leaf. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_direct(KiCpuAiVmDirectContext *vm,
+                                                     KiCpuAiVmRecord *record) {
+    KiCpuAiVmResult direct = ki_cpu_ai_vm_direct(vm);
+    KiCpuAiInitialStatus status;
+    switch (direct.status) {
+    case KI_CPU_AI_VM_WAIT:
+        status = KI_CPU_AI_INITIAL_RETURN_WAIT;
+        break;
+    case KI_CPU_AI_VM_QUEUED:
+        status = KI_CPU_AI_INITIAL_RETURN_QUEUED;
+        break;
+    case KI_CPU_AI_VM_UNSUPPORTED_READ:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_READ;
+        break;
+    case KI_CPU_AI_VM_UNSUPPORTED_RANDOM:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_RANDOM;
+        break;
+    default:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_HANDLER;
+        break;
+    }
+    return result(status, word(record->bytes), direct.source_address, direct.read_address);
+}
+
+/* Timed opcodes: set up the controls before the timed phase. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_timed_setup(KiCpuAiInitialContext *context,
+                                                          KiCpuAiVmDirectContext *vm,
+                                                          KiCpuAiVmRecord *record) {
+    KiCpuAiControlsContext controls = {.record = record,
+                                       .self = &vm->actors[vm->self_slot],
+                                       .read_byte = vm->read_byte,
+                                       .read_context = vm->read_context,
+                                       .random = vm->random,
+                                       .random_context = vm->random_context,
+                                       .random_checked = vm->random_checked,
+                                       .cycles = context->cycles};
+    KiCpuAiControlsResult setup = ki_cpu_ai_controls_setup(&controls);
+    KiCpuAiInitialStatus status;
+    switch (setup.status) {
+    case KI_CPU_AI_CONTROLS_READY:
+        status = KI_CPU_AI_INITIAL_TIMED_READY;
+        break;
+    case KI_CPU_AI_CONTROLS_UNSUPPORTED_READ:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_READ;
+        break;
+    case KI_CPU_AI_CONTROLS_UNSUPPORTED_RANDOM:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_RANDOM;
+        break;
+    default:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_HANDLER;
+        break;
+    }
+    return result(status, word(record->bytes), setup.source_address, setup.read_address);
+}
+
+/* 7, faf0: store the window operands. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_window(KiCpuAiInitialContext *context,
+                                                     KiCpuAiVmRecord *record, uint32_t local_pc,
+                                                     KiCpuAiInitialResult *failure) {
+    uint32_t first, second;
+    if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800faf4u, &first, failure)) {
+        return *failure;
+    }
+    record->bytes[0x0c] = (uint8_t)(first + context->opponent_size); /* fb04 */
+    if (!read_value(context, local_pc + 2u, 1, local_pc + 4u, 0x8800fb08u, &second, failure)) {
+        return *failure;
+    }
+    record->bytes[0x0d] = (uint8_t)second;
+    ki_cpu_ai_cycles_span(context->cycles, 0x8800faf0u, 0x8800fb14u, 0x8800f394u);
+    return result(KI_CPU_AI_INITIAL_CONTINUE, local_pc + 4u, 0x8800f394u, 0);
+}
+
+/* 13, ff7c: select a new script for a category. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_select(KiCpuAiInitialContext *context,
+                                                     KiCpuAiVmDirectContext *vm,
+                                                     KiCpuAiVmRecord *record, uint32_t local_pc,
+                                                     KiCpuAiInitialResult *failure) {
+    uint32_t category;
+    if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800ff7cu, &category, failure)) {
+        return *failure;
+    }
+    assert(context->shared && context->selection_latch);
+    *context->selection_latch = 1; /* ff8c JAL delay slot, before selector. */
+    KiCpuAiSelectorContext selector = {.record = record,
+                                       .shared = context->shared,
+                                       .category = category,
+                                       .original_character = vm->actors[vm->self_slot].character,
+                                       .read_byte = vm->read_byte,
+                                       .read_context = vm->read_context,
+                                       .random = vm->random,
+                                       .random_context = vm->random_context,
+                                       .random_checked = vm->random_checked};
+    KiCpuAiSelectorResult selected = ki_cpu_ai_select(&selector);
+    KiCpuAiInitialStatus status;
+    switch (selected.status) {
+    case KI_CPU_AI_SELECTOR_OK:
+        return result(KI_CPU_AI_INITIAL_CONTINUE, selected.script_address, 0x8800f394u, 0);
+    case KI_CPU_AI_SELECTOR_UNSUPPORTED_READ:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_READ;
+        break;
+    case KI_CPU_AI_SELECTOR_UNSUPPORTED_RANDOM:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_RANDOM;
+        break;
+    case KI_CPU_AI_SELECTOR_UNSUPPORTED_STATE:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_STATE;
+        break;
+    case KI_CPU_AI_SELECTOR_UNSUPPORTED_COUNT:
+        status = KI_CPU_AI_INITIAL_UNSUPPORTED_COUNT;
+        break;
+    default:
+        assert(false);
+        return result(KI_CPU_AI_INITIAL_UNSUPPORTED_HANDLER, local_pc, 0, 0);
+    }
+    return result(status, local_pc, selected.source_address, selected.read_address);
+}
+
+/* 19..21 and 31..34: branch on the opponent flags and the level. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_flag_branch(KiCpuAiInitialContext *context,
+                                                          KiCpuAiVmDirectContext *vm,
+                                                          KiCpuAiVmRecord *record,
+                                                          uint32_t local_pc, uint32_t opcode,
+                                                          KiCpuAiInitialResult *failure) {
+    KiCpuAiVmActor *opponent = &vm->actors[1u - vm->self_slot];
+    if (opcode == 31) {
+        if (opponent->height) {
+            return pointer_branch(context, local_pc, false, 0);
+        }
+        uint32_t draw;
+        if (!ki_cpu_ai_random_request(vm->random, vm->random_checked, vm->random_context, &draw)) {
+            return result(KI_CPU_AI_INITIAL_UNSUPPORTED_RANDOM, local_pc, 0x8800fbfcu, 0);
+        }
+        uint32_t low = draw & 255u;
+        if (low > (uint32_t)context->level * 5u) {
+            return pointer_branch(context, local_pc, false, 0);
+        }
+        /* fc58 rereads lock and height after the draw and level read. */
+    }
+    if (opcode == 21 || opcode == 31 || opcode == 34) {
+        if (vm->globals.danger_lock) {
+            return pointer_branch(context, local_pc, false, 0);
+        }
+        if (opcode != 34 && opponent->height) {
+            return pointer_branch(context, local_pc, false, 0);
+        }
+    }
+    bool current = opcode == 32 || opcode == 33 || opcode == 34;
+    uint8_t flags = current ? opponent->flags : recent_flags(record);
+    uint8_t mask = opcode == 21 || opcode == 31 || opcode == 34 ? 0x80 : 0xc0;
+    uint8_t expected = opcode == 20 || opcode == 33 ? 0 : mask == 0x80 ? 0x80 : 0x40;
+    uint8_t masked = (uint8_t)(flags & mask); /* fc98 precedes arg1. */
+    uint32_t operand;
+    if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fc9cu, &operand, failure)) {
+        return *failure;
+    }
+    bool taken = masked == expected && context->level >= operand;
+    return pointer_branch(context, local_pc, taken, 0x8800fcc8u);
+}
+
+/* 22/24: branch on the level. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_level_branch(KiCpuAiInitialContext *context,
+                                                           KiCpuAiVmDirectContext *vm,
+                                                           uint32_t local_pc, uint32_t opcode,
+                                                           KiCpuAiInitialResult *failure) {
+    uint32_t operand;
+    uint8_t level = 0;
+    if (opcode == 22) {
+        level = context->level; /* fcd0 precedes arg1. */
+    }
+    uint32_t source = opcode == 22 ? 0x8800fcd8u : 0x8800fce0u;
+    if (!read_value(context, local_pc + 1u, 1, local_pc, source, &operand, failure)) {
+        return *failure;
+    }
+    if (opcode == 24) {
+        level = context->level; /* fce4 follows24's read. */
+    }
+    bool taken = level >= operand;
+    if (opcode == 24 && taken) {
+        taken = (vm->actors[1u - vm->self_slot].flags & 0x10u) != 0;
+    }
+    return pointer_branch(context, local_pc, taken, opcode == 22 ? 0x8800fb84u : 0x8800fd10u);
+}
+
+/* 25, fd28: wait while a delayed hint names one of three categories. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_hint_wait(KiCpuAiInitialContext *context,
+                                                        uint32_t local_pc,
+                                                        KiCpuAiInitialResult *failure) {
+    if (!context->self_hint) {
+        return result(KI_CPU_AI_INITIAL_UNSUPPORTED_STATE, local_pc, 0x8800fd28u, 0);
+    }
+    if (context->self_hint->delay == 1) {
+        uint8_t category = context->self_hint->category; /* fd38, once. */
+        static const uint32_t sources[] = {0x8800fd3cu, 0x8800fd48u, 0x8800fd54u};
+        for (unsigned i = 0; i < 3; ++i) {
+            uint32_t operand;
+            if (!read_value(context, local_pc + i + 1u, 1, local_pc, sources[i], &operand,
+                            failure)) {
+                return *failure;
+            }
+            if (operand == category) {
+                return result(KI_CPU_AI_INITIAL_RETURN_WAIT, local_pc, 0x8800f3ecu, 0);
+            }
+        }
+    }
+    return result(KI_CPU_AI_INITIAL_CONTINUE, local_pc + 4u, 0x8800f394u, 0);
+}
+
+/* 27..29: branch on the nearest objects. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_object_branch(KiCpuAiInitialContext *context,
+                                                            KiCpuAiVmDirectContext *vm,
+                                                            KiCpuAiVmRecord *record,
+                                                            uint32_t local_pc, uint32_t opcode,
+                                                            KiCpuAiInitialResult *failure) {
+    uint32_t source = opcode == 27 ? 0x8800fd70u : opcode == 28 ? 0x8800fd90u : 0x8800fdd0u;
+    const KiCpuAiObjectsContext *objects = context->objects;
+    if (!objects || objects->record != record || objects->self_slot != vm->self_slot) {
+        return result(KI_CPU_AI_INITIAL_UNSUPPORTED_STATE, local_pc, source, 0);
+    }
+    KiCpuAiObjectsResult scan = ki_cpu_ai_objects_scan(objects);
+    if (scan.status != KI_CPU_AI_OBJECTS_OK) {
+        return result(scan.status == KI_CPU_AI_OBJECTS_UNSUPPORTED_READ
+                          ? KI_CPU_AI_INITIAL_UNSUPPORTED_READ
+                          : KI_CPU_AI_INITIAL_UNSUPPORTED_STATE,
+                      local_pc, scan.source_address, scan.read_address);
+    }
+    if (opcode == 27) { /* fd70..fd8c never loads arg1. */
+        return pointer_branch(context, local_pc, scan.marker == 0x0c, 0x8800fd24u);
+    }
+    uint32_t operand;
+    if (opcode == 28) {
+        if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fd98u, &operand, failure)) {
+            return *failure;
+        }
+        if (operand == 255 && scan.second != KI_CPU_AI_OBJECT_SENTINEL) {
+            return pointer_branch(context, local_pc, true, 0x8800fd24u);
+        }
+    }
+    /* fd98 and fdb8 load separately; the byte may change between them. */
+    if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fdb8u, &operand, failure)) {
+        return *failure;
+    }
+    uint32_t doubled = operand * 2u, threshold = doubled * doubled;
+    uint32_t metric = opcode == 28 ? scan.second : scan.nearest;
+    return pointer_branch(context, local_pc, (int32_t)threshold >= signed_word(metric),
+                          0x8800fb84u);
+}
+
+/* 14, 17, 18, 23 and 30: distance, random and plain branches. */
+KI_ALWAYS_INLINE KiCpuAiInitialResult initial_distance_branch(KiCpuAiInitialContext *context,
+                                                              KiCpuAiVmDirectContext *vm,
+                                                              uint32_t local_pc, uint32_t opcode,
+                                                              KiCpuAiInitialResult *failure) {
+    uint32_t operand = 0, source = opcode == 14   ? 0x8800fb54u
+                                   : opcode == 17 ? 0x8800fb88u
+                                   : opcode == 18 ? 0x8800fb9cu
+                                                  : 0x8800fde0u;
+    if (opcode != 23 &&
+        !read_value(context, local_pc + 1u, 1, local_pc, source, &operand, failure)) {
+        return *failure;
+    }
+    bool taken = true;
+    if (opcode == 14) {
+        taken = vm->globals.distance <= (int32_t)((operand + context->opponent_size) << 8);
+    } else if (opcode == 17) {
+        taken = vm->globals.distance >= (int32_t)(operand << 12);
+    } else if (opcode == 18 && operand != 255) {
+        uint32_t draw;
+        if (!ki_cpu_ai_random_request(vm->random, vm->random_checked, vm->random_context, &draw)) {
+            return result(KI_CPU_AI_INITIAL_UNSUPPORTED_RANDOM, local_pc, 0x8800fbb0u, 0);
+        }
+        taken = (draw & 255u) <= operand;
+    }
+    uint32_t next = (local_pc + 8u) & ~UINT32_C(3);
+    if (taken) {
+        source = opcode == 23 ? 0x8800fd24u : opcode == 30 ? 0x8800fdf4u : 0x8800fb84u;
+        if (!read_value(context, next - 4u, 4, next, source, &next, failure)) {
+            return *failure;
+        }
+    }
+    return result(KI_CPU_AI_INITIAL_CONTINUE, next, 0x8800f394u, 0);
+}
+
+static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_t local_pc,
+                                         bool observe_zero) {
+    assert(context && context->vm && context->vm->record && context->vm->actors &&
+           context->vm->self_slot < 2);
+    KiCpuAiVmDirectContext *vm = context->vm;
+    KiCpuAiVmRecord *record = vm->record;
+    KiCpuAiInitialResult failure;
+    uint32_t opcode;
+    if (!read_value(context, local_pc, 1, local_pc, 0x8800f394u, &opcode, &failure)) {
+        return failure;
+    }
+    if (!opcode) {
+        if (observe_zero) {
+            ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3a0u, 0x8800f238u);
+        } else {
+            ki_cpu_ai_cycles_missing(context->cycles, 0x8800f398u);
+        }
+        return result(KI_CPU_AI_INITIAL_CATEGORY_POLICY_REQUIRED, local_pc, 0x8800f238u, 0);
+    }
+    record->bytes[4] = (uint8_t)opcode; /* f3ac precedes dispatch-table load. */
+    if (opcode > 39) {
+        ki_cpu_ai_cycles_missing(context->cycles, 0x8800f3b4u);
+        return result(KI_CPU_AI_INITIAL_UNSUPPORTED_DISPATCH, local_pc, 0x8800f3b4u,
+                      0x8800f634u + opcode * 4u);
+    }
+    put_word(record->bytes, local_pc); /* f3b8, only for nonzero known dispatch. */
+    if (opcode == 1 || opcode == 7) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
+                              opcode == 7 ? 0x8800faf0u : 0x8800f7c0u);
+    } else {
+        ki_cpu_ai_cycles_missing(context->cycles, 0x8800f3b4u);
+    }
+    switch (opcode) {
+    case 2:
+    case 3:
+        return initial_actor_branch(context, vm, local_pc, opcode, &failure);
+    case 6:
+    case 12:
+        return initial_direct(vm, record);
+    case 1:
+    case 4:
+    case 5:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 15:
+    case 26:
+    case 35:
+    case 36:
+    case 37:
+    case 38:
+    case 39:
+        return initial_timed_setup(context, vm, record);
+    case 7:
+        return initial_window(context, record, local_pc, &failure);
+    case 13:
+        return initial_select(context, vm, record, local_pc, &failure);
+    case 16:
+        ki_cpu_ai_vm_facing_point(vm); /* fae0; byte1 is not an operand read. */
+        return result(KI_CPU_AI_INITIAL_CONTINUE, local_pc + 2u, 0x8800f394u, 0);
+    case 19:
+    case 20:
+    case 21:
+    case 31:
+    case 32:
+    case 33:
+    case 34:
+        return initial_flag_branch(context, vm, record, local_pc, opcode, &failure);
+    case 22:
+    case 24:
+        return initial_level_branch(context, vm, local_pc, opcode, &failure);
+    case 25:
+        return initial_hint_wait(context, local_pc, &failure);
+    case 27:
+    case 28:
+    case 29:
+        return initial_object_branch(context, vm, record, local_pc, opcode, &failure);
+    case 14:
+    case 17:
+    case 18:
+    case 23:
+    case 30:
+        return initial_distance_branch(context, vm, local_pc, opcode, &failure);
+    default:
+        assert(false); /* 1..39 are handled; unknown opcodes stopped above. */
+        return result(KI_CPU_AI_INITIAL_UNSUPPORTED_HANDLER, local_pc, 0, 0);
+    }
+}
+
+KiCpuAiInitialResult ki_cpu_ai_initial_step(KiCpuAiInitialContext *context, uint32_t local_pc) {
+    return initial_step(context, local_pc, false);
+}
+
+KiCpuAiInitialResult ki_cpu_ai_initial_step_with_zero_cycles(KiCpuAiInitialContext *context,
+                                                             uint32_t local_pc) {
+    return initial_step(context, local_pc, true);
+}

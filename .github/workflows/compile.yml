@@ -1,0 +1,92 @@
+name: Compile
+
+# Build the games from a clean checkout, with synthetic stand-ins for the
+# headers made from the arcade ROM (tools/ci/synthetic_inputs.py). The
+# programs cannot play; this checks that the code compiles and links.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Compile ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: synthetic-linux
+            label: Linux
+          - target: synthetic-windows
+            label: Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SDL2_VERSION: 2.32.10
+      SDL2_SHA256: 83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install the Linux build tools
+        if: matrix.target == 'synthetic-linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev pkg-config
+      - name: Install MinGW-w64 and the SDL2 MinGW SDK
+        if: matrix.target == 'synthetic-windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64 gcc-mingw-w64-x86-64
+          curl -sSfL -o sdl.tar.gz \
+            "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-devel-$SDL2_VERSION-mingw.tar.gz"
+          echo "$SDL2_SHA256  sdl.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sdl"
+          tar -xzf sdl.tar.gz -C "$RUNNER_TEMP/sdl"
+          echo "SDL2_SDK=$RUNNER_TEMP/sdl/SDL2-$SDL2_VERSION" >> "$GITHUB_ENV"
+      - name: Compile and link
+        run: make -j4 ${{ matrix.target }} WERROR=1
+
+  n64:
+    name: Compile N64
+    runs-on: ubuntu-latest
+    # Building the toolchain image takes about 45 minutes the first time. Later
+    # runs restore it from the Actions cache.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build the toolchain image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: tools/ci
+          file: tools/ci/n64.Dockerfile
+          tags: ki-n64-toolchain
+          load: true
+          cache-from: type=gha,scope=n64-toolchain
+          cache-to: type=gha,scope=n64-toolchain,mode=max
+      - name: Compile and link the game and component ELFs
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src ki-n64-toolchain \
+            make -j4 synthetic-n64 WERROR=1
+      # The full check boots this ROM in Ares, which the image does not have.
+      - name: Build the scenery sampler ROM
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src ki-n64-toolchain \
+            python3 platform/n64/tools/check_scenery_sampler.py \
+            --output build/synthetic/n64-sampler --build-only
+
+  fidelity:
+    name: Fidelity checks without arcade data
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+      - name: Run the T2 subset
+        run: make synthetic-fidelity

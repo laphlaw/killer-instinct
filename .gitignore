@@ -1,0 +1,23 @@
+/build/
+# Recordings you supply for the optional packs (docs/content-packs.md).
+/sources/*
+!/sources/README.md
+/assets/generated/
+# Tables and audio made from the arcade data (tools/assets/core_tables.mk).
+/core/generated/*
+!/core/generated/fighter_cinematics.h
+/platform/n64/src/policy/common/core/generated/
+/platform/n64/src/audio/gym_native_audio.bin
+*.z64
+*.elf
+*.dfs
+__pycache__/
+.DS_Store
+/evidence/
+
+/docs/videos/
+/local.toml
+
+# Local per-worktree launchers; never publish machine-specific test shortcuts.
+/*.command
+/*.cmd

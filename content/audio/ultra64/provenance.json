@@ -1,0 +1,72 @@
+{
+  "description": "The original narration with only 1995 replaced by the supplied 2025 take; reduced reverb, 60 ms earlier, -2 dB year gain. tools/assets/make_ultra64_2025.py builds it from the arcade sound ROMs and year_clip.",
+  "preset": "Enhanced (stored ID remix)",
+  "runtime_asset": "assets/generated/audio/ultra64-2025.wav",
+  "runtime_sha256": "12312d5f96502a610a19943d3668311e5fc2ece4e843641f39f2082ff8877f1d",
+  "built_by": "tools/assets/make_ultra64_2025.py",
+  "approved_master_sha256": "195ff06a89f4e5f385a2a429bbe37e80391cae1a5c11e6417ae3083c5c1cda9c",
+  "supplied_year_mp3_sha256": "482d8ded50808a2ea16ff8ec5e4c8937806230b3bcbefbd4bb12524fbfe8d330",
+  "year_clip": "content/audio/ultra64/year-2025.mp3",
+  "year_clip_source": "ElevenLabs generation supplied by the project owner",
+  "duration_seconds": 6.39232,
+  "sample_rate": 31250,
+  "channels": 1,
+  "bits_per_sample": 16,
+  "processing": {
+    "original_cut_seconds": [
+      1.7078458049886622,
+      3.1294784580498867
+    ],
+    "estimated_original_rt60_seconds": 0.7194552678303382,
+    "tail_fit_db_per_second": -83.39642877442824,
+    "echo_delays_ms": [
+      54.0,
+      85.0,
+      130.0,
+      260.0,
+      390.0
+    ],
+    "echo_gains": [
+      0.055,
+      0.045,
+      0.115,
+      0.035,
+      0.012
+    ],
+    "diffuse_reverb_energy_gain": 0.12,
+    "shift_earlier_ms": 60,
+    "year_level_adjustment_db": -2,
+    "eq_hz": [
+      0,
+      60,
+      140,
+      300,
+      600,
+      1200,
+      2400,
+      4000,
+      8000,
+      12000,
+      22050
+    ],
+    "eq_gain_db": [
+      -12.0,
+      -2.0,
+      0.0,
+      -1.5,
+      0.5,
+      -0.3,
+      0.3,
+      -3.2,
+      -3.6,
+      -3.6,
+      -12.0
+    ],
+    "level_gain_db": 0.3173603002987635,
+    "original_duration_seconds": 6.392312925170068,
+    "edited_duration_seconds": 6.392312925170068,
+    "peak_dbfs": -9.421339757723622,
+    "preserved_original_outside_edit_and_tail": true,
+    "note": "Measured broad EQ and approximate reverberation; speech cepstral peaks are not an exact recovered room impulse response."
+  }
+}

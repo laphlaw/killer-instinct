@@ -1,0 +1,69 @@
+name: Unit tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: core
+            label: Shared core
+            runner: ubuntu-latest
+          - suite: n64
+            label: N64
+            runner: ubuntu-latest
+          - suite: linux
+            label: Linux
+            runner: ubuntu-latest
+          - suite: windows
+            label: Windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install SDL2 for the Linux desktop suite
+        if: matrix.suite == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libsdl2-dev pkg-config
+      - name: Run ${{ matrix.label }} unit tests
+        if: runner.os == 'Linux'
+        run: make -j2 test-unit-${{ matrix.suite }} CC=clang WERROR=1
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        if: matrix.suite == 'windows'
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            make
+            python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sdl2-compat
+      - name: Run Windows unit tests
+        if: matrix.suite == 'windows'
+        shell: msys2 {0}
+        run: make -j2 test-unit-windows CC=gcc WERROR=1
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check formatting
+        run: |
+          python3 -m venv format
+          format/bin/pip install --quiet -r tools/dev/requirements-format.txt
+          PATH="$PWD/format/bin:$PATH" python3 tools/dev/check_format.py

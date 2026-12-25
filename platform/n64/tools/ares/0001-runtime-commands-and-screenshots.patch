@@ -1,0 +1,214 @@
+Accept runtime commands and take screenshots on request
+
+Adds a command channel to desktop-ui that later patches extend:
+
+  --screenshot-command-file path
+      Polled once per main-loop pass. When the file exists, Ares reads it,
+      deletes it and runs its contents as one command. An empty file or
+      "screenshot" captures to the default location, "screenshot <path>"
+      or a bare path captures to that path (".png" is appended if missing).
+  --screenshot-at-ms list, --screenshot-dir path
+      Schedule screenshots at boot-relative times; with a directory they
+      are written as boot_1.png, boot_2.png, ...
+
+Commands scheduled at startup are kept sorted by time and run from the
+main loop once their boot-relative time has passed.
+
+diff --git a/desktop-ui/desktop-ui.cpp b/desktop-ui/desktop-ui.cpp
+index 2da32c08d..3a94c90d2 100644
+--- a/desktop-ui/desktop-ui.cpp
++++ b/desktop-ui/desktop-ui.cpp
+@@ -97,6 +97,16 @@ auto nall::main(Arguments arguments) -> void {
+     program.noFilePrompt = true;
+   }
+ 
++  if(string screenshotCommandFile; arguments.take("--screenshot-command-file", screenshotCommandFile)) {
++    program.screenshotCommandFile = screenshotCommandFile;
++  }
++  if(string screenshotAtMs; arguments.take("--screenshot-at-ms", screenshotAtMs)) {
++    program.screenshotAtMsList = screenshotAtMs;
++  }
++  if(string screenshotDir; arguments.take("--screenshot-dir", screenshotDir)) {
++    program.screenshotOutputDirectory = screenshotDir;
++  }
++
+   settings.filePath = locate("settings.bml");
+   if(string settingsFile; arguments.take("--settings-file", settingsFile)) {
+     settings.filePath = settingsFile;
+@@ -170,6 +180,9 @@ auto nall::main(Arguments arguments) -> void {
+     print("  --no-file-prompt      Do not prompt to load (optional) additional roms (eg: 64DD)\n");
+     print("  --settings-file path  Specify a settings file override (settings.bml)\n");
+     print("  --save-state slot     Specify a save state slot to load (1-9)\n");
++    print("  --screenshot-command-file path  Poll this file for runtime screenshot commands\n");
++    print("  --screenshot-at-ms list         Comma-separated boot-relative screenshot times in ms\n");
++    print("  --screenshot-dir path           Output directory used by --screenshot-at-ms\n");
+     print("\n");
+     print("Available Systems:\n");
+     print("  ");
+diff --git a/desktop-ui/program/program.cpp b/desktop-ui/program/program.cpp
+index 42cecc5fa..3d909dea1 100644
+--- a/desktop-ui/program/program.cpp
++++ b/desktop-ui/program/program.cpp
+@@ -1,4 +1,6 @@
+ #include "../desktop-ui.hpp"
++#include <fstream>
++#include <algorithm>
+ #include "platform.cpp"
+ #include "load.cpp"
+ #include "states.cpp"
+@@ -10,6 +12,54 @@
+ Program program;
+ thread worker;
+ 
++auto Program::scheduleStartupCommand(u64 atMs, const string& command) -> void {
++  startupCommands.push_back({atMs, command, false});
++}
++
++auto Program::scheduleStartupScreenshots() -> void {
++  if(!screenshotAtMsList) return;
++  auto parts = nall::split(screenshotAtMsList, ",");
++  for(auto part : parts) {
++    string t = part;
++    t.strip();
++    if(!t) continue;
++    u64 atMs = t.natural();
++    scheduleStartupCommand(atMs, "screenshot");
++  }
++}
++
++auto Program::processCommand(string command) -> void {
++  command.strip();
++  if(!command) command = "screenshot";
++
++  if(command.beginsWith("screenshot ")) {
++    screenshotRequestPath = command.slice(11).stripLeft();
++    requestScreenshot = true;
++  } else if(command == "screenshot") {
++    requestScreenshot = true;
++  } else {
++    screenshotRequestPath = command;
++    requestScreenshot = true;
++  }
++}
++
++auto Program::processStartupCommands() -> void {
++  if(!emulator || !bootEpochMs) return;
++  u64 elapsed = chrono::millisecond() - bootEpochMs;
++  for(auto& scheduled : startupCommands) {
++    if(scheduled.executed) continue;
++    if(elapsed < scheduled.atMs) continue;
++    string cmd = scheduled.command;
++    if(cmd == "screenshot" && screenshotOutputDirectory) {
++      string path = {screenshotOutputDirectory, "/boot_", 1 + screenshotCaptureIndex++, ".png"};
++      processCommand({"screenshot ", path});
++    } else {
++      processCommand(cmd);
++    }
++    scheduled.executed = true;
++  }
++}
++
+ auto Program::create() -> void {
+   ares::platform = this;
+ 
+@@ -34,6 +84,13 @@ auto Program::create() -> void {
+       for(auto &emulator: emulators) {
+         if(emulator->name == startSystem) {
+           if(load(emulator, gameToLoad)) {
++            bootEpochMs = chrono::millisecond();
++            startupCommands.clear();
++            screenshotCaptureIndex = 0;
++            scheduleStartupScreenshots();
++            std::sort(startupCommands.begin(), startupCommands.end(), [](const auto& a, const auto& b) {
++              return a.atMs < b.atMs;
++            });
+             if(!kiosk) {
+               if(startFullScreen) videoFullScreenToggle();
+               if(startPseudoFullScreen) videoPseudoFullScreenToggle();
+@@ -47,6 +104,13 @@ auto Program::create() -> void {
+ 
+     if(auto emulator = identify(gameToLoad)) {
+       if(load(emulator, gameToLoad)) {
++        bootEpochMs = chrono::millisecond();
++        startupCommands.clear();
++        screenshotCaptureIndex = 0;
++        scheduleStartupScreenshots();
++        std::sort(startupCommands.begin(), startupCommands.end(), [](const auto& a, const auto& b) {
++          return a.atMs < b.atMs;
++        });
+         if(!kiosk) {
+           if(startFullScreen) videoFullScreenToggle();
+           if(startPseudoFullScreen) videoPseudoFullScreenToggle();
+@@ -141,6 +205,17 @@ auto Program::main() -> void {
+   
+   inputManager.poll();
+   inputManager.pollHotkeys();
++  processStartupCommands();
++  if(screenshotCommandFile && inode::exists(screenshotCommandFile)) {
++    std::ifstream ifs((const char*)screenshotCommandFile, std::ios::binary);
++    std::string commandStd;
++    if(ifs) {
++      commandStd.assign(std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>());
++    }
++    file::remove(screenshotCommandFile);
++
++    processCommand(commandStd.c_str());
++  }
+ 
+   updateMessage();
+ 
+diff --git a/desktop-ui/program/program.hpp b/desktop-ui/program/program.hpp
+index 5de04c820..2759ca591 100644
+--- a/desktop-ui/program/program.hpp
++++ b/desktop-ui/program/program.hpp
+@@ -82,6 +82,19 @@ struct Program : ares::Platform {
+   bool runAhead = false;
+   bool requestFrameAdvance = false;
+   bool requestScreenshot = false;
++  string screenshotRequestPath;
++  string screenshotCommandFile;
++  string screenshotAtMsList;
++  string screenshotOutputDirectory;
++
++  struct ScheduledCommand {
++    u64 atMs = 0;
++    string command;
++    bool executed = false;
++  };
++  std::vector<ScheduledCommand> startupCommands;
++  u64 bootEpochMs = 0;
++  u32 screenshotCaptureIndex = 0;
+   bool keyboardCaptured = false;
+   atomic<bool> pendingKioskExit = false;
+ 
+@@ -119,6 +132,10 @@ struct Program : ares::Platform {
+   std::recursive_mutex inputMutex;
+   
+ private:
++  auto processCommand(string command) -> void;
++  auto scheduleStartupCommand(u64 atMs, const string& command) -> void;
++  auto scheduleStartupScreenshots() -> void;
++  auto processStartupCommands() -> void;
+   /// Routine used while the emulator thread is waiting for work to complete that modifies its state.
+   auto waitForInterrupts() -> void;
+   /// The main run loop for the emulator thread spawned on startup.
+diff --git a/desktop-ui/program/utility.cpp b/desktop-ui/program/utility.cpp
+index 0c91a3cf4..d0f5d9885 100644
+--- a/desktop-ui/program/utility.cpp
++++ b/desktop-ui/program/utility.cpp
+@@ -45,7 +45,14 @@ auto Program::runAheadUpdate() -> void {
+ }
+ 
+ auto Program::captureScreenshot(const u32* data, u32 pitch, u32 width, u32 height) -> void {
+-  string filename{emulator->locate({Location::notsuffix(emulator->game->location), " ", chrono::local::datetime().transform(":", "-"), ".png"}, ".png", settings.paths.screenshots)};
++  string filename;
++  if(screenshotRequestPath) {
++    filename = screenshotRequestPath;
++    screenshotRequestPath.reset();
++  } else {
++    filename = emulator->locate({Location::notsuffix(emulator->game->location), " ", chrono::local::datetime().transform(":", "-"), ".png"}, ".png", settings.paths.screenshots);
++  }
++  if(!filename.iendsWith(".png")) filename.append(".png");
+   if(Encode::PNG::RGB8(filename, data, pitch, width, height)) {
+     showMessage("Captured screenshot");
+   } else {

@@ -1,0 +1,19 @@
+{
+  "description": "Eyedol lands HK, MP, charges back through the auto-double, then enters forward + MP for 18 more hits, including three fireballs.",
+  "defaults": {
+    "p1": 10,
+    "p2": 0,
+    "ticks": 404,
+    "distance_q8": 16384,
+    "life_q8": 14336,
+    "expected_hits": 22,
+    "expect": ["ultra", "blood"],
+    "pads": [[2, 0, 0], [1, 512, 0], [18, 0, 0], [1, 32, 0], [30, 1, 0], [1, 34, 0]]
+  },
+  "scenes": [
+    {"name": "eyedol-ultra-castle-interior", "stage": 1},
+    {"name": "eyedol-ultra-coliseum", "stage": 20},
+    {"name": "eyedol-ultra-castle-rooftop", "stage": 6, "ticks": 450, "expect": ["ultra", "blood", "fall"]}
+  ],
+  "load_stages": [1, 20, 6]
+}

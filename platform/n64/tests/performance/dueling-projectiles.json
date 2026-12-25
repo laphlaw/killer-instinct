@@ -1,0 +1,33 @@
+{
+  "description": "Replay Glacius's Shockwave and Thunder's Phoenix at 188 units in every arena. The shots clash everywhere except Sky Platform, where one hits a fighter.",
+  "defaults": {
+    "p1": 6,
+    "p2": 5,
+    "ticks": 116,
+    "distance_q8": 48128,
+    "expected_hits": 0,
+    "expected_projectile_clashes": 1,
+    "expect": [],
+    "pads": [[34, 0, 0], [1, 0, 8], [2, 8, 8], [1, 8, 9], [2, 10, 9], [1, 10, 1], [2, 2, 1], [2, 66, 257]]
+  },
+  "scenes": [
+    {"name": "boxing-gym-clash", "stage": 0},
+    {"name": "chicago-alley-clash", "stage": 2},
+    {"name": "castle-entrance-clash", "stage": 4},
+    {"name": "castle-rooftop-clash", "stage": 6},
+    {"name": "desert-dueling-projectiles", "stage": 8},
+    {"name": "tiger-shrine-clash", "stage": 10},
+    {"name": "altar-clash", "stage": 12},
+    {"name": "coliseum-clash", "stage": 14},
+    {"name": "lava-bridge-clash", "stage": 20},
+    {"name": "castle-interior-clash", "stage": 1},
+    {"name": "mountain-temple-clash", "stage": 3},
+    {"name": "canyon-dueling-projectiles", "stage": 5},
+    {"name": "chicago-rooftop-clash", "stage": 7},
+    {"name": "sky-double-launch-fighter-hit", "stage": 9, "expected_hits": 1, "expected_projectile_clashes": 0},
+    {"name": "mountain-shrine-clash", "stage": 11},
+    {"name": "skull-chamber-clash", "stage": 13},
+    {"name": "industrial-warehouse-clash", "stage": 15}
+  ],
+  "load_stages": []
+}

@@ -1,0 +1,24 @@
+--- a/pl_mpeg.h
++++ b/pl_mpeg.h
+@@ -3590,3 +3590,7 @@ plm_video_copy_macroblock_rsp
+-	dw >>= 1;
+-	odd_h = (hp & 1) == 1;
+-	odd_v = (vp & 1) == 1;
++	dw >>= 1;
++	// MPEG-1 halves luma motion toward zero for chroma. A signed shift
++	// rounds negative odd vectors down and drifts by half a chroma sample.
++	hp = motion_h / 2;
++	vp = motion_v / 2;
++	odd_h = (hp & 1) == 1;
++	odd_v = (vp & 1) == 1;
+@@ -3626,3 +3630,7 @@ plm_video_interpolate_macroblock_rsp
+-	dw >>= 1;
+-	odd_h1 = (hp1 & 1) == 1;
+-	odd_v1 = (vp1 & 1) == 1;
++	dw >>= 1;
++	hp1 = motion_h1 / 2;
++	vp1 = motion_v1 / 2;
++	hp2 = motion_h2 / 2;
++	vp2 = motion_v2 / 2;
++	odd_h1 = (hp1 & 1) == 1;
++	odd_v1 = (vp1 & 1) == 1;

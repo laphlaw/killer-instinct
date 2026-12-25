@@ -1,0 +1,63 @@
+/* Original09cfc..09d24 and09f5c/09f88->0a074: underflow of air response20.
+ * Caller-conditioned contacts; the actual user recording is a separate oracle. */
+#include "core/game/game.h"
+#include "core/combat/combat.c"
+#include <stdio.h>
+
+int main(void) {
+    unsigned cases = 0;
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned bar = 0; bar < 2; ++bar) {
+            for (unsigned elevated = 0; elevated < 2; ++elevated) {
+                for (unsigned empty = 0; empty < 2; ++empty) {
+                    for (unsigned stun = 0; stun < 2; ++stun) {
+                        KiGame g;
+                        assert(ki_game_reset_characters(&g, slot ? 1 : 5, slot ? 5 : 1));
+                        unsigned v = 1 - slot;
+                        KiFighter *a = &g.simulation.fighters[slot], *b = &g.simulation.fighters[v];
+                        a->elevation_q8 = a->shadow_height_q8 = 4096;
+                        a->velocity_y_q8 = 1536;
+                        b->elevation_q8 = b->shadow_height_q8 = elevated ? 8192 : 0;
+                        b->velocity_y_q8 = elevated ? 1068 : 0;
+                        b->impact_impulse_q8 = 777;
+                        g.combat.players[slot].flags = 4;
+                        g.combat.vitals[v].life_q8 = empty ? 0 : 30720;
+                        g.combat.vitals[v].second_bar = bar;
+                        g.combat.commands[v].stun = stun ? 105 : 0;
+                        apply_hit(&g.combat, NULL, &g.simulation, slot, 82, NULL);
+                        assert(g.combat.hit_event.damage_q8 > 0);
+                        if (empty && elevated) {
+                            assert(g.combat.players[v].reaction == 19);
+                            assert(b->velocity_y_q8 == 1792 && b->gravity == 128);
+                            assert(b->impact_speed_q8 == 1280 && b->impact_decay_q8 == 16);
+                            assert(b->impact_impulse_q8 ==
+                                   777); /* F0 skips ordinary0a0d0's7E store. */
+                        } else if (elevated) {
+                            assert(g.combat.players[v].reaction == 21);
+                            assert(b->velocity_y_q8 == 1174 && b->gravity == 128);
+                        } else {
+                            assert(g.combat.players[v].reaction == 3);
+                            assert(b->velocity_y_q8 == 768);
+                        }
+                        ++cases;
+                    }
+                }
+            }
+        }
+    }
+    /* A strong redirected launch chooses reaction18 but keeps its own velocity. */
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        KiGame g;
+        assert(ki_game_reset_characters(&g, slot ? 1 : 5, slot ? 5 : 1));
+        unsigned v = 1 - slot;
+        g.simulation.fighters[v].shadow_height_q8 = 8192;
+        g.combat.vitals[v].life_q8 = 0;
+        apply_hit(&g.combat, NULL, &g.simulation, slot, 119, NULL);
+        assert(g.combat.players[v].reaction == 19 &&
+               g.simulation.fighters[v].velocity_y_q8 == 3328);
+        ++cases;
+    }
+    printf("EXHAUSTED_AIR_HIT cases=%u both_seats=1 both_bars=1 ground/full_life_controls=1 "
+           "retained_impulse=1 strong_launch=1\n",
+           cases);
+}

@@ -1,0 +1,1296 @@
+{
+ "reason": "main at 8386b9a6 with the upstream Ares QA build (1a6b95c3); the old fork times this ROM the same (sweep fps -0.006, scenes p95 +0.11 ms). Owner accepted the timing since e4dd70d6 as current: means improved (sweep +1.3 fps, scenes +3.2 fps) while sweep fights 9:5v6, 5:9v2 and 1:7v6 lost 1.3 to 3.4 fps, chicago-rooftop-fall lost 2.3 fps with peak +14.5 ms, castle-rooftop-fall peak +5.2 ms and drop-combo-castle-interior peak +6.2 ms. Eyedol fights play differently since #193.",
+ "rom_sha256": "fdb43044fec55c7fd97d187f6571a706ff58afcca5862088f4b084b442cf389e",
+ "emulator_sha256": "1a6b95c38d81f748062870ea113955196b419d49ece700f938367f9c4b6523e4",
+ "layout_pads": [
+  32,
+  256,
+  4096,
+  8192
+ ],
+ "suites": {
+  "sweep": {
+   "layouts": 4,
+   "cases": [
+    {
+     "name": "4:6v4:0",
+     "case": [
+      4,
+      6,
+      4,
+      3399226650,
+      0
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "2167f5cb",
+      "sound": "0e378a6a",
+      "events": "25",
+      "hits": "6"
+     },
+     "timing": {
+      "fps": 59.857,
+      "p95_ms": 21.266,
+      "peak_ms": 26.965
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "4:6v4:1",
+     "case": [
+      4,
+      6,
+      4,
+      3399226650,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "2167f5cb",
+      "sound": "0e378a6a",
+      "events": "25",
+      "hits": "6"
+     },
+     "timing": {
+      "fps": 59.908,
+      "p95_ms": 21.257,
+      "peak_ms": 26.972
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "4:6v4:1",
+     "case": [
+      4,
+      6,
+      4,
+      3399226650,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "2167f5cb",
+      "sound": "0e378a6a",
+      "events": "25",
+      "hits": "6"
+     },
+     "timing": {
+      "fps": 59.908,
+      "p95_ms": 21.197,
+      "peak_ms": 26.887
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "4:6v4:0",
+     "case": [
+      4,
+      6,
+      4,
+      3399226650,
+      0
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "2167f5cb",
+      "sound": "0e378a6a",
+      "events": "25",
+      "hits": "6"
+     },
+     "timing": {
+      "fps": 59.909,
+      "p95_ms": 21.047,
+      "peak_ms": 26.894
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "15:8v9:0",
+     "case": [
+      15,
+      8,
+      9,
+      1428237690,
+      0
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "57d8bb68",
+      "sound": "3d4c05e7",
+      "events": "15",
+      "hits": "4"
+     },
+     "timing": {
+      "fps": 58.138,
+      "p95_ms": 23.366,
+      "peak_ms": 29.195
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "15:8v9:1",
+     "case": [
+      15,
+      8,
+      9,
+      1428237690,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "57d8bb68",
+      "sound": "3d4c05e7",
+      "events": "15",
+      "hits": "4"
+     },
+     "timing": {
+      "fps": 58.133,
+      "p95_ms": 23.387,
+      "peak_ms": 28.739
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "15:8v9:1",
+     "case": [
+      15,
+      8,
+      9,
+      1428237690,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "57d8bb68",
+      "sound": "3d4c05e7",
+      "events": "15",
+      "hits": "4"
+     },
+     "timing": {
+      "fps": 58.255,
+      "p95_ms": 23.619,
+      "peak_ms": 27.149
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "15:8v9:0",
+     "case": [
+      15,
+      8,
+      9,
+      1428237690,
+      0
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "57d8bb68",
+      "sound": "3d4c05e7",
+      "events": "15",
+      "hits": "4"
+     },
+     "timing": {
+      "fps": 58.133,
+      "p95_ms": 23.836,
+      "peak_ms": 27.795
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "2:9v2:1",
+     "case": [
+      2,
+      9,
+      2,
+      2821069296,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "0cc4d5f0",
+      "sound": "412737a7",
+      "events": "19",
+      "hits": "6"
+     },
+     "timing": {
+      "fps": 59.919,
+      "p95_ms": 21.444,
+      "peak_ms": 24.538
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "6:7v6:1",
+     "case": [
+      6,
+      7,
+      6,
+      3194246046,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "1dd109c3",
+      "sound": "ea0b5422",
+      "events": "19",
+      "hits": "8"
+     },
+     "timing": {
+      "fps": 54.309,
+      "p95_ms": 24.377,
+      "peak_ms": 27.093
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "13:5v6:1",
+     "case": [
+      13,
+      5,
+      6,
+      3561770703,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "524d26f4",
+      "sound": "cde0adb3",
+      "events": "26",
+      "hits": "7"
+     },
+     "timing": {
+      "fps": 59.786,
+      "p95_ms": 20.094,
+      "peak_ms": 22.256
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "12:3v9:1",
+     "case": [
+      12,
+      3,
+      9,
+      1501635156,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "11f3ce94",
+      "sound": "a7750740",
+      "events": "9",
+      "hits": "1"
+     },
+     "timing": {
+      "fps": 59.887,
+      "p95_ms": 19.998,
+      "peak_ms": 21.471
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "3:0v1:1",
+     "case": [
+      3,
+      0,
+      1,
+      2227157952,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "b81237f8",
+      "sound": "6c122b2e",
+      "events": "27",
+      "hits": "7"
+     },
+     "timing": {
+      "fps": 59.032,
+      "p95_ms": 21.463,
+      "peak_ms": 24.816
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "14:4v7:1",
+     "case": [
+      14,
+      4,
+      7,
+      1487346381,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "c11f4d0d",
+      "sound": "c581e89a",
+      "events": "24",
+      "hits": "7"
+     },
+     "timing": {
+      "fps": 59.713,
+      "p95_ms": 19.809,
+      "peak_ms": 22.364
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "20:1v2:1",
+     "case": [
+      20,
+      1,
+      2,
+      1409486076,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "4afc5829",
+      "sound": "30482842",
+      "events": "21",
+      "hits": "3"
+     },
+     "timing": {
+      "fps": 55.772,
+      "p95_ms": 23.58,
+      "peak_ms": 27.006
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "10:2v3:1",
+     "case": [
+      10,
+      2,
+      3,
+      2960972766,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "889984e0",
+      "sound": "cc5a8354",
+      "events": "10",
+      "hits": "2"
+     },
+     "timing": {
+      "fps": 59.904,
+      "p95_ms": 20.978,
+      "peak_ms": 22.96
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "11:6v4:1",
+     "case": [
+      11,
+      6,
+      4,
+      1866903807,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "2167f5cb",
+      "sound": "0e378a6a",
+      "events": "25",
+      "hits": "6"
+     },
+     "timing": {
+      "fps": 59.727,
+      "p95_ms": 21.283,
+      "peak_ms": 26.887
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "0:8v9:1",
+     "case": [
+      0,
+      8,
+      9,
+      138446382,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "57d8bb68",
+      "sound": "3d4c05e7",
+      "events": "15",
+      "hits": "4"
+     },
+     "timing": {
+      "fps": 57.983,
+      "p95_ms": 23.615,
+      "peak_ms": 27.624
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "5:9v2:1",
+     "case": [
+      5,
+      9,
+      2,
+      2681218839,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "0dbb3c3f",
+      "sound": "4062d3f5",
+      "events": "21",
+      "hits": "2"
+     },
+     "timing": {
+      "fps": 55.75,
+      "p95_ms": 23.223,
+      "peak_ms": 27.298
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "1:7v6:1",
+     "case": [
+      1,
+      7,
+      6,
+      3584929641,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "20f73644",
+      "sound": "ea0b5422",
+      "events": "19",
+      "hits": "8"
+     },
+     "timing": {
+      "fps": 57.696,
+      "p95_ms": 21.652,
+      "peak_ms": 26.21
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "9:5v6:1",
+     "case": [
+      9,
+      5,
+      6,
+      4137949947,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "180",
+      "state": "4433d1a5",
+      "sound": "447bea02",
+      "events": "18",
+      "hits": "2"
+     },
+     "timing": {
+      "fps": 54.438,
+      "p95_ms": 22.382,
+      "peak_ms": 24.896
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "7:3v9:1",
+     "case": [
+      7,
+      3,
+      9,
+      644246877,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "0dee17f8",
+      "sound": "07c2206a",
+      "events": "22",
+      "hits": "5"
+     },
+     "timing": {
+      "fps": 59.873,
+      "p95_ms": 18.204,
+      "peak_ms": 19.995
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "8:0v1:1",
+     "case": [
+      8,
+      0,
+      1,
+      1197691977,
+      1
+     ],
+     "gameplay": {
+      "mask": "3",
+      "tick": "180",
+      "state": "bc734ce3",
+      "sound": "6c122b2e",
+      "events": "27",
+      "hits": "7"
+     },
+     "timing": {
+      "fps": 52.077,
+      "p95_ms": 31.324,
+      "peak_ms": 35.582
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    }
+   ],
+   "load_us": {}
+  },
+  "scenes": {
+   "layouts": 4,
+   "cases": [
+    {
+     "name": "castle-rooftop-fall",
+     "case": [
+      6,
+      0,
+      2,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "195",
+      "state": "aa87349d",
+      "sound": "c1d40534",
+      "events": "9",
+      "hits": "1",
+      "scene": {
+       "name": "castle-rooftop-fall",
+       "fall": 156,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 1,
+       "blood_sum": 98,
+       "actors": 5,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 54.903,
+      "p95_ms": 28.684,
+      "peak_ms": 57.418
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "chicago-rooftop-fall",
+     "case": [
+      7,
+      0,
+      2,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "300",
+      "state": "29579fe4",
+      "sound": "96d49425",
+      "events": "9",
+      "hits": "1",
+      "scene": {
+       "name": "chicago-rooftop-fall",
+       "fall": 261,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 1,
+       "blood_sum": 224,
+       "actors": 5,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 45.689,
+      "p95_ms": 32.037,
+      "peak_ms": 62.779
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "desert-rooftop-fall",
+     "case": [
+      8,
+      0,
+      2,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "195",
+      "state": "51b56b78",
+      "sound": "c1d40534",
+      "events": "9",
+      "hits": "1",
+      "scene": {
+       "name": "desert-rooftop-fall",
+       "fall": 156,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 1,
+       "blood_sum": 98,
+       "actors": 5,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 54.691,
+      "p95_ms": 24.223,
+      "peak_ms": 86.681
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "sky-platform-fall",
+     "case": [
+      9,
+      0,
+      2,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "300",
+      "state": "e0312971",
+      "sound": "c58e0174",
+      "events": "5",
+      "hits": "1",
+      "scene": {
+       "name": "sky-platform-fall",
+       "fall": 261,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 1,
+       "blood_sum": 223,
+       "actors": 5,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 58.279,
+      "p95_ms": 18.812,
+      "peak_ms": 57.028
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "castle-rooftop-lightning",
+     "case": [
+      6,
+      3,
+      1,
+      11,
+      1
+     ],
+     "gameplay": {
+      "mask": "2",
+      "tick": "600",
+      "state": "a8feff96",
+      "sound": "0c804879",
+      "events": "50",
+      "hits": "6",
+      "scene": {
+       "name": "castle-rooftop-lightning",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 10,
+       "blood": 2,
+       "blood_sum": 348,
+       "actors": 8,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 57.933,
+      "p95_ms": 21.321,
+      "peak_ms": 31.159
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "ultra-cinder-castle-interior",
+     "case": [
+      1,
+      7,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "420",
+      "state": "8401b87d",
+      "sound": "b7b47df9",
+      "events": "61",
+      "hits": "21",
+      "scene": {
+       "name": "ultra-cinder-castle-interior",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 375,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 29,
+       "blood_sum": 4679,
+       "actors": 30,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 59.843,
+      "p95_ms": 20.205,
+      "peak_ms": 23.407
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "ultra-jago-mountain-temple",
+     "case": [
+      3,
+      3,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "330",
+      "state": "1bd9e22d",
+      "sound": "949cdfdc",
+      "events": "61",
+      "hits": "21",
+      "scene": {
+       "name": "ultra-jago-mountain-temple",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 288,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 29,
+       "blood_sum": 5500,
+       "actors": 30,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 58.966,
+      "p95_ms": 22.398,
+      "peak_ms": 25.825
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "ultra-sabrewulf-mountain-shrine",
+     "case": [
+      11,
+      2,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "420",
+      "state": "e9050be4",
+      "sound": "1d11f4d2",
+      "events": "86",
+      "hits": "25",
+      "scene": {
+       "name": "ultra-sabrewulf-mountain-shrine",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 295,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 26,
+       "blood_sum": 5597,
+       "actors": 30,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 58.457,
+      "p95_ms": 22.725,
+      "peak_ms": 27.985
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "drop-combo-castle-interior",
+     "case": [
+      1,
+      0,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "100",
+      "state": "ced8af05",
+      "sound": "ed451c39",
+      "events": "11",
+      "hits": "1",
+      "scene": {
+       "name": "drop-combo-castle-interior",
+       "fall": 0,
+       "drop": 34,
+       "ultra": 0,
+       "finisher": 97,
+       "lightning": 0,
+       "blood": 1,
+       "blood_sum": 53,
+       "actors": 2,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 30.122,
+      "p95_ms": 39.032,
+      "peak_ms": 59.143
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "finisher-orchid-castle-interior",
+     "case": [
+      1,
+      4,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "280",
+      "state": "d24d0720",
+      "sound": "4f8f3a7a",
+      "events": "12",
+      "hits": "1",
+      "scene": {
+       "name": "finisher-orchid-castle-interior",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 277,
+       "lightning": 0,
+       "blood": 0,
+       "blood_sum": 0,
+       "actors": 1,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 31.353,
+      "p95_ms": 50.462,
+      "peak_ms": 135.037
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 1,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "finisher-spinal-castle-entrance",
+     "case": [
+      4,
+      9,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "200",
+      "state": "b908fc62",
+      "sound": "48df5c58",
+      "events": "21",
+      "hits": "5",
+      "scene": {
+       "name": "finisher-spinal-castle-entrance",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 195,
+       "lightning": 0,
+       "blood": 28,
+       "blood_sum": 2192,
+       "actors": 30,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 26.761,
+      "p95_ms": 46.428,
+      "peak_ms": 79.146
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "finisher-fulgore-lava-bridge",
+     "case": [
+      14,
+      1,
+      0,
+      0,
+      1
+     ],
+     "gameplay": {
+      "mask": "0",
+      "tick": "400",
+      "state": "8ebb0550",
+      "sound": "2a322470",
+      "events": "81",
+      "hits": "20",
+      "scene": {
+       "name": "finisher-fulgore-lava-bridge",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 325,
+       "lightning": 0,
+       "blood": 29,
+       "blood_sum": 4205,
+       "actors": 30,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 32.234,
+      "p95_ms": 51.648,
+      "peak_ms": 70.391
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "eyedol-skull-chamber",
+     "case": [
+      13,
+      0,
+      10,
+      21,
+      1
+     ],
+     "gameplay": {
+      "mask": "2",
+      "tick": "360",
+      "state": "71248a78",
+      "sound": "f7c7a372",
+      "events": "41",
+      "hits": "10",
+      "scene": {
+       "name": "eyedol-skull-chamber",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 3,
+       "blood_sum": 321,
+       "actors": 4,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 59.84,
+      "p95_ms": 21.707,
+      "peak_ms": 25.231
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 0,
+      "cache_errors": 0
+     }
+    },
+    {
+     "name": "eyedol-lava-bridge",
+     "case": [
+      14,
+      8,
+      10,
+      33,
+      1
+     ],
+     "gameplay": {
+      "mask": "2",
+      "tick": "360",
+      "state": "bf98416a",
+      "sound": "fad5f152",
+      "events": "32",
+      "hits": "2",
+      "scene": {
+       "name": "eyedol-lava-bridge",
+       "fall": 0,
+       "drop": 0,
+       "ultra": 0,
+       "finisher": 0,
+       "lightning": 0,
+       "blood": 2,
+       "blood_sum": 168,
+       "actors": 6,
+       "result": 0
+      }
+     },
+     "timing": {
+      "fps": 58.6,
+      "p95_ms": 22.773,
+      "peak_ms": 31.11
+     },
+     "audio": {
+      "gaps": 0,
+      "missing": 0,
+      "source_silent": 1,
+      "cache_errors": 0
+     }
+    }
+   ],
+   "load_us": {
+    "0": 6266226,
+    "1": 6206234,
+    "2": 6360257,
+    "3": 6314116,
+    "4": 5546857,
+    "5": 2677364,
+    "6": 1520438,
+    "7": 1968070,
+    "8": 1304780,
+    "9": 2104404,
+    "10": 5120682,
+    "11": 6474724,
+    "12": 6201946,
+    "13": 2046975,
+    "14": 5584944,
+    "15": 6172900,
+    "20": 2018831
+   }
+  }
+ },
+ "arena_load_reference": {
+  "reason": "PR #153 moved camera-map reconstruction to arena entry.",
+  "source_commit": "197ba4872a1be145d638a1a37634969ff4c07a6a",
+  "rom_sha256": "f7236de47108476cc0b34efe87da2cb93e3071991d972f85909ae1846f1b6157",
+  "emulator_sha256": "8e4c281b8062af5da8016507c7557805e859210b7d155c04337e90773c3e81cb",
+  "layout_pads": [
+   32,
+   256,
+   4096,
+   8192
+  ]
+ }
+}

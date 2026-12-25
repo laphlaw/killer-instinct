@@ -1,0 +1,19 @@
+[
+  {"flags": ["KI_EFFECT_OPTIONS"], "paths": ["ki_platform.h"], "reason": "Component ROMs draw without the game's optional-effect policy"},
+  {"flags": ["KI_DCS_VADPCM", "KI_DCS_RSP_IFFT", "KI_DCS_HUFF_CONSUME", "KI_DCS_FFT_TRIVIAL"], "paths": ["third_party/dcs/DCSDecoderNative.cpp"], "reason": "N64 copy of the vendored decoder"},
+  {"flags": ["KI_N64_AUDIO_HANDOFF_TRACE"], "paths": ["audio/audio_handoff_trace.h"], "reason": "Compile-out interface"},
+  {"flags": ["KI_N64_BOOT_DIAGNOSTICS", "KI_N64_FINISHER_REPLAYS", "KI_N64_EFFECT_PROFILE", "KI_N64_STAGE_PROFILE", "KI_N64_CART_USB_TRACE"], "paths": ["diagnostics/*"], "reason": "Compile-out interfaces owned by diagnostics modules"},
+  {"flags": ["KI_N64_AI_TRACE"], "paths": ["runtime/arcade_ai.c"], "reason": "Trace delivery of the recovered CPU adapter"},
+  {"flags": ["KI_N64_RELOAD_SELFTEST", "KI_N64_SC64_TEST"], "paths": ["io/sc64_reload.[ch]"], "reason": "Reload check and host test"},
+  {"flags": ["KI_N64_RECORDS_TEST"], "paths": ["io/records_store.c"], "reason": "Host test"},
+  {"flags": ["KI_AUDIO_ROM_CACHE_SLOTS", "KI_AUDIO_POLICY_ALLOC"], "paths": ["audio/audio_rom_cache*.h"], "reason": "Size and allocator defaults"},
+  {"flags": ["KI_N64_EXTRA_EFFECTS_DEFAULT"], "paths": ["render/effects/effect_options.c"], "reason": "Startup default"},
+  {"flags": ["KI_FIGHTER_EFFECT_CACHE_SLOTS"], "paths": ["ki_platform.h"], "reason": "Size default"},
+  {"flags": ["KI_N64_STORM_TRIANGLE_ABI"], "paths": ["arenas/projected/projected_rdp.c"], "reason": "libdragon packet ABI"},
+  {"flags": ["KI_N64_ROUND_HW"], "paths": ["runtime/math_compat.c"], "reason": "Hardware rounding in the game, portable rounding in component ROMs"},
+  {"flags": ["KI_N64_CONTROLLER_ATTACKS"], "paths": ["runtime/controller_input.h"], "reason": "Shared with the host controller check"},
+  {"flags": ["KI_RSP_STAGE_FAST", "KI_RSP_CREDITS", "KI_RSP_DOUBLE_READ_BUFFER", "KI_RSP_INLINE_GATHER"], "paths": ["arenas/flat/rsp_*"], "reason": "Microcode variants assembled from one source"},
+  {"flags": ["KI_STAGE_RAW_WORDS", "KI_STAGE_RAW_DYNAMIC"], "paths": ["arenas/flat/stage_raw.h"], "reason": "Template parameters of the including file"},
+  {"flags": ["KI_PITCH_CPU"], "paths": ["arenas/layered/layered_panorama.c"], "reason": "CPU reference for the panorama check"},
+  {"flags": ["KI_SURFACE_BGR", "KI_SURFACE_HAS_FIGHTER_GROUND"], "paths": ["render/fighters/*"], "reason": "Surface parameters of the fighter painter"}
+]

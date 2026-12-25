@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "scope": "TELEMETRY_ASSISTED_INPUT_ONLY_FULGORE_COMBO_NOT_EARNED_WIN_OR_NATURAL_MANUAL_OR_FULL_FIDELITY",
+  "ticks": 800,
+  "human": "fulgore",
+  "native_human": 1,
+  "cpu_native": 6,
+  "cpu_original": 5,
+  "stage": 3,
+  "operator": 2,
+  "progression": 0,
+  "effective_level": 13,
+  "rle_columns": [
+    "count",
+    "p1_held",
+    "p2_held"
+  ],
+  "rle": [
+    [
+      1,
+      16,
+      0
+    ],
+    [
+      430,
+      0,
+      0
+    ],
+    [
+      77,
+      9,
+      0
+    ],
+    [
+      1,
+      1,
+      0
+    ],
+    [
+      1,
+      514,
+      0
+    ],
+    [
+      15,
+      0,
+      0
+    ],
+    [
+      1,
+      512,
+      0
+    ],
+    [
+      28,
+      0,
+      0
+    ],
+    [
+      1,
+      2,
+      0
+    ],
+    [
+      1,
+      8,
+      0
+    ],
+    [
+      1,
+      74,
+      0
+    ],
+    [
+      52,
+      0,
+      0
+    ],
+    [
+      191,
+      9,
+      0
+    ]
+  ],
+  "input_sha256": "02a1bc7bccaf9c4a07bde67e5acfaec6841591342a5924345a1418d556716a26",
+  "provenance": {
+    "source_input": "build/ai-arcade-earned-flow-root-v1/attempt-v2/input.txt",
+    "source_full_input_sha256": "308bd2d1ede6b886ab424dd62d941691874a10252d25e26603c2a3d8e52f7a63",
+    "prefix_rows": 800,
+    "executable_sha256": "1755438a33fefc6672e1cd4f9f73c68f83e0f24b559b938b6587d7f011917904",
+    "controller": "P1 only, chosen from previous completed visible telemetry; prefix frozen then ordinary-file replay; no game/opponent/outcome writes",
+    "source_route": "docs/characters/fulgore.md FU-C01 chargeHK76\u2192autoHK42\u2192DPHP72"
+  },
+  "expected": {
+    "contact_input_indices_zero_based": [
+      523,
+      531,
+      542,
+      552,
+      562,
+      575,
+      588,
+      603
+    ],
+    "contact_actions": [
+      76,
+      42,
+      42,
+      42,
+      72,
+      72,
+      72,
+      72
+    ],
+    "action_sequence": [
+      76,
+      42,
+      72
+    ],
+    "final_human_contacts": 8,
+    "final_cpu_contacts": 0,
+    "completed_combo_hits": 8,
+    "completed_combo_amount": 22000,
+    "final_human_life": 30720,
+    "final_cpu_life": 17920
+  }
+}

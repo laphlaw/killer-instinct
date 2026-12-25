@@ -1,0 +1,20 @@
+# Copy to ~/.config/ki-port/local.toml and uncomment the settings you use.
+
+# SummerCart64 connection. Run sc64deployer list to find your cartridge.
+# SC64_DEPLOYER = "~/.local/bin/sc64deployer"
+# SC64_PORT = "ftdi://s:0x0403:0x6014:YOUR_CARTRIDGE_SERIAL"
+# SC64_AUX_PORT = "/dev/cu.usbserial-YOUR_CARTRIDGE_SERIAL"
+
+# Tool and input overrides used by commands launched through tools/local_config.py.
+# N64_SDK_ROOT = "~/.local/share/libdragon"
+# ARES_QA = "/path/to/ares"
+# ARCADE_ROM_DIR = "/path/to/roms/kinst"
+# ARCADE_REFERENCE_DIR = "/path/to/arcade-captures"
+
+# Prepared, read-only N64 build inputs shared across worktrees.
+# N64_PLAYABLE_ASSETS = "/path/to/n64-playable"
+# N64_FMV_STREAMS = "/path/to/cartridge-streams"
+# N64_FMV_ATTRACT_MPEG1 = "/path/to/attract-mpeg1"
+# N64_FMV_VERSUS_MPEG1 = "/path/to/versus-mpeg1"
+# N64_FMV_ATTRACT_FRAMES_DIR = "/path/to/attract-frame-cache"
+# OPENING_DATA = "/path/to/parent-of-opening-logo-directories"  # default: platform/n64/assets/opening

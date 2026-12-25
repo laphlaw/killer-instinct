@@ -1,0 +1,15 @@
+{
+  "url": "https://github.com/ares-emulator/ares.git",
+  "commit": "f605d52032e60c33381bebeb058b5de396cc3ae8",
+  "patches": [
+    "0001-runtime-commands-and-screenshots.patch",
+    "0002-scripted-input.patch",
+    "0003-tracer-control.patch",
+    "0004-headless-and-auto-quit.patch",
+    "0005-tracer-shutdown-race.patch",
+    "0006-per-port-input.patch",
+    "0007-finish-vulkan-scanout.patch",
+    "0008-scan-out-at-active-video.patch"
+  ],
+  "large_rom_logging_patch": "large-rom-logging.patch"
+}

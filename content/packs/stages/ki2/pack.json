@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "id": "ki2",
+  "kind": "stages",
+  "name": "Killer Instinct 2 backgrounds",
+  "version": "1.5.0",
+  "stages": [
+    {
+      "source_slot": 0,
+      "key": "ki2-0",
+      "name": "Castle Hall",
+      "renderer": "scanline",
+      "file": "assets/stage00/cache.bin",
+      "runtime_path": "/ki2/stage00/cache.bin",
+      "sha256": "6d7924f0191fdea934654594965cb3935f3bf2f3dd6c56d49436e56093d6091a"
+    },
+    {
+      "source_slot": 1,
+      "key": "ki2-1",
+      "name": "Jungle Ruins",
+      "renderer": "scanline",
+      "file": "assets/stage01/cache.bin",
+      "runtime_path": "/ki2/stage01/cache.bin",
+      "sha256": "0133741759ab0c338bb7fc02f4d093f8a402789f58df5eaf3d6c7cdc51e1a9cc"
+    },
+    {
+      "source_slot": 3,
+      "key": "ki2-3",
+      "name": "Frozen Crash Site",
+      "renderer": "scanline",
+      "file": "assets/stage03/cache.bin",
+      "runtime_path": "/ki2/stage03/cache.bin",
+      "sha256": "756a044dd50e00d90f3a222150305ed90157b01c5e8d484fcf9e64b56980619f"
+    },
+    {
+      "source_slot": 4,
+      "key": "ki2-4",
+      "name": "Factory",
+      "renderer": "scanline",
+      "file": "assets/stage04/cache.bin",
+      "runtime_path": "/ki2/stage04/cache.bin",
+      "sha256": "a587c5831f75e310d87682ad3f18dcbb89740ccfbcdf1a5c6133545c3d43e40e"
+    },
+    {
+      "source_slot": 5,
+      "key": "ki2-5",
+      "name": "Rope Bridge",
+      "renderer": "layered",
+      "file": "assets/stage05/cache.bin",
+      "runtime_path": "/ki2/stage05/cache.bin",
+      "sha256": "8578b47a0b2b3a668c13d1ef8f558266478635dc0241aa53a160ab9538f707ca"
+    },
+    {
+      "source_slot": 11,
+      "key": "ki2-11",
+      "name": "Stone Circle",
+      "renderer": "scanline",
+      "file": "assets/stage11/cache.bin",
+      "runtime_path": "/ki2/stage11/cache.bin",
+      "sha256": "fc555ba6b400c3947fbdb9d138f86d385891228ef4b77db63e154e54ac648b69"
+    },
+    {
+      "source_slot": 12,
+      "key": "ki2-12",
+      "name": "Ship",
+      "renderer": "scanline",
+      "file": "assets/stage12/cache.bin",
+      "runtime_path": "/ki2/stage12/cache.bin",
+      "sha256": "af4b8a0a9d16341bfb7f522468fbb21bfc319dd36e0ea7f47e9d740b882e32a7"
+    },
+    {
+      "source_slot": 15,
+      "key": "ki2-15",
+      "name": "Street",
+      "renderer": "scanline",
+      "file": "assets/stage15/cache.bin",
+      "runtime_path": "/ki2/stage15/cache.bin",
+      "sha256": "7a230a052666ee72df0f3758a794532d15cf26340baea7de46067567be3c52b6"
+    },
+    {
+      "source_slot": 6,
+      "key": "ki2-6",
+      "name": "Castle Courtyard",
+      "renderer": "projected",
+      "file": "assets/stage06/cache.bin",
+      "runtime_path": "/ki2/stage06/cache.bin",
+      "sha256": "69ba3704dd9e0f613b5f2e0b89d8b9dce3f43a8459d231ba757bd36dadd9969b"
+    },
+    {
+      "source_slot": 7,
+      "key": "ki2-7",
+      "name": "City Rooftop",
+      "renderer": "projected",
+      "file": "assets/stage07/cache.bin",
+      "runtime_path": "/ki2/stage07/cache.bin",
+      "sha256": "296013bec2d89416982c1852d795c4cb352131688531d9adb3da4dc93e8b1cb6"
+    },
+    {
+      "source_slot": 8,
+      "key": "ki2-8",
+      "name": "Mountain Platform",
+      "renderer": "projected",
+      "file": "assets/stage08/cache.bin",
+      "runtime_path": "/ki2/stage08/cache.bin",
+      "sha256": "68a98003502ddf66f5ddbd8f3920cdeda407ebd618b6786ba93aaf8dcc7c7c2e"
+    },
+    {
+      "source_slot": 9,
+      "key": "ki2-9",
+      "name": "Sky Platform",
+      "renderer": "projected",
+      "file": "assets/stage09/cache.bin",
+      "runtime_path": "/ki2/stage09/cache.bin",
+      "sha256": "15f774df7b1ae0a96165841fd00d084981f6a53b5ac78f94a45f0469fc15ab72"
+    },
+    {
+      "source_slot": 10,
+      "key": "ki2-10",
+      "name": "Harbor",
+      "renderer": "projected",
+      "file": "assets/stage10/cache.bin",
+      "runtime_path": "/ki2/stage10/cache.bin",
+      "sha256": "877a651c6962f1373aa7c48f9bfe4fa4c169714898b7d63fd6d3063f774b5b31"
+    }
+  ],
+  "companions": [
+    {
+      "file": "assets/stage05/bridge.bin",
+      "runtime_path": "/ki2/stage05/bridge.bin",
+      "sha256": "341eec75169b4d7b47dca7895f1c8f10c2d5a701283ed96b3ab0b7ca62a65dce"
+    },
+    {
+      "file": "assets/projected-constants.bin",
+      "runtime_path": "/ki2/projected-constants.bin",
+      "sha256": "667d9de52b0969dc41272d9d20aa92db540031d3da45c7522cb30abdc896c84e"
+    },
+    {
+      "file": "assets/scenery-particles.bin",
+      "runtime_path": "/ki2/scenery-particles.bin",
+      "sha256": "a7214d167caf0ed04c537e9f0dd462226f9c3269a0b494dd12e44fa445ccb6d3"
+    },
+    {
+      "file": "assets/scenery-props.bin",
+      "runtime_path": "/ki2/scenery-props.bin",
+      "sha256": "a822a595f5118b5a08672ecbe5e4cee3b5084d2924207b6c377abcf0f1df5b44"
+    },
+    {
+      "file": "assets/scenery-weather-v2.bin",
+      "runtime_path": "/ki2/scenery-weather.bin",
+      "sha256": "478324354fe578b8c87296d689f1674b5cf1a224987d55ea8a1c4df594b3dff0"
+    },
+    {
+      "file": "assets/scenery-debris.bin",
+      "runtime_path": "/ki2/scenery-debris.bin",
+      "sha256": "b9071999f03eee08df87a02488a9370049038e24c1711e0a6f683ca439b43da5"
+    },
+    {
+      "file": "assets/stage-audio.bin",
+      "runtime_path": "/ki2/stage-audio.bin",
+      "sha256": "ea1025725bb47968d750c29d508f67ce396c064b364a60f50d8f406757bc29fe"
+    }
+  ]
+}

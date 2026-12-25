@@ -1,0 +1,281 @@
+/* Additive two-original-CPU host route. Native initialization/Count are modeled;
+ * no natural original demo or full game comparison is claimed. */
+#include "runtime/arcade_ai.h"
+#include "core/generated/hit_effects_data.h"
+#include "core/stages.h"
+#include "runtime/projected_stage.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <limits.h>
+
+typedef struct {
+    uint8_t row[256];
+    unsigned calls, fail;
+} Reader;
+
+static bool hud(void *u, uint32_t a, uint64_t *v) {
+    Reader *r = u;
+    assert(a >= 0x88094b00u && a <= 0x88094bf8u && !(a & 7));
+    unsigned off = a - 0x88094b00u;
+    assert(off / 8 == r->calls % 32);
+    if (r->calls++ == r->fail) {
+        *v = UINT64_MAX;
+        return false;
+    }
+    *v = 0;
+    for (unsigned b = 0; b < 8; ++b) {
+        *v |= (uint64_t)r->row[(off + b) ^ 1u] << (8 * b);
+    }
+    return true;
+}
+
+static const uint8_t *bank;
+static FILE *trace;
+static KiProjectedScene6 seed6;
+static KiProjectedScene7 seed7;
+static KiProjectedScene8 seed8;
+static unsigned sounds;
+
+static void sound(void *u, const KiSoundEvent *e) {
+    (void)u;
+    (void)e;
+    ++sounds;
+}
+
+static void same(const KiGame *a, const KiGame *b) {
+    uint8_t x[KI_GAME_STATE_CAPACITY], y[KI_GAME_STATE_CAPACITY];
+    size_t n = ki_game_save(a, x, sizeof x);
+    assert(n && ki_game_save(b, y, sizeof y) == n && !memcmp(x, y, n));
+}
+
+static void init(KiGame *g, KiArcadeAi *e, Reader *r, unsigned a, unsigned b, unsigned stage) {
+    if (stage == KI1_STAGE_CASTLE_ROOFTOP) {
+        assert(ki_game_reset_castle_rooftop_players_from(g, a, b, 3, NULL));
+        assert(ki_game_castle_rooftop_scene_init(g, &seed6));
+    } else if (stage == KI1_STAGE_CHICAGO_ROOFTOP) {
+        assert(ki_game_reset_chicago_rooftop_players_from(g, a, b, 3, NULL));
+        assert(ki_game_chicago_rooftop_scene_init(g, &seed7));
+    } else if (stage == KI1_STAGE_DESERT_ROOFTOP) {
+        assert(ki_game_reset_desert_rooftop_players_from(g, a, b, 3, NULL));
+        assert(ki_game_desert_rooftop_scene_init(g, &seed8));
+    } else {
+        assert(ki_game_reset_players(g, a, b, 3));
+        g->simulation.stage = stage;
+    }
+    r->calls = 0;
+    r->fail = UINT_MAX;
+    assert(ki_arcade_ai_attract_begin(e, g, a, b, stage, 50, hud, r, trace));
+    assert(e->initialized && e->attract_profile && g->combat.cpu_mask == 3 && !e->calls &&
+           !e->ticks);
+}
+
+static void advance(KiArcadeAi *e, KiGame *g, bool active) {
+    KiTickInput in = {.tick = g->simulation.tick};
+    unsigned before = g->simulation.tick, cursor = g->combat.input.cursor, calls = e->calls,
+             ticks = e->ticks;
+    bool ok = active ? ki_arcade_ai_step(e, g, bank, &in, sound, NULL)
+                     : ki_arcade_ai_step_quiet(e, g, bank, &in, sound, NULL);
+    if (!ok) {
+        fprintf(stderr, "ATTRACT_FAIL tick=%u active=%u mask=%u reason=%s source=%08x read=%08x\n",
+                before, active, e->called_slots, e->stop_reason, e->source_pc, e->read_address);
+    }
+    assert(ok && g->simulation.tick == before + 1 &&
+           g->combat.input.cursor == ((cursor + 1) & 255));
+    assert(e->called_slots == (active ? 3u : 0u) && e->calls == calls + (active ? 2u : 0u) &&
+           e->ticks == ticks + (active ? 1u : 0u));
+    assert(!g->combat.players[0].error && !g->combat.players[1].error && !g->effects.errors);
+    assert(!sounds);
+}
+
+static void run(Reader template, unsigned a, unsigned b, unsigned stage) {
+    KiGame g, restored, noise;
+    KiArcadeAi e, re, ne;
+    Reader r = template, rr = template, rn = template;
+    init(&g, &e, &r, a, b, stage);
+    for (unsigned t = 0; t < 120; ++t) {
+        advance(&e, &g, false);
+    }
+    assert(!e.calls && !e.draws && !r.calls);
+    unsigned active = 0, contacts[2] = {0}, serial = g.combat.hit_event.serial, moves[2] = {0},
+             queued[2] = {0};
+    bool have_restore = false;
+    for (unsigned t = 0; t < 1200; ++t) {
+        int32_t old[2] = {g.simulation.fighters[0].x_q8, g.simulation.fighters[1].x_q8};
+        advance(&e, &g, true);
+        ++active;
+        for (unsigned p = 0; p < 2; ++p) {
+            moves[p] += old[p] != g.simulation.fighters[p].x_q8;
+            queued[p] += e.slot_queued_BF[p] != 0;
+        }
+        if (g.combat.hit_event.serial != serial) {
+            ++contacts[g.combat.hit_event.attacker];
+            serial = g.combat.hit_event.serial;
+        }
+        if (have_restore) {
+            advance(&re, &restored, true);
+            same(&g, &restored);
+            assert(e.rng_state == re.rng_state && e.experimental_count == re.experimental_count &&
+                   e.draws == re.draws && e.calls == re.calls && e.ticks == re.ticks);
+        }
+        if (t == 99) {
+            uint8_t wire[KI_GAME_STATE_CAPACITY];
+            size_t n = ki_game_save(&g, wire, sizeof wire);
+            assert(n && ki_game_load(&restored, wire, n));
+            rr = r;
+            re = e;
+            re.hud74_context = &rr;
+            have_restore = true;
+            /* An unrelated demo cannot own this pair's RNG/axes/shared hint state. */
+            init(&noise, &ne, &rn, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 3);
+            for (unsigned i = 0; i < 17; ++i) {
+                advance(&ne, &noise, true);
+            }
+        }
+        if (g.combat.vitals[0].defeated || g.combat.vitals[1].defeated) {
+            break;
+        }
+    }
+    assert(active >= 100 && e.calls == 2 * active && r.calls == 32 * active && have_restore);
+    assert(moves[0] && moves[1] && contacts[0] && contacts[1] && queued[0] && queued[1]);
+    printf("ATTRACT_GAME_PASS pair=%u/%u stage=%u active=%u calls=%u draws=%u contacts=%u/%u "
+           "moves=%u/%u restored_interleaved=1\n",
+           a, b, stage, active, e.calls, e.draws, contacts[0], contacts[1], moves[0], moves[1]);
+}
+
+static void failures(Reader template) {
+    for (unsigned kind = 0; kind < 3; ++kind) {
+        KiGame g;
+        KiArcadeAi e;
+        Reader r = template;
+        assert(ki_game_reset_players(&g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, kind == 0 ? 2 : 3));
+        g.simulation.stage = 10;
+        KiGame before = g;
+        assert(!ki_arcade_ai_attract_begin(&e, &g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10,
+                                           kind == 1   ? 0
+                                           : kind == 2 ? 51
+                                                       : 50,
+                                           hud, &r, trace));
+        assert(e.stopped && !e.initialized && !memcmp(&g, &before, sizeof g));
+    }
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        KiGame g;
+        KiArcadeAi e;
+        Reader r = template;
+        init(&g, &e, &r, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10);
+        g.cpu_ai_state.records[slot].bytes[4] = 255;
+        g.cpu_ai_state.records[slot].bytes[5] = 1;
+        g.combat.ai_actors[slot].hint.cooldown = 2;
+        KiCommandHistory history = g.combat.input;
+        KiTickInput in = {0};
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        assert(e.stopped && e.called_slots == (slot ? 3u : 1u) && e.calls == slot + 1 && !e.ticks &&
+               !g.simulation.tick && !memcmp(&history, &g.combat.input, sizeof history));
+        KiGame partial = g;
+        KiArcadeAi latched = e;
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        assert(!memcmp(&g, &partial, sizeof g) && !memcmp(&e, &latched, sizeof e));
+    }
+    for (unsigned kind = 0; kind < 6; ++kind) {
+        KiGame g;
+        KiArcadeAi e;
+        Reader r = template;
+        init(&g, &e, &r, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10);
+        KiTickInput in = {0};
+        if (kind == 0) {
+            g.combat.cpu_mask = 2;
+        }
+        if (kind == 1) {
+            in.held[0] = 16;
+        }
+        if (kind == 2) {
+            in.held[1] = 16;
+        }
+        if (kind == 3) {
+            g.simulation.stage = 9;
+        }
+        if (kind == 4) {
+            g.simulation.fighters[0].character = KI_CHARACTER_THUNDER;
+        }
+        if (kind == 5) {
+            g.combat.players[1].error = 123;
+        }
+        KiGame before = g;
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        assert(e.stopped && !e.calls && !e.draws && !memcmp(&g, &before, sizeof g));
+    }
+    puts("ATTRACT_FAILURE_PASS slot0_slot1_latched_before_history_physics "
+         "mask_physical_domain_guards");
+}
+
+static void log_order(void) {
+    rewind(trace);
+    char line[1024];
+    unsigned next = 0, tick, slot, first = 0, calls = 0;
+    while (fgets(line, sizeof line, trace)) {
+        if (sscanf(line, "ARCADE_AI ATTRACT_DECISION tick=%u slot=%u", &tick, &slot) != 2) {
+            continue;
+        }
+        assert(slot == next);
+        if (!slot) {
+            first = tick;
+        } else {
+            assert(tick == first);
+        }
+        next ^= 1;
+        ++calls;
+    }
+    assert(!next && calls > 12000);
+    assert(!fseek(trace, 0, SEEK_END));
+    puts("ATTRACT_LOG_ORDER_PASS actual0_then1_before_each_physics");
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 6);
+    FILE *f = fopen(argv[1], "rb");
+    assert(f);
+    uint8_t *b = malloc(KI_FX_BYTES);
+    assert(b && fread(b, 1, KI_FX_BYTES, f) == KI_FX_BYTES);
+    fclose(f);
+    bank = b;
+    Reader r = {0};
+    f = fopen(argv[2], "rb");
+    assert(f);
+    uint8_t header[16];
+    assert(fread(header, 1, 16, f) == 16 && !memcmp(header, "KIHU", 4) && header[7] == 2);
+    assert(fread(r.row, 1, 256, f) == 256);
+    fclose(f);
+    trace = tmpfile();
+    assert(trace);
+    for (unsigned stage = KI1_STAGE_CASTLE_ROOFTOP; stage <= KI1_STAGE_DESERT_ROOFTOP; ++stage) {
+        f = fopen(argv[stage - 3], "rb");
+        assert(f && !fseek(f, 0, SEEK_END));
+        long n = ftell(f);
+        assert(n > 0 && !fseek(f, 0, SEEK_SET));
+        uint8_t *data = malloc((size_t)n);
+        assert(data && fread(data, 1, (size_t)n, f) == (size_t)n);
+        fclose(f);
+        KiProjectedAsset asset;
+        assert(ki_projected_asset_open(&asset, data, (size_t)n, stage));
+        if (stage == KI1_STAGE_CASTLE_ROOFTOP) {
+            assert(ki_projected_scene6_boot(&seed6, &asset));
+        } else if (stage == KI1_STAGE_CHICAGO_ROOFTOP) {
+            assert(ki_projected_scene7_boot(&seed7, &asset));
+        } else {
+            assert(ki_projected_scene8_boot(&seed8, &asset));
+        }
+        free(data);
+    }
+    run(r, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10);
+    run(r, KI_CHARACTER_SPINAL, KI_CHARACTER_THUNDER, 6);
+    run(r, KI_CHARACTER_GLACIUS, KI_CHARACTER_FULGORE, 3);
+    run(r, KI_CHARACTER_CINDER, KI_CHARACTER_SABREWULF, 8);
+    run(r, KI_CHARACTER_ORCHID, KI_CHARACTER_RIPTOR, 7);
+    log_order();
+    failures(r);
+    fclose(trace);
+    free(b);
+    puts("ARCADE_AI_ATTRACT_PASS source_five_pairs "
+         "both_slots_one_physics_shared_rng_silent_no_custom_cpu");
+}

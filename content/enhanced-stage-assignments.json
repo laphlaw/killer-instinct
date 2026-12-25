@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "purpose": "Enhanced mode character stage pools",
+  "stages": [
+    {
+      "key": "glacius",
+      "name": "Glacius",
+      "game": "KI1",
+      "characters": [
+        "glacius"
+      ]
+    },
+    {
+      "key": "castle",
+      "name": "Castle",
+      "game": "KI1",
+      "characters": [
+        "sabrewulf"
+      ]
+    },
+    {
+      "key": "gym",
+      "name": "Gym",
+      "game": "KI1",
+      "characters": [
+        "tj"
+      ]
+    },
+    {
+      "key": "temple",
+      "name": "Temple",
+      "game": "KI1",
+      "characters": [
+        "jago"
+      ]
+    },
+    {
+      "key": "statue",
+      "name": "Statue",
+      "game": "KI1",
+      "characters": [
+        "glacius"
+      ]
+    },
+    {
+      "key": "factory",
+      "name": "Factory",
+      "game": "KI1",
+      "characters": [
+        "riptor"
+      ]
+    },
+    {
+      "key": "lava",
+      "name": "Lava",
+      "game": "KI1",
+      "characters": [
+        "eyedol"
+      ]
+    },
+    {
+      "key": "catwalk",
+      "name": "Catwalk",
+      "game": "KI1",
+      "characters": [
+        "fulgore"
+      ]
+    },
+    {
+      "key": "ruins",
+      "name": "Ruins",
+      "game": "KI1",
+      "characters": [
+        "sabrewulf"
+      ]
+    },
+    {
+      "key": "skull",
+      "name": "Skull",
+      "game": "KI1",
+      "characters": [
+        "spinal"
+      ]
+    },
+    {
+      "key": "street",
+      "name": "Street",
+      "game": "KI1",
+      "characters": [
+        "orchid"
+      ]
+    },
+    {
+      "key": "reactor",
+      "name": "Reactor",
+      "game": "KI1",
+      "characters": [
+        "eyedol"
+      ]
+    },
+    {
+      "key": "canyon",
+      "name": "Canyon",
+      "game": "KI1",
+      "characters": [
+        "thunder"
+      ]
+    },
+    {
+      "key": "stage9",
+      "name": "Sky arena",
+      "game": "KI1",
+      "characters": []
+    },
+    {
+      "key": "stage8",
+      "name": "Sunset arena",
+      "game": "KI1",
+      "characters": [
+        "cinder"
+      ]
+    },
+    {
+      "key": "stage7",
+      "name": "Moonlit roof",
+      "game": "KI1",
+      "characters": [
+        "orchid"
+      ]
+    },
+    {
+      "key": "stage6",
+      "name": "Storm arena",
+      "game": "KI1",
+      "characters": [
+        "spinal"
+      ]
+    },
+    {
+      "key": "ki2-0",
+      "name": "Castle Hall",
+      "game": "KI2",
+      "characters": [
+        "sabrewulf"
+      ]
+    },
+    {
+      "key": "ki2-1",
+      "name": "Jungle Ruins",
+      "game": "KI2",
+      "characters": [
+        "riptor"
+      ]
+    },
+    {
+      "key": "ki2-3",
+      "name": "Frozen Crash Site",
+      "game": "KI2",
+      "characters": [
+        "glacius"
+      ]
+    },
+    {
+      "key": "ki2-4",
+      "name": "Factory",
+      "game": "KI2",
+      "characters": [
+        "orchid"
+      ]
+    },
+    {
+      "key": "ki2-5",
+      "name": "Rope Bridge",
+      "game": "KI2",
+      "characters": [
+        "jago"
+      ]
+    },
+    {
+      "key": "ki2-11",
+      "name": "Stone Circle",
+      "game": "KI2",
+      "characters": [
+        "thunder"
+      ]
+    },
+    {
+      "key": "ki2-12",
+      "name": "Ship",
+      "game": "KI2",
+      "characters": [
+        "spinal"
+      ]
+    },
+    {
+      "key": "ki2-15",
+      "name": "Street",
+      "game": "KI2",
+      "characters": [
+        "fulgore"
+      ]
+    },
+    {
+      "key": "ki2-6",
+      "name": "Gargos’s Dungeon (Castle Courtyard)",
+      "game": "KI2",
+      "characters": [
+        "eyedol"
+      ]
+    },
+    {
+      "key": "ki2-7",
+      "name": "City Rooftop",
+      "game": "KI2",
+      "characters": [
+        "tj"
+      ]
+    },
+    {
+      "key": "ki2-8",
+      "name": "Mountain Platform",
+      "game": "KI2",
+      "characters": [
+        "cinder"
+      ]
+    },
+    {
+      "key": "ki2-9",
+      "name": "Sky Platform",
+      "game": "KI2",
+      "characters": []
+    },
+    {
+      "key": "ki2-10",
+      "name": "Harbor",
+      "game": "KI2",
+      "characters": [
+        "spinal"
+      ]
+    }
+  ]
+}

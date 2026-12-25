@@ -1,0 +1,320 @@
+{
+  "schema_version": 1,
+  "id": "ki-enhanced",
+  "kind": "voices",
+  "version": "1.2.0",
+  "name": "KI Enhanced",
+  "tracks": {
+    "voice.announcer.combo-breaker": {
+      "file": "audio/combo-breaker.wav",
+      "loop": null,
+      "gain_db": -9.25
+    },
+    "voice.announcer.triple": {
+      "variants": [
+        {
+          "file": "audio/combo-03-triplecombo-cs-03.wav",
+          "gain_db": -7.0,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-03-triplecombo-mw-01.wav",
+          "gain_db": -4.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-03-triplecombo-mw-02.wav",
+          "gain_db": -5.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-03-triplecombo-mw-03.wav",
+          "gain_db": -7.0,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.super": {
+      "variants": [
+        {
+          "file": "audio/combo-04-supercombo.wav",
+          "gain_db": -6.0,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.hyper": {
+      "variants": [
+        {
+          "file": "audio/combo-05-hypercombo-mw-01.wav",
+          "gain_db": -6.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-05-hypercombo-mw-02.wav",
+          "gain_db": -9.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-05-hypercombo-mw-03.wav",
+          "gain_db": -6.5,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.brutal": {
+      "variants": [
+        {
+          "file": "audio/combo-06-brutalcombo-cs-01.wav",
+          "gain_db": -5.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-06-brutalcombo-cs-02.wav",
+          "gain_db": -8.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-06-brutalcombo-cs-03.wav",
+          "gain_db": -6.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-06-brutalcombo-mw-01.wav",
+          "gain_db": -7.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-06-brutalcombo-mw-02.wav",
+          "gain_db": -6.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-06-brutalcombo-mw-03.wav",
+          "gain_db": -5.75,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.master": {
+      "variants": [
+        {
+          "file": "audio/combo-07-mastercombo-cs-01.wav",
+          "gain_db": -9.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-07-mastercombo-cs-02.wav",
+          "gain_db": -9.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-07-mastercombo-cs-03.wav",
+          "gain_db": -8.25,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.awesome": {
+      "variants": [
+        {
+          "file": "audio/combo-08-awesomecombo-cs-01.wav",
+          "gain_db": -6.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-08-awesomecombo-cs-02.wav",
+          "gain_db": -5.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-08-awesomecombo-cs-04.wav",
+          "gain_db": -7.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-08-awesomecombo-mw-02.wav",
+          "gain_db": -4.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-08-awesomecombo-mw-03.wav",
+          "gain_db": -8.75,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.blaster": {
+      "variants": [
+        {
+          "file": "audio/combo-09-blastercombo-cs-01.wav",
+          "gain_db": -8.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-09-blastercombo-cs-02.wav",
+          "gain_db": -3.0,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-09-blastercombo-cs-03.wav",
+          "gain_db": -6.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-09-blastercombo-mw-01.wav",
+          "gain_db": -3.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-09-blastercombo-mw-02.wav",
+          "gain_db": -7.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-09-blastercombo-mw-03.wav",
+          "gain_db": -3.25,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.monster": {
+      "variants": [
+        {
+          "file": "audio/combo-10-monstercombo-cs-02.wav",
+          "gain_db": -6.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-10-monstercombo-cs-03.wav",
+          "gain_db": -4.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-10-monstercombo-mw-01.wav",
+          "gain_db": -5.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-10-monstercombo-mw-02.wav",
+          "gain_db": -2.0,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-10-monstercombo-mw-03.wav",
+          "gain_db": -5.0,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.king": {
+      "variants": [
+        {
+          "file": "audio/combo-11-kingcombo-cs-01.wav",
+          "gain_db": -6.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-11-kingcombo-cs-02.wav",
+          "gain_db": -6.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-11-kingcombo-cs-03.wav",
+          "gain_db": -7.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-11-kingcombo-mw-01.wav",
+          "gain_db": -3.5,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-11-kingcombo-mw-02.wav",
+          "gain_db": -1.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-11-kingcombo-mw-03.wav",
+          "gain_db": -4.0,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.killer": {
+      "variants": [
+        {
+          "file": "audio/combo-12-17-killercombo-mw-01.wav",
+          "gain_db": -3.0,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-12-17-killercombo-mw-03.wav",
+          "gain_db": -5.5,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.crazy": {
+      "variants": [
+        {
+          "file": "audio/combo-18-29-comboinsane-1.wav",
+          "gain_db": -3.25,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-18-29-comboinsane-3.wav",
+          "gain_db": -4.0,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-18-29-insanecombo-mw-03.wav",
+          "gain_db": -5.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-18-crazycombo-mw-02.wav",
+          "gain_db": -5.75,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-18-crazycombo-mw-03.wav",
+          "gain_db": -7.25,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.godlike": {
+      "variants": [
+        {
+          "file": "audio/combo-30-godlikecombo-mw-01.wav",
+          "gain_db": -4.0,
+          "loop": null
+        },
+        {
+          "file": "audio/combo-30-godlikecombo-mw-02.wav",
+          "gain_db": -5.0,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.ultimate": {
+      "variants": [
+        {
+          "file": "audio/combo-finisher-ultimate-mw-04.wav",
+          "gain_db": -15.25,
+          "loop": null
+        }
+      ]
+    },
+    "voice.announcer.ultra": {
+      "variants": [
+        {
+          "file": "audio/combo-finisher-ultracombo-mw.wav",
+          "gain_db": -8.25,
+          "loop": null
+        }
+      ]
+    }
+  }
+}

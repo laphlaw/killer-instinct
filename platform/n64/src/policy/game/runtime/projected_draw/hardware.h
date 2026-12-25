@@ -1,0 +1,12 @@
+#pragma once
+
+/* Replaces runtime/projected_draw/hardware.h with the RDP. */
+#include "platform/n64/src/arenas/projected/projected_rdp.h"
+
+#define ki_hardware_fallback_texture ki_desert_rooftop_rdp_texture_fallback
+#define ki_hardware_textured_triangle ki_desert_rooftop_rdp_texture
+#define ki_hardware_solid_triangle ki_desert_rooftop_rdp_solid
+#define ki_hardware_shaded_triangle ki_projected_rdp_triangle
+#define ki_hardware_flush ki_projected_rdp_flush
+#define ki_hardware_fallback_color ki_projected_rdp_fallback_color
+#define ki_hardware_fallback_palette ki_projected_rdp_fallback_palette

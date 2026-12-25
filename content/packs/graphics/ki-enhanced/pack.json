@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "ki-enhanced",
+  "kind": "graphics",
+  "name": "KI Enhanced",
+  "version": "1.0.0",
+  "labels": {
+    "combo.crazy": {
+      "file": "crazy.bin"
+    },
+    "combo.godlike": {
+      "file": "godlike.bin"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+Scope injected buttons to one controller port
+
+Lets the KI tests drive two players: "input hold p2:a 500" presses A on
+controller port 2 only. Unscoped names still press the button on every
+port, as before.
+
+Depends on 0002.
+
+diff --git a/desktop-ui/emulator/emulator.cpp b/desktop-ui/emulator/emulator.cpp
+index 8c133d843..4d15c1028 100644
+--- a/desktop-ui/emulator/emulator.cpp
++++ b/desktop-ui/emulator/emulator.cpp
+@@ -290,6 +290,12 @@ auto Emulator::input(ares::Node::Input::Input input) -> void {
+           key.downcase();
+           {
+             std::lock_guard guard(program.injectMutex);
++            // KI QA: explicitly scoped injection; unscoped compatibility remains.
++            string scoped = {"p", inputPort.name.slice(16), ":", key};
++            auto scopedIt = program.injectButtonUntilMs.find((const char*)scoped);
++            if(scopedIt != program.injectButtonUntilMs.end() && now < scopedIt->second) {
++              return button->setValue(1);
++            }
+             auto it = program.injectButtonUntilMs.find((const char*)key);
+             if(it != program.injectButtonUntilMs.end() && now < it->second) {
+               return button->setValue(1);

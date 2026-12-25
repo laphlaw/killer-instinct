@@ -1,0 +1,20 @@
+{
+  "description": "Jago's grounded opener and auto-double against TJ Combo with two scripted pads and full starting health. Compare contact and aftermath at simulation ticks 41–96.",
+  "defaults": {
+    "p1": 3,
+    "p2": 0,
+    "ticks": 120,
+    "distance_q8": 11264,
+    "expected_hits": 3,
+    "expected_grounded_combo_hits": 3,
+    "expect": [],
+    "pads": [[4, 0, 0], [5, 0, 8], [15, 0, 0], [1, 10, 0], [1, 8, 0], [1, 73, 0], [15, 0, 0], [1, 72, 0]]
+  },
+  "scenes": [
+    {"name": "castle-interior-grounded-melee", "stage": 1},
+    {"name": "chicago-rooftop-grounded-melee", "stage": 7},
+    {"name": "lava-bridge-grounded-melee", "stage": 20},
+    {"name": "castle-interior-out-of-range-control", "stage": 1, "distance_q8": 36864, "expected_hits": 0, "expected_grounded_combo_hits": 0}
+  ],
+  "load_stages": []
+}

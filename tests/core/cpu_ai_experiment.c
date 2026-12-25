@@ -1,0 +1,1710 @@
+/* Functional experiment: recovered strategy, provisional deterministic clock,
+ * native actors. No claim of arcade Count/full actor/session parity. */
+#include "runtime/arcade_ai.h"
+#include "core/generated/hit_effects_data.h"
+#include "runtime/projected_stage.h"
+#include "runtime/session.h"
+#include "core/combat/combat.c"
+#include "core/stages.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static uint32_t word(const uint8_t *b) {
+    return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+static KiProjectedScene6 castle_rooftop_seed;
+static KiProjectedScene8 desert_rooftop_seed;
+static uint8_t hud74_be[256];
+
+static void reset_spinal(KiGame *g, const KiProjectedMotion *motion) {
+    assert(ki_game_reset_castle_rooftop_players_from(g, KI_CHARACTER_COMBO, KI_CHARACTER_SPINAL, 2,
+                                                     motion));
+    assert(ki_game_castle_rooftop_scene_init(g, &castle_rooftop_seed));
+}
+
+static void reset_cinder(KiGame *g) {
+    assert(ki_game_reset_desert_rooftop_players_from(g, KI_CHARACTER_COMBO, KI_CHARACTER_CINDER, 2,
+                                                     NULL));
+    assert(ki_game_desert_rooftop_scene_init(g, &desert_rooftop_seed));
+}
+
+static unsigned human(unsigned t) {
+    unsigned phase = t % 240;
+    if (phase < 60) {
+        return 2; /* approach */
+    }
+    if (phase < 90) {
+        return phase % 8 < 2 ? 16 : 0; /* LP taps */
+    }
+    if (phase < 120) {
+        return 8 | (phase % 12 < 2 ? 64 : 0); /* crouch HP */
+    }
+    if (phase < 145) {
+        return 2 | (phase == 120 ? 4 : 0); /* jump approach */
+    }
+    if (phase < 190) {
+        return phase % 10 < 3 ? 128 : 0; /* LK */
+    }
+    return phase % 12 < 3 ? 64 : 0; /* standing HP */
+}
+
+static void glacius(const uint8_t *bank, FILE *trace) {
+    assert(KI_CHARACTER_GLACIUS == 6 && ki_character_original(KI_CHARACTER_GLACIUS) == 5);
+    KiGame g;
+    assert(ki_game_reset_players(&g, KI_CHARACTER_COMBO, KI_CHARACTER_GLACIUS, 2));
+    g.simulation.stage = 3;
+    KiArcadeAiConfig config = ki_arcade_ai_glacius_config;
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &config, trace));
+    assert(!strcmp(ki_arcade_ai_cpu_name(&e), "Glacius") &&
+           g.simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE);
+    config.cpu_character = KI_CHARACTER_EYEDOL; /* Init owns its configuration copy. */
+    unsigned previous = 0, changes = 0, repeats = 0, queued = 0, matched = 0, contacts = 0,
+             cpu_hits = 0, human_hits = 0, last_serial = 0;
+    uint32_t last_word = 0;
+    for (unsigned t = 0; t < 1800; ++t) {
+        unsigned held = human(t);
+        KiTickInput in = {
+            .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
+        previous = held;
+        unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+        if (!ok) {
+            fprintf(stderr,
+                    "GLACIUS first stop t=%u reason=%s source=%08x read=%08x event=%u stage=%u "
+                    "raw=%08x action=%u pc=%08x\n",
+                    t, e.stop_reason, e.source_pc, e.read_address, e.last_decision.event,
+                    e.last_decision.stage, word(e.published + 4), e.native_action, e.script);
+            assert(ok);
+        }
+        assert(g.simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE &&
+               g.simulation.fighters[1].character == KI_CHARACTER_GLACIUS);
+        assert(g.combat.input.count == (count < 256 ? count + 1 : 256) &&
+               g.combat.input.cursor == ((cursor + 1) & 255));
+        assert(g.combat.input.samples[0][cursor] == word(e.published) &&
+               g.combat.input.samples[1][cursor] == word(e.published + 4));
+        uint32_t w = word(e.published + 4);
+        changes += w != last_word;
+        repeats += w && w == last_word;
+        last_word = w;
+        queued += e.queued_BF != 0;
+        matched += e.queued_BF && !e.after_BF && e.native_action == e.queued_BF;
+        if (g.combat.hit_event.serial != last_serial) {
+            ++contacts;
+            cpu_hits += g.combat.hit_event.attacker == 1;
+            human_hits += g.combat.hit_event.attacker == 0;
+            last_serial = g.combat.hit_event.serial;
+        }
+    }
+    fprintf(stderr,
+            "GLACIUS ticks=%u calls=%u draws=%u changes=%u repeats=%u queued=%u matched=%u "
+            "contacts=%u human_hits=%u cpu_hits=%u life=%u/%u\n",
+            e.ticks, e.calls, e.draws, changes, repeats, queued, matched, contacts, human_hits,
+            cpu_hits, g.combat.vitals[0].life_q8, g.combat.vitals[1].life_q8);
+    assert(e.calls == 1800 && e.ticks == 1800 && changes && contacts && human_hits && cpu_hits &&
+           queued && matched == queued);
+    /* Invalid configurations cannot mutate Game or draw; a copied config can
+     * also be supplied from the previous experiment when explicitly resetting. */
+    for (unsigned kind = 0; kind < 4; ++kind) {
+        KiGame invalid;
+        assert(ki_game_reset_players(&invalid, KI_CHARACTER_COMBO, KI_CHARACTER_GLACIUS, 2));
+        invalid.simulation.stage = 3;
+        KiGame before = invalid;
+        KiArcadeAi failed;
+        KiArcadeAiConfig bad = ki_arcade_ai_glacius_config;
+        if (kind == 0) {
+            bad.cpu_character = KI_CHARACTER_FULGORE;
+        }
+        if (kind == 1) {
+            bad.stage = 15;
+        }
+        if (kind == 2) {
+            bad.effective_level = 12;
+        }
+        assert(!ki_arcade_ai_init_config(&failed, &invalid, kind == 3 ? NULL : &bad, trace));
+        assert(failed.stopped && !failed.initialized && !failed.draws && !failed.calls &&
+               !memcmp(&invalid, &before, sizeof before));
+    }
+    assert(ki_game_reset_players(&g, KI_CHARACTER_COMBO, KI_CHARACTER_GLACIUS, 2));
+    g.simulation.stage = 3;
+    assert(ki_arcade_ai_init_config(&e, &g, &e.config, trace) &&
+           !strcmp(ki_arcade_ai_cpu_name(&e), "Glacius"));
+    /* The new matchup retains the original reached unsupported-dispatch latch. */
+    g.cpu_ai_state.records[1].bytes[4] = 255;
+    g.cpu_ai_state.records[1].bytes[5] = 1;
+    g.combat.ai_actors[1].hint.cooldown = 2;
+    KiCommandHistory history = g.combat.input;
+    KiTickInput in = {0};
+    assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+    assert(e.stopped && e.calls == 1 && !e.ticks &&
+           e.last_decision.event == KI_CPU_AI_ENGINE_UNSUPPORTED && e.source_pc &&
+           !memcmp(&history, &g.combat.input, sizeof history));
+    KiGame partial = g;
+    KiArcadeAi latched = e;
+    assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+    assert(!memcmp(&partial, &g, sizeof g) && !memcmp(&latched, &e, sizeof e));
+}
+
+static bool castle_rooftop_logical1(void *context, uint32_t address, uint8_t *value) {
+    assert(address == 1);
+    ++*(unsigned *)context;
+    *value = 0;
+    return true; /* Conditioned first-EBAC observation, not palette-lifetime proof. */
+}
+
+static bool castle_rooftop_unavailable(void *context, uint32_t address, uint8_t *value) {
+    assert(address == 1);
+    ++*(unsigned *)context;
+    *value = 0xee;
+    return false;
+}
+
+static void spinal_canaries(const uint8_t *bank, FILE *trace) {
+    /* Source1A1E8 binary32 per-load conversions, original-word kernel proof reused.
+     * Row1 reproduces the native371 depth drift; row2 uses final original CSV
+     * rawZ(-3437,+2571); row3 crosses the transient depth preimage's signed wrap;
+     * row4 would wrap just one rawZ if68608 were incorrectly left in the domain. */
+    static const int32_t cases[][7] = {
+        {-24576, 24576, 198, 0, 49152, -256, 1},
+        {-24576, 24576, 3437, -2571, 49518, -254, 31},
+        {-2147400000, -2147350848, 2147483600, 2147477592, 49519, -254, 31},
+        {-24576, 24576, -2147483600, -2147400000, 97075, -130, -221}};
+    for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; ++k) {
+        KiGame g;
+        reset_spinal(&g, NULL);
+        KiProjectedScene6 scene = g.projected_scene6;
+        for (unsigned p = 0; p < 2; ++p) {
+            g.simulation.fighters[p].x_q8 = cases[k][p];
+            g.simulation.fighters[p].depth_q8 = cases[k][2 + p];
+        }
+        KiArcadeAi e;
+        assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_spinal_config, trace));
+        assert(e.retained_distance == cases[k][4] && e.axis_x == cases[k][5] &&
+               e.axis_z == cases[k][6]);
+        assert(g.simulation.axis_x == -e.axis_x && g.simulation.axis_z == -e.axis_z &&
+               g.simulation.stage == KI1_STAGE_CASTLE_ROOFTOP);
+        assert(!memcmp(&scene, &g.projected_scene6, sizeof scene));
+        for (unsigned p = 0; p < 2; ++p) {
+            assert(g.simulation.fighters[p].x_q8 == cases[k][p] &&
+                   g.simulation.fighters[p].depth_q8 == cases[k][2 + p]);
+        }
+    }
+    /* Exact existing native53/54 bodies, conditioned at immutable source bytes.
+     * This is a producer/consumer test, not a naturally selected morph claim. */
+    KiGame g;
+    reset_spinal(&g, NULL);
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_spinal_config, trace));
+    unsigned reads = 0;
+    ki_arcade_ai_bind_castle_rooftop_logical1(&e, castle_rooftop_logical1, &reads);
+    g.combat.players[1] =
+        (KiCombatState){.script = 0x8804fcf2, .frame = 9, .active = 1, .flags = 16};
+    g.combat.commands[1].received_metadata = 1;
+    KiInput idle = {0};
+    advance_fighter_script(&g.combat, NULL, &g.simulation, 1, &idle);
+    assert(!g.combat.players[1].error && g.simulation.fighters[1].character == KI_CHARACTER_COMBO &&
+           g.combat.commands[1].morph_character == 3 && g.combat.commands[1].morph_palette == 13 &&
+           g.combat.commands[1].body_palette == (g.combat.commands[0].body_palette | 128u) &&
+           g.combat.commands[1].queued_action);
+    KiGame producer = g;
+    KiArcadeAi producer_context = e;
+    KiTickInput input = {0};
+    assert(ki_arcade_ai_step(&e, &g, bank, &input, NULL, NULL) &&
+           g.simulation.stage == KI1_STAGE_CASTLE_ROOFTOP);
+    g = producer;
+    e = producer_context;
+    g.combat.players[1].script = 0x8804f7d0;
+    g.combat.players[1].timer_q8 = 0;
+    advance_fighter_script(&g.combat, NULL, &g.simulation, 1, &idle);
+    assert(!g.combat.players[1].error &&
+           g.simulation.fighters[1].character == KI_CHARACTER_SPINAL &&
+           !g.combat.commands[1].morph_character && !g.combat.commands[1].morph_palette &&
+           g.combat.commands[1].body_palette == 13);
+    assert(ki_arcade_ai_step(&e, &g, bank, &input, NULL, NULL));
+    g = producer;
+    e = producer_context;
+    g.combat.commands[1].morph_character = 6;
+    KiGame before = g;
+    assert(!ki_arcade_ai_step(&e, &g, bank, &input, NULL, NULL) && e.stopped && !e.calls &&
+           !memcmp(&before, &g, sizeof g));
+    fprintf(stderr, "SPINAL CANARIES_PASS drift198 CSV_asymmetricZ wrapped_preimage "
+                    "actual_native53_TJ_admission_54_restore malformedBC\n");
+}
+
+static void spinal(const uint8_t *bank, FILE *trace) {
+    assert(KI_CHARACTER_SPINAL == 9 && ki_character_original(KI_CHARACTER_SPINAL) == 3);
+    KiGame g;
+    KiProjectedMotion motion = {0};
+    reset_spinal(&g, &motion);
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_spinal_config, trace));
+    assert(g.simulation.stage == KI1_STAGE_CASTLE_ROOFTOP &&
+           g.cpu_ai_globals.difficulty.effective_level == 50 &&
+           !g.cpu_ai_globals.difficulty.adjustment && !g.cpu_ai_globals.difficulty.special_actor);
+    assert(e.axis_x == -256 && !e.axis_z && g.simulation.axis_x == 256 && !g.simulation.axis_z);
+    g.simulation.fighters[0].motion_axis_x = INT32_MIN;
+    g.simulation.fighters[0].motion_axis_z = INT32_MAX;
+    g.simulation.fighters[1].motion_axis_x = 0x12345678;
+    g.simulation.fighters[1].motion_axis_z = -17;
+    KiCommandHistory history = g.combat.input;
+    KiTickInput first = {0};
+    assert(!ki_arcade_ai_step(&e, &g, bank, &first, NULL, NULL));
+    assert(e.stopped && e.calls == 1 && !e.ticks && e.read_address == 1 &&
+           !memcmp(&history, &g.combat.input, sizeof history));
+    assert(g.simulation.fighters[0].motion_axis_x == INT32_MIN &&
+           g.simulation.fighters[0].motion_axis_z == INT32_MAX &&
+           g.simulation.fighters[1].motion_axis_x == 0x12345678 &&
+           g.simulation.fighters[1].motion_axis_z == -17);
+    fprintf(stderr, "SPINAL expected missing logical1 stop=%08x read=%08x\n", e.source_pc,
+            e.read_address);
+    reset_spinal(&g, &motion);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_spinal_config, trace));
+    unsigned unavailable_reads = 0;
+    ki_arcade_ai_bind_castle_rooftop_logical1(&e, castle_rooftop_unavailable, &unavailable_reads);
+    assert(!ki_arcade_ai_step(&e, &g, bank, &first, NULL, NULL) && e.source_pc == 0x8800f29c &&
+           e.read_address == 1 && unavailable_reads == 1 && !e.ticks);
+    reset_spinal(&g, &motion);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_spinal_config, trace));
+    unsigned reads = 0;
+    ki_arcade_ai_bind_castle_rooftop_logical1(&e, castle_rooftop_logical1, &reads);
+    const char *input_path = getenv("KI_SPINAL_TEST_INPUT_OUT");
+    FILE *input_output = input_path ? fopen(input_path, "w") : NULL;
+    assert(!input_path || input_output);
+    unsigned previous = 0, contacts = 0, cpu_hits = 0, human_hits = 0, queued = 0, matched = 0,
+             last_serial = 0, changes = 0, morph_ticks = 0;
+    uint32_t last_word = 0;
+    for (unsigned t = 0; t < 1800; ++t) {
+        unsigned held = human(t);
+        if (held & 3u) {
+            held =
+                (held & ~3u) |
+                (g.simulation.fighters[0].screen_x < g.simulation.fighters[1].screen_x ? 2u : 1u);
+        }
+        if (input_output) {
+            fprintf(input_output, "%u 0\n", held);
+            fflush(input_output);
+        }
+        KiTickInput in = {
+            .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
+        previous = held;
+        unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+        if (!ok) {
+            fprintf(stderr,
+                    "SPINAL first stop t=%u reason=%s source=%08x read=%08x event=%u stage=%u "
+                    "raw=%08x action=%u pc=%08x currentchar=%u BC=%u BD=%u depth=%d/%d\n",
+                    t, e.stop_reason, e.source_pc, e.read_address, e.last_decision.event,
+                    e.last_decision.stage, word(e.published + 4), e.native_action, e.script,
+                    g.simulation.fighters[1].character, g.combat.commands[1].morph_character,
+                    g.combat.commands[1].morph_palette, g.simulation.fighters[0].depth_q8,
+                    g.simulation.fighters[1].depth_q8);
+            assert(ok);
+        }
+        if (!t) {
+            fprintf(stderr,
+                    "SPINAL FIRST_CONSUMER_PASS calls=%u ticks=%u sourceaxis=%d/%d "
+                    "nativeaxis=%d/%d reads=%u\n",
+                    e.calls, e.ticks, e.axis_x, e.axis_z, g.simulation.axis_x, g.simulation.axis_z,
+                    reads);
+        }
+        assert(g.simulation.stage == KI1_STAGE_CASTLE_ROOFTOP &&
+               g.combat.input.count == (count < 256 ? count + 1 : 256) &&
+               g.combat.input.cursor == ((cursor + 1) & 255));
+        assert(g.combat.input.samples[0][cursor] == word(e.published) &&
+               g.combat.input.samples[1][cursor] == word(e.published + 4));
+        uint32_t w = word(e.published + 4);
+        changes += w != last_word;
+        last_word = w;
+        queued += e.queued_BF != 0;
+        matched += e.queued_BF && !e.after_BF && e.native_action == e.queued_BF;
+        morph_ticks += g.combat.commands[1].morph_character != 0;
+        if (g.combat.hit_event.serial != last_serial) {
+            ++contacts;
+            cpu_hits += g.combat.hit_event.attacker == 1;
+            human_hits += g.combat.hit_event.attacker == 0;
+            last_serial = g.combat.hit_event.serial;
+        }
+    }
+    fprintf(stderr,
+            "SPINAL ticks=%u calls=%u draws=%u changes=%u queued=%u matched=%u contacts=%u "
+            "human_hits=%u cpu_hits=%u morph_ticks=%u logical1_reads=%u\n",
+            e.ticks, e.calls, e.draws, changes, queued, matched, contacts, human_hits, cpu_hits,
+            morph_ticks, reads);
+    if (input_output) {
+        assert(!fclose(input_output));
+    }
+    assert(e.calls == 1800 && e.ticks == 1800 && changes && queued && matched == queued &&
+           contacts && human_hits && cpu_hits && reads);
+}
+
+typedef struct {
+    KiGame *game;
+    unsigned calls, late_calls;
+} CinderLogical1;
+
+static bool cinder_initial_logical1(void *context, uint32_t address, uint8_t *value) {
+    CinderLogical1 *r = context;
+    assert(r && r->game && address == 1);
+    ++r->calls;
+    fprintf(stderr, "CINDER LOGICAL1_READ tick=%u address=%08x available=%u value=%s\n",
+            r->game->simulation.tick, address, r->game->simulation.tick == 0,
+            r->game->simulation.tick == 0 ? "00" : "UNAVAILABLE");
+    if (r->game->simulation.tick) {
+        ++r->late_calls;
+        return false;
+    }
+    *value = 0;
+    return true; /* Actual original firstEBAC only; later owner unbound. */
+}
+
+typedef struct {
+    unsigned calls;
+    uint8_t byte;
+    bool available;
+} PolicyByte;
+
+static bool policy_suffix_byte(void *context, uint32_t source, uint32_t address, uint8_t *value) {
+    PolicyByte *p = context;
+    assert(source == 0x8800f368 && address == 1);
+    ++p->calls;
+    *value = p->byte;
+    return p->available;
+}
+
+static void cinder_policy_canaries(void) {
+    /* Native suffix parity uses the root's independently executed original seven
+     * words/all256 proof, not a guessed palette owner or intrinsic default byte. */
+    for (unsigned v = 0; v < 256; ++v) {
+        KiCpuAiVmRecord record = {0};
+        record.bytes[0x1a] = 0xee;
+        record.bytes[7] = 0xa5;
+        KiCpuAiVmActor self = {.height = 1, .cooldown = 0xed}, opponent = {0};
+        KiCpuAiVmGlobals globals = {.distance = 0x13100};
+        PolicyByte byte = {.byte = (uint8_t)v, .available = true};
+        KiCpuAiPolicyContext call = {
+            .record = &record, .self = &self, .opponent = &opponent, .globals = &globals};
+        KiCpuAiPolicyResult r =
+            ki_cpu_ai_policy_category_with_source_read(&call, 0, policy_suffix_byte, &byte);
+        assert(r.status == KI_CPU_AI_POLICY_CATEGORY_READY && r.category == 1 && !r.cooldown &&
+               r.source_address == 0x8800f380 && byte.calls == 1 && !record.bytes[0x1a] &&
+               !self.cooldown && record.bytes[7] == 0xa5);
+    }
+    /* Explicit source-aware false never retries a different normal reader. */
+    KiCpuAiVmRecord record = {0};
+    KiCpuAiVmActor self = {.height = 1}, other = {0};
+    KiCpuAiVmGlobals globals = {.distance = 0x13100};
+    unsigned normal = 0;
+    PolicyByte poison = {.byte = 0xee, .available = false};
+    KiCpuAiPolicyContext call = {.record = &record,
+                                 .self = &self,
+                                 .opponent = &other,
+                                 .globals = &globals,
+                                 .read_byte = castle_rooftop_logical1,
+                                 .read_context = &normal};
+    KiCpuAiPolicyResult r =
+        ki_cpu_ai_policy_category_with_source_read(&call, 0, policy_suffix_byte, &poison);
+    assert(r.status == KI_CPU_AI_POLICY_UNSUPPORTED_READ && r.source_address == 0x8800f368 &&
+           r.read_address == 1 && poison.calls == 1 && !normal);
+    fprintf(stderr, "CINDER F368_256_VALUES_AND_FALSE_NO_FALLBACK_PASS\n");
+}
+
+static uint32_t cinder_strict_draw(void *context) {
+    KiArcadeAi *e = context;
+    e->experimental_count += 0x12345u;
+    ++e->draws;
+    return ki_cpu_ai_random_advance(&e->rng_state, e->experimental_count);
+}
+
+static KiCpuAiNativeEngineContext cinder_engine(KiGame *g, KiArcadeAi *e) {
+    return (KiCpuAiNativeEngineContext){
+        .boundary = {.game = g, .self_slot = 1, .random = cinder_strict_draw, .random_context = e},
+        .world_axis_x = (uint32_t)e->axis_x,
+        .world_axis_z = (uint32_t)e->axis_z};
+}
+
+static void cinder(const uint8_t *bank, FILE *trace) {
+    cinder_policy_canaries();
+    assert(KI_CHARACTER_CINDER == 7 && ki_character_original(KI_CHARACTER_CINDER) == 7);
+    KiGame g;
+    reset_cinder(&g);
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_cinder_config, trace));
+    assert(!strcmp(ki_arcade_ai_cpu_name(&e), "Cinder") &&
+           g.simulation.stage == KI1_STAGE_DESERT_ROOFTOP &&
+           g.cpu_ai_globals.difficulty.effective_level == 13 &&
+           !g.cpu_ai_globals.difficulty.adjustment && !g.cpu_ai_globals.difficulty.special_actor);
+    KiCommandHistory history = g.combat.input;
+    KiCpuAiNativeEngineContext strict = cinder_engine(&g, &e);
+    KiCpuAiEngineResult missing = ki_cpu_ai_native_engine_desert_rooftop(&strict, NULL, NULL);
+    assert(missing.event == KI_CPU_AI_ENGINE_UNSUPPORTED && missing.source_address == 0x8800f368 &&
+           missing.read_address == 1 && !memcmp(&history, &g.combat.input, sizeof history));
+    fprintf(stderr, "CINDER strict expected missing logical1 stop=%08x read=%08x\n",
+            missing.source_address, missing.read_address);
+    reset_cinder(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_cinder_config, trace));
+    unsigned failed_reads = 0;
+    strict = cinder_engine(&g, &e);
+    missing =
+        ki_cpu_ai_native_engine_desert_rooftop(&strict, castle_rooftop_unavailable, &failed_reads);
+    assert(missing.event == KI_CPU_AI_ENGINE_UNSUPPORTED && missing.source_address == 0x8800f368 &&
+           missing.read_address == 1 && failed_reads == 1 && !e.ticks);
+    /* Real adapter negative: decision-sensitive F29C must still require the
+     * explicit input. This separately conditioned airborne-opponent enclosure
+     * reaches F29C at native tick1, outside the initial observation's phase. */
+    reset_cinder(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_cinder_config, trace));
+    g.simulation.fighters[0].shadow_height_q8 = 1;
+    g.simulation.tick = 1;
+    CinderLogical1 late = {.game = &g};
+    ki_arcade_ai_bind_projected_logical1(&e, cinder_initial_logical1, &late);
+    KiTickInput late_input = {.tick = 1};
+    history = g.combat.input;
+    assert(!ki_arcade_ai_step(&e, &g, bank, &late_input, NULL, NULL) && e.source_pc == 0x8800f29c &&
+           e.read_address == 1 && late.calls == 1 && late.late_calls == 1 && !e.ticks &&
+           !memcmp(&history, &g.combat.input, sizeof history));
+    fprintf(stderr, "CINDER lateF29C_UNAVAILABLE_PASS\n");
+    /* Old projected entry keeps Castle Rooftop admission; the Desert Rooftop sibling rejects
+     * other canonical arenas before engine/state/RNG effects. */
+    reset_cinder(&g);
+    KiGame before = g;
+    KiCpuAiNativeEngineContext ctx = {.boundary = {.game = &g, .self_slot = 1}};
+    KiCpuAiEngineResult wrong = ki_cpu_ai_native_engine_castle_rooftop(&ctx, NULL, NULL);
+    assert(wrong.event == KI_CPU_AI_ENGINE_UNSUPPORTED && wrong.read_address == 0x88086238 &&
+           !memcmp(&g, &before, sizeof g));
+    g.simulation.stage = 3;
+    before = g;
+    wrong = ki_cpu_ai_native_engine_desert_rooftop(&ctx, NULL, NULL);
+    assert(wrong.event == KI_CPU_AI_ENGINE_UNSUPPORTED && wrong.read_address == 0x88086238 &&
+           !memcmp(&g, &before, sizeof g));
+    /* Same existing source1A1E8 goldens under the separately qualified arena8
+     * mapping, including unequal depth and a signed wrapped kernel preimage. */
+    static const int32_t cases[][7] = {
+        {-24576, 24576, 198, 0, 49152, -256, 1},
+        {-24576, 24576, 3437, -2571, 49518, -254, 31},
+        {-24576, 24576, -2147483600, -2147400000, 97075, -130, -221}};
+    for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; ++k) {
+        reset_cinder(&g);
+        KiProjectedScene8 scene = g.projected_scene8;
+        for (unsigned p = 0; p < 2; ++p) {
+            g.simulation.fighters[p].x_q8 = cases[k][p];
+            g.simulation.fighters[p].depth_q8 = cases[k][2 + p];
+        }
+        assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_cinder_config, trace));
+        assert(e.retained_distance == cases[k][4] && e.axis_x == cases[k][5] &&
+               e.axis_z == cases[k][6] && g.simulation.axis_x == -e.axis_x &&
+               g.simulation.axis_z == -e.axis_z && g.simulation.stage == KI1_STAGE_DESERT_ROOFTOP);
+        assert(!memcmp(&scene, &g.projected_scene8, sizeof scene));
+        for (unsigned p = 0; p < 2; ++p) {
+            assert(g.simulation.fighters[p].x_q8 == cases[k][p] &&
+                   g.simulation.fighters[p].depth_q8 == cases[k][2 + p]);
+        }
+    }
+    reset_cinder(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_cinder_config, trace));
+    CinderLogical1 reads = {.game = &g};
+    ki_arcade_ai_bind_projected_logical1(&e, cinder_initial_logical1, &reads);
+    const char *path = getenv("KI_CINDER_TEST_INPUT_OUT");
+    FILE *inputs = path ? fopen(path, "w") : NULL;
+    assert(!path || inputs);
+    unsigned previous = 0, contacts = 0, human_hits = 0, cpu_hits = 0, last_serial = 0, changes = 0,
+             queued = 0, matched = 0;
+    uint32_t last_word = 0;
+    for (unsigned t = 0; t < 1800; ++t) {
+        unsigned held = human(t);
+        if (held & 3u) {
+            held =
+                (held & ~3u) |
+                (g.simulation.fighters[0].screen_x < g.simulation.fighters[1].screen_x ? 2u : 1u);
+        }
+        if (inputs) {
+            fprintf(inputs, "%u 0\n", held);
+            fflush(inputs);
+        }
+        KiTickInput in = {
+            .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
+        previous = held;
+        unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+        if (!ok) {
+            fprintf(stderr,
+                    "CINDER first stop t=%u reason=%s source=%08x read=%08x event=%u stage=%u "
+                    "raw=%08x action=%u pc=%08x depth=%d/%d\n",
+                    t, e.stop_reason, e.source_pc, e.read_address, e.last_decision.event,
+                    e.last_decision.stage, word(e.published + 4), e.native_action, e.script,
+                    g.simulation.fighters[0].depth_q8, g.simulation.fighters[1].depth_q8);
+            assert(ok);
+        }
+        if (!t) {
+            fprintf(stderr,
+                    "CINDER FIRST_CONSUMER_PASS calls=%u ticks=%u sourceaxis=%d/%d "
+                    "nativeaxis=%d/%d reads=%u\n",
+                    e.calls, e.ticks, e.axis_x, e.axis_z, g.simulation.axis_x, g.simulation.axis_z,
+                    reads.calls);
+        }
+        assert(g.simulation.stage == KI1_STAGE_DESERT_ROOFTOP &&
+               ki_projected_scene8_valid(&g.projected_scene8, 1) &&
+               g.combat.input.count == (count < 256 ? count + 1 : 256) &&
+               g.combat.input.cursor == ((cursor + 1) & 255));
+        assert(g.combat.input.samples[0][cursor] == word(e.published) &&
+               g.combat.input.samples[1][cursor] == word(e.published + 4));
+        uint32_t w = word(e.published + 4);
+        changes += w != last_word;
+        last_word = w;
+        queued += e.queued_BF != 0;
+        matched += e.queued_BF && !e.after_BF && e.native_action == e.queued_BF;
+        if (g.combat.hit_event.serial != last_serial) {
+            ++contacts;
+            human_hits += g.combat.hit_event.attacker == 0;
+            cpu_hits += g.combat.hit_event.attacker == 1;
+            last_serial = g.combat.hit_event.serial;
+        }
+    }
+    if (inputs) {
+        assert(!fclose(inputs));
+    }
+    fprintf(stderr,
+            "CINDER ticks=%u calls=%u draws=%u changes=%u queued=%u matched=%u contacts=%u "
+            "human_hits=%u cpu_hits=%u logical1_reads=%u\n",
+            e.ticks, e.calls, e.draws, changes, queued, matched, contacts, human_hits, cpu_hits,
+            reads.calls);
+    assert(e.ticks == 1800 && e.calls == 1800 && changes && queued && matched == queued &&
+           contacts && human_hits && cpu_hits && reads.calls && reads.late_calls);
+    assert(!fflush(trace));
+    long end = ftell(trace);
+    assert(end >= 0);
+    rewind(trace);
+    char line[2048];
+    unsigned representatives = 0;
+    while (fgets(line, sizeof line, trace)) {
+        if (strstr(line, "qualification=VALUE_INDEPENDENT_F368")) {
+            assert(strstr(line, "source=8800f368 address=00000001 value=00") &&
+                   strstr(line, "palette_owner=UNAVAILABLE"));
+            ++representatives;
+        }
+    }
+    /* Every reached representative needs an exact log. The count pins this
+     * native-combat trajectory, which 5b65ea67 changed from seven to six when a
+     * held jump began replacing landing recovery (original 0330c-033c4). */
+    assert(representatives == reads.late_calls && representatives == 6 &&
+           !fseek(trace, end, SEEK_SET));
+    fprintf(stderr, "CINDER explicit_F368_representatives=%u strict_late_denials=%u\n",
+            representatives, reads.late_calls);
+}
+
+static void reset_eyedol(KiGame *g) {
+    assert(ki_game_reset_players(g, KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, 2));
+    g->simulation.stage = 14;
+    ki_simulation_project(&g->simulation);
+}
+
+typedef struct {
+    KiGame *game;
+    unsigned calls, late_calls;
+} EyedolLogical1;
+
+static bool eyedol_initial_logical1(void *context, uint32_t address, uint8_t *value) {
+    EyedolLogical1 *r = context;
+    assert(r && r->game && address == 1);
+    ++r->calls;
+    fprintf(stderr, "EYEDOL LOGICAL1_READ tick=%u address=%08x available=%u\n",
+            r->game->simulation.tick, address, r->game->simulation.tick == 0);
+    if (r->game->simulation.tick) {
+        ++r->late_calls;
+        return false;
+    }
+    *value = 0;
+    return true; /* Actual firstP2EBAC only, no palette lifetime claim. */
+}
+
+static void eyedol_canaries(const uint8_t *bank, FILE *trace) {
+    KiGame g;
+    reset_eyedol(&g);
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    assert(e.retained_distance == 49152 && e.axis_x == 256 && !e.axis_z &&
+           g.simulation.axis_x == 256 && !g.simulation.axis_z &&
+           g.simulation.stage == KI1_STAGE_LAVA_BRIDGE);
+    /* Source firstEBAC rawX F000/1B000 and rawZ10C00 share this flat mapping;
+     * common translation/camera phase differ from native startup. */
+    reset_eyedol(&g);
+    g.simulation.fighters[0].x_q8 = 0xf000;
+    g.simulation.fighters[1].x_q8 = 0x1b000;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    assert(e.retained_distance == 49152 && e.axis_x == 256 && !e.axis_z &&
+           g.simulation.stage == KI1_STAGE_LAVA_BRIDGE);
+    KiCpuAiNativeEngineContext ctx = cinder_engine(&g, &e);
+    KiGame before = g;
+    KiCpuAiEngineResult bad = ki_cpu_ai_native_engine_desert_rooftop(&ctx, NULL, NULL);
+    assert(bad.event == KI_CPU_AI_ENGINE_UNSUPPORTED && bad.read_address == 0x88086238 &&
+           !memcmp(&before, &g, sizeof g));
+    g.simulation.stage = 3;
+    before = g;
+    bad = ki_cpu_ai_native_engine_lava_bridge(&ctx, NULL, NULL);
+    assert(bad.event == KI_CPU_AI_ENGINE_UNSUPPORTED && bad.read_address == 0x88086238 &&
+           !memcmp(&before, &g, sizeof g));
+    for (unsigned low = 0x20; low <= 0x21; ++low) {
+        reset_eyedol(&g);
+        assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+        g.combat.players[1].group = 0xcafe0000u | low;
+        g.combat.players[0].group = low == 0x20 ? 0x21 : 0x20;
+        g.combat.base_group[1] = low == 0x20 ? 0x21 : 0x20;
+        g.combat.players[1].action = low == 0x20 ? 0x21 : 0x20;
+        EyedolLogical1 input = {.game = &g};
+        ki_arcade_ai_bind_projected_logical1(&e, eyedol_initial_logical1, &input);
+        KiTickInput tick = {0};
+        assert(ki_arcade_ai_step(&e, &g, bank, &tick, NULL, NULL));
+        assert((e.last_decision.stage == KI_CPU_AI_ENGINE_INTERRUPT) == (low == 0x20));
+        assert(low != 0x20 || (!input.calls && !e.draws && !g.combat.players[1].group));
+    }
+    /* Actual native action14 descriptor produces healgroup32; the original
+     * full-health EFC4/EFCC gate cancels it, before policy/RNG. No new heal rule. */
+    reset_eyedol(&g);
+    assert(select_action(&g.combat, NULL, &g.simulation, 1, 14, 0));
+    assert(g.combat.players[1].group == 32 && g.combat.players[1].action == 14 &&
+           g.combat.players[1].script);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    KiTickInput tick = {0};
+    assert(ki_arcade_ai_step(&e, &g, bank, &tick, NULL, NULL) &&
+           e.last_decision.stage == KI_CPU_AI_ENGINE_INTERRUPT && !e.draws);
+    assert(!g.combat.players[1].active && !g.combat.players[1].script &&
+           !g.combat.players[1].group);
+    assert(!fflush(trace));
+    long end = ftell(trace);
+    assert(end >= 0);
+    rewind(trace);
+    char line[2048];
+    unsigned masks = 0;
+    while (fgets(line, sizeof line, trace)) {
+        if (strstr(line, "group=cafe002")) {
+            assert(
+                strstr(line, "group34=NATIVE_COMBAT_PRE_AI_LOW8 original_full_phase=UNQUALIFIED"));
+            if (strstr(line, "group=cafe0020 low8=20")) {
+                masks |= 1;
+            }
+            if (strstr(line, "group=cafe0021 low8=21")) {
+                masks |= 2;
+            }
+        }
+    }
+    assert(masks == 3 && !fseek(trace, end, SEEK_SET));
+    fprintf(stderr, "EYEDOL CANARIES_PASS flat14_sourceXYZ actual_native_group_low8_contradictions "
+                    "healgroup32_full_health_cancel\n");
+}
+
+static void eyedol(const uint8_t *bank, FILE *trace) {
+    eyedol_canaries(bank, trace);
+    assert(KI_CHARACTER_EYEDOL == 10 && ki_character_original(KI_CHARACTER_EYEDOL) == 11);
+    KiGame g;
+    reset_eyedol(&g);
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    assert(!strcmp(ki_arcade_ai_cpu_name(&e), "Eyedol") &&
+           g.simulation.stage == KI1_STAGE_LAVA_BRIDGE &&
+           g.cpu_ai_globals.difficulty.effective_level == 50 &&
+           !g.cpu_ai_globals.difficulty.adjustment && !g.cpu_ai_globals.difficulty.special_actor);
+    /* Strict new flat14 path retains the missing actual34 owner stop, before
+     * any palette/strategy substitution. Ordinary0/3 entry admission unchanged. */
+    KiCpuAiNativeEngineContext strict = cinder_engine(&g, &e);
+    KiCommandHistory history = g.combat.input;
+    KiCpuAiEngineResult missing = ki_cpu_ai_native_engine_lava_bridge(&strict, NULL, NULL);
+    assert(missing.event == KI_CPU_AI_ENGINE_UNSUPPORTED && missing.source_address == 0x8800efc4 &&
+           missing.read_address == 0x8808bd34 &&
+           !memcmp(&history, &g.combat.input, sizeof history));
+    fprintf(stderr, "EYEDOL strict missing group34 stop=%08x read=%08x\n", missing.source_address,
+            missing.read_address);
+    /* Retain the first experimental failure as a permanent negative: native
+     * currentgroup alone does not supply the sensitive first F29C/read1 byte. */
+    reset_eyedol(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    KiTickInput absent = {0};
+    history = g.combat.input;
+    assert(!ki_arcade_ai_step(&e, &g, bank, &absent, NULL, NULL) && e.source_pc == 0x8800f29c &&
+           e.read_address == 1 && e.calls == 1 && !e.ticks &&
+           !memcmp(&history, &g.combat.input, sizeof history));
+    fprintf(stderr, "EYEDOL strict first_F29C_missing_PASS\n");
+    reset_eyedol(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    EyedolLogical1 reads = {.game = &g};
+    ki_arcade_ai_bind_projected_logical1(&e, eyedol_initial_logical1, &reads);
+    unsigned previous = 0, contacts = 0, human_hits = 0, cpu_hits = 0, last_serial = 0, changes = 0,
+             queued = 0, matched = 0;
+    uint32_t last_word = 0;
+    const char *path = getenv("KI_EYEDOL_TEST_INPUT_OUT");
+    FILE *inputs = path ? fopen(path, "w") : NULL;
+    assert(!path || inputs);
+    for (unsigned t = 0; t < 1800; ++t) {
+        unsigned held = human(t);
+        if (held & 3u) {
+            held =
+                (held & ~3u) |
+                (g.simulation.fighters[0].screen_x < g.simulation.fighters[1].screen_x ? 2u : 1u);
+        }
+        if (inputs) {
+            fprintf(inputs, "%u 0\n", held);
+            fflush(inputs);
+        }
+        KiTickInput in = {
+            .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
+        previous = held;
+        unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+        if (!ok) {
+            fprintf(stderr,
+                    "EYEDOL first stop t=%u reason=%s source=%08x read=%08x event=%u stage=%u "
+                    "raw=%08x action=%u pc=%08x group=%08x\n",
+                    t, e.stop_reason, e.source_pc, e.read_address, e.last_decision.event,
+                    e.last_decision.stage, word(e.published + 4), e.native_action, e.script,
+                    g.combat.players[1].group);
+            assert(ok);
+        }
+        if (!t) {
+            fprintf(
+                stderr,
+                "EYEDOL FIRST_CONSUMER_PASS calls=%u ticks=%u sourceaxis=%d/%d nativeaxis=%d/%d\n",
+                e.calls, e.ticks, e.axis_x, e.axis_z, g.simulation.axis_x, g.simulation.axis_z);
+        }
+        assert(g.simulation.stage == KI1_STAGE_LAVA_BRIDGE &&
+               g.simulation.fighters[1].character == KI_CHARACTER_EYEDOL &&
+               g.combat.input.count == (count < 256 ? count + 1 : 256) &&
+               g.combat.input.cursor == ((cursor + 1) & 255));
+        assert(g.combat.input.samples[0][cursor] == word(e.published) &&
+               g.combat.input.samples[1][cursor] == word(e.published + 4));
+        uint32_t w = word(e.published + 4);
+        changes += w != last_word;
+        last_word = w;
+        queued += e.queued_BF != 0;
+        matched += e.queued_BF && !e.after_BF && e.native_action == e.queued_BF;
+        if (g.combat.hit_event.serial != last_serial) {
+            ++contacts;
+            human_hits += g.combat.hit_event.attacker == 0;
+            cpu_hits += g.combat.hit_event.attacker == 1;
+            last_serial = g.combat.hit_event.serial;
+        }
+    }
+    if (inputs) {
+        assert(!fclose(inputs));
+    }
+    fprintf(stderr,
+            "EYEDOL ticks=%u calls=%u draws=%u changes=%u queued=%u matched=%u contacts=%u "
+            "human_hits=%u cpu_hits=%u\n",
+            e.ticks, e.calls, e.draws, changes, queued, matched, contacts, human_hits, cpu_hits);
+    assert(e.ticks == 1800 && e.calls == 1800 && changes && queued && matched == queued &&
+           contacts && human_hits && cpu_hits && reads.calls == 1 && !reads.late_calls);
+}
+
+typedef struct {
+    const uint8_t *be;
+    KiGame *game;
+    unsigned calls, fail;
+    bool observe;
+    uint8_t old01, old49;
+} Hud74Input;
+
+static bool hud74_read(void *context, uint32_t address, uint64_t *value) {
+    Hud74Input *r = context;
+    assert(r && r->be && address >= 0x88094b00u && address <= 0x88094bf8u && !(address & 7));
+    unsigned group = (address - 0x88094b00u) / 8;
+    assert(group == r->calls % 32);
+    ++r->calls;
+    assert(r->game->palette_commands.source_cache_359c8 == 0x88094b00u);
+    if (r->observe) {
+        assert(r->game->palette_commands.scratch_01 == (group ? r->be[0] : r->old01));
+        assert(r->game->palette_commands.scratch_49 == (group > 9 ? r->be[0x48] : r->old49));
+    }
+    if (group == r->fail) {
+        *value = UINT64_MAX;
+        return false;
+    }
+    uint64_t raw = 0;
+    unsigned off = group * 8;
+    for (unsigned b = 0; b < 8; ++b) {
+        raw |= (uint64_t)r->be[(off + b) ^ 1u] << (8 * b);
+    }
+    *value = raw;
+    return true;
+}
+
+static bool logical_one(void *context, uint32_t address, uint8_t *value) {
+    assert(address == 1);
+    ++*(unsigned *)context;
+    *value = 1;
+    return true;
+}
+
+static void eyedol_hud_phase(const uint8_t *bank, FILE *trace) {
+    assert(hud74_be[0] == 0 && hud74_be[0x48] == 0x17); /* Original source bytes01/49. */
+    for (unsigned n = 0; n < 3; ++n) {
+        const unsigned failures[] = {0, 9, 31};
+        KiGame g;
+        reset_eyedol(&g);
+        KiArcadeAi e;
+        assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+        g.palette_commands = (KiPaletteCommandState){0xdeadbeef, 0xa5, 0xb6};
+        KiGame before = g;
+        unsigned conflict = 0;
+        ki_arcade_ai_bind_projected_logical1(&e, logical_one, &conflict);
+        Hud74Input r = {.be = hud74_be,
+                        .game = &g,
+                        .fail = failures[n],
+                        .observe = true,
+                        .old01 = 0xa5,
+                        .old49 = 0xb6};
+        assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+        KiTickInput in = {.held = {516, 0}, .pressed = {516, 0}};
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) && e.stopped && !e.calls &&
+               !e.draws && !e.ticks && e.source_pc == 0x88002018 &&
+               e.read_address == 0x88094b00 + failures[n] * 8 && r.calls == failures[n] + 1 &&
+               !conflict);
+        before.palette_commands.source_cache_359c8 = 0x88094b00;
+        if (failures[n] > 0) {
+            before.palette_commands.scratch_01 = hud74_be[0];
+        }
+        if (failures[n] > 9) {
+            before.palette_commands.scratch_49 = hud74_be[0x48];
+        }
+        assert(!memcmp(&before, &g, sizeof g));
+        KiArcadeAi latched = e;
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) &&
+               !memcmp(&latched, &e, sizeof e) && !memcmp(&before, &g, sizeof g));
+    }
+    /* Full original row publication outranks a contradictory external byte1.
+     * A separately conditioned altered firstcolor exercises the source==1 branch;
+     * it is a test input, never production palette data or an injected decision. */
+    for (unsigned byte = 0; byte <= 1; ++byte) {
+        uint8_t row[256];
+        memcpy(row, hud74_be, sizeof row);
+        row[0] = (uint8_t)byte;
+        KiGame g, strict;
+        reset_eyedol(&g);
+        strict = g;
+        KiArcadeAi e, reference;
+        assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace) &&
+               ki_arcade_ai_init_config(&reference, &strict, &ki_arcade_ai_eyedol_config, trace));
+        unsigned conflicting = 0, reference_reads = 0;
+        ki_arcade_ai_bind_projected_logical1(&e, logical_one, &conflicting);
+        EyedolLogical1 zero = {.game = &strict};
+        ki_arcade_ai_bind_projected_logical1(&reference,
+                                             byte ? logical_one : eyedol_initial_logical1,
+                                             byte ? (void *)&reference_reads : (void *)&zero);
+        Hud74Input r = {.be = row, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+        KiTickInput in = {0};
+        assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) &&
+               ki_arcade_ai_step(&reference, &strict, bank, &in, NULL, NULL));
+        assert(r.calls == 32 && !conflicting && g.palette_commands.scratch_01 == byte &&
+               g.palette_commands.scratch_49 == 0x17 &&
+               g.palette_commands.source_cache_359c8 == 0x88094b00 && e.draws == reference.draws &&
+               e.rng_state == reference.rng_state &&
+               !memcmp(&e.last_decision, &reference.last_decision, sizeof e.last_decision) &&
+               !memcmp(e.published, reference.published, 14));
+        strict.palette_commands = g.palette_commands;
+        assert(!memcmp(&g, &strict, sizeof g));
+    }
+    /* Keep the reported freeze's 159 input rows. Completing the heal cancel
+     * advances the fight to the same unconfigured F29C read at tick 136. */
+    static const unsigned replay[][2] = {{46, 0}, {34, 2}, {10, 6}, {1, 2},   {15, 0}, {7, 512},
+                                         {11, 0}, {2, 2},  {2, 6},  {7, 518}, {13, 6}, {11, 2}};
+    const unsigned missing_palette_tick = 136;
+    KiGame g, old;
+    reset_eyedol(&g);
+    old = g;
+    KiArcadeAi e, baseline;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace) &&
+           ki_arcade_ai_init_config(&baseline, &old, &ki_arcade_ai_eyedol_config, trace));
+    Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
+    assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+    EyedolLogical1 initial = {.game = &old};
+    ki_arcade_ai_bind_projected_logical1(&baseline, eyedol_initial_logical1, &initial);
+    unsigned tick = 0, previous = 0;
+    for (unsigned run = 0; run < sizeof replay / sizeof replay[0]; ++run) {
+        for (unsigned i = 0; i < replay[run][0]; ++i, ++tick) {
+            unsigned held = replay[run][1];
+            KiTickInput in = {.tick = tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
+            previous = held;
+            bool legacy_ran = ki_arcade_ai_step(&baseline, &old, bank, &in, NULL, NULL);
+            assert(legacy_ran == (tick < missing_palette_tick));
+            if (tick == missing_palette_tick) {
+                assert(baseline.source_pc == 0x8800f29c && baseline.read_address == 1 &&
+                       initial.late_calls == 1);
+            }
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            if (tick < missing_palette_tick) {
+                KiGame adjusted = old;
+                adjusted.palette_commands = g.palette_commands;
+                assert(!memcmp(&adjusted, &g, sizeof g) && e.rng_state == baseline.rng_state &&
+                       !memcmp(e.published, baseline.published, 14));
+            }
+        }
+    }
+    assert(tick == 159 && r.calls == 159 * 32 && e.calls == 159 && e.ticks == 159 && !e.stopped);
+    /* Paired continuation with separately restored Game and rebound transient
+     * palette borrow, while another model instance runs between the two calls. */
+    uint8_t *wire = malloc(94912), *again = malloc(94912);
+    assert(wire && again && ki_game_save(&g, wire, 94912) == 94912);
+    KiGame restored, noise;
+    assert(ki_game_load(&restored, wire, 94912));
+    reset_eyedol(&noise);
+    KiArcadeAi er = e, en;
+    assert(ki_arcade_ai_init_config(&en, &noise, &ki_arcade_ai_eyedol_config, trace));
+    Hud74Input rr = {.be = hud74_be, .game = &restored, .fail = 32},
+               rn = {.be = hud74_be, .game = &noise, .fail = 32};
+    assert(ki_arcade_ai_bind_hud74_phase(&er, hud74_read, &rr) &&
+           ki_arcade_ai_bind_hud74_phase(&en, hud74_read, &rn));
+    for (unsigned t = 0; t < 40; ++t) {
+        KiTickInput in = {.tick = g.simulation.tick};
+        assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        KiTickInput other = {.tick = noise.simulation.tick, .held = {t % 8 < 2 ? 516 : 0, 0}};
+        assert(ki_arcade_ai_step(&en, &noise, bank, &other, NULL, NULL));
+        assert(ki_arcade_ai_step(&er, &restored, bank, &in, NULL, NULL));
+        assert(ki_game_save(&g, wire, 94912) == 94912 &&
+               ki_game_save(&restored, again, 94912) == 94912 && !memcmp(wire, again, 94912) &&
+               e.draws == er.draws && e.rng_state == er.rng_state &&
+               !memcmp(e.published, er.published, 14));
+    }
+    free(wire);
+    free(again);
+    fprintf(stderr,
+            "EYEDOL HUD74_PHASE_PASS actual_row32loads fail0_9_31_poison_beforeAI "
+            "canonicalpriority byte1_sourcecontrol strict_F29C_tick=%u restored_interleaved\n",
+            missing_palette_tick);
+}
+
+static void session_quiet(const uint8_t *bank, FILE *trace) {
+    /* Session scheduling is native/provisional. These calls must not execute a
+     * recovered decision, the optional HUD phase, or its external random stream. */
+    for (unsigned kind = 0; kind < 8; ++kind) {
+        KiGame g;
+        reset_eyedol(&g);
+        KiArcadeAi e;
+        assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+        Hud74Input r = {.be = hud74_be, .game = &g, .fail = 0};
+        assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+        KiTickInput in = {0};
+        if (kind < 4) {
+            if (kind & 1) {
+                in.pressed[kind / 2] = 1;
+            } else {
+                in.held[kind / 2] = 1;
+            }
+        }
+        if (kind == 4) {
+            in.tick = 1;
+        }
+        if (kind == 5) {
+            in.held[0] = 1024;
+        }
+        if (kind >= 6) {
+            g.combat.players[kind - 6].error = 0x12340000u + kind;
+        }
+        KiGame before = g;
+        KiArcadeAi prior = e;
+        assert(!ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL) && e.stopped &&
+               e.stop_reason);
+        assert(!memcmp(&g, &before, sizeof g) && !r.calls && e.calls == prior.calls &&
+               e.draws == prior.draws && e.ticks == prior.ticks && e.rng_state == prior.rng_state &&
+               e.experimental_count == prior.experimental_count);
+        KiArcadeAi latched = e;
+        assert(!ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL) &&
+               !memcmp(&g, &before, sizeof g) && !memcmp(&e, &latched, sizeof e));
+    }
+    KiGame g;
+    reset_eyedol(&g);
+    KiArcadeAi e;
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    Hud74Input r = {.be = hud74_be, .game = &g, .fail = 0};
+    assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+    g.palette_commands = (KiPaletteCommandState){0xdeadbeef, 0xa5, 0xb6};
+    KiPaletteCommandState palette = g.palette_commands;
+    KiArcadeAi prior = e;
+    const uint8_t old[14] = {0, 3, 0, 4, 0x21, 2, 0x44, 0x10, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6};
+    memcpy(g.cpu_ai_output, old, 14);
+    for (unsigned tick = 0; tick < 112; ++tick) {
+        unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        uint8_t expected[14] = {0};
+        if (!tick) {
+            expected[9] = 3;
+            expected[12] = 0x21;
+            expected[13] = 2;
+        }
+        KiTickInput in = {.tick = g.simulation.tick};
+        assert(ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL));
+        assert(g.simulation.tick == tick + 1 && g.combat.input.cursor == ((cursor + 1) & 255) &&
+               g.combat.input.count == (count < 256 ? count + 1 : 256));
+        assert(!g.combat.input.samples[0][cursor] && !g.combat.input.samples[1][cursor]);
+        assert(!memcmp(g.cpu_ai_output, expected, 14) && !memcmp(e.sampled, expected, 14) &&
+               !memcmp(e.published, expected, 14));
+        assert(!memcmp(&g.palette_commands, &palette, sizeof palette) && !r.calls);
+        assert(e.calls == prior.calls && e.draws == prior.draws && e.ticks == prior.ticks &&
+               e.rng_state == prior.rng_state && e.experimental_count == prior.experimental_count &&
+               !memcmp(&e.last_decision, &prior.last_decision, sizeof e.last_decision));
+        assert(!g.combat.players[0].error && !g.combat.players[1].error);
+    }
+    /* First engine call happens after the entire112-tick READY interval. The
+     * same real row borrow now succeeds, proving quiet did not consume it. */
+    r.fail = 32;
+    KiTickInput first = {.tick = g.simulation.tick};
+    assert(ki_arcade_ai_step(&e, &g, bank, &first, NULL, NULL));
+    assert(g.simulation.tick == 113 && e.calls == 1 && e.ticks == 1 && r.calls == 32 && !e.stopped);
+    assert(!g.combat.players[0].error && !g.combat.players[1].error);
+    /* Native first-bar and result clocks require continuation even with no AI. */
+    reset_eyedol(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    r = (Hud74Input){.be = hud74_be, .game = &g, .fail = 0};
+    assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+    g.combat.round_ticks = 111;
+    g.combat.finishing.result_owner = 9;
+    g.combat.finishing.result_ticks = 120;
+    KiTickInput neutral = {0};
+    assert(ki_arcade_ai_step_quiet(&e, &g, bank, &neutral, NULL, NULL));
+    assert(g.simulation.tick == 1 && g.combat.round_ticks == 110 &&
+           g.combat.finishing.result_ticks == 119 && !e.calls && !e.draws && !e.ticks && !r.calls);
+    /* A reached native VM failure is retained after the one quiet history/tick;
+     * subsequent calls cannot retry it or run a recovered decision. */
+    reset_eyedol(&g);
+    assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
+    r = (Hud74Input){.be = hud74_be, .game = &g, .fail = 0};
+    assert(ki_arcade_ai_bind_hud74_phase(&e, hud74_read, &r));
+    g.combat.players[0].active = 1;
+    g.combat.players[0].timer_q8 = 0;
+    g.combat.players[0].script = 0xdeadbeef;
+    assert(!ki_arcade_ai_step_quiet(&e, &g, bank, &neutral, NULL, NULL) && e.stopped &&
+           !strcmp(e.stop_reason, "native_vm_error"));
+    assert(g.simulation.tick == 1 && g.combat.input.count == 1 &&
+           g.combat.players[0].error == 0xdeadbeef && !e.calls && !e.draws && !e.ticks && !r.calls);
+    KiGame partial = g;
+    KiArcadeAi latched = e;
+    assert(!ki_arcade_ai_step_quiet(&e, &g, bank, &neutral, NULL, NULL) &&
+           !memcmp(&g, &partial, sizeof g) && !memcmp(&e, &latched, sizeof e));
+    fprintf(stderr, "SESSION_QUIET_PASS READY112 then_actual_AI releases_once "
+                    "native_round_result_clocks no_palette_engine_rng failure_latches\n");
+}
+
+static void reset_arcade(KiGame *g, unsigned human_character, unsigned cpu_character,
+                         unsigned stage) {
+    if (stage == KI1_STAGE_CASTLE_ROOFTOP) {
+        assert(
+            ki_game_reset_castle_rooftop_players_from(g, human_character, cpu_character, 2, NULL));
+        assert(ki_game_castle_rooftop_scene_init(g, &castle_rooftop_seed));
+    } else if (stage == KI1_STAGE_DESERT_ROOFTOP) {
+        assert(
+            ki_game_reset_desert_rooftop_players_from(g, human_character, cpu_character, 2, NULL));
+        assert(ki_game_desert_rooftop_scene_init(g, &desert_rooftop_seed));
+    } else {
+        assert(ki_game_reset_players(g, human_character, cpu_character, 2));
+        g->simulation.stage = stage;
+        ki_simulation_project(&g->simulation);
+    }
+}
+
+static void arcade_ready_bats(const uint8_t *bank, FILE *trace) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        unsigned human = slot ? KI_CHARACTER_EYEDOL : KI_CHARACTER_SABREWULF;
+        unsigned cpu = slot ? KI_CHARACTER_SABREWULF : KI_CHARACTER_EYEDOL;
+        KiGame g;
+        reset_arcade(&g, human, cpu, KI1_STAGE_BOXING_GYM);
+        assert(g.combat.commands[slot].orbit_count == 3);
+        KiArcadeAi e;
+        ki_arcade_ai_new_seeded_run(&e, 1747089122u, trace);
+        KiArcadeAiBout bout = {human, cpu, KI1_STAGE_BOXING_GYM, {50, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        assert(g.combat.commands[slot].orbit_count == 0);
+        for (unsigned i = 2; i < 5; ++i) {
+            assert(g.effects.actors[i].type == 0);
+        }
+        for (unsigned tick = 0; tick <= 64; ++tick) {
+            KiTickInput in = {.tick = tick};
+            assert(ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL));
+            unsigned expected = 1 + tick / 32;
+            unsigned bats = 0;
+            for (unsigned i = 2; i < 32; ++i) {
+                const KiEffect *effect = &g.effects.actors[i];
+                bats += effect->type == 18 && effect->kind == 20 && effect->owner == slot;
+            }
+            assert(bats == expected && g.combat.commands[slot].orbit_count == expected);
+        }
+        if (slot == 0) {
+            for (unsigned tick = g.simulation.tick; tick < KI_SESSION_EYEDOL_CPU_START; ++tick) {
+                KiTickInput in = {.tick = tick};
+                assert(ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL));
+            }
+            int32_t before = g.simulation.fighters[1].x_q8;
+            unsigned cursor = g.combat.input.cursor;
+            KiTickInput in = {.tick = g.simulation.tick};
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            assert((word(e.published + 4) & 0xffffu) == 0x100u &&
+                   g.combat.input.samples[1][cursor] == word(e.published + 4) &&
+                   g.simulation.fighters[1].x_q8 == before);
+            in.tick = g.simulation.tick;
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            assert(g.simulation.fighters[1].x_q8 < before);
+        }
+    }
+    fprintf(stderr, "ARCADE_READY_BATS_PASS both_slots ticks_0_32_64 opening_walk\n");
+}
+
+static void bat_selection_expiry(void) {
+    KiGame g;
+    reset_arcade(&g, KI_CHARACTER_SABREWULF, KI_CHARACTER_EYEDOL, KI1_STAGE_BOXING_GYM);
+    KiEffect *bat = &g.effects.actors[2];
+    assert(bat->type == 18 && bat->kind == 20);
+    bat->kind = 21;
+    bat->select_ticks = 2;
+    bat->pc = 0x8806d49e;
+    bat->timer = 0;
+    g.combat.attacks[0].owner = g.combat.attacks[1].owner = 2;
+    g.combat.attacks[2].owner = 3;
+    g.combat.attacks[0].life = g.combat.attacks[1].life = g.combat.attacks[2].life = 10;
+    ki_combat_projectile_tick(&g.combat, NULL, &g.effects, &g.simulation, 2);
+    assert(bat->kind == 21 && g.combat.attacks[0].life && g.combat.attacks[1].life);
+    ki_combat_projectile_tick(&g.combat, NULL, &g.effects, &g.simulation, 2);
+    assert(bat->kind == 20 && !g.combat.attacks[0].life && !g.combat.attacks[1].life &&
+           g.combat.attacks[2].life);
+    fprintf(stderr, "BAT_SELECTION_EXPIRY_PASS attack_slots_cleared_on_return_to_orbit\n");
+}
+
+static void arcade_adapter(const uint8_t *bank, FILE *trace) {
+    /* First-call coverage is an identity/transport qualification, not complete
+     * roster/stage or source session acceptance. Real recovered decisions run. */
+    unsigned pairs = 0;
+    /* Enhanced exposes Eyedol as a human; retain the actual recovered CPU. */
+    for (unsigned h = 0; h < KI_CHARACTER_COUNT; ++h) {
+        for (unsigned cpu = 0; cpu < KI_CHARACTER_COUNT; ++cpu) {
+            KiGame g;
+            reset_arcade(&g, h, cpu, 0);
+            KiArcadeAi e;
+            ki_arcade_ai_new_run(&e, trace);
+            KiArcadeAiBout bout = {
+                .human_character = h, .cpu_character = cpu, .stage = 0, .difficulty = {13, 0, 0}};
+            uint8_t human_palette = g.combat.commands[0].body_palette,
+                    cpu_palette = g.combat.commands[1].body_palette;
+            Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
+            assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+            assert(e.arcade_profile && e.arcade_human_character == h &&
+                   e.arcade_palette[0] == human_palette && e.arcade_palette[1] == cpu_palette);
+            unsigned forbidden = 0;
+            ki_arcade_ai_bind_projected_logical1(&e, logical_one, &forbidden);
+            KiTickInput in = {0};
+            bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+            if (!ok) {
+                fprintf(stderr, "ARCADE firstpair h=%u cpu=%u stop=%s pc=%08x read=%08x\n", h, cpu,
+                        e.stop_reason, e.source_pc, e.read_address);
+            }
+            assert(ok && e.calls == 1 && e.ticks == 1 && r.calls == 32 && !forbidden);
+            assert(g.palette_commands.scratch_01 == 0 && g.palette_commands.scratch_49 == 0x17 &&
+                   g.simulation.tick == 1);
+            assert(!g.combat.players[0].error && !g.combat.players[1].error);
+            ++pairs;
+        }
+    }
+    /* Every admitted actual stage keeps its canonical identity. The mirrored
+     * routes use actual scene owners rather than a changed flat-stage ID. */
+    const unsigned stages[] = {0, 1, 2, 3, 4, 6, 8, 10, 11, 12, 13, 14, 15};
+    KiArcadeAi e;
+    ki_arcade_ai_new_run(&e, trace);
+    KiGame g;
+    for (unsigned k = 0; k < sizeof stages / sizeof stages[0]; ++k) {
+        reset_arcade(&g, KI_CHARACTER_ORCHID, KI_CHARACTER_EYEDOL, stages[k]);
+        KiArcadeAiBout bout = {KI_CHARACTER_ORCHID, KI_CHARACTER_EYEDOL, stages[k], {50, 0, 0}};
+        Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
+        uint32_t rng = e.rng_state, count = e.experimental_count;
+        unsigned calls = e.calls, draws = e.draws, ticks = e.ticks;
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+        assert(e.rng_state == rng && e.experimental_count == count && e.calls == calls &&
+               e.draws == draws && e.ticks == ticks);
+        KiTickInput in = {0};
+        assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        assert(g.simulation.stage == stages[k] && e.calls == calls + 1 && e.ticks == ticks + 1 &&
+               r.calls == 32);
+    }
+    assert(e.draws);
+    uint32_t retained_rng = e.rng_state, retained_count = e.experimental_count;
+    unsigned retained_draws = e.draws, retained_calls = e.calls, retained_ticks = e.ticks;
+    reset_arcade(&g, KI_CHARACTER_RIPTOR, KI_CHARACTER_SPINAL, 1);
+    KiArcadeAiBout retry = {KI_CHARACTER_RIPTOR, KI_CHARACTER_SPINAL, 1, {18, 4, 0x11223344}};
+    Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
+    assert(ki_arcade_ai_begin_bout(&e, &g, &retry, hud74_read, &r));
+    assert(e.rng_state == retained_rng && e.experimental_count == retained_count &&
+           e.draws == retained_draws && e.calls == retained_calls && e.ticks == retained_ticks);
+    assert(g.cpu_ai_globals.difficulty.effective_level == 18 &&
+           g.cpu_ai_globals.difficulty.adjustment == 4 &&
+           g.cpu_ai_globals.difficulty.special_actor == 0x11223344);
+    /* Palette capture follows the caller's real selection publication. Actual
+     * legacy53/54 supplies savedBC/BD and opponent palette; no TJ/13 constants. */
+    for (unsigned morph_slot = 0; morph_slot < 2; ++morph_slot) {
+        unsigned h = morph_slot ? KI_CHARACTER_RIPTOR : KI_CHARACTER_SPINAL,
+                 cpu = morph_slot ? KI_CHARACTER_SPINAL : KI_CHARACTER_JAGO;
+        reset_arcade(&g, h, cpu, 0);
+        g.combat.commands[morph_slot].body_palette = 27;
+        g.combat.commands[1 - morph_slot].body_palette = 22;
+        KiArcadeAiBout bout = {h, cpu, 0, {13, 0, 0}};
+        r = (Hud74Input){.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+        g.combat.players[morph_slot].active = 1;
+        g.combat.players[morph_slot].script = 0x8804fcf2;
+        g.combat.players[morph_slot].timer_q8 = 0;
+        KiInput inputs[2] = {{0}, {0}};
+        advance_fighter_script(&g.combat, NULL, &g.simulation, morph_slot, &inputs[morph_slot]);
+        assert(g.combat.commands[morph_slot].morph_character == 3 &&
+               g.combat.commands[morph_slot].morph_palette == 27 &&
+               g.simulation.fighters[morph_slot].character == (morph_slot ? h : cpu));
+        KiGame producer = g;
+        KiArcadeAi producer_context = e;
+        KiTickInput in = {.tick = g.simulation.tick};
+        assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        assert(!e.stopped);
+        /* Contradicting the captured owner is rejected before another native tick. */
+        ++g.combat.commands[morph_slot].morph_palette;
+        KiGame before = g;
+        in.tick = g.simulation.tick;
+        assert(!ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL) &&
+               !memcmp(&g, &before, sizeof g));
+        g = producer;
+        e = producer_context;
+        r.calls = 0;
+        g.combat.players[morph_slot].active = 1; /* Explicit legacy VM-entry fixture. */
+        g.combat.players[morph_slot].script = 0x8804f7d0;
+        g.combat.players[morph_slot].timer_q8 = 0;
+        advance_fighter_script(&g.combat, NULL, &g.simulation, morph_slot, &inputs[morph_slot]);
+        assert(g.simulation.fighters[morph_slot].character == KI_CHARACTER_SPINAL &&
+               !g.combat.commands[morph_slot].morph_character &&
+               g.combat.commands[morph_slot].body_palette == 27);
+        in.tick = g.simulation.tick;
+        assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+    }
+    /* Actual native heal action publishes current34 before the first AI read;
+     * contradictory action/base/opposite values must not replace that owner. */
+    reset_arcade(&g, KI_CHARACTER_THUNDER, KI_CHARACTER_EYEDOL, 14);
+    assert(select_action(&g.combat, NULL, &g.simulation, 1, 14, 0));
+    g.combat.base_group[1] = 0x21;
+    g.combat.players[0].group = 0x21;
+    KiArcadeAiBout eye = {KI_CHARACTER_THUNDER, KI_CHARACTER_EYEDOL, 14, {50, 0, 0}};
+    r = (Hud74Input){.be = hud74_be, .game = &g, .fail = 32};
+    assert(ki_arcade_ai_begin_bout(&e, &g, &eye, hud74_read, &r));
+    unsigned eye_draws = e.draws;
+    KiTickInput heal = {0};
+    assert(ki_arcade_ai_step(&e, &g, bank, &heal, NULL, NULL) &&
+           e.last_decision.stage == KI_CPU_AI_ENGINE_INTERRUPT && e.draws == eye_draws &&
+           r.calls == 32);
+    /* Missing actual HUD input retains exact partial command stores and stops
+     * before AI, physical sampling or native stepping, even on the new profile. */
+    reset_arcade(&g, KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO, 0);
+    KiArcadeAiBout bout = {KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO, 0, {13, 0, 0}};
+    r = (Hud74Input){.be = hud74_be, .game = &g, .fail = 9};
+    assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+    g.palette_commands = (KiPaletteCommandState){0xdeadbeef, 0xa5, 0xb6};
+    KiGame before = g;
+    unsigned calls = e.calls, draws = e.draws;
+    KiTickInput in = {0};
+    assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) && e.source_pc == 0x88002018 &&
+           e.read_address == 0x88094b48 && e.calls == calls && e.draws == draws);
+    before.palette_commands.source_cache_359c8 = 0x88094b00;
+    before.palette_commands.scratch_01 = hud74_be[0];
+    assert(!memcmp(&before, &g, sizeof g));
+    /* a24aa1b2 admitted flat 2, 4, 11 and 13. Sky Platform and unused IDs stay out. */
+    const unsigned rejected[] = {9, 16, 17, 18, 19, 21};
+    const unsigned rejections = sizeof rejected / sizeof *rejected;
+    for (unsigned bad = 0; bad <= rejections; ++bad) {
+        const bool no_reader = bad == rejections;
+        reset_arcade(&g, KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO, 0);
+        before = g;
+        bout = (KiArcadeAiBout){
+            KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO, no_reader ? 0 : rejected[bad], {13, 0, 0}};
+        if (!no_reader) {
+            g.simulation.stage = bout.stage;
+        }
+        before = g;
+        assert(!ki_arcade_ai_begin_bout(&e, &g, &bout, no_reader ? NULL : hud74_read, &r) &&
+               !memcmp(&g, &before, sizeof g));
+        assert(no_reader ? (!e.source_pc && !e.read_address)
+                         : (e.source_pc == 0x88000854 && e.read_address == 0x88086238));
+    }
+    ki_arcade_ai_new_run(&e, trace);
+    assert(e.arcade_run && !e.initialized && !e.stopped && !e.calls && !e.draws && !e.ticks &&
+           e.rng_state == 0x13579bdf && e.experimental_count == 0x40000000);
+    ki_arcade_ai_new_seeded_run(&e, 0x05274823, trace);
+    assert(e.arcade_run && !e.initialized && e.rng_state == 0x05274823 && !e.draws);
+    fprintf(stderr,
+            "ARCADE_ADAPTER_PASS first_pairs=%u stages=13 run_rng_carry supplied_difficulty "
+            "bothslot_actual53_palette missingHUDpartial unsupportedstages\n",
+            pairs);
+}
+
+/* CONDITIONED low cursor3: the original byte at3 is opcode0, followed by
+ * policy's fresh byte4 read. This is a focused supplied-phase regression, not
+ * a natural Cinder trajectory; the retained host replay supplies that evidence. */
+static void arcade_palette_window(const uint8_t *bank, FILE *trace) {
+    unsigned draws[2];
+    uint32_t rng[2];
+    for (unsigned kind = 0; kind < 2; ++kind) {
+        uint8_t row[256];
+        memcpy(row, hud74_be, sizeof row);
+        row[3u ^ 1u] = 0;
+        row[4u ^ 1u] = kind ? 1 : 0x80;
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_RIPTOR, KI_CHARACTER_SPINAL, 0);
+        KiArcadeAi e;
+        ki_arcade_ai_new_run(&e, trace);
+        KiArcadeAiBout bout = {KI_CHARACTER_RIPTOR, KI_CHARACTER_SPINAL, 0, {50, 0, 0}};
+        Hud74Input r = {.be = row, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+        uint8_t *record = g.cpu_ai_state.records[1].bytes;
+        memset(record, 0, 6);
+        record[0] = 3;
+        /* Opponent airborne triggers the source reactive gate before low4. */
+        g.simulation.fighters[0].shadow_height_q8 = 256;
+        long start = ftell(trace);
+        assert(start >= 0);
+        KiTickInput in = {0};
+        bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+        if (!ok) {
+            fprintf(stderr, "ARCADE_WINDOW_FAILURE kind=%u source=%08x read=%08x reason=%s\n", kind,
+                    e.source_pc, e.read_address, e.stop_reason);
+        }
+        assert(ok && !e.stopped && r.calls == 32 && e.calls == 1 && e.ticks == 1 &&
+               !g.combat.players[0].error && !g.combat.players[1].error);
+        draws[kind] = e.draws;
+        rng[kind] = e.rng_state;
+        assert(g.palette_commands.scratch_01 == row[0]);
+        long end = ftell(trace);
+        assert(end > start);
+        char *segment = malloc((size_t)(end - start) + 1);
+        assert(segment);
+        assert(!fseek(trace, start, SEEK_SET) &&
+               fread(segment, 1, (size_t)(end - start), trace) == (size_t)(end - start));
+        segment[end - start] = 0;
+        assert(strstr(segment, "source=VM_BYTE address=00000003 value=00"));
+        assert(strstr(segment, kind ? "source=8800f29c address=00000004 value=01"
+                                    : "source=8800f29c address=00000004 value=80"));
+        assert(!fseek(trace, end, SEEK_SET));
+        free(segment);
+    }
+    fprintf(stderr, "ARCADE_LOW4_CANARY byte80_draws=%u byte01_draws=%u rng80=%08x rng01=%08x\n",
+            draws[0], draws[1], rng[0], rng[1]);
+    assert(draws[1] == draws[0] + 1 &&
+           rng[0] != rng[1]); /* exact extra F2AC/5BDC draw for low4==1 */
+    /* Failures at the first or tenth LD keep the existing exact partial-store
+     * envelope and do not invoke the engine with a poisoned or stale window. */
+    for (unsigned n = 0; n < 2; ++n) {
+        unsigned fail = n ? 9 : 0;
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_RIPTOR, KI_CHARACTER_CINDER, 0);
+        KiArcadeAi e;
+        ki_arcade_ai_new_run(&e, trace);
+        KiArcadeAiBout bout = {KI_CHARACTER_RIPTOR, KI_CHARACTER_CINDER, 0, {45, 0, 0}};
+        Hud74Input r = {.be = hud74_be, .game = &g, .fail = fail};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+        g.palette_commands = (KiPaletteCommandState){0xdeadbeef, 0xa5, 0xb6};
+        KiGame before = g;
+        KiTickInput in = {0};
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) && e.stopped && !e.calls &&
+               !e.draws && !e.ticks && r.calls == fail + 1 && e.source_pc == 0x88002018 &&
+               e.read_address == 0x88094b00 + fail * 8);
+        before.palette_commands.source_cache_359c8 = 0x88094b00;
+        if (fail) {
+            before.palette_commands.scratch_01 = hud74_be[0];
+        }
+        assert(!memcmp(&g, &before, sizeof g));
+        KiArcadeAi latched = e;
+        assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) &&
+               !memcmp(&g, &before, sizeof g) && !memcmp(&e, &latched, sizeof e));
+    }
+    fputs("ARCADE_PALETTE_WINDOW_PASS conditioned_cursor3 fresh_sensitive4 exact32loads "
+          "failed0_9_beforeAI\n",
+          stderr);
+}
+
+/* Actual native handlers, entered under an explicit controlled VM envelope.
+ * These are writer/admission tests, not natural copied-ender reachability. */
+static void arcade_spinal_entry(KiGame *g, unsigned slot, bool restore) {
+    g->combat.players[slot].active = 1;
+    g->combat.players[slot].timer_q8 = 0;
+    g->combat.players[slot].script = restore ? 0x8804f7d0 : 0x8804fcf2;
+    KiInput idle = {0};
+    advance_fighter_script(&g->combat, NULL, &g->simulation, slot, &idle);
+    assert(!g->combat.players[slot].error);
+}
+
+static void arcade_spinal_codec(const KiGame *g) {
+    uint8_t wire[KI_GAME_STATE_CAPACITY], again[KI_GAME_STATE_CAPACITY];
+    KiGame restored;
+    assert(ki_game_save(g, wire, sizeof wire) == 94912 && ki_game_load(&restored, wire, 94912));
+    assert(ki_game_save(&restored, again, sizeof again) == 94912 && !memcmp(wire, again, 94912));
+}
+
+static void arcade_spinal_pair(const uint8_t *bank, FILE *trace) {
+    for (unsigned first = 0; first < 2; ++first) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_SPINAL, KI_CHARACTER_SPINAL, 3);
+        /* Exact source selection variants0/1 (metadata rawactor8), captured AFTER
+         * the caller applies selection. Keep distinct palette owners throughout. */
+        g.combat.commands[0].body_palette = 13;
+        g.combat.commands[1].body_palette = 14;
+        KiArcadeAi e;
+        ki_arcade_ai_new_run(&e, trace);
+        KiArcadeAiBout bout = {KI_CHARACTER_SPINAL, KI_CHARACTER_SPINAL, 3, {13, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        arcade_spinal_entry(&g, first, false);
+        arcade_spinal_codec(&g);
+        assert(g.combat.commands[first].morph_character == 3 &&
+               g.combat.commands[first].morph_palette == e.arcade_palette[first]);
+        arcade_spinal_entry(&g, 1 - first, false);
+        arcade_spinal_codec(&g);
+        unsigned copied = e.arcade_palette[1 - first] | 128u;
+        assert(g.combat.commands[0].morph_character == 3 &&
+               g.combat.commands[1].morph_character == 3 &&
+               g.combat.commands[0].body_palette == copied &&
+               g.combat.commands[1].body_palette == copied);
+        KiGame both = g;
+        KiArcadeAi entry = e;
+        /* Both simultaneously morphed and either one-side restoration must admit a
+         * real recovered decision followed by native-only session continuation. */
+        for (unsigned phase = 0; phase < 3; ++phase) {
+            g = both;
+            e = entry;
+            row.calls = 0;
+            if (phase) {
+                unsigned restored = phase == 1 ? first : 1 - first;
+                arcade_spinal_entry(&g, restored, true);
+                assert(!g.combat.commands[restored].morph_character &&
+                       g.combat.commands[restored].body_palette == e.arcade_palette[restored]);
+                assert(g.combat.commands[1 - restored].body_palette == copied);
+            }
+            arcade_spinal_codec(&g);
+            KiTickInput in = {.tick = g.simulation.tick};
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) && e.calls == 1 &&
+                   e.ticks == 1 && row.calls == 32);
+            unsigned draws = e.draws;
+            uint32_t rng = e.rng_state, count = e.experimental_count;
+            in.tick = g.simulation.tick;
+            assert(ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL));
+            assert(e.calls == 1 && e.ticks == 1 && e.draws == draws && e.rng_state == rng &&
+                   e.experimental_count == count && row.calls == 32);
+            assert(!g.combat.players[0].error && !g.combat.players[1].error);
+            arcade_spinal_codec(&g);
+        }
+        /* Reject corrupted canonical ownership before HUD/AI/history/native writes.
+         * The fifth case corrupts the already-restored opponent's own palette. */
+        for (unsigned bad = 0; bad < 5; ++bad) {
+            g = both;
+            e = entry;
+            row.calls = 0;
+            if (bad == 0) {
+                g.combat.commands[first].morph_character = 6;
+            }
+            if (bad == 1) {
+                ++g.combat.commands[first].morph_palette;
+            }
+            if (bad == 2) {
+                g.simulation.fighters[first].character = KI_CHARACTER_JAGO;
+            }
+            if (bad == 3) {
+                g.combat.commands[first].body_palette = 140;
+            }
+            if (bad == 4) {
+                arcade_spinal_entry(&g, first, true);
+                ++g.combat.commands[first].body_palette;
+            }
+            KiGame before = g;
+            KiTickInput in = {.tick = g.simulation.tick};
+            assert(!ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL) && e.stopped &&
+                   !strcmp(e.stop_reason, "native_input_or_fixed_domain") && !e.source_pc &&
+                   !e.read_address && !row.calls && !e.calls && !e.draws && !e.ticks &&
+                   e.rng_state == entry.rng_state &&
+                   e.experimental_count == entry.experimental_count &&
+                   !memcmp(&g, &before, sizeof g));
+            KiArcadeAi latched = e;
+            assert(!ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL) &&
+                   !memcmp(&g, &before, sizeof g) && !memcmp(&latched, &e, sizeof e));
+        }
+    }
+    fprintf(stderr, "ARCADE_SPINAL_PAIR_PASS CONDITIONED_VM_ENTRY bothorders simultaneous53 "
+                    "retained_palette_restore real_engine quiet codec wrongowners_latch\n");
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 5);
+    FILE *f = fopen(argv[1], "rb");
+    assert(f);
+    uint8_t *bank = malloc(KI_FX_BYTES);
+    assert(bank && fread(bank, 1, KI_FX_BYTES, f) == KI_FX_BYTES && !fclose(f));
+    FILE *scene = fopen(argv[2], "rb");
+    assert(scene);
+    uint8_t *bundle = malloc(523264);
+    assert(bundle && fread(bundle, 1, 523264, scene) == 523264 && fgetc(scene) == EOF &&
+           !fclose(scene));
+    KiProjectedAsset asset;
+    assert(ki_projected_asset_open(&asset, bundle, 523264, 6) &&
+           ki_projected_scene6_boot(&castle_rooftop_seed, &asset));
+    free(bundle);
+    scene = fopen(argv[3], "rb");
+    assert(scene);
+    bundle = malloc(748544);
+    assert(bundle && fread(bundle, 1, 748544, scene) == 748544 && fgetc(scene) == EOF &&
+           !fclose(scene));
+    assert(ki_projected_asset_open(&asset, bundle, 748544, 8) &&
+           ki_projected_scene8_boot(&desert_rooftop_seed, &asset));
+    free(bundle);
+    FILE *hud = fopen(argv[4], "rb");
+    assert(hud);
+    uint8_t header[16];
+    assert(fread(header, 1, 16, hud) == 16 && !memcmp(header, "KIHU", 4) && header[7] == 2);
+    assert(fread(hud74_be, 1, 256, hud) == 256 && !fclose(hud));
+    KiGame g;
+    assert(ki_game_reset_players(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 2));
+    g.simulation.stage = 0; /* Explicit Boxing Gym choice; reset defaults to Mountain Temple. */
+    FILE *trace = tmpfile();
+    assert(trace);
+    KiArcadeAi e;
+    if (!ki_arcade_ai_init(&e, &g, trace)) {
+        rewind(trace);
+        int c;
+        while ((c = fgetc(trace)) != EOF) {
+            fputc(c, stderr);
+        }
+        fprintf(stderr, "reset tick=%u stage=%u depth=%d/%d mask=%u\n", g.simulation.tick,
+                g.simulation.stage, g.simulation.fighters[0].depth_q8,
+                g.simulation.fighters[1].depth_q8, g.combat.cpu_mask);
+        assert(0);
+    }
+    unsigned previous = 0, changes = 0, repeats = 0, queued = 0, matched = 0, contacts = 0,
+             human_hits = 0, cpu_hits = 0, jumps = 0, crouches = 0, moves = 0, last_serial = 0,
+             bar_transitions = 0;
+    uint32_t last_word = 0;
+    unsigned prior_actions = 0, starts = 0;
+    for (unsigned t = 0; t < 1800; ++t) {
+        unsigned held = human(t);
+        KiTickInput in = {
+            .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
+        previous = held;
+        unsigned oldbar = g.combat.vitals[0].second_bar;
+        unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        int32_t x = g.simulation.fighters[0].x_q8;
+        bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
+        if (!ok) {
+            fprintf(stderr,
+                    "EXPERIMENT first stop t=%u source=%08x read=%08x event=%u stage=%u raw=%08x "
+                    "action=%u pc=%08x life=%u/%u\n",
+                    t, e.source_pc, e.read_address, e.last_decision.event, e.last_decision.stage,
+                    word(e.published + 4), e.native_action, e.script, g.combat.vitals[0].life_q8,
+                    g.combat.vitals[1].life_q8);
+            assert(ok);
+        }
+        assert(g.combat.input.count == (count < 256 ? count + 1 : 256) &&
+               g.combat.input.cursor == ((cursor + 1) & 255));
+        assert(g.combat.input.samples[0][cursor] == word(e.published) &&
+               g.combat.input.samples[1][cursor] == word(e.published + 4));
+        uint32_t w = word(e.published + 4);
+        changes += w != last_word;
+        repeats += w && w == last_word;
+        last_word = w;
+        queued += e.queued_BF != 0;
+        matched += e.queued_BF && !e.after_BF && e.native_action == e.queued_BF;
+        bar_transitions += oldbar != g.combat.vitals[0].second_bar;
+        moves += g.simulation.fighters[0].x_q8 != x;
+        jumps += g.simulation.fighters[0].airborne;
+        crouches += g.simulation.fighters[0].crouching;
+        if (g.combat.hit_event.serial != last_serial) {
+            ++contacts;
+            human_hits += g.combat.hit_event.attacker == 0;
+            cpu_hits += g.combat.hit_event.attacker == 1;
+            last_serial = g.combat.hit_event.serial;
+        }
+        if (g.combat.players[1].active && !prior_actions) {
+            ++starts;
+        }
+        prior_actions = g.combat.players[1].active;
+    }
+    fprintf(stderr,
+            "EXPERIMENT ticks=%u calls=%u draws=%u changes=%u repeats=%u queued=%u contacts=%u "
+            "starts=%u moves=%u jumps=%u crouches=%u life=%u/%u\n",
+            e.ticks, e.calls, e.draws, changes, repeats, queued, contacts, starts, moves, jumps,
+            crouches, g.combat.vitals[0].life_q8, g.combat.vitals[1].life_q8);
+    fprintf(stderr, "Native BFmatched=%u human_hits=%u cpu_hits=%u bar_transitions=%u\n", matched,
+            human_hits, cpu_hits, bar_transitions);
+    assert(queued && matched == queued && human_hits && cpu_hits && bar_transitions);
+    assert(e.calls == 1800 && e.ticks == 1800 && changes && starts && moves && jumps && crouches &&
+           contacts);
+    /* Defined routine failures pause before sampling/AI/native physics. */
+    for (unsigned kind = 0; kind < 8; ++kind) {
+        KiGame invalid;
+        assert(ki_game_reset_players(&invalid, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 2));
+        invalid.simulation.stage = 0;
+        KiArcadeAi test;
+        assert(ki_arcade_ai_init(&test, &invalid, trace));
+        KiTickInput in = {.tick = invalid.simulation.tick};
+        if (kind == 0) {
+            invalid.simulation.stage = 1;
+        }
+        if (kind == 1) {
+            invalid.simulation.fighters[1].depth_q8++;
+        }
+        if (kind == 2) {
+            invalid.simulation.fighters[1].character = KI_CHARACTER_EYEDOL;
+        }
+        if (kind == 3) {
+            invalid.combat.cpu_mask = 3;
+        }
+        if (kind == 4) {
+            in.tick++;
+        }
+        if (kind == 5) {
+            in.held[0] = 1024;
+        }
+        if (kind == 6) {
+            invalid.simulation.fighters[0].facing = 0;
+        }
+        if (kind == 7) {
+            invalid.combat.players[0].error = 0x8804ffff;
+        }
+        KiGame before = invalid;
+        assert(!ki_arcade_ai_step(&test, &invalid, bank, &in, NULL, NULL));
+        assert(test.stopped && test.stop_reason && !test.calls && !test.draws &&
+               !memcmp(&invalid, &before, sizeof before));
+        KiArcadeAi latched = test;
+        assert(!ki_arcade_ai_step(&test, &invalid, bank, &in, NULL, NULL));
+        assert(!memcmp(&test, &latched, sizeof test) && !memcmp(&invalid, &before, sizeof before));
+    }
+    /* Reached original timed-dispatch stop, not an invented zero or custom action. */
+    KiGame bad;
+    assert(ki_game_reset_players(&bad, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 2));
+    bad.simulation.stage = 0;
+    KiArcadeAi failed;
+    assert(ki_arcade_ai_init(&failed, &bad, trace));
+    bad.cpu_ai_state.records[1].bytes[4] = 255;
+    bad.cpu_ai_state.records[1].bytes[5] = 1;
+    bad.combat.ai_actors[1].hint.cooldown = 2;
+    KiCommandHistory history = bad.combat.input;
+    KiTickInput no_input = {0};
+    assert(!ki_arcade_ai_step(&failed, &bad, bank, &no_input, NULL, NULL));
+    assert(failed.stopped && failed.calls == 1 && !failed.ticks &&
+           failed.last_decision.event == KI_CPU_AI_ENGINE_UNSUPPORTED && failed.source_pc &&
+           !memcmp(&history, &bad.combat.input, sizeof history));
+    KiGame partial = bad;
+    KiArcadeAi saved = failed;
+    assert(!ki_arcade_ai_step(&failed, &bad, bank, &no_input, NULL, NULL));
+    assert(!memcmp(&partial, &bad, sizeof bad) && !memcmp(&saved, &failed, sizeof saved));
+    fprintf(stderr, "Expected engine stop=%08x read=%08x reason=%s\n", failed.source_pc,
+            failed.read_address, failed.stop_reason);
+    glacius(bank, trace);
+    spinal_canaries(bank, trace);
+    spinal(bank, trace);
+    cinder(bank, trace);
+    eyedol(bank, trace);
+    eyedol_hud_phase(bank, trace);
+    session_quiet(bank, trace);
+    arcade_ready_bats(bank, trace);
+    bat_selection_expiry();
+    arcade_adapter(bank, trace);
+    arcade_palette_window(bank, trace);
+    arcade_spinal_pair(bank, trace);
+    fclose(trace);
+    free(bank);
+    puts("ARCADE_AI_PASS recovered_engine native_combat "
+         "human_movement_crouch_jump_contact provisional_clock");
+    return 0;
+}

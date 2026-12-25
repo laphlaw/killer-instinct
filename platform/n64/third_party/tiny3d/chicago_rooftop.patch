@@ -1,0 +1,83 @@
+--- a/Makefile
++++ b/Makefile
+@@ -26,8 +26,8 @@
+ 	$(SOURCE_DIR)/tpx.h
+ 
+ # N64_CFLAGS += -std=gnu2x -DNDEBUG
+-N64_CFLAGS += -std=gnu2x -Os -Isrc \
+-	-Wall -Wextra -Werror \
++N64_CFLAGS += -G 0 -std=gnu2x -Os -Isrc \
++	-Wall -Wextra -Wno-error \
+ 	-Wformat-signedness -fno-common \
+ 	-Wshadow -Wdouble-promotion -Wformat-security -Wformat-overflow -Wformat-truncation
+ 
+--- a/src/t3d/rsp/rsp_tiny3d.S
++++ b/src/t3d/rsp/rsp_tiny3d.S
+@@ -406,8 +406,18 @@
+   sb $k0, 6($s6)                                     ## L:600  |    136 | store(clipCodeA:u8, ptrBuffA, 0x06);
+   slv $v05, 8, 0, $s5                                ## L:597  |    137 | store(posClip:sint.XY, ptrBuffB, 0x00);
+   vaddc $v03, $v03, $v09.v                           ## L:606  |      ^ | uv += uvGenArgs;
++  mfc2 $t2, $v12.e2
++  bgez $t2, .Lstock_vertex_depth
++  lhu $t1, -26($s4)
++  andi $t2, $t2, 0x7fff
++  subu $t1, $t2, $t1
++  sh $t1, 4($s5)
++  b .Lvertex_depth_ready
++  sh $t1, 4($s6)
++.Lstock_vertex_depth:
+   ssv $v05, 12, 4, $s5                               ## L:598  |    138 | store(posClip:sint.Z, ptrBuffB, 0x04);
+   ssv $v05, 4, 4, $s6                                ## L:595  |    139 | store(posClip:sint.z, ptrBuffA, 0x04);
++.Lvertex_depth_ready:
+   vmudn $v07, $v07, $v16.v                           ## L:611  |      ^ | norm *= normShift;
+   jal $k1                                            ## L:615  |    140 | vertexFxFunc();
+   slv $v05, 0, 0, $s6                                ## L:594  |    141 | store(posClip:sint.xy, ptrBuffA, 0x00);
+--- a/src/t3d/rsp/rsp_tiny3d_clipping.S
++++ b/src/t3d/rsp/rsp_tiny3d_clipping.S
+@@ -198,6 +198,8 @@
+ 
+ .align 3
+ clipTriangle:
++  lhu $t8, 4($a0)
++  sh $t8, %lo(RSPQ_SCRATCH_MEM + 22)($zero)
+   ## hot-path cycles: 265
+   ori $t2, $zero, %lo(CLIP_BUFFER_RESULT)            ## L:426  |      ^ | u32 ptrBuff1 = CLIP_BUFFER_RESULT;
+   ldv $v02, 0, 8, $a0                                ## L:646  |      2 | vec16 tmp2 = load(ptrSrc, 0x08).xyzw;
+@@ -468,9 +470,18 @@
+   vmadh $v08, $v12, $v04.v                           ## L:587  |    237 | posClip = invW * screenSize;
+   sh $t8, 6($t9)                                     ## L:597  |      ^ | store(oldClipFlag, ptrConvB, 0x06);
+   vmadh $v08, $v06, $v30.e7                          ## L:588  |    238 | posClip:sint = screenOffset:sint +* 1;
++  lh $t1, %lo(SCREEN_OFFSET + 4)($zero)
++  bgez $t1, .Lstock_clipped_depth
++  lhu $t1, %lo(RSPQ_SCRATCH_MEM + 22)($zero)
++  sh $t1, 4($t9)
++  sh $t1, -68($t7)
++  b .Lclipped_depth_ready
++  slv $v08, 0, -72, $t7
++.Lstock_clipped_depth:
+   ssv $v08, 12, 4, $t9                               ## L:596  | ***242 | store(posClip:sint.Z, ptrConvB, 0x04);
+   slv $v08, 0, -72, $t7                              ## L:591  |    243 | store(posClip:sint.xy, ptrConvA, 0x00);
+   ssv $v08, 4, -68, $t7                              ## L:592  |    244 | store(posClip:sint.z, ptrConvA, 0x04);
++.Lclipped_depth_ready:
+   bne $at, $zero, LABEL_clipTriangle_000F            ## L:599  |    245 | ptrConvA += 72;
+   slv $v08, 8, 0, $t9                                ## L:595  |    246 | store(posClip:sint.XY, ptrConvB, 0x00);
+   LABEL_clipTriangle_0010:
+--- a/src/t3d/rsp/rspq_triangle_rspl.inc
++++ b/src/t3d/rsp/rspq_triangle_rspl.inc
+@@ -231,8 +231,15 @@
+   lsv $v09, 12, 16, $s3                              ## L:456  |      ^ | @Barrier("tri-oB", after) @Barrier("tri-oB2", before) vattr1.Z = load(outPtr, 16).x;
+   lsv $v11, 12, 20, $s3                              ## L:458  |     88 | @Barrier("tri-oB", after) @Barrier("tri-oB2", before) vattr3.Z = load(outPtr, 20).x;
+   vmadh $v16, $v20, $v25.e4                          ## L:448  |      ^ | vec32<$v16> vedges = vslope * vfy.X;
+-  vmulf $v04, $v04, $v15.h0                          ## L:461  |     89 | vtex1:sfract *= vinvwF.xxxxXXXX;
++  lh $at, %lo(SCREEN_OFFSET + 4)($zero)
++  bgez $at, .Ltexture_w_ready
+   lsv $v10, 12, 18, $s3                              ## L:457  |      ^ | @Barrier("tri-oB", after) @Barrier("tri-oB2", before) vattr2.Z = load(outPtr, 18).x;
++  ori $at, $zero, 0x7fff
++  mtc2 $at, $v15.e4
++  vor $v15, $v00, $v15.e4
++.Ltexture_w_ready:
++  vmulf $v04, $v04, $v15.h0                          ## L:461  |     89 | vtex1:sfract *= vinvwF.xxxxXXXX;
++
+   vmulf $v03, $v03, $v15.h1                          ## L:462  |     90 | vtex2:sfract *= vinvwF.yyyyYYYY;
+   bne $t1, $zero, LABEL_RDPQ_Triangle_Send_Async_0006## L:473  |      ^ | @Unlikely if(dmaBusy != 0)
+   vmulf $v06, $v06, $v15.h2                          ## L:463  |     91 | vtex3:sfract *= vinvwF.zzzzZZZZ;

@@ -1,0 +1,355 @@
+/* Transient source observations and test-only initial-clock-conditioned draws.
+ * Reuse the accepted canonical owner mapper, not another actor/state fixture. */
+#define main cpu_ai_native_engine_regression_main
+#include "cpu_ai_native_engine.c"
+#undef main
+#include <stdlib.h>
+
+typedef struct {
+    Random rng;
+    KiCpuAiCycles cycles;
+    KiCpuAiCyclesBlock spans[32];
+    uint32_t reads[256];
+    unsigned span_count, read_count;
+    uint32_t fail_read;
+    bool observe;
+} CycleRun;
+
+/* No recorded Count/result/caller stream is available to this callback. */
+typedef struct {
+    KiCpuAiCycles cycles;
+    KiCpuAiCyclesBlock spans[32];
+    unsigned span_count, draws;
+    uint32_t state, counts[2], results[2];
+    uint64_t first_total, epoch, totals[2];
+} DerivedRun;
+
+static void derived_require(const DerivedRun *run, bool condition, const char *reason) {
+    if (!condition) {
+        fprintf(stderr,
+                "CYCLE_DERIVED_REJECT reason=%s draws=%u state=%08" PRIx32
+                " before_rng_publication\n",
+                reason, run->draws, run->state);
+        abort(); /* Test failure, never a production RNG fallback value. */
+    }
+}
+
+static void derived_block(void *opaque, KiCpuAiCyclesBlock block) {
+    DerivedRun *run = opaque;
+    derived_require(run, run->span_count < sizeof(run->spans) / sizeof(*run->spans),
+                    "block-capacity");
+    run->spans[run->span_count++] = block;
+}
+
+static uint32_t derived_random(void *opaque) {
+    DerivedRun *run = opaque;
+    derived_require(run, run->draws < 2, "unexpected-third-draw");
+    uint64_t total = run->first_total;
+    if (!run->draws) {
+        derived_require(run, run->cycles.status == KI_CPU_AI_CYCLES_IDLE, "initial-observer-state");
+    } else {
+        derived_require(run,
+                        run->cycles.status == KI_CPU_AI_CYCLES_ACTIVE &&
+                            run->cycles.next_pc == 0x88005bdcu,
+                        "unmodelled-timing");
+        ki_cpu_ai_cycles_finish(&run->cycles, 0x88005bdcu);
+        derived_require(run, run->cycles.status == KI_CPU_AI_CYCLES_COMPLETE, "incomplete-timing");
+        /* Named original DRC sample→return tail6 and helper→sample prefix7.
+         * The middle is produced by actual native branch observations now. */
+        derived_require(run,
+                        UINT64_MAX - total >= 13u &&
+                            run->cycles.elapsed_cycles <= UINT64_MAX - total - 13u,
+                        "cycle-overflow");
+        total += 6u + run->cycles.elapsed_cycles + 7u;
+    }
+    derived_require(run, total >= run->epoch, "invalid-epoch");
+    uint32_t count = (uint32_t)((total - run->epoch) >> 1);
+    unsigned index = run->draws;
+    /* Every admission above precedes shared RNG mutation or returned result. */
+    uint32_t value = ki_cpu_ai_random_advance(&run->state, count);
+    run->totals[index] = total;
+    run->counts[index] = count;
+    run->results[index] = value;
+    ++run->draws;
+    if (!index) {
+        ki_cpu_ai_cycles_begin(&run->cycles, 0x8800f2ecu);
+    }
+    printf("CYCLE_DERIVED_DRAW index=%u total=%" PRIX64 " epoch=%" PRIX64 " count=%08" PRIX32
+           " result=%08" PRIX32 " middle=%" PRIX64 "\n",
+           index, total, run->epoch, count, value, run->cycles.elapsed_cycles);
+    fflush(stdout);
+    return value;
+}
+
+static void derive_initialize(DerivedRun *run, uint32_t state) {
+    *run = (DerivedRun){
+        .state = state, .first_total = UINT64_C(0x7eb9be96), .epoch = UINT64_C(0x22a9)};
+    run->cycles.observe = derived_block;
+    run->cycles.context = run;
+}
+
+static void record_block(void *opaque, KiCpuAiCyclesBlock block) {
+    CycleRun *run = opaque;
+    assert(run->span_count < sizeof(run->spans) / sizeof(*run->spans));
+    run->spans[run->span_count++] = block;
+}
+
+static uint32_t observed_random(void *opaque) {
+    CycleRun *run = opaque;
+    /* Observation lifecycle does not invent a random callback failure value. */
+    if (run->observe && run->rng.index == 1) {
+        ki_cpu_ai_cycles_finish(&run->cycles, 0x88005bdcu);
+    }
+    uint32_t value = recorded_random(&run->rng);
+    if (run->observe && run->rng.index == 1) {
+        ki_cpu_ai_cycles_begin(&run->cycles, 0x8800f2ecu);
+    }
+    return value;
+}
+
+static bool observed_reader(void *opaque, uint32_t address, uint8_t *value) {
+    CycleRun *run = opaque;
+    assert(run->read_count < sizeof(run->reads) / sizeof(*run->reads));
+    run->reads[run->read_count++] = address;
+    return address != run->fail_read && ki_cpu_ai_data_read_byte(NULL, address, value);
+}
+
+static void cycle_run(CycleRun *run, const Random *rng, bool enabled) {
+    memset(run, 0, sizeof(*run));
+    run->rng = *rng;
+    run->observe = enabled;
+    run->cycles.observe = record_block;
+    run->cycles.context = run;
+}
+
+#include "cpu_ai_cycle_fixture.h"
+
+static void native_case(const char *pre, const char *post, const char *counts) {
+    Random initial;
+    KiGame before;
+    KiCpuAiNativeEngineContext initial_ctx = original_case(&before, &initial, pre, counts);
+    KiGame games[2] = {before, before};
+    CycleRun runs[2];
+    KiCpuAiNativeDecisionResult results[2];
+    uint8_t checkpoints[2][KI_GAME_STATE_CAPACITY];
+    size_t sizes[2];
+    for (unsigned observed = 0; observed < 2; ++observed) {
+        cycle_run(&runs[observed], &initial, observed != 0);
+        KiCpuAiNativeEngineContext ctx = initial_ctx;
+        ctx.boundary.game = &games[observed];
+        ctx.boundary.random = observed_random;
+        ctx.boundary.random_context = &runs[observed];
+        ctx.cycles = observed ? &runs[observed].cycles : NULL;
+        results[observed] = ki_cpu_ai_native_decide_game(&ctx);
+        sizes[observed] =
+            ki_game_save(&games[observed], checkpoints[observed], sizeof(checkpoints[observed]));
+        assert(sizes[observed] > 0 && runs[observed].rng.index == 2);
+    }
+    exact_decision(&results[0], &results[1]);
+    exact_game(&games[0], &games[1]);
+    assert(sizes[0] == sizes[1] && !memcmp(checkpoints[0], checkpoints[1], sizes[0]));
+    assert(runs[0].rng.state == runs[1].rng.state && !runs[0].span_count);
+    KiCpuAiCycles *cycles = &runs[1].cycles;
+    assert(cycles->status == KI_CPU_AI_CYCLES_COMPLETE && cycles->elapsed_cycles == 76 &&
+           cycles->next_pc == 0x88005bdcu && !cycles->failure_pc && cycles->blocks == 13);
+    /* Test-only conditional arithmetic. The native RNG still used recorded Count.
+     * Initial reference epoch/total are explicit, not independently produced. */
+    uint64_t first_total = UINT64_C(0x7eb9be96), epoch = UINT64_C(0x22a9);
+    uint64_t second_total = first_total + 6u + cycles->elapsed_cycles + 7u;
+    uint32_t second_count = (uint32_t)((second_total - epoch) >> 1);
+    assert(second_total == UINT64_C(0x7eb9beef) && second_count == UINT32_C(0x3f5cce23));
+    assert(second_count == initial.draws[1].count);
+    for (unsigned i = 0; i < runs[1].span_count; ++i) {
+        KiCpuAiCyclesBlock block = runs[1].spans[i];
+        printf("CYCLE_BLOCK %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n", block.first_pc,
+               block.end_pc, block.next_pc);
+    }
+    KiGame derived_game = before;
+    DerivedRun derived;
+    derive_initialize(&derived, initial.state);
+    /* Poison the original loaded transcript after its separate control ran.
+     * The derived callback owns no pointer to it and must still succeed. */
+    for (unsigned i = 0; i < MAX_DRAWS; ++i) {
+        initial.draws[i] = (Draw){UINT32_C(0xdeadbeef), UINT32_C(0xabadcafe), 0};
+    }
+    KiCpuAiNativeEngineContext derived_ctx = initial_ctx;
+    derived_ctx.boundary.game = &derived_game;
+    derived_ctx.boundary.random = derived_random;
+    derived_ctx.boundary.random_context = &derived;
+    derived_ctx.cycles = &derived.cycles;
+    KiCpuAiNativeDecisionResult derived_result = ki_cpu_ai_native_decide_game(&derived_ctx);
+    /* Oracles are consulted only after both derived inputs drove the engine. */
+    assert(derived.draws == 2 && derived.cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+    for (unsigned i = 0; i < derived.draws; ++i) {
+        assert(derived.counts[i] == runs[0].rng.draws[i].count &&
+               derived.results[i] == runs[0].rng.draws[i].result);
+        assert(derived.counts[i] != initial.draws[i].count);
+    }
+    assert(derived.state == runs[0].rng.state && derived.cycles.elapsed_cycles == 76 &&
+           derived.span_count == runs[1].span_count &&
+           !memcmp(derived.spans, runs[1].spans, derived.span_count * sizeof(*derived.spans)));
+    exact_game(&derived_game, &games[0]);
+    exact_decision(&derived_result, &results[0]);
+    uint8_t derived_checkpoint[KI_GAME_STATE_CAPACITY];
+    size_t derived_size =
+        ki_game_save(&derived_game, derived_checkpoint, sizeof(derived_checkpoint));
+    assert(derived_size == sizes[0] && !memcmp(derived_checkpoint, checkpoints[0], derived_size));
+    for (unsigned i = 0; i < derived.span_count; ++i) {
+        KiCpuAiCyclesBlock block = derived.spans[i];
+        printf("CYCLE_DERIVED_BLOCK %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n", block.first_pc,
+               block.end_pc, block.next_pc);
+    }
+    puts("CYCLE_DERIVED_CASE1 initial_clock_conditioned both_Counts_generated_during_call "
+         "transcript_poisoned game_decision_codec_RNG_exact");
+    original(pre, post, counts, NULL); /* Existing exact original POST owner assertion. */
+    puts("CYCLE_NATIVE_CASE1 canonical_owners compiled_data middle76 helper5BDC "
+         "identical_decisions_game_codec recorded_Count_only");
+}
+
+static void rejection_case(const char *pre, const char *counts, const char *mode) {
+    KiGame game;
+    Random reference;
+    KiCpuAiNativeEngineContext ctx = original_case(&game, &reference, pre, counts);
+    DerivedRun derived;
+    derive_initialize(&derived, reference.state);
+    ctx.boundary.random = derived_random;
+    ctx.boundary.random_context = &derived;
+    ctx.cycles = &derived.cycles;
+    if (!strcmp(mode, "--reject-unmodelled")) {
+        game.cpu_ai_state.selector.bytes[19u * 32u + 1u] = 0x10;
+    } else {
+        assert(!strcmp(mode, "--reject-third"));
+    }
+    (void)ki_cpu_ai_native_decide_game(&ctx);
+    if (!strcmp(mode, "--reject-third")) {
+        (void)derived_random(&derived);
+    }
+    derived_require(&derived, false, "expected-rejection-was-not-triggered");
+}
+
+/* Source-only branch variants use the real compiled immutable reader. Compare
+ * every byte read and mutation with observation disabled in the same context. */
+static void branch_cases(const char *pre, const char *counts) {
+    for (unsigned kind = 0; kind < 7; ++kind) {
+        Random initial;
+        KiGame game;
+        (void)original_case(&game, &initial, pre, counts);
+        KiCpuAiVmRecord records[2] = {game.cpu_ai_state.records[1], game.cpu_ai_state.records[1]};
+        KiCpuAiSelectorState states[2] = {game.cpu_ai_state.selector, game.cpu_ai_state.selector};
+        KiCpuAiVmActor actors[2];
+        CycleRun runs[2];
+        KiCpuAiPolicyResult results[2];
+        memset(actors, 0, sizeof(actors));
+        for (unsigned enabled = 0; enabled < 2; ++enabled) {
+            cycle_run(&runs[enabled], &initial, enabled != 0);
+            actors[enabled].character = 8;
+            actors[enabled].action_mask = 63;
+            KiCpuAiVmActor opponent = {.character = 2};
+            KiCpuAiVmGlobals globals = {.distance = kind == 1   ? 0x8fff
+                                                    : kind == 2 ? 0x47ff
+                                                                : 0xc000};
+            if (kind == 3) {
+                states[enabled].bytes[19u * 32u + 1u] = 0x10;
+            }
+            if (kind == 4) {
+                actors[enabled].action_mask = 0;
+            }
+            if (kind == 5) {
+                runs[enabled].fail_read = 0x88033ef6u;
+            }
+            if (kind == 6) {
+                runs[enabled].fail_read = 0x88033dbcu;
+            }
+            KiCpuAiPolicyContext policy = {.record = &records[enabled],
+                                           .self = &actors[enabled],
+                                           .opponent = &opponent,
+                                           .globals = &globals,
+                                           .read_byte = observed_reader,
+                                           .read_context = &runs[enabled],
+                                           .random = observed_random,
+                                           .random_context = &runs[enabled],
+                                           .cycles = enabled ? &runs[enabled].cycles : NULL};
+            results[enabled] = ki_cpu_ai_policy_category(&policy, word(records[enabled].bytes));
+            if (results[enabled].status == KI_CPU_AI_POLICY_CATEGORY_READY) {
+                KiCpuAiSelectorContext selector = {.record = &records[enabled],
+                                                   .shared = &states[enabled],
+                                                   .read_byte = observed_reader,
+                                                   .read_context = &runs[enabled],
+                                                   .random = observed_random,
+                                                   .random_context = &runs[enabled],
+                                                   .cycles =
+                                                       enabled ? &runs[enabled].cycles : NULL};
+                results[enabled] =
+                    ki_cpu_ai_policy_accept(&selector, &actors[enabled], results[enabled].category,
+                                            results[enabled].cooldown);
+            }
+        }
+        assert(results[0].status == results[1].status &&
+               results[0].category == results[1].category &&
+               results[0].script_address == results[1].script_address &&
+               results[0].source_address == results[1].source_address &&
+               results[0].read_address == results[1].read_address);
+        assert(!memcmp(&records[0], &records[1], sizeof(records[0])) &&
+               !memcmp(&states[0], &states[1], sizeof(states[0])) &&
+               !memcmp(&actors[0], &actors[1], sizeof(actors[0])));
+        assert(runs[0].read_count == runs[1].read_count &&
+               !memcmp(runs[0].reads, runs[1].reads, runs[0].read_count * sizeof(uint32_t)) &&
+               runs[0].rng.index == runs[1].rng.index && runs[0].rng.state == runs[1].rng.state);
+        KiCpuAiCycles *cycles = &runs[1].cycles;
+        if (kind < 3) {
+            assert(cycles->status == KI_CPU_AI_CYCLES_COMPLETE && cycles->next_pc == 0x88005bdcu);
+            assert(cycles->elapsed_cycles == (kind == 0 ? 76u : kind == 1 ? 74u : 73u));
+        } else {
+            assert(cycles->status == KI_CPU_AI_CYCLES_INCOMPLETE);
+            assert(cycles->failure_pc == (kind == 3   ? 0x8800f498u
+                                          : kind == 4 ? 0x8800f368u
+                                          : kind == 5 ? 0x8800f304u
+                                                      : 0x8800f44cu));
+        }
+    }
+    puts("CYCLE_SOURCE_BRANCHES category19_18_17 compiled_read_order preserved "
+         "used_fallback_read_failures_explicit_incomplete");
+}
+
+static void diagnostics(void) {
+    KiCpuAiCycles cycles = {0};
+    ki_cpu_ai_cycles_begin(&cycles, 0x8800f2ecu);
+    ki_cpu_ai_cycles_span(&cycles, 0x8800f2ecu, 0x8800f314u, 0x8800f31cu);
+    assert(cycles.elapsed_cycles == 10 && cycles.blocks == 1);
+    ki_cpu_ai_cycles_finish(&cycles, 0x8800f314u); /* Wrong actual nextPC. */
+    assert(cycles.status == KI_CPU_AI_CYCLES_INCOMPLETE && cycles.failure_pc == 0x8800f314u);
+    ki_cpu_ai_cycles_finish(&cycles, 0x8800f31cu); /* Incomplete cannot become accepted. */
+    assert(cycles.status == KI_CPU_AI_CYCLES_INCOMPLETE);
+    cycles = (KiCpuAiCycles){.elapsed_cycles = UINT64_MAX};
+    ki_cpu_ai_cycles_begin(&cycles, 0x8800f2ecu);
+    ki_cpu_ai_cycles_span(&cycles, 0x8800f2ecu, 0x8800f314u, 0x8800f31cu);
+    assert(cycles.status == KI_CPU_AI_CYCLES_INCOMPLETE && cycles.elapsed_cycles == UINT64_MAX);
+    cycles = (KiCpuAiCycles){0};
+    ki_cpu_ai_cycles_begin(&cycles, 0x8800f2ecu);
+    ki_cpu_ai_cycles_span(&cycles, 0x8800f2ecu, 0x8800f314u, 0x8800f31cu);
+    ki_cpu_ai_cycles_finish(&cycles, 0x8800f31cu);
+    ki_cpu_ai_cycles_missing(&cycles, 0x8800f368u);
+    assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE && cycles.elapsed_cycles == 10);
+    ki_cpu_ai_cycles_begin(&cycles,
+                           0x8800f400u); /* Completed window cannot masquerade as a new one. */
+    assert(cycles.status == KI_CPU_AI_CYCLES_INCOMPLETE && cycles.failure_pc == 0x8800f400u &&
+           cycles.elapsed_cycles == 10);
+    ki_cpu_ai_cycles_begin(&cycles, 0x8800f2ecu); /* Preserve the first incomplete cause. */
+    assert(cycles.status == KI_CPU_AI_CYCLES_INCOMPLETE && cycles.failure_pc == 0x8800f400u);
+    cycles = (KiCpuAiCycles){0};
+    ki_cpu_ai_cycles_begin(&cycles, 0x8800f2ecu);
+    ki_cpu_ai_cycles_begin(&cycles, 0x8800f400u);
+    assert(cycles.status == KI_CPU_AI_CYCLES_INCOMPLETE && cycles.failure_pc == 0x8800f400u);
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 4 || argc == 5);
+    if (argc == 5) {
+        rejection_case(argv[1], argv[3], argv[4]);
+    }
+    diagnostics();
+    native_case(argv[1], argv[2], argv[3]);
+    branch_cases(argv[1], argv[3]);
+    puts("CYCLE_OBSERVATION complete76 conditioned89 no_native_Count_provider AI_inactive");
+    return 0;
+}

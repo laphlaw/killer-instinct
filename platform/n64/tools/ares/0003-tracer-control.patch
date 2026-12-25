@@ -1,0 +1,211 @@
+Control tracers from commands and the command line
+
+  trace on|off <filter>
+  trace file|terminal|prefix|mask on|off [filter]
+      Match tracers whose "<component> <name>" or name contains the filter
+      (case-insensitive; empty, "all" or "*" match every tracer).
+
+  --trace-on-launch, --trace-file-on-launch, --trace-terminal-on-launch,
+  --trace-prefix-on-launch, --trace-mask-on-launch filter
+      Apply the matching command right after the game loads.
+  --trace-out path
+      Write trace output to this file instead of a timestamped log.
+
+The trace file is closed on quit so it is complete when Ares exits.
+
+Depends on 0001 and 0002.
+
+diff --git a/desktop-ui/desktop-ui.cpp b/desktop-ui/desktop-ui.cpp
+index 37d719e71..8930d1951 100644
+--- a/desktop-ui/desktop-ui.cpp
++++ b/desktop-ui/desktop-ui.cpp
+@@ -100,6 +100,24 @@ auto nall::main(Arguments arguments) -> void {
+   if(string screenshotCommandFile; arguments.take("--screenshot-command-file", screenshotCommandFile)) {
+     program.screenshotCommandFile = screenshotCommandFile;
+   }
++  if(string traceOnLaunch; arguments.take("--trace-on-launch", traceOnLaunch)) {
++    program.traceOnLaunchFilter = traceOnLaunch;
++  }
++  if(string traceFileOnLaunch; arguments.take("--trace-file-on-launch", traceFileOnLaunch)) {
++    program.traceFileOnLaunchFilter = traceFileOnLaunch;
++  }
++  if(string traceTerminalOnLaunch; arguments.take("--trace-terminal-on-launch", traceTerminalOnLaunch)) {
++    program.traceTerminalOnLaunchFilter = traceTerminalOnLaunch;
++  }
++  if(string tracePrefixOnLaunch; arguments.take("--trace-prefix-on-launch", tracePrefixOnLaunch)) {
++    program.tracePrefixOnLaunchFilter = tracePrefixOnLaunch;
++  }
++  if(string traceMaskOnLaunch; arguments.take("--trace-mask-on-launch", traceMaskOnLaunch)) {
++    program.traceMaskOnLaunchFilter = traceMaskOnLaunch;
++  }
++  if(string traceOutput; arguments.take("--trace-out", traceOutput)) {
++    program.traceOutputPath = traceOutput;
++  }
+   if(string inputScript; arguments.take("--input-script", inputScript)) {
+     program.startupInputScriptPath = inputScript;
+   }
+@@ -187,6 +205,12 @@ auto nall::main(Arguments arguments) -> void {
+     print("  --settings-file path  Specify a settings file override (settings.bml)\n");
+     print("  --save-state slot     Specify a save state slot to load (1-9)\n");
+     print("  --screenshot-command-file path  Poll this file for runtime screenshot commands\n");
++    print("  --trace-on-launch filter        Enable file+terminal tracing at launch for matching channels\n");
++    print("  --trace-file-on-launch filter   Enable file tracing at launch for matching channels\n");
++    print("  --trace-terminal-on-launch filter  Enable terminal tracing at launch for matching channels\n");
++    print("  --trace-prefix-on-launch filter Enable prefix output at launch for matching channels\n");
++    print("  --trace-mask-on-launch filter   Enable instruction mask at launch for matching channels\n");
++    print("  --trace-out path                Force tracer output file path\n");
+     print("  --input-script path             Startup script: '<ms> <command>' per line\n");
+     print("  --input-script-start-ms n       Offset to apply to all input-script timestamps\n");
+     print("  --screenshot-at-ms list         Comma-separated boot-relative screenshot times in ms\n");
+diff --git a/desktop-ui/program/program.cpp b/desktop-ui/program/program.cpp
+index 5fd13cb16..b44797e12 100644
+--- a/desktop-ui/program/program.cpp
++++ b/desktop-ui/program/program.cpp
+@@ -48,6 +48,13 @@ auto Program::scheduleStartupScreenshots() -> void {
+   }
+ }
+ 
++auto Program::applyLaunchTracerConfiguration() -> void {
++  if(!emulator) return;
++  if(!traceOutputPath) return;
++  if(traceLogger.fp) traceLogger.fp.close();
++  traceLogger.fp.open(traceOutputPath, file::mode::write);
++}
++
+ auto Program::processCommand(string command) -> void {
+   command.strip();
+   if(!command) command = "screenshot";
+@@ -56,6 +63,36 @@ auto Program::processCommand(string command) -> void {
+     key.downcase();
+     return (const char*)key;
+   };
++  auto parseBool = [](string value, bool& out) -> bool {
++    value.downcase();
++    if(value == "on" || value == "1" || value == "true") {
++      out = true;
++      return true;
++    }
++    if(value == "off" || value == "0" || value == "false") {
++      out = false;
++      return true;
++    }
++    return false;
++  };
++  auto applyTracerToggle = [&](string filter, auto&& fn) -> u32 {
++    if(!emulator) return 0;
++    filter.strip();
++    auto filterNorm = normalizeKey(filter);
++    u32 matches = 0;
++    for(auto tracer : ares::Node::enumerate<ares::Node::Debugger::Tracer::Tracer>(emulator->root)) {
++      string full = {tracer->component(), " ", tracer->name()};
++      auto fullNorm = normalizeKey(full);
++      string shortName = tracer->name();
++      auto shortNorm = normalizeKey(shortName);
++      bool matchAll = filterNorm.empty() || filterNorm == "all" || filterNorm == "*";
++      bool match = matchAll || fullNorm.find(filterNorm) != std::string::npos || shortNorm.find(filterNorm) != std::string::npos;
++      if(!match) continue;
++      fn(tracer);
++      matches++;
++    }
++    return matches;
++  };
+   auto setButtonHold = [&](string key, u64 ms) {
+     auto until = chrono::millisecond() + ms;
+     std::lock_guard guard(injectMutex);
+@@ -117,6 +154,36 @@ auto Program::processCommand(string command) -> void {
+         setAxisHold(name, (s16)raw, ms);
+       }
+     }
++  } else if(command.beginsWith("trace ")) {
++    auto rest = command.slice(6).strip();
++    auto parts = nall::split(rest, " ");
++    if(parts.size() >= 1) {
++      string op = parts[0];
++      op.downcase();
++      if((op == "on" || op == "off") && parts.size() >= 2) {
++        bool enabled = op == "on";
++        string filter = rest.slice(3).strip();
++        applyTracerToggle(filter, [&](auto tracer) {
++          tracer->setFile(enabled);
++          tracer->setTerminal(enabled);
++        });
++      } else if((op == "file" || op == "terminal" || op == "prefix" || op == "mask") && parts.size() >= 2) {
++        bool enabled = false;
++        if(parseBool(parts[1], enabled)) {
++          string filter = parts.size() >= 3 ? rest.slice(op.size() + 1 + string{parts[1]}.size() + 1).strip() : string{"all"};
++          applyTracerToggle(filter, [&](auto tracer) {
++            if(op == "file") tracer->setFile(enabled);
++            if(op == "terminal") tracer->setTerminal(enabled);
++            if(op == "prefix") tracer->setPrefix(enabled);
++            if(op == "mask") {
++              if(auto instruction = tracer->template cast<ares::Node::Debugger::Tracer::Instruction>()) {
++                instruction->setMask(enabled);
++              }
++            }
++          });
++        }
++      }
++    }
+   } else if(command.beginsWith("screenshot ")) {
+     screenshotRequestPath = command.slice(11).stripLeft();
+     requestScreenshot = true;
+@@ -172,6 +239,12 @@ auto Program::create() -> void {
+             bootEpochMs = chrono::millisecond();
+             startupCommands.clear();
+             screenshotCaptureIndex = 0;
++            applyLaunchTracerConfiguration();
++            if(traceOnLaunchFilter) processCommand({"trace on ", traceOnLaunchFilter});
++            if(traceFileOnLaunchFilter) processCommand({"trace file on ", traceFileOnLaunchFilter});
++            if(traceTerminalOnLaunchFilter) processCommand({"trace terminal on ", traceTerminalOnLaunchFilter});
++            if(tracePrefixOnLaunchFilter) processCommand({"trace prefix on ", tracePrefixOnLaunchFilter});
++            if(traceMaskOnLaunchFilter) processCommand({"trace mask on ", traceMaskOnLaunchFilter});
+             loadStartupInputScript();
+             scheduleStartupScreenshots();
+             std::sort(startupCommands.begin(), startupCommands.end(), [](const auto& a, const auto& b) {
+@@ -193,6 +266,12 @@ auto Program::create() -> void {
+         bootEpochMs = chrono::millisecond();
+         startupCommands.clear();
+         screenshotCaptureIndex = 0;
++        applyLaunchTracerConfiguration();
++        if(traceOnLaunchFilter) processCommand({"trace on ", traceOnLaunchFilter});
++        if(traceFileOnLaunchFilter) processCommand({"trace file on ", traceFileOnLaunchFilter});
++        if(traceTerminalOnLaunchFilter) processCommand({"trace terminal on ", traceTerminalOnLaunchFilter});
++        if(tracePrefixOnLaunchFilter) processCommand({"trace prefix on ", tracePrefixOnLaunchFilter});
++        if(traceMaskOnLaunchFilter) processCommand({"trace mask on ", traceMaskOnLaunchFilter});
+         loadStartupInputScript();
+         scheduleStartupScreenshots();
+         std::sort(startupCommands.begin(), startupCommands.end(), [](const auto& a, const auto& b) {
+@@ -343,6 +422,8 @@ auto Program::quit() -> void {
+   Application::processEvents();
+   Application::quit();
+ 
++  if(traceLogger.fp) traceLogger.fp.close();
++
+   ruby::video.reset();
+   ruby::audio.reset();
+   ruby::input.reset();
+diff --git a/desktop-ui/program/program.hpp b/desktop-ui/program/program.hpp
+index e96d3cc7f..84714c594 100644
+--- a/desktop-ui/program/program.hpp
++++ b/desktop-ui/program/program.hpp
+@@ -84,6 +84,12 @@ struct Program : ares::Platform {
+   bool requestScreenshot = false;
+   string screenshotRequestPath;
+   string screenshotCommandFile;
++  string traceOnLaunchFilter;
++  string traceFileOnLaunchFilter;
++  string traceTerminalOnLaunchFilter;
++  string tracePrefixOnLaunchFilter;
++  string traceMaskOnLaunchFilter;
++  string traceOutputPath;
+   string startupInputScriptPath;
+   u64 startupInputScriptStartMs = 0;
+   string screenshotAtMsList;
+@@ -141,6 +147,7 @@ private:
+   auto scheduleStartupCommand(u64 atMs, const string& command) -> void;
+   auto loadStartupInputScript() -> void;
+   auto scheduleStartupScreenshots() -> void;
++  auto applyLaunchTracerConfiguration() -> void;
+   auto processStartupCommands() -> void;
+   /// Routine used while the emulator thread is waiting for work to complete that modifies its state.
+   auto waitForInterrupts() -> void;

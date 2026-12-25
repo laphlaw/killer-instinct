@@ -1,0 +1,462 @@
+/* Source-conditioned actual regular-actor timer/expiry tests. These do not
+ * accept the complete startup/round/Count caller or missing84F6 response owner. */
+#include "core/game/game.h"
+#include "core/combat/combat.c"
+#include <stdio.h>
+
+enum { WIRE_BYTES = 94912 };
+
+static void initialize(KiGame *g, unsigned p, unsigned timer) {
+    assert(ki_game_reset_players(g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 0));
+    g->cpu_ai_state.reserved[8] = 0;
+    g->cpu_ai_state.reserved[9] = 177;
+    g->cpu_ai_state.reserved[10] = g->cpu_ai_state.reserved[11] = 0;
+    g->combat.danger_lock = 197;
+    g->combat.announcer.music_flags = 15; /* No earlier music observer by default. */
+    g->combat.players[p].active = 1;
+    g->combat.players[p].flags = 4;
+    g->combat.players[p].script = p ? 0x8806c472u : 0x88048efcu;
+    g->combat.players[p].timer_q8 = 0x1000;
+    g->combat.commands[p].finish = 1;
+    g->combat.commands[p].stun = 17;
+    g->combat.commands[p].received_metadata = 19;
+    g->combat.vitals[p].life_q8 = 0;
+    g->combat.vitals[p].second_bar = 1;
+    g->combat.vitals[p].danger = 43;
+    g->combat.vitals[p].half_damage = 1;
+    g->combat.vitals[p].danger_ticks = timer;
+}
+
+static KiCombatHooks hooks(KiGame *g) {
+    return (KiCombatHooks){.finishing_locks = &g->cpu_ai_state.reserved[8],
+                           .match_clock = &g->match_clock};
+}
+
+static void prepare(KiGame *g, unsigned p, uint16_t pressed) {
+    KiInput input[2] = {{0}};
+    KiCombatHooks h = hooks(g);
+    (void)prepare_actor(&g->combat, &h, &g->simulation, input, p, pressed);
+    assert(!(g->combat.players[0].error | g->combat.players[1].error | g->effects.errors));
+}
+
+static void response(const KiGame *g, unsigned p, unsigned lock) {
+    assert(g->combat.vitals[p].danger_ticks == 0 && !g->combat.commands[p].finish &&
+           !g->combat.commands[p].stun);
+    assert(g->combat.finish_committed == (uint8_t)g->combat.vitals[p].danger);
+    assert(g->combat.danger_lock == lock && g->combat.players[p].reaction == 37);
+    assert(g->combat.commands[p].invulnerability == 128 &&
+           g->simulation.fighters[p].recovery_protection == 224);
+}
+
+static void timer_boundaries(unsigned p) {
+    static const struct {
+        unsigned old, timer;
+        bool expires;
+    } cases[] = {
+        {0, 0, false},      {1, 0, true},        {2, 0, true},          {71, 0, true},
+        {72, 0, true},      {73, 71, false},     {65535, 65533, false}, {0x10000, 0x10000, false},
+        {0x10001, 0, true}, {0x10049, 71, false}};
+
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        KiGame g;
+        initialize(&g, p, cases[i].old);
+        prepare(&g, p, 0);
+        assert(g.combat.vitals[p].danger_ticks == cases[i].timer);
+        assert(!g.combat.commands[p].stun && !g.combat.commands[p].received_metadata &&
+               !g.combat.vitals[p].half_damage);
+        if (cases[i].expires) {
+            response(&g, p, 43);
+        } else {
+            assert(!g.combat.finish_committed && g.combat.danger_lock == 197 &&
+                   !g.combat.players[p].reaction);
+        }
+    }
+    KiGame g;
+    initialize(&g, p, 72);
+    g.combat.players[p].active = 0;
+    g.combat.players[p].flags = 16;
+    g.combat.vitals[p].life_q8 = 256; /* Avoid unrelated inactive zero-life entry. */
+    prepare(&g, p, 1);
+    assert(g.combat.vitals[p].danger_ticks == 72 && g.combat.vitals[p].danger == 43 &&
+           g.combat.commands[p].finish == 1 && g.combat.danger_lock == 197 &&
+           g.combat.commands[p].received_metadata == 18);
+    initialize(&g, p, 72);
+    g.combat.players[p].active = 0;
+    g.combat.players[p].flags = 16;
+    g.combat.vitals[p].life_q8 = 256;
+    KiInput input[2] = {{0}};
+    ki_game_tick(&g, NULL, input);
+    assert(g.combat.commands[p].received_metadata == 18 &&
+           g.combat.vitals[p].danger_ticks == 72); /* Same raw2C branch, once. */
+    initialize(&g, p, 73);
+    g.combat.commands[p].finish = 0;
+    prepare(&g, p, 0);
+    assert(g.combat.vitals[p].danger_ticks == 72);
+}
+
+static void qualification(unsigned p) {
+    for (unsigned gate = 0; gate < 5; ++gate) {
+        KiGame g;
+        initialize(&g, p, 72);
+        if (gate == 0) {
+            g.combat.vitals[p].life_q8 = 1;
+        }
+        if (gate == 1) {
+            g.combat.vitals[p].second_bar = 0;
+        }
+        if (gate == 2) {
+            g.cpu_ai_state.reserved[10] = 1;
+        }
+        if (gate == 3) {
+            g.cpu_ai_state.reserved[11] = 1;
+        }
+        if (gate == 4) {
+            g.cpu_ai_state.reserved[8] = 1;
+            g.combat.vitals[p].danger_ticks = 70;
+        }
+        prepare(&g, p, 0);
+        if (gate == 4) {
+            assert(!g.combat.players[p].reaction && !g.combat.commands[p].invulnerability &&
+                   !g.simulation.fighters[p].recovery_protection);
+            assert(!g.combat.vitals[p].danger_ticks && !g.combat.commands[p].finish &&
+                   g.combat.finish_committed == 43 && g.combat.danger_lock == 197);
+        } else {
+            response(&g, p, 197);
+        }
+    }
+    KiGame g;
+    initialize(&g, p, 72);
+    g.combat.vitals[p].life_q8 = 0x10000;
+    g.combat.vitals[p].second_bar = 0x101;
+    g.combat.vitals[p].danger = 0x12b;
+    prepare(&g, p, 0);
+    response(&g, p, 43);
+    for (unsigned gate = 0; gate < 2; ++gate) {
+        initialize(&g, p, 73);
+        if (gate) {
+            g.cpu_ai_state.reserved[8] = 5;
+        } else {
+            g.combat.finish_committed = 255;
+        }
+        prepare(&g, p, 0x3ff);
+        assert(g.combat.vitals[p].danger_ticks == 73 && g.combat.vitals[p].danger == 43);
+    }
+    initialize(&g, p, 70);
+    g.combat.finish_committed = 255;
+    prepare(&g, p, 0x3ff);
+    response(&g, p, 43); /* Held timer still compares. */
+    initialize(&g, p, 72);
+    g.combat.finishing.type = 5;
+    prepare(&g, p, 0);
+    response(&g, p, 43); /* Typed projection is not a gate. */
+    initialize(&g, p, 500);
+    g.match_clock = 0;
+    prepare(&g, p, 0x3ff);
+    response(&g, p, 43); /* Force10, no mash. */
+    initialize(&g, p, 73);
+    g.match_clock = 0x1000000;
+    prepare(&g, p, 0);
+    assert(g.combat.vitals[p].danger_ticks == 71);
+}
+
+static void pressed_projection(unsigned p) {
+    KiGame g;
+    initialize(&g, p, 500);
+    KiCombatHooks h = hooks(&g);
+    g.combat.input.pressed[p] = 0xa55a;
+    assert(timer_working_pressed(&g.combat, &h, p) == 0xa55a);
+    g.combat.finishing.type = 5; /* Canonical byte, not this projection, governs. */
+    assert(timer_working_pressed(&g.combat, &h, p) == 0xa55a);
+    for (unsigned gate = 0; gate < 7; ++gate) {
+        initialize(&g, p, 500);
+        h = hooks(&g);
+        g.combat.input.pressed[p] = 0xffff;
+        if (gate == 0) {
+            g.cpu_ai_state.reserved[8] = 1;
+        }
+        if (gate == 1) {
+            g.match_clock = 0;
+        }
+        if (gate == 2) {
+            g.combat.vitals[p].danger = 0x100;
+        }
+        if (gate == 3) {
+            g.combat.boss_death_ticks = 1;
+        }
+        if (gate == 4) {
+            g.combat.finish_committed = 43;
+        }
+        if (gate == 5) {
+            g.combat.finishing.result_ticks = 1;
+        }
+        if (gate == 6) {
+            g.combat.round_ticks = 32;
+        }
+        assert(!timer_working_pressed(&g.combat, &h, p));
+        g.cpu_ai_state.reserved[8] = 90;
+        assert(timer_working_pressed(&g.combat, &h, p) == 0xffff); /* First bypass. */
+    }
+    initialize(&g, p, 500);
+    h = hooks(&g);
+    g.combat.input.pressed[p] = 0xffff;
+    g.combat.round_ticks = 0x100;
+    assert(timer_working_pressed(&g.combat, &h, p) == 0xffff);
+}
+
+typedef struct {
+    KiGame *game;
+    unsigned player, seen;
+} RevivalObserver;
+
+static void revival_sound(void *context, const KiSoundEvent *e) {
+    RevivalObserver *o = context;
+    const KiGame *g = o->game;
+    unsigned p = o->player;
+    assert(e->value == (o->seen ? 1156u : 3156u));
+    assert(!g->combat.commands[p].stun && !g->combat.commands[p].finish &&
+           !g->combat.vitals[p].danger_ticks && g->combat.vitals[p].life_q8 == 256);
+    assert(!g->combat.finish_committed && g->combat.danger_lock == 197);
+    ++o->seen;
+}
+
+static void mash(unsigned p) {
+    KiGame g;
+    initialize(&g, p, 500);
+    prepare(&g, p, 0x3ff);
+    assert(g.combat.vitals[p].danger == 44 && g.combat.vitals[p].danger_ticks == 498 &&
+           g.combat.players[p].timer_q8 == 0xd00); /* Once, not popcount. */
+    initialize(&g, p, 500);
+    prepare(&g, p, 0xfc00);
+    assert(g.combat.vitals[p].danger == 43 && g.combat.vitals[p].danger_ticks == 498 &&
+           g.combat.players[p].timer_q8 == 0x1000);
+    initialize(&g, p, 100);
+    g.combat.vitals[p].danger = 0;
+    g.combat.vitals[p].life_q8 = 256;
+    prepare(&g, p, 0x3ff);
+    assert(!g.combat.vitals[p].danger_ticks && !g.combat.commands[p].finish &&
+           g.combat.players[p].script == (p ? 0x8806c4b4u : 0x88048f10u));
+    assert(!g.combat.finish_committed && g.combat.danger_lock == 197);
+    initialize(&g, p, 100);
+    g.combat.vitals[p].danger = 0;
+    g.combat.vitals[p].life_q8 = 256;
+    prepare(&g, p, 0xfc00);
+    assert(g.combat.vitals[p].danger_ticks == 99);
+    initialize(&g, p, 500);
+    g.combat.vitals[p].danger = 255;
+    g.combat.commands[1 - p].hits = 4;
+    g.combat.commands[1 - p].hit_action = 7;
+    g.combat.commands[p].previous_reaction = 16;
+    g.combat.commands[p].pending = 9;
+    g.combat.guards[p].block_script = 0x88040000;
+    KiCombatHooks h = hooks(&g);
+    RevivalObserver observer = {&g, p, 0};
+    h.sound = revival_sound;
+    h.sound_context = &observer;
+    KiInput input[2] = {{0}};
+    (void)prepare_actor(&g.combat, &h, &g.simulation, input, p, 1);
+    assert(observer.seen == 2 && !g.combat.vitals[p].danger && g.combat.vitals[p].life_q8 == 256 &&
+           !g.combat.players[p].script);
+    assert(g.combat.commands[1 - p].hits == 4 && g.combat.commands[1 - p].hit_action == 7 &&
+           g.combat.commands[p].pending == 9 && g.combat.guards[p].block_script == 0x88040000);
+    initialize(&g, p, 72);
+    g.combat.commands[p].previous_reaction = 16;
+    g.combat.commands[1 - p].hits = 4;
+    g.combat.commands[1 - p].state_dc = 7;
+    prepare(&g, p, 0);
+    response(&g, p, 43);
+    assert(g.combat.commands[1 - p].hits == 4 && g.combat.commands[1 - p].state_dc == 7);
+}
+
+typedef struct {
+    KiGame *game;
+    unsigned player, seen;
+} SnapshotObserver;
+
+static void snapshot_sound(void *context, const KiSoundEvent *event) {
+    SnapshotObserver *o = context;
+    if (event->source == 0x880029ccu) {
+        assert(o->game->combat.vitals[o->player].danger == 43 &&
+               o->game->combat.vitals[o->player].danger_ticks == 500);
+        /* CONDITIONED observer mutation distinguishes the captured prefix
+         * value from a later reload. No original sound mutation is claimed. */
+        o->game->combat.input.pressed[o->player] = 0;
+        ++o->seen;
+    }
+}
+
+static void actual_snapshot(unsigned p) {
+    KiGame g;
+    initialize(&g, p, 500);
+    g.combat.announcer.music_flags = 0;
+    SnapshotObserver observer = {&g, p, 0};
+    KiInput input[2] = {{0}};
+    input[p].attacks = 1;
+    ki_game_tick_sound(&g, NULL, input, snapshot_sound, &observer);
+    assert(observer.seen == 1 && g.combat.vitals[p].danger == 44 &&
+           g.combat.vitals[p].danger_ticks == 498);
+}
+
+static void actual_round_snapshot(unsigned p) {
+    for (unsigned old = 31; old <= 32; ++old) {
+        KiGame g;
+        initialize(&g, p, 500);
+        g.combat.round_ticks = old;
+        KiInput input[2] = {{0}};
+        input[p].attacks = 1;
+        ki_game_tick(&g, NULL, input);
+        /* Source C350 decrements after actors. Old32 must suppress this
+         * actor's press, whereas old31 retains it. Native READY initialization
+         * and complete source round chronology remain separate limits. */
+        assert(g.combat.round_ticks == old - 1 && g.combat.vitals[p].danger_ticks == 498 &&
+               g.combat.vitals[p].danger == (old == 31 ? 44u : 43u));
+    }
+}
+
+static void round_clock_sound(void *context, const KiSoundEvent *event) {
+    KiGame *g = context;
+    assert(event->value == 430 && event->source == 0x8800c0e8u);
+    assert(g->combat.round_ticks == 31 && g->match_clock == 10);
+    ++g->cpu_ai_output[13]; /* CONDITIONED observer counter only. */
+}
+
+static void round_lifecycle(void) {
+    KiGame g;
+    initialize(&g, 0, 500);
+    g.combat.round_ticks = 32;
+    g.combat.freeze_ticks = 3;
+    g.match_clock = 10;
+    g.combat.danger_lock = 0;
+    g.cpu_ai_output[13] = 0;
+    KiInput input[2] = {{0}};
+    ki_game_tick_sound(&g, NULL, input, round_clock_sound, &g);
+    assert(g.cpu_ai_output[13] == 1 && g.combat.round_ticks == 31 &&
+           g.combat.vitals[0].danger_ticks == 500 && g.match_clock == 9);
+    initialize(&g, 0, 500);
+    g.combat.round_ticks = 1;
+    ki_game_tick(&g, NULL, input);
+    assert(!g.combat.round_ticks);
+    initialize(&g, 0, 500);
+    g.combat.round_ticks = 0x100;
+    ki_game_tick(&g, NULL, input);
+    assert(g.combat.round_ticks == 0x100);
+}
+
+static uint32_t defeat_pc(unsigned p) {
+    return p ? 0x8806bc5eu : 0x8804993cu;
+}
+
+static void defeat_writers(unsigned p) {
+    KiGame g;
+    initialize(&g, p, 0);
+    KiCombatHooks h = hooks(&g);
+    KiInput in = {0};
+    uint32_t pc = defeat_pc(p);
+    assert(script_byte(p, pc) == 0 && script_byte(p, pc + 1) == 22);
+    g.combat.players[p].script = pc;
+    g.combat.players[p].timer_q8 = 0;
+    g.combat.vitals[p].second_bar = 0;
+    g.combat.round_loser = 1 - p;
+    advance_fighter_script(&g.combat, &h, &g.simulation, p, &in);
+    assert(g.combat.round_ticks == 111 && g.combat.vitals[p].life_q8 == 0x7800);
+    assert(g.combat.round_6229 == 111 && g.combat.round_loser == p); /* 06e54/06e64. */
+    initialize(&g, p, 0);
+    h = hooks(&g);
+    g.match_clock = 0;
+    g.combat.round_ticks = 19;
+    g.combat.vitals[p].second_bar = 0;
+    g.combat.players[p].script = pc;
+    g.combat.players[p].timer_q8 = 0;
+    g.combat.round_loser = 1 - p;
+    advance_fighter_script(&g.combat, &h, &g.simulation, p, &in);
+    assert(g.combat.round_ticks == 19);
+    assert(!g.combat.round_6229 && g.combat.round_loser == p); /* 06e54 skipped,06e64 kept. */
+    initialize(&g, p, 0);
+    h = hooks(&g);
+    g.combat.announcer.music_flags = 7;
+    g.combat.players[p].script = pc;
+    g.combat.players[p].timer_q8 = 0;
+    g.combat.players[1 - p].active = 1;
+    g.combat.players[1 - p].group = 5;
+    advance_fighter_script(&g.combat, &h, &g.simulation, p, &in);
+    assert(g.combat.finish_committed == 20 && g.combat.players[p].script == pc &&
+           g.combat.players[p].timer_q8 == 0x200);
+}
+
+static void first_bar_actor_order(void) {
+    KiGame g;
+    initialize(&g, 0, 0);
+    g.combat.players[0].script = defeat_pc(0);
+    g.combat.players[0].timer_q8 = 0;
+    g.combat.vitals[0].second_bar = 0;
+    g.combat.players[1].active = 1;
+    g.combat.players[1].flags = 4;
+    g.combat.players[1].script = 0x8806c472;
+    g.combat.players[1].timer_q8 = 0x1000;
+    g.combat.vitals[1].life_q8 = 0;
+    g.combat.vitals[1].second_bar = 1;
+    g.combat.vitals[1].danger = 43;
+    g.combat.vitals[1].danger_ticks = 500;
+    g.combat.commands[1].finish = 1;
+    KiInput input[2] = {{0}};
+    input[1].attacks = 1;
+    ki_game_tick(&g, NULL, input);
+    assert(g.combat.round_6229 == 111); /* No HUD countdown, unlike6228. */
+    assert(g.combat.round_ticks == 110 && g.combat.vitals[0].life_q8 == 0x7800 &&
+           g.combat.vitals[1].danger == 43 && g.combat.vitals[1].danger_ticks == 498);
+}
+
+static void same(const KiGame *a, const KiGame *b) {
+    uint8_t x[KI_GAME_STATE_CAPACITY], y[KI_GAME_STATE_CAPACITY];
+    assert(ki_game_save(a, x, sizeof x) == WIRE_BYTES &&
+           ki_game_save(b, y, sizeof y) == WIRE_BYTES && !memcmp(x, y, WIRE_BYTES));
+}
+
+static void codec_suffix(void) {
+    KiGame a, b, other;
+    initialize(&a, 0, 500);
+    initialize(&other, 1, 500);
+    uint8_t wire[KI_GAME_STATE_CAPACITY];
+    static const unsigned raw[] = {20, 43, 255};
+    for (unsigned i = 0; i < sizeof raw / sizeof *raw; ++i) {
+        a.combat.finish_committed = raw[i];
+        assert(ki_game_save(&a, wire, sizeof wire) == WIRE_BYTES &&
+               ki_game_load(&b, wire, WIRE_BYTES));
+        same(&a, &b);
+    }
+    a.combat.finish_committed = 256;
+    assert(ki_game_save(&a, wire, sizeof wire) == WIRE_BYTES);
+    KiGame before;
+    memcpy(&before, &b, sizeof b);
+    assert(!ki_game_load(&b, wire, WIRE_BYTES) && !memcmp(&b, &before, sizeof b));
+    initialize(&a, 0, 76);
+    assert(ki_game_save(&a, wire, sizeof wire) == WIRE_BYTES && ki_game_load(&b, wire, WIRE_BYTES));
+    KiInput input[2] = {{0}};
+    for (unsigned i = 0; i < 4; ++i) {
+        ki_game_tick(&a, NULL, input);
+        ki_game_tick(&other, NULL, input);
+        ki_game_tick(&b, NULL, input);
+        same(&a, &b);
+        assert(ki_game_save(&a, wire, sizeof wire) == WIRE_BYTES &&
+               ki_game_load(&b, wire, WIRE_BYTES));
+    }
+    assert(a.combat.finish_committed == 43 && a.combat.danger_lock == 43 &&
+           other.combat.danger_lock == 197 && other.combat.vitals[1].danger_ticks == 492);
+}
+
+int main(void) {
+    for (unsigned p = 0; p < 2; ++p) {
+        timer_boundaries(p);
+        qualification(p);
+        pressed_projection(p);
+        mash(p);
+        actual_snapshot(p);
+        actual_round_snapshot(p);
+        defeat_writers(p);
+    }
+    round_lifecycle();
+    first_bar_actor_order();
+    codec_suffix();
+    puts("conditioned actual timer/expiry widths/pressed/locks/response/codec/restored checks "
+         "passed");
+    return 0;
+}

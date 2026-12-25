@@ -1,0 +1,19 @@
+{
+ "load_stages": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20],
+ "scenes": [
+  {"name": "castle-rooftop-fall", "stage": 6, "p1": 0, "p2": 2, "ticks": 195, "distance_q8": 15360, "edge_q8": 142336, "pads": [[20, 0, 0], [6, 8, 0], [1, 72, 0], [5, 8, 0]], "expect": ["fall"], "life_q8": 256},
+  {"name": "chicago-rooftop-fall", "stage": 7, "p1": 0, "p2": 2, "ticks": 300, "distance_q8": 15360, "edge_q8": 130048, "pads": [[20, 0, 0], [6, 8, 0], [1, 72, 0], [5, 8, 0]], "expect": ["fall"], "life_q8": 256},
+  {"name": "desert-rooftop-fall", "stage": 8, "p1": 0, "p2": 2, "ticks": 195, "distance_q8": 15360, "edge_q8": 101376, "pads": [[20, 0, 0], [6, 8, 0], [1, 72, 0], [5, 8, 0]], "expect": ["fall"], "life_q8": 256},
+  {"name": "sky-platform-fall", "stage": 9, "p1": 0, "p2": 2, "ticks": 300, "distance_q8": 15360, "edge_q8": 68608, "pads": [[20, 0, 0], [6, 8, 0], [1, 72, 0], [5, 8, 0]], "expect": ["fall"]},
+  {"name": "castle-rooftop-lightning", "stage": 6, "p1": 3, "p2": 1, "ticks": 600, "cpu_mask": 2, "seed": 11, "seeded": true, "expect": ["lightning"]},
+  {"name": "ultra-cinder-castle-interior", "stage": 1, "p1": 7, "p2": 0, "ticks": 420, "distance_q8": 11264, "life_q8": 14336, "pads": [[1, 1, 0], [1, 0, 0], [1, 17, 0], [19, 0, 0], [1, 64, 0], [20, 0, 0], [1, 2, 0], [1, 0, 0], [1, 66, 0]], "expect": ["ultra", "blood"]},
+  {"name": "ultra-jago-mountain-temple", "stage": 3, "p1": 3, "p2": 0, "ticks": 330, "distance_q8": 11264, "life_q8": 14336, "pads": [[1, 10, 0], [1, 8, 0], [1, 73, 0], [15, 0, 0], [1, 72, 0], [21, 0, 0], [1, 10, 0], [1, 8, 0], [1, 137, 0]], "expect": ["ultra", "blood"]},
+  {"name": "ultra-sabrewulf-mountain-shrine", "stage": 11, "p1": 2, "p2": 0, "ticks": 420, "distance_q8": 11264, "life_q8": 14336, "pads": [[30, 1, 0], [1, 130, 0], [29, 0, 0], [1, 32, 0], [3, 0, 0], [30, 2, 0], [1, 33, 0], [10, 0, 0], [20, 2, 0], [1, 129, 0]], "expect": ["ultra", "blood"]},
+  {"name": "drop-combo-castle-interior", "stage": 1, "p1": 0, "p2": 0, "ticks": 100, "distance_q8": 13824, "danger": true, "depleted": true, "pads": [[1, 0, 0], [1, 8, 0], [1, 10, 0], [1, 514, 0]], "expect": ["drop", "finisher"]},
+  {"name": "finisher-orchid-castle-interior", "stage": 1, "p1": 4, "p2": 0, "ticks": 280, "distance_q8": 12032, "danger": true, "depleted": true, "pads": [[1, 0, 0], [1, 8, 0], [1, 2, 0], [1, 129, 0]], "expect": ["finisher"]},
+  {"name": "finisher-spinal-castle-entrance", "stage": 4, "p1": 9, "p2": 0, "ticks": 200, "distance_q8": 24576, "danger": true, "depleted": true, "pads": [[1, 0, 0], [1, 1, 0], [1, 0, 0], [1, 1, 0], [1, 0, 0], [1, 130, 0]], "expect": ["finisher"]},
+  {"name": "finisher-fulgore-lava-bridge", "stage": 14, "p1": 1, "p2": 0, "ticks": 400, "distance_q8": 11264, "life_q8": 14336, "pads": [[30, 1, 0], [1, 130, 0], [15, 0, 0], [1, 32, 0], [26, 0, 0], [1, 10, 0], [1, 8, 0], [1, 41, 0]], "expect": ["finisher"]},
+  {"name": "eyedol-skull-chamber", "stage": 13, "p1": 0, "p2": 10, "ticks": 360, "cpu_mask": 2, "seed": 21, "seeded": true, "expect": []},
+  {"name": "eyedol-lava-bridge", "stage": 14, "p1": 8, "p2": 10, "ticks": 360, "cpu_mask": 2, "seed": 33, "seeded": true, "expect": []}
+ ]
+}

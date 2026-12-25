@@ -1,0 +1,15 @@
+Finish Vulkan scanout before the emulator reuses the framebuffer
+
+In a fast headless run the CPU can start overwriting a displayed buffer
+while the GPU is still reading it. Wait on the same fence as the readback
+thread before returning to emulation. This costs host time only.
+
+diff --git a/ares/n64/vulkan/vulkan.cpp b/ares/n64/vulkan/vulkan.cpp
+--- a/ares/n64/vulkan/vulkan.cpp
++++ b/ares/n64/vulkan/vulkan.cpp
+@@ -185,3 +185,5 @@ auto Vulkan::scanoutAsync(bool field) -> bool {
+   implementation->processor->scanout_async_buffer(implementation->scanout, options);
++  // Keep the emulated CPU from reusing RDRAM during the GPU read.
++  if(implementation->scanout.fence) implementation->scanout.fence->wait();
+   implementation->scanoutCount++;
+   return true;

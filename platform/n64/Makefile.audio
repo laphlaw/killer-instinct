@@ -1,0 +1,33 @@
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+OUT := $(ROOT)/build/n64-audio
+ifneq ($(CURDIR),$(OUT))
+.DEFAULT_GOAL := all
+.PHONY: forward all $(MAKECMDGOALS)
+all $(MAKECMDGOALS): forward
+forward:
+	@mkdir -p "$(OUT)"
+	$(MAKE) -C "$(OUT)" -f "$(ROOT)/platform/n64/Makefile.audio" $(or $(MAKECMDGOALS),all)
+else
+.DEFAULT_GOAL := all
+BUILD_DIR := .
+N64_MKDFS_ROOT := $(BUILD_DIR)/romfs
+include $(ROOT)/platform/n64/mk/sdk.mk
+include $(N64_INST)/include/n64.mk
+N64_C_AND_CXX_FLAGS += -L$(N64_LIBDIR) -fno-fast-math -ffp-contract=off
+N64_CXXFLAGS += -I$(ROOT) -I$(ROOT)/third_party/dcs -I$(OUT) -Wno-error=sign-compare -Wno-error=misleading-indentation
+N64_ROM_TITLE := "KI DCS PCM Check"
+N64_ROM_EXPANSIONPAK := required
+OBJECTS := audio-check.o DCSDecoder.o DCSDecoderNative.o
+all: ki-audio-check.z64
+ki-audio-check.z64: ki-audio-check.dfs
+ki-audio-check.elf: $(OBJECTS)
+audio-check.o: $(ROOT)/platform/n64/tests/audio/audio-check.cpp audio-check-data.h
+	$(N64_CXX) $(N64_CXXFLAGS) -MMD -MP -c "$<" -o "$@"
+%.o: $(ROOT)/third_party/dcs/%.cpp
+	$(N64_CXX) $(N64_CXXFLAGS) -MMD -MP -c "$<" -o "$@"
+ki-audio-check.dfs: $(wildcard romfs/audio/*) romfs/audio-expected.pcm
+clean:
+	rm -f *.o *.d *.elf *.elf.* *.dfs *.z64
+include $(ROOT)/platform/n64/mk/dependencies.mk
+.PHONY: all clean
+endif

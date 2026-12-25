@@ -1,0 +1,125 @@
+--- a/session_driver.h
++++ b/session_driver.h
+@@ -200,6 +200,33 @@
+ #endif
+
++#include "finisher-actions.h"
++
++static unsigned finisher_entry, finisher_exit, finisher_result, finisher_announcement,
++    finisher_combo;
++static unsigned finisher_next_action, finisher_type;
++
+ static void explore_watch_tick(const KiTickInput *input) {
+     const KiCombatRuntime *combat = &game.combat;
++    const KiCombatState *player = &combat->players[0];
++    const unsigned tick = game.simulation.tick;
++    if (!finisher_entry && player->active &&
++        player->action == finisher_expected_action[explore_case_index]) {
++        finisher_entry = tick;
++        finisher_combo = combat->commands[0].hits + combat->commands[0].links;
++    }
++    if (finisher_entry && !finisher_exit &&
++        (!player->active || player->action != finisher_expected_action[explore_case_index])) {
++        finisher_exit = tick;
++        finisher_next_action = player->action;
++    }
++    if (finisher_entry && combat->finishing.type && !finisher_type) {
++        finisher_type = combat->finishing.type;
++    }
++    if (finisher_entry && !finisher_result && combat->finishing.result_owner == 9) {
++        finisher_result = tick;
++    }
++    if (finisher_entry && !finisher_announcement && combat->announcer.count[0] >= 103) {
++        finisher_announcement = combat->announcer.count[0];
++    }
+     const unsigned values[] = {game.simulation.tick,
+                                input->held[0],
+@@ -431,5 +458,32 @@
+ }
+
++#if KI_NO_MERCY_TIMINGS
++static unsigned io_total, io_max, sprite_total, draw_total, measured, transferred;
++
++static void measure_draw(unsigned sprites, unsigned draw) {
++    if (!finisher_entry || finisher_result) {
++        return;
++    }
++    io_total += ki_fighters_last_transfer_us;
++    if (ki_fighters_last_transfer_us > io_max) {
++        io_max = ki_fighters_last_transfer_us;
++    }
++    transferred += ki_fighters_last_transfer_bytes;
++    sprite_total += sprites;
++    draw_total += draw;
++    measured++;
++}
++#endif
++
+ static void explore_print(void) {
++#if KI_NO_MERCY_TIMINGS
++    debugf("COST frames=%u io=%u peak=%u bytes=%u sprites=%u draw=%u\n", measured, io_total, io_max,
++           transferred, sprite_total, draw_total);
++    io_total = io_max = sprite_total = draw_total = measured = transferred = 0;
++#endif
++    debugf(
++        "FINISHER_WINDOW case=%u entry=%u exit=%u result=%u next=%u type=%u ultimate=%u combo=%u\n",
++        explore_case_index, finisher_entry, finisher_exit, finisher_result, finisher_next_action,
++        finisher_type, finisher_announcement, finisher_combo);
+     const ExploreCase *c = &explore_cases[explore_case_index];
+     debugf("EXPLORE_CASE case=%u stage=%u p1=%u p2=%u seed=%u mode=%u mask=%u tick=%u frames=%u "
+@@ -530,4 +584,6 @@
+     explore_scan_reset();
+ #endif
++    finisher_entry = finisher_exit = finisher_result = finisher_announcement = finisher_combo = 0;
++    finisher_next_action = finisher_type = 0;
+     const ExploreCase *c = &explore_cases[explore_case_index];
+     arena = manual_arena = c->stage;
+@@ -613,11 +669,4 @@
+
+ static void explore_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool usb_log) {
+-#if !EXPLORE_FULL_BOUTS && !EXPLORE_FRAMES
+-    /* The timing buffer is unused during the game's boot allocations. */
+-    explore_timing = malloc(EXPLORE_TIMING_CAPACITY * sizeof *explore_timing);
+-    if (!explore_timing) {
+-        ki_n64_fatal("Cannot allocate explorer timing buffer");
+-    }
+-#endif
+     if (usb_log) {
+         uint64_t deadline = get_ticks() + 8u * TICKS_PER_SECOND;
+@@ -650,5 +699,6 @@
+     return explore_failed || frontend.session.phase == KI_SESSION_RESULT;
+ #else
+-    return game.simulation.tick >= explore_ticks() || explore_failed ||
++    return (finisher_exit && finisher_result && game.simulation.tick > finisher_exit + 8) ||
++           game.simulation.tick >= explore_ticks() || explore_failed ||
+            frontend.session.phase != KI_SESSION_FIGHT;
+ #endif
+@@ -735,5 +785,5 @@
+         explore_watch_tick(record);
+     }
+-    return explore_failed || (EXPLORE_FULL_BOUTS && frontend.session.phase == KI_SESSION_RESULT);
++    return explore_bout_over();
+ }
+
+--- a/session_hooks.h
++++ b/session_hooks.h
+@@ -78,4 +78,6 @@
+     if (!explore_tick_input(record))                                                               \
+     stop
++#include "finisher-actions.h"
++
+ #undef KI_SESSION_FRAME_SHOWN
+ #if EXPLORE_FRAMES
+@@ -83,7 +85,10 @@
+ #define KI_SESSION_FRAME_SHOWN(vi, cpu, prepare, acquire, draw, sprites, hud, scroll)              \
+     explore_frames_shown(fb, scroll)
++#elif KI_NO_MERCY_TIMINGS
++static void measure_draw(unsigned sprites, unsigned draw);
++#define KI_SESSION_FRAME_SHOWN(vi, cpu, prepare, acquire, draw, sprites, hud, scroll)              \
++    measure_draw(sprites, draw)
+ #else
+-#define KI_SESSION_FRAME_SHOWN(vi, cpu, prepare, acquire, draw, sprites, hud, scroll)              \
+-    explore_frame(get_ticks(), vi, cpu, prepare, acquire, draw, sprites, hud, scroll)
++#define KI_SESSION_FRAME_SHOWN(vi, cpu, prepare, acquire, draw, sprites, hud, scroll) ((void)0)
+ #endif
+ #endif

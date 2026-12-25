@@ -1,0 +1,22 @@
+{
+  "description": "Glacius lands one Shockwave against Chief Thunder at the same starting distance on seven arenas.",
+  "defaults": {
+    "p1": 5,
+    "p2": 6,
+    "ticks": 112,
+    "distance_q8": 28672,
+    "expected_hits": 1,
+    "expect": [],
+    "pads": [[34, 0, 0], [3, 0, 8], [3, 0, 9], [2, 0, 1], [2, 0, 17]]
+  },
+  "scenes": [
+    {"name": "shockwave-desert", "stage": 8},
+    {"name": "shockwave-castle", "stage": 6},
+    {"name": "shockwave-chicago", "stage": 7},
+    {"name": "shockwave-sky", "stage": 9},
+    {"name": "shockwave-canyon", "stage": 5},
+    {"name": "shockwave-lava-bridge", "stage": 20},
+    {"name": "shockwave-mountain-shrine", "stage": 11}
+  ],
+  "load_stages": []
+}

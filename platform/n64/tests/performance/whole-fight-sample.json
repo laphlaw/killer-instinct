@@ -1,0 +1,18 @@
+{
+  "scope": "Eight seeded full Versus fights with original AI and sound. The two four-fight groups preserve stage load order for same-console comparisons.",
+  "duel": true,
+  "full_bouts": true,
+  "ticks": null,
+  "seed": 3121998430,
+  "playable_sha256": "d0e14918fb3e482d9ba9ef2ccb74fc21740db1fbaeef01d737e6f98a59017d45",
+  "cases": [
+    [10, 7, 1, 896593109, 1],
+    [20, 9, 6, 2733696304, 1],
+    [12, 1, 3, 3634448321, 1],
+    [4, 0, 4, 1324511374, 1],
+    [14, 3, 1, 1301959738, 1],
+    [3, 9, 4, 2167501449, 1],
+    [7, 4, 0, 2585471298, 1],
+    [5, 0, 5, 134011326, 1]
+  ]
+}

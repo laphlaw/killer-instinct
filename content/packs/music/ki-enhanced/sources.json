@@ -1,0 +1,1367 @@
+{
+  "schema_version": 1,
+  "pack": "music/ki-enhanced",
+  "fallback": "Enhanced plays the original music",
+  "partial": true,
+  "conversion": [
+    "-vn",
+    "-ac",
+    "1",
+    "-ar",
+    "31250",
+    "-c:a",
+    "pcm_s16le"
+  ],
+  "products": {
+    "complete-soundtrack": "Killer Instinct: The Complete Soundtrack (2017 album), cut into parts",
+    "killer-cuts": "Killer Instinct Gold - Killer Cuts (1996 album), cut into parts",
+    "remastered-remixed-rare": "Killer Instinct - Remastered, Remixed, Rare (2012 album), cut into parts",
+    "season-one-arcade": "Killer Instinct: Season One Soundtrack + Original Arcade Soundtrack (2014 album), cut into parts"
+  },
+  "files": [
+    {
+      "file": "audio/cinder-danger.wav",
+      "bytes": 901706,
+      "sha256": "9a8981cbe6413bce91c27f115209426262d7794e5666b97c5b5682622bf98aef",
+      "pcm_sha256": "e416ca3933bde531f6ac9077aa82c94227e2a3a0f19a67c43561fcb59f85e6c2",
+      "frames": 450702,
+      "lufs": -13.0,
+      "trim": {
+        "start_sample": 3879898,
+        "end_sample": 4515928
+      },
+      "source": {
+        "name": "22 Trailblazer (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 3944270,
+        "sha256": "9782825353bcc0586c7ed087a06463f1be05df8142a9151adfb0f18bd5d0cd96",
+        "album_track": "Trailblazer (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/cinder-end.wav",
+      "bytes": 283798,
+      "sha256": "09c8ae294bb38a3fbc9757e701d66e31c5a607a2f092fd7bbe366e2ce3bdd0cb",
+      "pcm_sha256": "956b3af55b6d14f8bc69d13ef8a9ff90e82eb60e02a055453e8d3dadbdc98f45",
+      "frames": 141748,
+      "lufs": -15.9,
+      "trim": {
+        "start_sample": 4700621,
+        "end_sample": null
+      },
+      "source": {
+        "name": "22 Trailblazer (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 3944270,
+        "sha256": "9782825353bcc0586c7ed087a06463f1be05df8142a9151adfb0f18bd5d0cd96",
+        "album_track": "Trailblazer (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/cinder-main.wav",
+      "bytes": 5499024,
+      "sha256": "17db10de25ff023da59453557994436c568a285a1cf8aa87e377cedce8254a6d",
+      "pcm_sha256": "a3189f5ebf731f717180500036bd432c18699ac67a4f3c381810dbb0ac160dbb",
+      "frames": 2749361,
+      "lufs": -14.0,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 3879898
+      },
+      "source": {
+        "name": "22 Trailblazer (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 3944270,
+        "sha256": "9782825353bcc0586c7ed087a06463f1be05df8142a9151adfb0f18bd5d0cd96",
+        "album_track": "Trailblazer (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/combo-danger.wav",
+      "bytes": 930496,
+      "sha256": "fd9bf3236dc61ca8b8cc21f82fcfede536b35b75699870cdd81762ff051d6c86",
+      "pcm_sha256": "bf42bcbcd3f65c0b4c1481d1285c24f35e68ac106162332a7536310bff97e2a2",
+      "frames": 465094,
+      "lufs": -11.8,
+      "trim": {
+        "start_sample": 3361964,
+        "end_sample": 4018304
+      },
+      "source": {
+        "name": "20 Yo Check This Out! (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 3583571,
+        "sha256": "c28730160587e71734e6bd7ef75ad123a2e7b7c7f384ee33f3d7f2434eed8044",
+        "album_track": "Yo Check This Out! (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/combo-end.wav",
+      "bytes": 169416,
+      "sha256": "26deb44777116a8edfea23b2e085e6bcaa67d71a18d2edd4067f9c4a03bf5a16",
+      "pcm_sha256": "49d188bfbdc6359aa4b14ead9c58ae9cd84107571effd23027ba8ae5b846208c",
+      "frames": 84554,
+      "lufs": -13.1,
+      "trim": {
+        "start_sample": 4018304,
+        "end_sample": 4137627
+      },
+      "source": {
+        "name": "20 Yo Check This Out! (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 3583571,
+        "sha256": "c28730160587e71734e6bd7ef75ad123a2e7b7c7f384ee33f3d7f2434eed8044",
+        "album_track": "Yo Check This Out! (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/combo-main.wav",
+      "bytes": 3049590,
+      "sha256": "02021317cd2da9db4bb2ef8ed30c8ed45edc92f498c9a27f67a6263962cadf51",
+      "pcm_sha256": "9d539a8862bc4f09979049ce14ad3071c50280827ec50df5ca25e6d15b253f8e",
+      "frames": 1524641,
+      "lufs": -12.9,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2151573
+      },
+      "source": {
+        "name": "20 Yo Check This Out! (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 3583571,
+        "sha256": "c28730160587e71734e6bd7ef75ad123a2e7b7c7f384ee33f3d7f2434eed8044",
+        "album_track": "Yo Check This Out! (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/credits.wav",
+      "bytes": 17182220,
+      "sha256": "f0e3548314e78a96abdb1da01ef6ddbdee5d9b370c9e914d0c0c115ea96562fe",
+      "pcm_sha256": "03db4672cb5a1373c8ef3178f67ec6d436982181efb5434c989ec618a6114ff9",
+      "frames": 8591003,
+      "source": {
+        "name": "credits.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 10999124,
+        "sha256": "b41d6c78617c76ede9297e8e37ca74c97bee76f15d61173c2e133d5bc5ed0480",
+        "album_track": "Credits - Combined"
+      },
+      "lufs": -12.5
+    },
+    {
+      "file": "audio/eyedol-danger.wav",
+      "bytes": 1202730,
+      "sha256": "6114ea693b8b0e4d44c508d5803151060dc0b584b5584a153448503af16180ad",
+      "pcm_sha256": "4dc6fb0951c7513a8d21761c49a6ea165e7cfe9a34ccdc25bb0398b38cca79c2",
+      "frames": 601250,
+      "source": {
+        "name": "eyedol-danger1.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 772810,
+        "sha256": "bcedd1a4566a9d408074bb465205c344a1a8a2ac91e8e2c7fa9d742ba3258463",
+        "album_track": "Eyedol Danger - Part 1"
+      },
+      "lufs": -13.3
+    },
+    {
+      "file": "audio/eyedol-end.wav",
+      "bytes": 400856,
+      "sha256": "23725d1bb03b9a6d02d9dd26eae057ffb4cb29f63e906edb060143a1adeeb6da",
+      "pcm_sha256": "33e6976f13904c352e753b24e0b0f1db5f876b449d90b17317b5cf6cc193f407",
+      "frames": 200313,
+      "source": {
+        "name": "eyedol-end1.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 259765,
+        "sha256": "8d8aa8d283d2015f7a29c1f82b9c63e417b3395812600669a27b24985fc2892e",
+        "album_track": "Eyedol Danger - Part 2"
+      },
+      "lufs": -14.0
+    },
+    {
+      "file": "audio/eyedol-main.wav",
+      "bytes": 5522104,
+      "sha256": "8c7fde21aef0dc04c422019a6721d672418e597b2a2610aa17aafe03d3cb43ba",
+      "pcm_sha256": "da549631c0e962483f37a7318f020cdf960f4d51d808b08c3d2c23ab95ff687b",
+      "frames": 2760938,
+      "source": {
+        "name": "eyedol-main1.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 3537608,
+        "sha256": "3f95e1115e5bf88da02ee7535f73376051d5a1f772d1a429b04a26e4f757592a",
+        "album_track": "The Extreme - Part 1"
+      },
+      "lufs": -14.1
+    },
+    {
+      "file": "audio/fulgore-danger.wav",
+      "bytes": 562758,
+      "sha256": "9302c148c2e5f18bf4735542307b0e74a01f273361d5604f711e7fe0d092ce84",
+      "pcm_sha256": "f783bb7fc9f27160aeaf85aa1d69a396cf4dc9bcc1319c92e4cd8c867ba7accf",
+      "frames": 281250,
+      "lufs": -11.5,
+      "trim": {
+        "start_sample": 3483900,
+        "end_sample": 3880800
+      },
+      "source": {
+        "name": "02 Fulgore - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3063412,
+        "sha256": "edd2e55a85a0924358226493ebf512f498572cdada389e9d621aecf69330786a",
+        "album_track": "Fulgore - Game Version"
+      }
+    },
+    {
+      "file": "audio/fulgore-end.wav",
+      "bytes": 245632,
+      "sha256": "388cd76d3b2e8a51c7cec195f0354f97e92ec7e6ee4d3330a1a64e6b1d344ed3",
+      "pcm_sha256": "8b7fa4a534b5287ffd24d38cba1c31e17b8a82637277b391c9ae55b0a9ca93b6",
+      "frames": 122687,
+      "lufs": -20.4,
+      "trim": {
+        "start_sample": 3880800,
+        "end_sample": null
+      },
+      "source": {
+        "name": "02 Fulgore - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3063412,
+        "sha256": "edd2e55a85a0924358226493ebf512f498572cdada389e9d621aecf69330786a",
+        "album_track": "Fulgore - Game Version"
+      }
+    },
+    {
+      "file": "audio/fulgore-main.wav",
+      "bytes": 4937758,
+      "sha256": "8adcc7fd08d791c1b20df90ad27569ef2c92eb920d2bc7a10bf8b555267d5248",
+      "pcm_sha256": "d81b4f21b9e98ebbafb2f719cf437ad1bd113b5237a6bc5c22d82d9944556f4a",
+      "frames": 2468750,
+      "lufs": -12.8,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 3483900
+      },
+      "source": {
+        "name": "02 Fulgore - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3063412,
+        "sha256": "edd2e55a85a0924358226493ebf512f498572cdada389e9d621aecf69330786a",
+        "album_track": "Fulgore - Game Version"
+      }
+    },
+    {
+      "file": "audio/glacius-danger.wav",
+      "bytes": 5105258,
+      "sha256": "764cd570bc0255b43b687e790dde116ef10404b107406443a149fa61c418aba4",
+      "pcm_sha256": "8fd7d9bb8783ea970ce9a97a8f905a07efad09567dc59278766c653b509ea18a",
+      "frames": 2552500,
+      "lufs": -12.7,
+      "trim": {
+        "start_sample": 180369,
+        "end_sample": 3782457
+      },
+      "source": {
+        "name": "04 Glacius - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3003047,
+        "sha256": "743c8510e8af853be0a3b2e4b06aac5341a0dd50d58c9bab6f6df237c6f8e1d8",
+        "album_track": "Glacius - Game Version"
+      }
+    },
+    {
+      "file": "audio/glacius-end.wav",
+      "bytes": 265822,
+      "sha256": "326a7e84f50386afef081a389b0cd13972ef61c096aba2246b336b5c53f4da36",
+      "pcm_sha256": "a00ebada77d06742116946b85e40be57963473b38883d1e5a14d751c817fa9cb",
+      "frames": 132782,
+      "lufs": -18.0,
+      "trim": {
+        "start_sample": 3782457,
+        "end_sample": null
+      },
+      "source": {
+        "name": "04 Glacius - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3003047,
+        "sha256": "743c8510e8af853be0a3b2e4b06aac5341a0dd50d58c9bab6f6df237c6f8e1d8",
+        "album_track": "Glacius - Game Version"
+      }
+    },
+    {
+      "file": "audio/glacius-main.wav",
+      "bytes": 5105258,
+      "sha256": "764cd570bc0255b43b687e790dde116ef10404b107406443a149fa61c418aba4",
+      "pcm_sha256": "8fd7d9bb8783ea970ce9a97a8f905a07efad09567dc59278766c653b509ea18a",
+      "frames": 2552500,
+      "lufs": -12.7,
+      "trim": {
+        "start_sample": 180369,
+        "end_sample": 3782457
+      },
+      "source": {
+        "name": "04 Glacius - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3003047,
+        "sha256": "743c8510e8af853be0a3b2e4b06aac5341a0dd50d58c9bab6f6df237c6f8e1d8",
+        "album_track": "Glacius - Game Version"
+      }
+    },
+    {
+      "file": "audio/humiliation.wav",
+      "bytes": 2403634,
+      "sha256": "0d75b0c6473aca7456c0cd9e4e1459d6be2c82ff38f7e2073c59743a913dc153",
+      "pcm_sha256": "c21176071fb8057d350039aa9149e72550e5091b826cf181f99e574808a6e5db",
+      "frames": 1201666,
+      "lufs": -13.3,
+      "source": {
+        "name": "27 Humiliation (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 1438224,
+        "sha256": "d78bd89125f60f3fef2744a7fc5aa4dd07806ec9844b6f552a4279df51cac4d8",
+        "album_track": "Humiliation (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/ki2-combo-danger.wav",
+      "bytes": 923184,
+      "sha256": "69fe4df553b29a36b6bcef625c843606c196cea15d4abddce9b26ca06cc72b05",
+      "pcm_sha256": "97e0598f40af2dfa37aa123e6826c8361c5e92f6c3d017b3275a427447cc6477",
+      "frames": 461457,
+      "lufs": -17.9,
+      "trim": {
+        "start_sample": 3419735,
+        "end_sample": 4070943
+      },
+      "source": {
+        "name": "08 Combo.mp3",
+        "product": "killer-cuts",
+        "bytes": 2018242,
+        "sha256": "ca6fa5380febb88d54a63fa0d5752dd3ee8b266fce3d358ffccd3701c43595f0",
+        "album_track": "Combo"
+      }
+    },
+    {
+      "file": "audio/ki2-combo-end.wav",
+      "bytes": 254382,
+      "sha256": "5f3b9b7c5e92e4a0f2ead8eea73da6b3672a8f30ddfc677eb0754ccb57a11ebe",
+      "pcm_sha256": "15cec4653f7637e5b7b9eb8c31d8a214aee499070aed70a3fcdaff1355118c20",
+      "frames": 127056,
+      "lufs": -18.6,
+      "trim": {
+        "start_sample": 4070943,
+        "end_sample": 4250244
+      },
+      "source": {
+        "name": "08 Combo.mp3",
+        "product": "killer-cuts",
+        "bytes": 2018242,
+        "sha256": "ca6fa5380febb88d54a63fa0d5752dd3ee8b266fce3d358ffccd3701c43595f0",
+        "album_track": "Combo"
+      }
+    },
+    {
+      "file": "audio/ki2-combo-main.wav",
+      "bytes": 2605920,
+      "sha256": "948fb38cbf93020147ce46c56571327ff5f1229e881a383ef6ff9c03ff50b1b3",
+      "pcm_sha256": "15da7b0f1042b04977a370e3a3546d2242f48d83e306c10bf254314d71ee8f98",
+      "frames": 1302825,
+      "lufs": -17.8,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 1838547
+      },
+      "source": {
+        "name": "08 Combo.mp3",
+        "product": "killer-cuts",
+        "bytes": 2018242,
+        "sha256": "ca6fa5380febb88d54a63fa0d5752dd3ee8b266fce3d358ffccd3701c43595f0",
+        "album_track": "Combo"
+      }
+    },
+    {
+      "file": "audio/ki2-fulgore-danger.wav",
+      "bytes": 1026122,
+      "sha256": "af2f0976e6bb370b960f6d9399b074b1b671ce0633e437e8d1c1cf2a8923ea46",
+      "pcm_sha256": "95f5213fb0b7479ba850514568d7a3afd453b5db319b9c4be16e7d4b9d1dba4c",
+      "frames": 512925,
+      "lufs": -14.9,
+      "trim": {
+        "start_sample": 4392228,
+        "end_sample": 5116068
+      },
+      "source": {
+        "name": "13 Fulgore.mp3",
+        "product": "killer-cuts",
+        "bytes": 2340483,
+        "sha256": "de33a5c0ef07fb1a947296009b231ec5998768a76bc1f9a0930ec89c3b21bc15",
+        "album_track": "Fulgore"
+      }
+    },
+    {
+      "file": "audio/ki2-fulgore-end.wav",
+      "bytes": 248860,
+      "sha256": "2ffb63b58702ce6c94065e8418d98344e7c47f391aa42b8919319d239e8684e1",
+      "pcm_sha256": "9be82b61b13b6fb04cc5e4734a615e96f99ec7eff3ec5c4e3919892191b924ce",
+      "frames": 124294,
+      "lufs": -17.7,
+      "trim": {
+        "start_sample": 5230480,
+        "end_sample": 5405884
+      },
+      "source": {
+        "name": "13 Fulgore.mp3",
+        "product": "killer-cuts",
+        "bytes": 2340483,
+        "sha256": "de33a5c0ef07fb1a947296009b231ec5998768a76bc1f9a0930ec89c3b21bc15",
+        "album_track": "Fulgore"
+      }
+    },
+    {
+      "file": "audio/ki2-fulgore-main.wav",
+      "bytes": 4207510,
+      "sha256": "71cbb929927f6ee1db2b5dc78ef0ab07a5b0ecb7071899488e6eab316333eae6",
+      "pcm_sha256": "67b67b88e7dde981fe4b648fa70716eead89594f397a71f7eb30221175273741",
+      "frames": 2103619,
+      "lufs": -17.6,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2968627
+      },
+      "source": {
+        "name": "13 Fulgore.mp3",
+        "product": "killer-cuts",
+        "bytes": 2340483,
+        "sha256": "de33a5c0ef07fb1a947296009b231ec5998768a76bc1f9a0930ec89c3b21bc15",
+        "album_track": "Fulgore"
+      }
+    },
+    {
+      "file": "audio/ki2-gargos-danger.wav",
+      "bytes": 648946,
+      "sha256": "d5b131cf361b62674b94eff42da6651d5117e8d8f084f58082d580dbd7b08f39",
+      "pcm_sha256": "f0034199fef126788128b5bfd0365edfd4c396abe6b2216729092f3f1e9fc68f",
+      "frames": 324337,
+      "lufs": -18.4,
+      "trim": {
+        "start_sample": 6457254,
+        "end_sample": 6914958
+      },
+      "source": {
+        "name": "15 Gargos.mp3",
+        "product": "killer-cuts",
+        "bytes": 3265021,
+        "sha256": "1cfbac3b67f8fa92f165ba4a12e9b14f45d6e3314db459b3314f15878d5b4252",
+        "album_track": "Gargos"
+      }
+    },
+    {
+      "file": "audio/ki2-gargos-end.wav",
+      "bytes": 308898,
+      "sha256": "533765e2a87027192df22bc544f24919e440e0759f40e3fc98317eb66ab703f2",
+      "pcm_sha256": "1d9478aaccf0b27122b065aa916d8a85e6b9aba705291ab9f90d4077cb7cd10d",
+      "frames": 154313,
+      "lufs": -16.6,
+      "trim": {
+        "start_sample": 7373255,
+        "end_sample": 7591021
+      },
+      "source": {
+        "name": "15 Gargos.mp3",
+        "product": "killer-cuts",
+        "bytes": 3265021,
+        "sha256": "1cfbac3b67f8fa92f165ba4a12e9b14f45d6e3314db459b3314f15878d5b4252",
+        "album_track": "Gargos"
+      }
+    },
+    {
+      "file": "audio/ki2-gargos-main.wav",
+      "bytes": 4003654,
+      "sha256": "51a3154d57efe17c3afa66d0c7189095b22f4ca1bbc7bbca9c4209e16eb35a9f",
+      "pcm_sha256": "9f7d5218037e60c61edc0177db6c3f81c718df039fcf4985c7bc64fa0130d432",
+      "frames": 2001691,
+      "lufs": -17.2,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2824786
+      },
+      "source": {
+        "name": "15 Gargos.mp3",
+        "product": "killer-cuts",
+        "bytes": 3265021,
+        "sha256": "1cfbac3b67f8fa92f165ba4a12e9b14f45d6e3314db459b3314f15878d5b4252",
+        "album_track": "Gargos"
+      }
+    },
+    {
+      "file": "audio/ki2-glacius-danger.wav",
+      "bytes": 1000188,
+      "sha256": "00f828a4ad0e7fbc94b817622f8b623ab25f097638b68c6e07e1143d697d6150",
+      "pcm_sha256": "50df27d9b01297751990e23b816a70c7351e318623756cc1ea109f65990358c9",
+      "frames": 499958,
+      "lufs": -17.2,
+      "trim": {
+        "start_sample": 3792512,
+        "end_sample": 4498052
+      },
+      "source": {
+        "name": "12 Glacius.mp3",
+        "product": "killer-cuts",
+        "bytes": 2258619,
+        "sha256": "5fe82a5dd01ec327c41d91ee6649e0370076f8f67d7af4b839dc41102f76ad02",
+        "album_track": "Glacius"
+      }
+    },
+    {
+      "file": "audio/ki2-glacius-end.wav",
+      "bytes": 209530,
+      "sha256": "24f2789ba59e6442193f27a3f38bf88f074842151e9609e16ddbc1bc1748ff4e",
+      "pcm_sha256": "c0327586cb11a0cf85e626b686398211629134a69a113af4313fb4d39af4760c",
+      "frames": 104629,
+      "lufs": -19.6,
+      "trim": {
+        "start_sample": 4498052,
+        "end_sample": 4645704
+      },
+      "source": {
+        "name": "12 Glacius.mp3",
+        "product": "killer-cuts",
+        "bytes": 2258619,
+        "sha256": "5fe82a5dd01ec327c41d91ee6649e0370076f8f67d7af4b839dc41102f76ad02",
+        "album_track": "Glacius"
+      }
+    },
+    {
+      "file": "audio/ki2-glacius-main.wav",
+      "bytes": 2499952,
+      "sha256": "188cc3db90d9ef7d45a84347ed94f23b8a2bb2fd922ede602a09cabb0bc49857",
+      "pcm_sha256": "caa248854aee3d7002c1cba00f12d97df1b81c560d34c9aa7b9988dd2f4e6b71",
+      "frames": 1249840,
+      "lufs": -18.0,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 1763774
+      },
+      "source": {
+        "name": "12 Glacius.mp3",
+        "product": "killer-cuts",
+        "bytes": 2258619,
+        "sha256": "5fe82a5dd01ec327c41d91ee6649e0370076f8f67d7af4b839dc41102f76ad02",
+        "album_track": "Glacius"
+      }
+    },
+    {
+      "file": "audio/ki2-jago-danger.wav",
+      "bytes": 1043624,
+      "sha256": "63487b3e800e3d311ca5a8029747360d9469343e198aced99f637e496f8b53b3",
+      "pcm_sha256": "c99a5a0d8c937837cad856e20c25388c78a0192e490505b5b0854e035489d001",
+      "frames": 521670,
+      "lufs": -19.4,
+      "trim": {
+        "start_sample": 5182191,
+        "end_sample": 5918371
+      },
+      "source": {
+        "name": "06 Jago (Game Version).mp3",
+        "product": "killer-cuts",
+        "bytes": 2806429,
+        "sha256": "56f9c1b6ae43bb45f0804e71054696040a27b9064018c250a09e9bd77f4c7d15",
+        "album_track": "Jago (Game Version)"
+      }
+    },
+    {
+      "file": "audio/ki2-jago-end.wav",
+      "bytes": 205392,
+      "sha256": "6b03f70be19662065c581e7af0fbf7c719714e24d3e92ce8ffc4537830090fa0",
+      "pcm_sha256": "e63608de36a5bc14747c6c611ee6ebe8bf72ab9f694f6cf51eb2fb1cc7401b0c",
+      "frames": 102554,
+      "lufs": -18.2,
+      "trim": {
+        "start_sample": 5918371,
+        "end_sample": 6063095
+      },
+      "source": {
+        "name": "06 Jago (Game Version).mp3",
+        "product": "killer-cuts",
+        "bytes": 2806429,
+        "sha256": "56f9c1b6ae43bb45f0804e71054696040a27b9064018c250a09e9bd77f4c7d15",
+        "album_track": "Jago (Game Version)"
+      }
+    },
+    {
+      "file": "audio/ki2-jago-main.wav",
+      "bytes": 3391056,
+      "sha256": "3e51dccec8bf6cf9dda30aea52579dde883a5d8c346466fa15533b0dd65e855b",
+      "pcm_sha256": "5af0b9cd70b944314c53868f6bbe4ca47440daf8a71cc810a17b63ef85a26c12",
+      "frames": 1695386,
+      "lufs": -19.0,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2392528
+      },
+      "source": {
+        "name": "06 Jago (Game Version).mp3",
+        "product": "killer-cuts",
+        "bytes": 2806429,
+        "sha256": "56f9c1b6ae43bb45f0804e71054696040a27b9064018c250a09e9bd77f4c7d15",
+        "album_track": "Jago (Game Version)"
+      }
+    },
+    {
+      "file": "audio/ki2-kimwu-danger.wav",
+      "bytes": 822178,
+      "sha256": "43ef3baa334e098bc13d249083b3eb3c8d01e77f42dbdb0ea091e68c2c5d8d19",
+      "pcm_sha256": "68b09c79aa358dd9119674d269f35a7260781bc0c9ce0623e087dff7125168f2",
+      "frames": 410953,
+      "lufs": -18.2,
+      "trim": {
+        "start_sample": 4349318,
+        "end_sample": 4929254
+      },
+      "source": {
+        "name": "10 Kim Wu.mp3",
+        "product": "killer-cuts",
+        "bytes": 2247083,
+        "sha256": "fbd74c7e5b6667df7304c67cfd19efdd59de84a8e44e16bd02dcd894f4c59259",
+        "album_track": "Kim Wu"
+      }
+    },
+    {
+      "file": "audio/ki2-kimwu-end.wav",
+      "bytes": 229818,
+      "sha256": "8a5d92569149ce6a94351164c80d51bd14a7e00fc6ca39ba0914b5fa756a4db6",
+      "pcm_sha256": "748bf41c685ec021575b8e4a61fc7420d9fb2956e7ae317d3e9f6ebb3f7d124e",
+      "frames": 114773,
+      "lufs": -18.9,
+      "trim": {
+        "start_sample": 4929254,
+        "end_sample": 5091221
+      },
+      "source": {
+        "name": "10 Kim Wu.mp3",
+        "product": "killer-cuts",
+        "bytes": 2247083,
+        "sha256": "fbd74c7e5b6667df7304c67cfd19efdd59de84a8e44e16bd02dcd894f4c59259",
+        "album_track": "Kim Wu"
+      }
+    },
+    {
+      "file": "audio/ki2-kimwu-main.wav",
+      "bytes": 3287586,
+      "sha256": "cc7779dc9fa755099965e1436261b4de213b10d72f46e7175482489a44bd72ee",
+      "pcm_sha256": "4a0deea35a27702c0716a927a1e0d908ab10e68026fd68664a521496ddc40726",
+      "frames": 1643657,
+      "lufs": -19.8,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2319528
+      },
+      "source": {
+        "name": "10 Kim Wu.mp3",
+        "product": "killer-cuts",
+        "bytes": 2247083,
+        "sha256": "fbd74c7e5b6667df7304c67cfd19efdd59de84a8e44e16bd02dcd894f4c59259",
+        "album_track": "Kim Wu"
+      }
+    },
+    {
+      "file": "audio/ki2-maya-danger.wav",
+      "bytes": 857260,
+      "sha256": "78645d817f4a450956b71daa4a42b1c7e622d1ced4291746a74ebb27c74dfde4",
+      "pcm_sha256": "0f98aa99446d497a5173473f59171c2843ee12cf0df6529a619acafeaa7d0e48",
+      "frames": 428488,
+      "lufs": -18.3,
+      "trim": {
+        "start_sample": 4838828,
+        "end_sample": 5443510
+      },
+      "source": {
+        "name": "03 Maya (Game Version).mp3",
+        "product": "killer-cuts",
+        "bytes": 2677234,
+        "sha256": "27a65cca8b92456146a2bb2471b1faba701fcf9737ef6e70ab3dcf937b122e2a",
+        "album_track": "Maya (Game Version)"
+      }
+    },
+    {
+      "file": "audio/ki2-maya-end.wav",
+      "bytes": 241718,
+      "sha256": "98c7460c5a1a9ae2bdb3738853c09b0a8c75a387969df5757a7ce043d2f9d2ed",
+      "pcm_sha256": "70c4bf4a29ea3ea55ef488a51b6187aa920007d24f20c6e90bd83b6211ace2ba",
+      "frames": 120717,
+      "lufs": -20.6,
+      "trim": {
+        "start_sample": 5443510,
+        "end_sample": 5613866
+      },
+      "source": {
+        "name": "03 Maya (Game Version).mp3",
+        "product": "killer-cuts",
+        "bytes": 2677234,
+        "sha256": "27a65cca8b92456146a2bb2471b1faba701fcf9737ef6e70ab3dcf937b122e2a",
+        "album_track": "Maya (Game Version)"
+      }
+    },
+    {
+      "file": "audio/ki2-maya-main.wav",
+      "bytes": 2880142,
+      "sha256": "5f3056ffeb0e89efe267a3c4202902add9cf727cd06f20ff48ada8fc9eb9db93",
+      "pcm_sha256": "167b51594147a49b99e856e36f19211d8da9d250bfd1e89ac0f9918df58be88f",
+      "frames": 1439929,
+      "lufs": -19.8,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2032028
+      },
+      "source": {
+        "name": "03 Maya (Game Version).mp3",
+        "product": "killer-cuts",
+        "bytes": 2677234,
+        "sha256": "27a65cca8b92456146a2bb2471b1faba701fcf9737ef6e70ab3dcf937b122e2a",
+        "album_track": "Maya (Game Version)"
+      }
+    },
+    {
+      "file": "audio/ki2-orchid-danger.wav",
+      "bytes": 827716,
+      "sha256": "a83d702e334bf2f62cb5b988324fc1bba08edc05484c018c2870a69f0bd6e999",
+      "pcm_sha256": "a94e850ef1de53006c26244036a21956b5aacd16237e20411761c5f7904fb00f",
+      "frames": 413722,
+      "lufs": -17.2,
+      "trim": {
+        "start_sample": 5962320,
+        "end_sample": 6546164
+      },
+      "source": {
+        "name": "11 Orchid.mp3",
+        "product": "killer-cuts",
+        "bytes": 3103789,
+        "sha256": "ba5fda6ba2212041d8a0f43d8247de63a93a09617e80f324d17759398122baff",
+        "album_track": "Orchid"
+      }
+    },
+    {
+      "file": "audio/ki2-orchid-end.wav",
+      "bytes": 167154,
+      "sha256": "6327ecd6e66d200573c2040e1cb6383ffdde6c6c07479d2b982cfc7ba3a69f75",
+      "pcm_sha256": "cd64675e29c64f7c17b50a569608758046f89f35c4e471609c1f191d8bec880f",
+      "frames": 83441,
+      "lufs": -16.5,
+      "trim": {
+        "start_sample": 6546164,
+        "end_sample": 6663915
+      },
+      "source": {
+        "name": "11 Orchid.mp3",
+        "product": "killer-cuts",
+        "bytes": 3103789,
+        "sha256": "ba5fda6ba2212041d8a0f43d8247de63a93a09617e80f324d17759398122baff",
+        "album_track": "Orchid"
+      }
+    },
+    {
+      "file": "audio/ki2-orchid-main.wav",
+      "bytes": 3128378,
+      "sha256": "f5931a4f01b5bfd1f324fc366b4fc20117b9d06ccece4c298e81617b62033ae3",
+      "pcm_sha256": "0bb8cd244de0c80e21e91faad055c9ab47e1ff300c4e603c863a1616e1c6381a",
+      "frames": 1564053,
+      "lufs": -17.8,
+      "trim": {
+        "start_sample": 854040,
+        "end_sample": 3061232
+      },
+      "source": {
+        "name": "11 Orchid.mp3",
+        "product": "killer-cuts",
+        "bytes": 3103789,
+        "sha256": "ba5fda6ba2212041d8a0f43d8247de63a93a09617e80f324d17759398122baff",
+        "album_track": "Orchid"
+      }
+    },
+    {
+      "file": "audio/ki2-sabrewulf-danger.wav",
+      "bytes": 1091108,
+      "sha256": "cf98b773932ac5f73de277366b7e04fd628b4439bff186401cf416a109ffae8f",
+      "pcm_sha256": "43968b512890ff4310caa1619c32eaaeabbd3659c85134b0be504b13ab7aab1a",
+      "frames": 545417,
+      "lufs": -18.4,
+      "trim": {
+        "start_sample": 3848828,
+        "end_sample": 4618520
+      },
+      "source": {
+        "name": "05 Sabrewulf.mp3",
+        "product": "killer-cuts",
+        "bytes": 2007831,
+        "sha256": "756411f0f38853f7bae5458ec5533167c5e2a4288acf5bd07448d42ef9f4f9b8",
+        "album_track": "Sabrewulf"
+      }
+    },
+    {
+      "file": "audio/ki2-sabrewulf-end.wav",
+      "bytes": 345078,
+      "sha256": "34711d91d02c7500321d66eb00bc92b9679712f35d37f1172e54c875b2ee9a49",
+      "pcm_sha256": "bc35edea308c07d40ee681648a473bf2f30ccbbad021f13ec9d95f69b8c54288",
+      "frames": 172402,
+      "lufs": -18.9,
+      "trim": {
+        "start_sample": 4618520,
+        "end_sample": 4861814
+      },
+      "source": {
+        "name": "05 Sabrewulf.mp3",
+        "product": "killer-cuts",
+        "bytes": 2007831,
+        "sha256": "756411f0f38853f7bae5458ec5533167c5e2a4288acf5bd07448d42ef9f4f9b8",
+        "album_track": "Sabrewulf"
+      }
+    },
+    {
+      "file": "audio/ki2-sabrewulf-main.wav",
+      "bytes": 2727138,
+      "sha256": "9898771c79f7cc9555bdd6fbce70ef73d18bf7b0d37395327d00b818e64fe15c",
+      "pcm_sha256": "de0816a3258715d5c720fdfb2748385e85982a68a51b86c8d0773e2ad03207e2",
+      "frames": 1363432,
+      "lufs": -17.4,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 1924075
+      },
+      "source": {
+        "name": "05 Sabrewulf.mp3",
+        "product": "killer-cuts",
+        "bytes": 2007831,
+        "sha256": "756411f0f38853f7bae5458ec5533167c5e2a4288acf5bd07448d42ef9f4f9b8",
+        "album_track": "Sabrewulf"
+      }
+    },
+    {
+      "file": "audio/ki2-spinal-danger.wav",
+      "bytes": 750334,
+      "sha256": "5fa7b2cde69730169cfc0ba4aa1585968808f2c6b36e423b918875e4c0586843",
+      "pcm_sha256": "72609211f8201322968303dcec7281172d5681662825d83ad61bf21329c353b4",
+      "frames": 375031,
+      "lufs": -18.6,
+      "trim": {
+        "start_sample": 6846613,
+        "end_sample": 7375857
+      },
+      "source": {
+        "name": "14 Spinal.mp3",
+        "product": "killer-cuts",
+        "bytes": 3497689,
+        "sha256": "8f62c3c3e857d8424ad88310960624cbcf0b689a944caaeb51f90005404ac9d7",
+        "album_track": "Spinal"
+      }
+    },
+    {
+      "file": "audio/ki2-spinal-end.wav",
+      "bytes": 371184,
+      "sha256": "10f5d25056d1576653d9642941fc3d089ab1af19a13b01dd155a52952a2d6014",
+      "pcm_sha256": "99ba35ca5b662fa6b1b851debeb14f710d82241d0646f3539baa4da93c7e8045",
+      "frames": 185456,
+      "lufs": -21.4,
+      "trim": {
+        "start_sample": 7375857,
+        "end_sample": 7637572
+      },
+      "source": {
+        "name": "14 Spinal.mp3",
+        "product": "killer-cuts",
+        "bytes": 3497689,
+        "sha256": "8f62c3c3e857d8424ad88310960624cbcf0b689a944caaeb51f90005404ac9d7",
+        "album_track": "Spinal"
+      }
+    },
+    {
+      "file": "audio/ki2-spinal-main.wav",
+      "bytes": 3466072,
+      "sha256": "b3df30d91b5446c6ec6ee8b510e0116363a03e4d8a6d35b454305af6702d0c46",
+      "pcm_sha256": "d0e88a25ee3e749ecb264184fcc3b9a33a88c0a176bb9c0f279183aa4d9a0b84",
+      "frames": 1732900,
+      "lufs": -18.1,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2445468
+      },
+      "source": {
+        "name": "14 Spinal.mp3",
+        "product": "killer-cuts",
+        "bytes": 3497689,
+        "sha256": "8f62c3c3e857d8424ad88310960624cbcf0b689a944caaeb51f90005404ac9d7",
+        "album_track": "Spinal"
+      }
+    },
+    {
+      "file": "audio/ki2-tusk-danger.wav",
+      "bytes": 800220,
+      "sha256": "09e15f71c51af6efa9a60c7f267d74547f281543781944a8ca3d1dd88981d207",
+      "pcm_sha256": "10c86e139dc3c246002e7a1a3cce93eb3a694952287ad9a43b72bd1a5c11c05e",
+      "frames": 399975,
+      "lufs": -15.3,
+      "trim": {
+        "start_sample": 4251769,
+        "end_sample": 4816213
+      },
+      "source": {
+        "name": "09 Tusk.mp3",
+        "product": "killer-cuts",
+        "bytes": 2189169,
+        "sha256": "1870e21cfde4a82e24dcd70b0af0eb0fb480a4b4ae12f1e3c8a5aa57fc5cbbdd",
+        "album_track": "Tusk"
+      }
+    },
+    {
+      "file": "audio/ki2-tusk-end.wav",
+      "bytes": 454908,
+      "sha256": "f1cb1ffff734ac632ef1c0854046659fbd309f8899597effe6a1ada7df033510",
+      "pcm_sha256": "7a37a6631321a1528811253e97304222bc78d72675c74f85a6af466a1afe2c5b",
+      "frames": 227319,
+      "lufs": -17.8,
+      "trim": {
+        "start_sample": 4816213,
+        "end_sample": 5137005
+      },
+      "source": {
+        "name": "09 Tusk.mp3",
+        "product": "killer-cuts",
+        "bytes": 2189169,
+        "sha256": "1870e21cfde4a82e24dcd70b0af0eb0fb480a4b4ae12f1e3c8a5aa57fc5cbbdd",
+        "album_track": "Tusk"
+      }
+    },
+    {
+      "file": "audio/ki2-tusk-main.wav",
+      "bytes": 3337534,
+      "sha256": "142d37f6bcf3dbfb5244a624b728f44d78d162883bb64c5e914e6bf79a988f65",
+      "pcm_sha256": "bb3fbfe359ca4c88124228b304eeeecb3576f4ba053686c3217b22aba167cd8f",
+      "frames": 1668632,
+      "lufs": -18.0,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 2354773
+      },
+      "source": {
+        "name": "09 Tusk.mp3",
+        "product": "killer-cuts",
+        "bytes": 2189169,
+        "sha256": "1870e21cfde4a82e24dcd70b0af0eb0fb480a4b4ae12f1e3c8a5aa57fc5cbbdd",
+        "album_track": "Tusk"
+      }
+    },
+    {
+      "file": "audio/orchid-danger.wav",
+      "bytes": 594186,
+      "sha256": "46a425993b0232c5dac0785b2f01d68e1cadf5095853b747688214a5fea81f35",
+      "pcm_sha256": "cda4ca70fb0bbf58c7c6aaa103da8e28b4ca42a611cceed00964c67474c7c08d",
+      "frames": 296945,
+      "lufs": -12.6,
+      "trim": {
+        "start_sample": 4830714,
+        "end_sample": 5249763
+      },
+      "source": {
+        "name": "21 Freeze (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 4647115,
+        "sha256": "3f6d28f0fa972f90aa47f73e1995d6826aea1959fddbfaedf1738017119d69f8",
+        "album_track": "Freeze (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/orchid-end.wav",
+      "bytes": 438868,
+      "sha256": "e31b7a61b74f446f4bf3868b3b3fedfa3380f22bed3419786ff1836a21aaceb2",
+      "pcm_sha256": "393dc9079bea23a566ccd60e353d7f0571ad65bc9ff97ff2ba08571e2de79180",
+      "frames": 219286,
+      "lufs": -14.4,
+      "trim": {
+        "start_sample": 5443704,
+        "end_sample": 5753160
+      },
+      "source": {
+        "name": "21 Freeze (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 4647115,
+        "sha256": "3f6d28f0fa972f90aa47f73e1995d6826aea1959fddbfaedf1738017119d69f8",
+        "album_track": "Freeze (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/orchid-main.wav",
+      "bytes": 6846546,
+      "sha256": "c0d0c863566ce76943414fd7ce26b4302082779c28bd4f9cb1c79cdebb652da8",
+      "pcm_sha256": "4ec679b505adf65e8a1a011bbd85843e395e79cb7a74e4834a62c0d9c2dbac4f",
+      "frames": 3423125,
+      "lufs": -13.2,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 4830714
+      },
+      "source": {
+        "name": "21 Freeze (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 4647115,
+        "sha256": "3f6d28f0fa972f90aa47f73e1995d6826aea1959fddbfaedf1738017119d69f8",
+        "album_track": "Freeze (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/orchid-rave-danger.wav",
+      "bytes": 3152398,
+      "sha256": "a2ff7043270f215b4cee8d56ac8a792ec16720af49a8f3d6b2db46d781486dad",
+      "pcm_sha256": "f12e7292e0867438be9733a3cdc013bb2a0e0af194a7cdd478baffd04e7d13a7",
+      "frames": 1576077,
+      "lufs": -11.7,
+      "trim": {
+        "start_sample": 5464034,
+        "end_sample": 7688194
+      },
+      "source": {
+        "name": "3-17 K.I. Feeling [Orchid] (Rave Version).mp3",
+        "product": "complete-soundtrack",
+        "bytes": 9034760,
+        "sha256": "5ef2ac7b148887171b878c205dfd0ba38d379ba92290008ba6c70d65e3e7d4b9",
+        "album_track": "K.I. Feeling [Orchid] (Rave Version)"
+      }
+    },
+    {
+      "file": "audio/orchid-rave-end.wav",
+      "bytes": 420330,
+      "sha256": "75a871dc171fac5e29a9fb73a1e54ef21b12ce291a2e27449f7dcb5a8027d55a",
+      "pcm_sha256": "05bd24884affe51bdeebbdad15a17c5153d377dad31dc67f23895233365b99d9",
+      "frames": 210043,
+      "lufs": -10.9,
+      "trim": {
+        "start_sample": 11763587,
+        "end_sample": 12060000
+      },
+      "source": {
+        "name": "3-17 K.I. Feeling [Orchid] (Rave Version).mp3",
+        "product": "complete-soundtrack",
+        "bytes": 9034760,
+        "sha256": "5ef2ac7b148887171b878c205dfd0ba38d379ba92290008ba6c70d65e3e7d4b9",
+        "album_track": "K.I. Feeling [Orchid] (Rave Version)"
+      }
+    },
+    {
+      "file": "audio/orchid-rave-main.wav",
+      "bytes": 4630214,
+      "sha256": "080d0c843d551fb0426b7d0d3037a2a802d0bcce2f10c132adfb04bdaecafd89",
+      "pcm_sha256": "97d713a1fb80a8a9bb87939c820f81db5bc1f9b41434cb981858cbad306ccd74",
+      "frames": 2314985,
+      "lufs": -9.9,
+      "trim": {
+        "start_sample": 1963288,
+        "end_sample": 5230195
+      },
+      "source": {
+        "name": "3-17 K.I. Feeling [Orchid] (Rave Version).mp3",
+        "product": "complete-soundtrack",
+        "bytes": 9034760,
+        "sha256": "5ef2ac7b148887171b878c205dfd0ba38d379ba92290008ba6c70d65e3e7d4b9",
+        "album_track": "K.I. Feeling [Orchid] (Rave Version)"
+      }
+    },
+    {
+      "file": "audio/riptor-danger.wav",
+      "bytes": 750214,
+      "sha256": "50849fed7260f2b680a796b5592f2072b61bdc3628a3eecd57d3258fec70ca37",
+      "pcm_sha256": "d03f822a9a7fa29f3604ccc2b8116790a3b5e76880d16f2dc3d1c9b714b9dec9",
+      "frames": 375000,
+      "lufs": -12.7,
+      "trim": {
+        "start_sample": 4931703,
+        "end_sample": 5460903
+      },
+      "source": {
+        "name": "4-14. Robin Beanland - Rumble.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 4958186,
+        "sha256": "e243d1d9ac6db4a005ea8bb42fb9e73af5444e28426e8d2fdb264863fdd5157d",
+        "album_track": "Rumble"
+      }
+    },
+    {
+      "file": "audio/riptor-end.wav",
+      "bytes": 447502,
+      "sha256": "4283f2c1b8a3970dc906f3ff5c2fb133208ac4f04e83864a2d10419ce34c826c",
+      "pcm_sha256": "250d02d83b386e7ef4d6533a5bede4da5f9b4e4f1140c7361cc5e32e137820af",
+      "frames": 223644,
+      "lufs": -16.4,
+      "trim": {
+        "start_sample": 5460903,
+        "end_sample": null
+      },
+      "source": {
+        "name": "4-14. Robin Beanland - Rumble.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 4958186,
+        "sha256": "e243d1d9ac6db4a005ea8bb42fb9e73af5444e28426e8d2fdb264863fdd5157d",
+        "album_track": "Rumble"
+      }
+    },
+    {
+      "file": "audio/riptor-main.wav",
+      "bytes": 6989590,
+      "sha256": "d9024caf9d9804ea7de8707865e0738d46cae58dd270aee5fdad0bdb37313a7a",
+      "pcm_sha256": "d8927354107801e7695a9be831a8ac540f29558c675befd2b9fc1c867a99b05d",
+      "frames": 3494688,
+      "lufs": -13.6,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 4931703
+      },
+      "source": {
+        "name": "4-14. Robin Beanland - Rumble.mp3",
+        "product": "complete-soundtrack",
+        "bytes": 4958186,
+        "sha256": "e243d1d9ac6db4a005ea8bb42fb9e73af5444e28426e8d2fdb264863fdd5157d",
+        "album_track": "Rumble"
+      }
+    },
+    {
+      "file": "audio/sabrewulf-danger.wav",
+      "bytes": 782436,
+      "sha256": "caff6946f822232dd41a87d15a20803375eda70f0666d296cfe186497dfa5107",
+      "pcm_sha256": "24025c08751e70e39cd0f34e9e889224471d34db5f66927136a9dc1fbd5b5ad8",
+      "frames": 391067,
+      "lufs": -12.9,
+      "trim": {
+        "start_sample": 3463549,
+        "end_sample": 4015423
+      },
+      "source": {
+        "name": "23 Tooth & Claw (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 6115405,
+        "sha256": "edae8f8546d7e9f16d90094dcc4ac494f7239d1c5fc6548b2df2d3b4e823cc0a",
+        "album_track": "Tooth & Claw (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/sabrewulf-end.wav",
+      "bytes": 224442,
+      "sha256": "44c67d8a9b53bbfddab7372a6f125e895e6511228423bfcab058261325be85ef",
+      "pcm_sha256": "1c935d1e264a8d8cded6493a22183754e68000b34cf3fe8ac3bbd72292085396",
+      "frames": 112070,
+      "lufs": -12.2,
+      "trim": {
+        "start_sample": 4013583,
+        "end_sample": 4171736
+      },
+      "source": {
+        "name": "23 Tooth & Claw (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 6115405,
+        "sha256": "edae8f8546d7e9f16d90094dcc4ac494f7239d1c5fc6548b2df2d3b4e823cc0a",
+        "album_track": "Tooth & Claw (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/sabrewulf-main.wav",
+      "bytes": 5557820,
+      "sha256": "eb8e1fde536c1c4f52eb7225dd5fd867a8a15136317364d504c06f375253d9c8",
+      "pcm_sha256": "ffaf76167456ed47d45c90b80a299232459817c271c6630db629cca241bfa799",
+      "frames": 2778759,
+      "lufs": -14.7,
+      "trim": {
+        "start_sample": 4358086,
+        "end_sample": null
+      },
+      "source": {
+        "name": "23 Tooth & Claw (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 6115405,
+        "sha256": "edae8f8546d7e9f16d90094dcc4ac494f7239d1c5fc6548b2df2d3b4e823cc0a",
+        "album_track": "Tooth & Claw (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/selection.wav",
+      "bytes": 4243060,
+      "sha256": "ba2a908ff5402c20db77047392c3b63dc6b3771e41fa2254c8fece2890edbd30",
+      "pcm_sha256": "6f811d508aeace4fb2af1513693717080239bf0bc119cbf2210fc22e9858df4d",
+      "frames": 2121408,
+      "lufs": -14.6,
+      "source": {
+        "name": "5-17. Robin Beanland - Character Select (Alternate Version).mp3",
+        "product": "complete-soundtrack",
+        "bytes": 1606673,
+        "sha256": "7d3f24065503abfb2df3de175f78b063e100be277395d4b5a11d269e9410d59d",
+        "album_track": "Character Select (Alternate Version)"
+      }
+    },
+    {
+      "file": "audio/spinal-danger.wav",
+      "bytes": 745634,
+      "sha256": "29bf030e5b4afde20ce83786d2ce2b590070a3634f6ff9216f5f98279c2bf23c",
+      "pcm_sha256": "8025518a69c14b5e3e052a72de8afde85395d460c70406c183a9ffe507100b9f",
+      "frames": 372667,
+      "lufs": -12.3,
+      "trim": {
+        "start_sample": 6984420,
+        "end_sample": 7510328
+      },
+      "source": {
+        "name": "24 Ya Ha Haa (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 6783143,
+        "sha256": "a8cce968d957d74887203b0c1ad56e67201fe871c3fa5fecc04be6ffbce430e3",
+        "album_track": "Ya Ha Haa (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/spinal-end.wav",
+      "bytes": 540638,
+      "sha256": "e9c1bbc2b1c13efa38eaa36bc60e2cfac7a5ec37cff9661274036abcecb9b849",
+      "pcm_sha256": "2e5614703c09b760aaf4bd2ae9cd77424b0b5abb0f17b08b35a2e628ca9f0f8f",
+      "frames": 270169,
+      "lufs": -13.1,
+      "trim": {
+        "start_sample": 7510328,
+        "end_sample": 7891590
+      },
+      "source": {
+        "name": "24 Ya Ha Haa (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 6783143,
+        "sha256": "a8cce968d957d74887203b0c1ad56e67201fe871c3fa5fecc04be6ffbce430e3",
+        "album_track": "Ya Ha Haa (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/spinal-main.wav",
+      "bytes": 9898854,
+      "sha256": "cf43a032dd27097176172ad32b1166a41295bff3fb5fee5c5a1082a49700bcf9",
+      "pcm_sha256": "1968b60d6c9b0fea9391c8f90292644a7be90e7f2713577c1ad0e435b3f36886",
+      "frames": 4949277,
+      "lufs": -14.1,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 6984420
+      },
+      "source": {
+        "name": "24 Ya Ha Haa (Original Arcade Soundtrack).mp3",
+        "product": "season-one-arcade",
+        "bytes": 6783143,
+        "sha256": "a8cce968d957d74887203b0c1ad56e67201fe871c3fa5fecc04be6ffbce430e3",
+        "album_track": "Ya Ha Haa (Original Arcade Soundtrack)"
+      }
+    },
+    {
+      "file": "audio/temple-danger.wav",
+      "bytes": 924004,
+      "sha256": "d23bd85fba02082b492baf93b6a1d38a89ca731060e51542e8b349400f3d1d25",
+      "pcm_sha256": "c82ea88450ba9a71067144a078474f3ed800e05a58d343b3f74cf4792da68e17",
+      "frames": 461875,
+      "lufs": -12.1,
+      "trim": {
+        "start_sample": 3881682,
+        "end_sample": 4533480
+      },
+      "source": {
+        "name": "01 Jago - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3868160,
+        "sha256": "2a838d04768639b9df90e4192ec2e3d40616b5133b557d96be9c49067acfbc45",
+        "album_track": "Jago - Game Version"
+      }
+    },
+    {
+      "file": "audio/temple-end.wav",
+      "bytes": 244708,
+      "sha256": "817a63908adc66fb1e8fe2da268d564669b72baaec628eb0686f35863c42cde3",
+      "pcm_sha256": "fe65611158b3119777913d61d67fabdb95b013aa23a76a38dcca537fab05ab5d",
+      "frames": 122227,
+      "lufs": -14.3,
+      "trim": {
+        "start_sample": 4533480,
+        "end_sample": null
+      },
+      "source": {
+        "name": "01 Jago - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3868160,
+        "sha256": "2a838d04768639b9df90e4192ec2e3d40616b5133b557d96be9c49067acfbc45",
+        "album_track": "Jago - Game Version"
+      }
+    },
+    {
+      "file": "audio/temple-main.wav",
+      "bytes": 5501504,
+      "sha256": "dbdc7c352b9a593f633c36e7fa813e10c8bb9f25775076213c1cd1caf37888e7",
+      "pcm_sha256": "fb6e71e105e0d7aa5f97e1cf11104dde73695d3c82da955059a09ee26e86952b",
+      "frames": 2750625,
+      "lufs": -13.3,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 3881682
+      },
+      "source": {
+        "name": "01 Jago - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3868160,
+        "sha256": "2a838d04768639b9df90e4192ec2e3d40616b5133b557d96be9c49067acfbc45",
+        "album_track": "Jago - Game Version"
+      }
+    },
+    {
+      "file": "audio/thunder-danger.wav",
+      "bytes": 999508,
+      "sha256": "65915208da1a2da2159c5bb5f12acbc4adeb5eb35ff210ccd2cc392b9558807a",
+      "pcm_sha256": "17389d00d2ac84a797c5e54670f4d8d393d4207736fdbed6fe5fe3cc0b7ad030",
+      "frames": 499625,
+      "lufs": -12.6,
+      "trim": {
+        "start_sample": 4055083,
+        "end_sample": 4760154
+      },
+      "source": {
+        "name": "03 Thunder - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3854750,
+        "sha256": "29b326fe86204b23e6e20e8afef979cbdc150ab20bc820e7d782b9aa03e8af54",
+        "album_track": "Thunder - Game Version"
+      }
+    },
+    {
+      "file": "audio/thunder-end.wav",
+      "bytes": 241830,
+      "sha256": "ca7dc91ea78e97921b585b4498fc044d1945bbbad685ab08648cdcf01ab80e58",
+      "pcm_sha256": "7fcc4b4bbd3b1ba2b3d1f9f074d8590eca607bf210a723dd65c163a77d669385",
+      "frames": 120786,
+      "lufs": -15.8,
+      "trim": {
+        "start_sample": 4760154,
+        "end_sample": null
+      },
+      "source": {
+        "name": "03 Thunder - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3854750,
+        "sha256": "29b326fe86204b23e6e20e8afef979cbdc150ab20bc820e7d782b9aa03e8af54",
+        "album_track": "Thunder - Game Version"
+      }
+    },
+    {
+      "file": "audio/thunder-main.wav",
+      "bytes": 5747258,
+      "sha256": "713e1768ee7a4a827f98cc460c33ff1b50886f22c43233a6e79029e806155453",
+      "pcm_sha256": "ab701186e83a5e6f0d138383c7352c32ea328b1dd2de2e53fcd12a9ff420a218",
+      "frames": 2873500,
+      "lufs": -12.9,
+      "trim": {
+        "start_sample": 0,
+        "end_sample": 4055083
+      },
+      "source": {
+        "name": "03 Thunder - Game Version.mp3",
+        "product": "remastered-remixed-rare",
+        "bytes": 3854750,
+        "sha256": "29b326fe86204b23e6e20e8afef979cbdc150ab20bc820e7d782b9aa03e8af54",
+        "album_track": "Thunder - Game Version"
+      }
+    }
+  ]
+}

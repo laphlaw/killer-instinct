@@ -1,0 +1,147 @@
+Run headless and quit after a time limit
+
+  --headless
+      Implies kiosk mode and no file prompt, and keeps reading input when
+      the window loses focus.
+  --run-for-ms n, --run-for-frames n
+      Stop after n ms from boot (the frame limit is parsed but no frame
+      counter feeds it yet, so only --run-for-ms takes effect).
+  --quit-when-done
+      Exit once the limit is reached; with --headless or kiosk mode Ares
+      flushes stdout and stderr and exits immediately. Without it Ares
+      pauses.
+
+Depends on 0001.
+
+diff --git a/desktop-ui/desktop-ui.cpp b/desktop-ui/desktop-ui.cpp
+index 8930d1951..b9cae5658 100644
+--- a/desktop-ui/desktop-ui.cpp
++++ b/desktop-ui/desktop-ui.cpp
+@@ -100,6 +100,20 @@ auto nall::main(Arguments arguments) -> void {
+   if(string screenshotCommandFile; arguments.take("--screenshot-command-file", screenshotCommandFile)) {
+     program.screenshotCommandFile = screenshotCommandFile;
+   }
++  if(arguments.take("--headless")) {
++    program.headless = true;
++    program.kiosk = true;
++    program.noFilePrompt = true;
++  }
++  if(arguments.take("--quit-when-done")) {
++    program.quitWhenDone = true;
++  }
++  if(string runForMs; arguments.take("--run-for-ms", runForMs)) {
++    program.runForMs = runForMs.natural();
++  }
++  if(string runForFrames; arguments.take("--run-for-frames", runForFrames)) {
++    program.runForFrames = runForFrames.natural();
++  }
+   if(string traceOnLaunch; arguments.take("--trace-on-launch", traceOnLaunch)) {
+     program.traceOnLaunchFilter = traceOnLaunch;
+   }
+@@ -205,6 +219,10 @@ auto nall::main(Arguments arguments) -> void {
+     print("  --settings-file path  Specify a settings file override (settings.bml)\n");
+     print("  --save-state slot     Specify a save state slot to load (1-9)\n");
+     print("  --screenshot-command-file path  Poll this file for runtime screenshot commands\n");
++    print("  --headless            Run in automation mode without opening tool/settings windows\n");
++    print("  --run-for-ms n        Exit after n milliseconds from boot start\n");
++    print("  --run-for-frames n    Exit after n rendered frames from boot start\n");
++    print("  --quit-when-done      Quit automatically once run-for limit is reached\n");
+     print("  --trace-on-launch filter        Enable file+terminal tracing at launch for matching channels\n");
+     print("  --trace-file-on-launch filter   Enable file tracing at launch for matching channels\n");
+     print("  --trace-terminal-on-launch filter  Enable terminal tracing at launch for matching channels\n");
+diff --git a/desktop-ui/program/program.cpp b/desktop-ui/program/program.cpp
+index b44797e12..2850572b1 100644
+--- a/desktop-ui/program/program.cpp
++++ b/desktop-ui/program/program.cpp
+@@ -1,6 +1,8 @@
+ #include "../desktop-ui.hpp"
+ #include <fstream>
+ #include <algorithm>
++#include <cstdlib>
++#include <cstdio>
+ #include "platform.cpp"
+ #include "load.cpp"
+ #include "states.cpp"
+@@ -214,6 +216,9 @@ auto Program::processStartupCommands() -> void {
+ 
+ auto Program::create() -> void {
+   ares::platform = this;
++  if(headless) {
++    settings.input.defocus = "Allow";
++  }
+ 
+   videoDriverUpdate();
+   audioDriverUpdate();
+@@ -237,6 +242,8 @@ auto Program::create() -> void {
+         if(emulator->name == startSystem) {
+           if(load(emulator, gameToLoad)) {
+             bootEpochMs = chrono::millisecond();
++            renderedFrames = 0;
++            batchDone = false;
+             startupCommands.clear();
+             screenshotCaptureIndex = 0;
+             applyLaunchTracerConfiguration();
+@@ -264,6 +271,8 @@ auto Program::create() -> void {
+     if(auto emulator = identify(gameToLoad)) {
+       if(load(emulator, gameToLoad)) {
+         bootEpochMs = chrono::millisecond();
++        renderedFrames = 0;
++        batchDone = false;
+         startupCommands.clear();
+         screenshotCaptureIndex = 0;
+         applyLaunchTracerConfiguration();
+@@ -372,6 +381,30 @@ auto Program::main() -> void {
+   inputManager.poll();
+   inputManager.pollHotkeys();
+   processStartupCommands();
++  if(emulator && !batchDone && (runForMs || runForFrames)) {
++    bool done = false;
++    if(runForMs && bootEpochMs) {
++      done = (chrono::millisecond() - bootEpochMs) >= runForMs;
++    }
++    if(runForFrames && renderedFrames >= runForFrames) {
++      done = true;
++    }
++    if(done) {
++      batchDone = true;
++      if(traceLogger.fp) traceLogger.fp.close();
++      if(quitWhenDone) {
++        if(headless || kiosk) {
++          std::fflush(stdout);
++          std::fflush(stderr);
++          std::_Exit(0);
++        }
++        pendingKioskExit = true;
++        return;
++      }
++      pause(true);
++    }
++  }
++
+   if(screenshotCommandFile && inode::exists(screenshotCommandFile)) {
+     std::ifstream ifs((const char*)screenshotCommandFile, std::ios::binary);
+     std::string commandStd;
+diff --git a/desktop-ui/program/program.hpp b/desktop-ui/program/program.hpp
+index 84714c594..399afa59d 100644
+--- a/desktop-ui/program/program.hpp
++++ b/desktop-ui/program/program.hpp
+@@ -82,6 +82,11 @@ struct Program : ares::Platform {
+   bool runAhead = false;
+   bool requestFrameAdvance = false;
+   bool requestScreenshot = false;
++  bool headless = false;
++  bool quitWhenDone = false;
++  u64 runForMs = 0;
++  u64 runForFrames = 0;
++  bool batchDone = false;
+   string screenshotRequestPath;
+   string screenshotCommandFile;
+   string traceOnLaunchFilter;
+@@ -102,6 +107,7 @@ struct Program : ares::Platform {
+   };
+   std::vector<ScheduledCommand> startupCommands;
+   u64 bootEpochMs = 0;
++  u64 renderedFrames = 0;
+   u32 screenshotCaptureIndex = 0;
+   std::mutex injectMutex;
+   std::unordered_map<std::string, u64> injectButtonUntilMs;

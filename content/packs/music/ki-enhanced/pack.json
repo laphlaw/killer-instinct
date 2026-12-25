@@ -1,0 +1,845 @@
+{
+  "schema_version": 1,
+  "id": "ki-enhanced",
+  "kind": "music",
+  "version": "1.24.0",
+  "name": "KI Enhanced",
+  "tracks": {
+    "music.selection": {
+      "file": "audio/selection.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2121408
+      },
+      "gain_db": -14.0
+    },
+    "music.stage.temple.slot0": {
+      "file": "audio/temple-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2750625
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.statue.slot0": {
+      "file": "audio/temple-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2750625
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.temple.slot1": {
+      "file": "audio/temple-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 461875
+      },
+      "gain_db": -16.5
+    },
+    "music.stage.temple.slot2": {
+      "file": "audio/temple-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 461875
+      },
+      "gain_db": -16.5
+    },
+    "music.stage.statue.slot1": {
+      "file": "audio/temple-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 461875
+      },
+      "gain_db": -16.5
+    },
+    "music.stage.statue.slot2": {
+      "file": "audio/temple-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 461875
+      },
+      "gain_db": -16.5
+    },
+    "music.stage.temple.slot3": {
+      "file": "audio/temple-end.wav",
+      "loop": null,
+      "gain_db": -14.25
+    },
+    "music.stage.statue.slot3": {
+      "file": "audio/temple-end.wav",
+      "loop": null,
+      "gain_db": -14.25
+    },
+    "music.stage.glacius.slot0": {
+      "file": "audio/glacius-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2552500
+      },
+      "gain_db": -15.75
+    },
+    "music.stage.glacius.slot1": {
+      "file": "audio/glacius-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2552500
+      },
+      "gain_db": -15.75
+    },
+    "music.stage.glacius.slot2": {
+      "file": "audio/glacius-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2552500
+      },
+      "gain_db": -15.75
+    },
+    "music.stage.glacius.slot3": {
+      "file": "audio/glacius-end.wav",
+      "loop": null,
+      "gain_db": -10.5
+    },
+    "music.credits": {
+      "file": "audio/credits.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 8591003
+      },
+      "gain_db": -16.0
+    },
+    "music.stage.lava.slot0": {
+      "file": "audio/eyedol-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2760938
+      },
+      "gain_db": -14.5
+    },
+    "music.stage.reactor.slot0": {
+      "file": "audio/eyedol-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2760938
+      },
+      "gain_db": -14.5
+    },
+    "music.stage.lava.slot1": {
+      "file": "audio/eyedol-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 601250
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.lava.slot2": {
+      "file": "audio/eyedol-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 601250
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.reactor.slot1": {
+      "file": "audio/eyedol-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 601250
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.reactor.slot2": {
+      "file": "audio/eyedol-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 601250
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.lava.slot3": {
+      "file": "audio/eyedol-end.wav",
+      "loop": null,
+      "gain_db": -14.5
+    },
+    "music.stage.reactor.slot3": {
+      "file": "audio/eyedol-end.wav",
+      "loop": null,
+      "gain_db": -14.5
+    },
+    "music.stage.catwalk.slot0": {
+      "file": "audio/fulgore-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2468750
+      },
+      "gain_db": -15.75
+    },
+    "music.stage.catwalk.slot1": {
+      "file": "audio/fulgore-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 281250
+      },
+      "gain_db": -17.0
+    },
+    "music.stage.catwalk.slot2": {
+      "file": "audio/fulgore-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 281250
+      },
+      "gain_db": -17.0
+    },
+    "music.stage.catwalk.slot3": {
+      "file": "audio/fulgore-end.wav",
+      "loop": null,
+      "gain_db": -8.0
+    },
+    "music.stage.stage8.slot0": {
+      "file": "audio/cinder-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2749361
+      },
+      "gain_db": -14.5
+    },
+    "music.stage.stage8.slot1": {
+      "file": "audio/cinder-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 450702
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.stage8.slot2": {
+      "file": "audio/cinder-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 450702
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.stage8.slot3": {
+      "file": "audio/cinder-end.wav",
+      "loop": null,
+      "gain_db": -12.5
+    },
+    "music.stage.canyon.slot0": {
+      "file": "audio/thunder-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2873500
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.canyon.slot1": {
+      "file": "audio/thunder-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 499625
+      },
+      "gain_db": -16.0
+    },
+    "music.stage.canyon.slot2": {
+      "file": "audio/thunder-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 499625
+      },
+      "gain_db": -16.0
+    },
+    "music.stage.canyon.slot3": {
+      "file": "audio/thunder-end.wav",
+      "loop": null,
+      "gain_db": -12.75
+    },
+    "music.stage.factory.slot0": {
+      "file": "audio/riptor-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 3494688
+      },
+      "gain_db": -15.0
+    },
+    "music.stage.factory.slot1": {
+      "file": "audio/riptor-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 375000
+      },
+      "gain_db": -15.75
+    },
+    "music.stage.factory.slot2": {
+      "file": "audio/riptor-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 375000
+      },
+      "gain_db": -15.75
+    },
+    "music.stage.factory.slot3": {
+      "file": "audio/riptor-end.wav",
+      "loop": null,
+      "gain_db": -12.0
+    },
+    "music.stage.castle.slot0": {
+      "file": "audio/sabrewulf-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2778759
+      },
+      "gain_db": -13.75
+    },
+    "music.stage.castle.slot1": {
+      "file": "audio/sabrewulf-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 391067
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.castle.slot2": {
+      "file": "audio/sabrewulf-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 391067
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.castle.slot3": {
+      "file": "audio/sabrewulf-end.wav",
+      "loop": null,
+      "gain_db": -16.25
+    },
+    "music.stage.ruins.slot0": {
+      "file": "audio/sabrewulf-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2778759
+      },
+      "gain_db": -13.75
+    },
+    "music.stage.ruins.slot1": {
+      "file": "audio/sabrewulf-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 391067
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.ruins.slot2": {
+      "file": "audio/sabrewulf-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 391067
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.ruins.slot3": {
+      "file": "audio/sabrewulf-end.wav",
+      "loop": null,
+      "gain_db": -16.25
+    },
+    "music.stage.stage6.slot0": {
+      "file": "audio/spinal-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 4949277
+      },
+      "gain_db": -14.5
+    },
+    "music.stage.stage6.slot1": {
+      "file": "audio/spinal-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 372667
+      },
+      "gain_db": -16.25
+    },
+    "music.stage.stage6.slot2": {
+      "file": "audio/spinal-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 372667
+      },
+      "gain_db": -16.25
+    },
+    "music.stage.stage6.slot3": {
+      "file": "audio/spinal-end.wav",
+      "loop": null,
+      "gain_db": -15.5
+    },
+    "music.stage.street.slot0": {
+      "file": "audio/orchid-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 3423125
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.street.slot1": {
+      "file": "audio/orchid-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 296945
+      },
+      "gain_db": -16.0
+    },
+    "music.stage.street.slot2": {
+      "file": "audio/orchid-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 296945
+      },
+      "gain_db": -16.0
+    },
+    "music.stage.street.slot3": {
+      "file": "audio/orchid-end.wav",
+      "loop": null,
+      "gain_db": -14.0
+    },
+    "music.stage.gym.slot0": {
+      "file": "audio/combo-main.wav",
+      "loop": {
+        "start_frame": 129531,
+        "end_frame": 1524641
+      },
+      "gain_db": -15.5
+    },
+    "music.stage.gym.slot1": {
+      "file": "audio/combo-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 465094
+      },
+      "gain_db": -16.75
+    },
+    "music.stage.gym.slot2": {
+      "file": "audio/combo-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 465094
+      },
+      "gain_db": -16.75
+    },
+    "music.stage.gym.slot3": {
+      "file": "audio/combo-end.wav",
+      "loop": null,
+      "gain_db": -15.5
+    },
+    "music.stage.ki2-3.slot0": {
+      "file": "audio/ki2-glacius-main.wav",
+      "loop": {
+        "start_frame": 187438,
+        "end_frame": 1249840
+      },
+      "gain_db": -10.5
+    },
+    "music.stage.ki2-3.slot1": {
+      "file": "audio/ki2-glacius-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 499958
+      },
+      "gain_db": -11.25
+    },
+    "music.stage.ki2-3.slot2": {
+      "file": "audio/ki2-glacius-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 499958
+      },
+      "gain_db": -11.25
+    },
+    "music.stage.ki2-3.slot3": {
+      "file": "audio/ki2-glacius-end.wav",
+      "loop": null,
+      "gain_db": -9.0
+    },
+    "music.stage.ki2-11.slot0": {
+      "file": "audio/ki2-tusk-main.wav",
+      "loop": {
+        "start_frame": 68781,
+        "end_frame": 1668632
+      },
+      "gain_db": -10.5
+    },
+    "music.stage.ki2-11.slot1": {
+      "file": "audio/ki2-tusk-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 399975
+      },
+      "gain_db": -13.25
+    },
+    "music.stage.ki2-11.slot2": {
+      "file": "audio/ki2-tusk-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 399975
+      },
+      "gain_db": -13.25
+    },
+    "music.stage.ki2-11.slot3": {
+      "file": "audio/ki2-tusk-end.wav",
+      "loop": null,
+      "gain_db": -10.75
+    },
+    "music.stage.ki2-0.slot0": {
+      "file": "audio/ki2-sabrewulf-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 1363432
+      },
+      "gain_db": -11.0
+    },
+    "music.stage.ki2-0.slot1": {
+      "file": "audio/ki2-sabrewulf-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 545417
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-0.slot2": {
+      "file": "audio/ki2-sabrewulf-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 545417
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-0.slot3": {
+      "file": "audio/ki2-sabrewulf-end.wav",
+      "loop": null,
+      "gain_db": -9.5
+    },
+    "music.stage.ki2-5.slot0": {
+      "file": "audio/ki2-jago-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 1695386
+      },
+      "gain_db": -9.5
+    },
+    "music.stage.ki2-5.slot1": {
+      "file": "audio/ki2-jago-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 521670
+      },
+      "gain_db": -9.0
+    },
+    "music.stage.ki2-5.slot2": {
+      "file": "audio/ki2-jago-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 521670
+      },
+      "gain_db": -9.0
+    },
+    "music.stage.ki2-5.slot3": {
+      "file": "audio/ki2-jago-end.wav",
+      "loop": null,
+      "gain_db": -10.25
+    },
+    "music.stage.ki2-1.slot0": {
+      "file": "audio/ki2-maya-main.wav",
+      "loop": {
+        "start_frame": 47187,
+        "end_frame": 1439929
+      },
+      "gain_db": -8.75
+    },
+    "music.stage.ki2-1.slot1": {
+      "file": "audio/ki2-maya-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 428488
+      },
+      "gain_db": -10.25
+    },
+    "music.stage.ki2-1.slot2": {
+      "file": "audio/ki2-maya-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 428488
+      },
+      "gain_db": -10.25
+    },
+    "music.stage.ki2-1.slot3": {
+      "file": "audio/ki2-maya-end.wav",
+      "loop": null,
+      "gain_db": -8.0
+    },
+    "music.stage.ki2-4.slot0": {
+      "file": "audio/ki2-orchid-main.wav",
+      "loop": {
+        "start_frame": 115938,
+        "end_frame": 1564053
+      },
+      "gain_db": -10.75
+    },
+    "music.stage.ki2-4.slot1": {
+      "file": "audio/ki2-orchid-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 413722
+      },
+      "gain_db": -11.25
+    },
+    "music.stage.ki2-4.slot2": {
+      "file": "audio/ki2-orchid-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 413722
+      },
+      "gain_db": -11.25
+    },
+    "music.stage.ki2-4.slot3": {
+      "file": "audio/ki2-orchid-end.wav",
+      "loop": null,
+      "gain_db": -12.0
+    },
+    "music.stage.ki2-15.slot0": {
+      "file": "audio/ki2-fulgore-main.wav",
+      "loop": {
+        "start_frame": 52500,
+        "end_frame": 2103619
+      },
+      "gain_db": -11.0
+    },
+    "music.stage.ki2-15.slot1": {
+      "file": "audio/ki2-fulgore-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 512925
+      },
+      "gain_db": -13.5
+    },
+    "music.stage.ki2-15.slot2": {
+      "file": "audio/ki2-fulgore-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 512925
+      },
+      "gain_db": -13.5
+    },
+    "music.stage.ki2-15.slot3": {
+      "file": "audio/ki2-fulgore-end.wav",
+      "loop": null,
+      "gain_db": -10.75
+    },
+    "music.stage.ki2-12.slot0": {
+      "file": "audio/ki2-spinal-main.wav",
+      "loop": {
+        "start_frame": 139250,
+        "end_frame": 1732900
+      },
+      "gain_db": -10.5
+    },
+    "music.stage.ki2-12.slot1": {
+      "file": "audio/ki2-spinal-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 375031
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-12.slot2": {
+      "file": "audio/ki2-spinal-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 375031
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-12.slot3": {
+      "file": "audio/ki2-spinal-end.wav",
+      "loop": null,
+      "gain_db": -7.0
+    },
+    "music.stage.ki2-10.slot0": {
+      "file": "audio/ki2-spinal-main.wav",
+      "loop": {
+        "start_frame": 139250,
+        "end_frame": 1732900
+      },
+      "gain_db": -10.5
+    },
+    "music.stage.ki2-10.slot1": {
+      "file": "audio/ki2-spinal-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 375031
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-10.slot2": {
+      "file": "audio/ki2-spinal-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 375031
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-10.slot3": {
+      "file": "audio/ki2-spinal-end.wav",
+      "loop": null,
+      "gain_db": -7.0
+    },
+    "music.stage.ki2-6.slot0": {
+      "file": "audio/ki2-gargos-main.wav",
+      "loop": {
+        "start_frame": 55937,
+        "end_frame": 2001691
+      },
+      "gain_db": -11.25
+    },
+    "music.stage.ki2-6.slot1": {
+      "file": "audio/ki2-gargos-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 324337
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-6.slot2": {
+      "file": "audio/ki2-gargos-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 324337
+      },
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-6.slot3": {
+      "file": "audio/ki2-gargos-end.wav",
+      "loop": null,
+      "gain_db": -12.0
+    },
+    "music.stage.ki2-7.slot0": {
+      "file": "audio/ki2-combo-main.wav",
+      "loop": {
+        "start_frame": 149062,
+        "end_frame": 1302825
+      },
+      "gain_db": -10.75
+    },
+    "music.stage.ki2-7.slot1": {
+      "file": "audio/ki2-combo-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 461457
+      },
+      "gain_db": -10.5
+    },
+    "music.stage.ki2-7.slot2": {
+      "file": "audio/ki2-combo-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 461457
+      },
+      "gain_db": -10.5
+    },
+    "music.stage.ki2-7.slot3": {
+      "file": "audio/ki2-combo-end.wav",
+      "loop": null,
+      "gain_db": -10.0
+    },
+    "music.stage.ki2-8.slot0": {
+      "file": "audio/ki2-kimwu-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 1643657
+      },
+      "gain_db": -8.75
+    },
+    "music.stage.ki2-8.slot1": {
+      "file": "audio/ki2-kimwu-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 410953
+      },
+      "gain_db": -10.25
+    },
+    "music.stage.ki2-8.slot2": {
+      "file": "audio/ki2-kimwu-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 410953
+      },
+      "gain_db": -10.25
+    },
+    "music.stage.ki2-8.slot3": {
+      "file": "audio/ki2-kimwu-end.wav",
+      "loop": null,
+      "gain_db": -9.5
+    },
+    "music.stage.skull.slot0": {
+      "file": "audio/eyedol-main.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 2760938
+      },
+      "gain_db": -14.5
+    },
+    "music.stage.skull.slot1": {
+      "file": "audio/eyedol-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 601250
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.skull.slot2": {
+      "file": "audio/eyedol-danger.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 601250
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.skull.slot3": {
+      "file": "audio/eyedol-end.wav",
+      "loop": null,
+      "gain_db": -14.5
+    },
+    "music.humiliation": {
+      "file": "audio/humiliation.wav",
+      "loop": {
+        "start_frame": 0,
+        "end_frame": 1201666
+      },
+      "gain_db": -15.25
+    },
+    "music.stage.stage7.slot0": {
+      "file": "audio/orchid-rave-main.wav",
+      "loop": {
+        "start_frame": 771532,
+        "end_frame": 2314985
+      },
+      "gain_db": -18.5
+    },
+    "music.stage.stage7.slot1": {
+      "file": "audio/orchid-rave-danger.wav",
+      "loop": {
+        "start_frame": 804666,
+        "end_frame": 1576077
+      },
+      "gain_db": -16.75
+    },
+    "music.stage.stage7.slot2": {
+      "file": "audio/orchid-rave-danger.wav",
+      "loop": {
+        "start_frame": 804666,
+        "end_frame": 1576077
+      },
+      "gain_db": -16.75
+    },
+    "music.stage.stage7.slot3": {
+      "file": "audio/orchid-rave-end.wav",
+      "loop": null,
+      "gain_db": -17.5
+    }
+  }
+}

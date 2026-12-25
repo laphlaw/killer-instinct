@@ -1,0 +1,127 @@
+Fix a tracer shutdown race on auto-quit
+
+The emulator thread can still be writing a trace line while the main
+thread closes the trace file at the run limit or on quit. Serialize the
+trace file with a mutex, stop logging before closing it, disable every
+tracer first, and skip writes once logging is off.
+
+Depends on 0003 and 0004.
+
+diff --git a/desktop-ui/program/platform.cpp b/desktop-ui/program/platform.cpp
+index 4f49c5ae2..1d417ed34 100644
+--- a/desktop-ui/program/platform.cpp
++++ b/desktop-ui/program/platform.cpp
+@@ -59,16 +59,21 @@ auto Program::log(ares::Node::Debugger::Tracer::Tracer node, string_view message
+     print(message);
+   }
+   if(node->file()) {
++    if(!traceLoggingEnabled) return;
++    std::lock_guard guard(traceFileMutex);
++    if(!traceLoggingEnabled) return;
+     if(!traceLogger.fp) {
+       auto datetime = chrono::local::datetime().replace("-", "").replace(":", "").replace(" ", "-");
+       auto location = emulator->locate({Location::notsuffix(emulator->game->location), "-", datetime, ".log"}, ".log", settings.paths.debugging);
+       traceLogger.fp.open(location, file::mode::write);
+     }
+-    traceLogger.fp.print(message);
+-    //if the trace log file size grows beyond 1GiB, close the file handle so a new log file will be started.
+-    //this is done because few text editors can open logs beyond a certain file size.
+-    if(traceLogger.fp.size() >= 1_GiB) {
+-      traceLogger.fp.close();
++    if(traceLogger.fp) {
++      traceLogger.fp.print(message);
++      //if the trace log file size grows beyond 1GiB, close the file handle so a new log file will be started.
++      //this is done because few text editors can open logs beyond a certain file size.
++      if(traceLogger.fp.size() >= 1_GiB) {
++        traceLogger.fp.close();
++      }
+     }
+   }
+ }
+diff --git a/desktop-ui/program/program.cpp b/desktop-ui/program/program.cpp
+index 2850572b1..8ee46955e 100644
+--- a/desktop-ui/program/program.cpp
++++ b/desktop-ui/program/program.cpp
+@@ -53,6 +53,8 @@ auto Program::scheduleStartupScreenshots() -> void {
+ auto Program::applyLaunchTracerConfiguration() -> void {
+   if(!emulator) return;
+   if(!traceOutputPath) return;
++  traceLoggingEnabled = true;
++  std::lock_guard guard(traceFileMutex);
+   if(traceLogger.fp) traceLogger.fp.close();
+   traceLogger.fp.open(traceOutputPath, file::mode::write);
+ }
+@@ -244,6 +246,7 @@ auto Program::create() -> void {
+             bootEpochMs = chrono::millisecond();
+             renderedFrames = 0;
+             batchDone = false;
++            traceLoggingEnabled = true;
+             startupCommands.clear();
+             screenshotCaptureIndex = 0;
+             applyLaunchTracerConfiguration();
+@@ -273,6 +276,7 @@ auto Program::create() -> void {
+         bootEpochMs = chrono::millisecond();
+         renderedFrames = 0;
+         batchDone = false;
++        traceLoggingEnabled = true;
+         startupCommands.clear();
+         screenshotCaptureIndex = 0;
+         applyLaunchTracerConfiguration();
+@@ -391,7 +395,17 @@ auto Program::main() -> void {
+     }
+     if(done) {
+       batchDone = true;
+-      if(traceLogger.fp) traceLogger.fp.close();
++      traceLoggingEnabled = false;
++      if(emulator) {
++        for(auto tracer : ares::Node::enumerate<ares::Node::Debugger::Tracer::Tracer>(emulator->root)) {
++          tracer->setFile(false);
++          tracer->setTerminal(false);
++        }
++      }
++      {
++        std::lock_guard guard(traceFileMutex);
++        if(traceLogger.fp) traceLogger.fp.close();
++      }
+       if(quitWhenDone) {
+         if(headless || kiosk) {
+           std::fflush(stdout);
+@@ -444,6 +458,13 @@ auto Program::quit() -> void {
+   }
+   Program::Guard guard;
+   _quitRequested = false;
++  traceLoggingEnabled = false;
++  if(emulator) {
++    for(auto tracer : ares::Node::enumerate<ares::Node::Debugger::Tracer::Tracer>(emulator->root)) {
++      tracer->setFile(false);
++      tracer->setTerminal(false);
++    }
++  }
+   _quitting = true;
+   if(lock.owns_lock()) {
+     lock.unlock();
+@@ -455,7 +476,10 @@ auto Program::quit() -> void {
+   Application::processEvents();
+   Application::quit();
+ 
+-  if(traceLogger.fp) traceLogger.fp.close();
++  {
++    std::lock_guard guard(traceFileMutex);
++    if(traceLogger.fp) traceLogger.fp.close();
++  }
+ 
+   ruby::video.reset();
+   ruby::audio.reset();
+diff --git a/desktop-ui/program/program.hpp b/desktop-ui/program/program.hpp
+index 399afa59d..3bae0fb35 100644
+--- a/desktop-ui/program/program.hpp
++++ b/desktop-ui/program/program.hpp
+@@ -112,6 +112,8 @@ struct Program : ares::Platform {
+   std::mutex injectMutex;
+   std::unordered_map<std::string, u64> injectButtonUntilMs;
+   std::unordered_map<std::string, std::pair<s16, u64>> injectAxisUntilMs;
++  std::mutex traceFileMutex;
++  atomic<bool> traceLoggingEnabled = true;
+   bool keyboardCaptured = false;
+   atomic<bool> pendingKioskExit = false;
+ 

@@ -1,0 +1,2 @@
+line-length = 100
+extend-exclude = ["third_party", "platform/n64/third_party"]

@@ -1,0 +1,76 @@
+Optional: keep ISViewer logging for ROMs larger than 0x03ff0000 bytes
+
+Applied only by build_ares_qa.py --large-rom-logging, which builds a
+separate QA app. Upstream Ares disables the ISViewer debug window when the
+ROM reaches into 0x13ff0000. This patch keeps it for oversized images:
+CPU and DMA reads there keep returning ROM bytes, except one Word read at
+0x13ff0000 armed by the SDK's magic or complement write, so the SDK can
+detect the log window. Writes in 0x13ff0000..0x13ffffff feed the existing
+ISViewer log. Small-ROM behavior is unchanged. This is not a model of any
+physical cartridge.
+
+Applies on top of the pinned upstream commit, after the numbered patches.
+
+--- a/ares/n64/cartridge/cartridge.hpp
++++ b/ares/n64/cartridge/cartridge.hpp
+@@ -40,6 +40,8 @@
+     u32  offset = 0;
+   } flash;
+   struct ISViewer : Memory::PI<ISViewer> {
++    // KI QA: large-ROM probe eligibility never overlays ordinary ROM reads.
++    bool qaProbePending = false;
+     Memory::Writable ram;
+     Node::Debugger::Tracer::Notification tracer;
+ 
+--- a/ares/n64/cartridge/cartridge.cpp
++++ b/ares/n64/cartridge/cartridge.cpp
+@@ -47,7 +47,8 @@
+ 
+   rtc.load();
+ 
+-  if(rom.size <= 0x03ff'0000) {
++  // KI QA: large-ROM logging is a private diagnostic extension.
++  {
+     isviewer.ram.allocate(64_KiB);
+     isviewer.tracer = node->append<Node::Debugger::Tracer::Notification>("ISViewer", "Cartridge");
+     isviewer.tracer->setAutoLineBreak(false);
+@@ -96,6 +97,7 @@
+   flash.source = 0;
+   flash.offset = 0;
+   isviewer.ram.fill(0);
++  isviewer.qaProbePending = false;
+   rtc.power(reset);
+ }
+ 
+--- a/ares/n64/pi/bus.hpp
++++ b/ares/n64/pi/bus.hpp
+@@ -45,8 +45,15 @@
+     if(cartridge.flash) return cartridge.flash.read<Size>(address);
+     return unmapped;
+   }
++  // KI QA: large-ROM reads always use ROM except one armed SDK probe.
+   if(cartridge.isviewer.enabled() && address >= 0x13ff'0000 && address <= 0x13ff'ffff) {
+-    return cartridge.isviewer.read<Size>(address);
++    if(cartridge.rom.size <= 0x03ff'0000) return cartridge.isviewer.read<Size>(address);
++    if constexpr(Size == Word) {
++      if(address == 0x13ff'0000 && cartridge.isviewer.qaProbePending) {
++        cartridge.isviewer.qaProbePending = false;
++        return cartridge.isviewer.read<Size>(address);
++      }
++    }
+   }
+   if(address <= 0x1000'0000 + cartridge.rom.size - 1) {
+     return cartridge.rom.read<Size>(address);
+@@ -98,6 +105,12 @@
+   }
+   if(address >= 0x13ff'0000 && address <= 0x13ff'ffff) {
+     if(cartridge.isviewer.enabled()) {
++      // A CPU probe read may be served by PI's pending-write bus latch.
++      // Clearing on any following log write also disarms that unused token.
++      if(cartridge.rom.size > 0x03ff'0000) {
++        cartridge.isviewer.qaProbePending = Size == Word && address == 0x13ff'0000
++          && (data == 0x1234'5678 || data == 0xedcb'a987);
++      }
+       writeForceFinish(); //Debugging channel for homebrew, be gentle
+       return cartridge.isviewer.write<Size>(address, data);      
+     } else {

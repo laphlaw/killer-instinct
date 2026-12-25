@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "remastered",
+  "selections": {
+    "music": "ki-enhanced",
+    "sfx": "original",
+    "voices": "ki-enhanced",
+    "graphics": "ki-enhanced",
+    "fmvs": "original",
+    "viewport": "flat-16:9-poc",
+    "stages": "random",
+    "gameplay": "enhanced"
+  }
+}
