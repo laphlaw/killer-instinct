@@ -63,31 +63,6 @@ The N64 ROM includes the movies and requires an 8 MiB Expansion Pak. Desktop
 builds offer optional [music and announcer packs](docs/content-packs.md) and
 [Killer Instinct 2 stages](BUILD.md#optional-killer-instinct-2-stages).
 
-## Eyedol's Ultra
-
-During a combo with the opponent low on their second life bar, hold Back for
-about a third of a second, then press Forward and Medium Punch together for
-an 18-hit Ultra. Heavy Punch still gives the Golf Swing ender. A stored
-Combo Breaker charge adds afterimages during the Ultra.
-
-To try it in Practice, set the dummy to **Ultra Ready** and stand close.
-Land Hard Kick, press Medium Punch, and hold Back during the automatic hits.
-Finish the input as the low club swing connects for a 22-hit combo.
-
-## Practice Combo Challenges
-
-In the Practice pause menu, choose **Combo Challenges** to watch or try ten
-Ultra routes. While watching, use Up to pause or resume, Left and Right to
-step while paused, and Down to restart. Press Enter or A to try the route
-with an input guide. Landing the target Ultra saves a completion mark.
-
-| Action | Desktop | N64 |
-| --- | --- | --- |
-| Reset the attempt | Enter | Tap Z |
-| Return to the catalog | Esc | Start during an attempt, B while watching |
-
-Leaving the catalog restores the Practice fight you entered from.
-
 ## Documentation
 
 | Read | For |
