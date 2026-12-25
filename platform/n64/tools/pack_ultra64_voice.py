@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 
-APPROVED_SHA256 = "12312d5f96502a610a19943d3668311e5fc2ece4e843641f39f2082ff8877f1d"
+APPROVED_SHA256 = "93e76344d669d509f6808c262487804f12ea0f88a04007d1192d7dec72b20b06"
 SOURCE_NAME = "ultra64-2025.wav"
 PACK_NAME = "ultra64-voice.ulaw"
 

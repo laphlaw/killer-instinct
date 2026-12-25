@@ -1,7 +1,7 @@
 {
   "assets.dfs": {
     "source": "sky-packed.dfs",
-    "sha256": "64b207b18e824afc61f854eef301c2e4d0dafa853e5b65092ab780da1a23b39a",
+    "sha256": "0cfcc57ff01f852f839ea0b21da7e57a11359059a3a635faddfea57263428ca4",
     "sha256_original_narration": "6b54b82f017eee408b2528650171a464bec526088adfed7d1b75b49f97a5d37f",
     "members": {
       "audio/u10-l1": "7eabb226c07af248b558246195102cdd620716ec9363ded685233fde72788b72",
@@ -183,7 +183,7 @@
       "statue/cache.bin": "7e304e33a40c80a3bba07d9b8ac4c9d1e7dd5445e7a1a5dea9beef597ea8372f",
       "street/cache.bin": "ad2d5889b1807919861a2e1ce80c1312646331ff163771d4a063c2272e093484",
       "temple/cache.bin": "5bed012b6c21e5f1f0c30f14db32353af97168bb11e3120761ee625d6e3fb7d7",
-      "ultra64-voice.ulaw": "882969bc3abfbd3a67d7dd311432911d09a422a6835127bb7eaf28240f80e78f",
+      "ultra64-voice.ulaw": "c7fe59bf757614a52aad3f73ecbf772fc554caafc21fff766df21c0b6efa1946",
       "zz-catwalk-packed-strips.bin": "382db84c104240fea52cef42523c59ac01603f346f43a0830bd504f8e34ff19c",
       "zz-factory-packed-strips.bin": "69374d2e3fd2687b64483e344f1b7effce90da952eaca9b675ca7ad8dfb733c2",
       "zz-temple-packed-strips.bin": "66b9334eeebf80c59ad914b9a41d16f2ec25a2f816057252d28beb599d8345f5",

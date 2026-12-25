@@ -13,7 +13,7 @@ another clip given with --year-clip:
    a diffuse reverb tail and the level, from content/audio/ultra64/provenance.json.
 3. Cut the original between the recorded cut points, with short fades, and
    place the clip the recorded 60 ms before the cut.
-4. Convert back to 31250 Hz with FFmpeg, as the approved file was.
+4. Convert back to 31250 Hz with the same SciPy resampler used in step 1.
 
 With the clip in the repository the result is the approved narration that
 Enhanced and the N64 play; provenance.json records its hash. The edit was tuned
@@ -35,6 +35,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
+from scipy.signal import resample_poly
 
 ROOT = Path(__file__).resolve().parents[2]
 PROVENANCE = ROOT / "content/audio/ultra64/provenance.json"
@@ -72,11 +73,6 @@ def ffmpeg():
     return path
 
 
-def run_ffmpeg(arguments, data=None):
-    command = [ffmpeg(), "-nostdin", "-v", "error", *arguments]
-    return subprocess.run(command, input=data, stdout=subprocess.PIPE, check=True).stdout
-
-
 def render_original(rom_dir, samples, work):
     missing = [name for name in SOUND_ROMS if not (rom_dir / name).is_file()]
     if missing:
@@ -97,18 +93,34 @@ def render_original(rom_dir, samples, work):
 
 
 def resample(samples, source_rate, target_rate):
-    """Resample 16-bit PCM with FFmpeg's default resampler."""
-    data = np.asarray(samples, "<i2").tobytes()
-    out = run_ffmpeg(
-        ["-f", "s16le", "-ar", str(source_rate), "-ac", "1", "-i", "pipe:0"]
-        + ["-ar", str(target_rate), "-f", "s16le", "pipe:1"],
-        data,
-    )
-    return np.frombuffer(out, "<i2")
+    """Use the same filter and rounding on every CPU."""
+    pcm = resample_poly(np.asarray(samples, dtype=np.float64), target_rate, source_rate)
+    return np.clip(np.rint(pcm), -32768, 32767).astype("<i2")
 
 
 def decode_clip(path):
-    out = run_ffmpeg(["-i", str(path), "-ac", "1", "-ar", str(EDIT_RATE), "-f", "f32le", "pipe:1"])
+    # The supplied MP3 is already mono at the edit rate. Use the fixed-point
+    # decoder to avoid CPU-dependent rounding. Custom clips may be other formats.
+    decoder = ["-c:a", "mp3"] if path.suffix.lower() == ".mp3" else []
+    command = [
+        ffmpeg(),
+        "-nostdin",
+        "-v",
+        "error",
+        "-cpuflags",
+        "0",
+        *decoder,
+        "-i",
+        str(path),
+        "-ac",
+        "1",
+        "-ar",
+        str(EDIT_RATE),
+        "-f",
+        "f32le",
+        "pipe:1",
+    ]
+    out = subprocess.run(command, stdout=subprocess.PIPE, check=True).stdout
     return np.frombuffer(out, "<f4").astype(np.float64) * 32768
 
 

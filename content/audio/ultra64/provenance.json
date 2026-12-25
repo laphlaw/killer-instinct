@@ -2,7 +2,7 @@
   "description": "The original narration with only 1995 replaced by the supplied 2025 take; reduced reverb, 60 ms earlier, -2 dB year gain. tools/assets/make_ultra64_2025.py builds it from the arcade sound ROMs and year_clip.",
   "preset": "Enhanced (stored ID remix)",
   "runtime_asset": "assets/generated/audio/ultra64-2025.wav",
-  "runtime_sha256": "12312d5f96502a610a19943d3668311e5fc2ece4e843641f39f2082ff8877f1d",
+  "runtime_sha256": "93e76344d669d509f6808c262487804f12ea0f88a04007d1192d7dec72b20b06",
   "built_by": "tools/assets/make_ultra64_2025.py",
   "approved_master_sha256": "195ff06a89f4e5f385a2a429bbe37e80391cae1a5c11e6417ae3083c5c1cda9c",
   "supplied_year_mp3_sha256": "482d8ded50808a2ea16ff8ec5e4c8937806230b3bcbefbd4bb12524fbfe8d330",
