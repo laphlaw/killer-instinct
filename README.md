@@ -15,6 +15,14 @@ Screenshots from the macOS build.
 
 ## Quick start
 
+**Playing on Nintendo 64?** Follow the [step-by-step N64 guide](N64.md)
+to build a ROM for [SummerCart64](N64.md#summercart64) or
+[EverDrive 64 v2.5](N64.md#everdrive-64-v25).
+
+For desktop builds, start with [your arcade files](BUILD.md#make-the-assets).
+
+### Developer checks
+
 Install the [tools for your platform](CONTRIBUTING.md#set-up), then run the
 unit tests from the repository root.
 
@@ -49,8 +57,6 @@ prerequisites for each target.
 | Windows x86-64 | `windows` (MinGW-w64 cross-build) | `build/windows/Killer-Instinct/Killer Instinct.exe` |
 | Nintendo 64 | `n64` | `build/n64-game/Killer-Instinct.z64` |
 
-For N64, run `python3 tools/setup_n64.py` once before preparing the assets.
-See the [N64 prerequisites](platform/n64/README.md#local-prerequisites).
 The N64 ROM includes the movies and requires an 8 MiB Expansion Pak. Desktop
 builds offer optional [music and announcer packs](docs/content-packs.md) and
 [Killer Instinct 2 stages](BUILD.md#optional-killer-instinct-2-stages).

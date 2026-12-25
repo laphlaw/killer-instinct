@@ -1,6 +1,10 @@
 # Killer Instinct on N64
 
-Set up the SDK below, then follow the [N64 build steps](../../BUILD.md#n64).
+**[Build a ROM and put it on your SD card](../../N64.md)**
+
+The quick start covers [SummerCart64](../../N64.md#summercart64) and
+[EverDrive 64 v2.5](../../N64.md#everdrive-64-v25). For development,
+set up the SDK below and follow the [N64 build steps](../../BUILD.md#n64).
 By default, `gmake -j8 n64` builds `build/n64-game/Killer-Instinct.z64` for
 SummerCart64 and Ares. Both cartridge builds include the movies and require
 an 8 MiB Expansion Pak on a console.
