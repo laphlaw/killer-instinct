@@ -106,7 +106,11 @@ def audio_help(parent):
             text=(
                 "Unlocks an N64 menu option to change the announcer for "
                 "Ultra Combo and Combo Breaker.\n\n"
-                "Custom clips are welcome. Keep Ultra Combo within 3.95 seconds "
+                "We tested these KI (2013) recordings\n"
+                "ANN_ComboUltra_1.wav\n"
+                "ANN_ComboBreaker.wav\n\n"
+                "Custom clips are welcome. Use them at your own risk.\n\n"
+                "Keep Ultra Combo within 3.95 seconds "
                 "and Combo Breaker within 2.82 seconds. Each encoded clip must fit in 32 KiB."
             ),
             bg=PANEL,
