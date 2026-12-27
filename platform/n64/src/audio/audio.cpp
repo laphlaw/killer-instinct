@@ -628,16 +628,32 @@ extern "C" void ki_n64_audio_event(void *, const KiSoundEvent *event) {
     /* Per-event USB printing disabled during normal play. */
 }
 
-extern "C" void ki_n64_audio_mark_practice_name(unsigned command, unsigned tick) {
+static unsigned name_track_frames(unsigned command, int channel) {
     DCSDecoder::TrackInfo track;
     const bool found = decoder->GetTrackInfo(command, track);
-    assertf(found && track.type == 1 && track.channel == 1 && track.time && !track.looping,
-            "Invalid Practice dummy-name command %u", command);
+    assertf(found && track.type == 1 && track.channel == channel && track.time && !track.looping,
+            "Invalid fighter name command %u", command);
+    return track.time;
+}
+
+static unsigned name_samples(unsigned frames) {
     /* One additional DCS frame covers a command queued partway through the
      * decoder's current block. `written` counts stereo frames at DAC rate. */
-    practice_name_end = written + (track.time + 1) * 240 / ki_audio_dac_stride;
-    debugf("PRACTICE_NAME_AUDIO start tick=%u command=%u frames=%lu end=%u\n", tick, command,
-           (unsigned long)track.time, practice_name_end);
+    return (frames + 1) * 240 / ki_audio_dac_stride;
+}
+
+extern "C" unsigned ki_n64_audio_name_ticks(unsigned command, unsigned side) {
+    const unsigned count = name_samples(name_track_frames(command, side ? 1 : 2));
+    /* The VS cue shares the right name's channel. It can be queued once
+     * the name has been mixed, even while the DAC is playing the tail. */
+    return (count * output_clock.denominator + output_clock.numerator - 1) / output_clock.numerator;
+}
+
+extern "C" void ki_n64_audio_mark_practice_name(unsigned command, unsigned tick) {
+    const unsigned frames = name_track_frames(command, 1);
+    practice_name_end = written + name_samples(frames);
+    debugf("PRACTICE_NAME_AUDIO start tick=%u command=%u frames=%u end=%u\n", tick, command, frames,
+           practice_name_end);
 }
 
 extern "C" bool ki_n64_audio_practice_name_played(unsigned tick) {

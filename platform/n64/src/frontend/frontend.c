@@ -1543,8 +1543,15 @@ static void frontend_selection_step(KiN64Frontend *f, KiSessionPhase old, const 
     if (f->session.mode == KI_SESSION_ARCADE && f->session.phase == KI_SESSION_LADDER &&
         prior_scroll > 0 && f->session.ladder_scroll == 0) {
         unsigned side = ki_session_fight_side(&f->session, 1);
-        cue(f->session.ticks, 0x880242f8, ki_selection_name_cue(f->session.characters[1], side),
-            f->session.characters[1], side);
+        unsigned command = ki_selection_name_cue(f->session.characters[1], side);
+        cue(f->session.ticks, 0x880242f8, command, f->session.characters[1], side);
+        if (f->ui_audio_allowed) {
+            unsigned ticks = ki_n64_audio_name_ticks(command, side);
+            if (ticks > f->session.ladder_hold) {
+                f->session.ladder_hold = ticks;
+            }
+            debugf("LADDER_NAME tick=%u command=%u ticks=%u\n", f->session.ticks, command, ticks);
+        }
     }
 }
 
