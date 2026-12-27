@@ -1,11 +1,7 @@
 """Estimate build completion from Docker and asset-tool output."""
 
-MOVIE_GROUPS = {
-    "selection": "Versus intros",
-    "victory": "Victory sequences",
-    "attract": "Attract mode",
-    "ending": "Character endings",
-}
+MOVIE_GROUPS = {"selection", "victory", "attract", "ending"}
+FMV_STATUS = "Preparing FMVs…"
 
 # Approximate shares of the work after the Docker image is ready. The first
 # build spends most of its time compiling the SDK. Cached builds skip that cost.
@@ -18,7 +14,7 @@ STAGES = (
     ("assets.mk ultra64-2025", 18, "Preparing arcade audio…"),
     ("assets.mk /ki/assets/generated/", 20, "Building stages and backgrounds…"),
     ("build_selection_movies.py", 24, "Extracting arcade movies…"),
-    ("platform/n64/Makefile /ki/assets/generated/selection/", 27, "Preparing N64 movie frames…"),
+    ("platform/n64/Makefile /ki/assets/generated/selection/", 27, FMV_STATUS),
     ("Makefile playable-assets", 59, "Packing fighters, effects and sound…"),
     ("$ gmake n64-cart64-fmv-media", 66, "Encoding movies for the cartridge…"),
     ("All assets are ready.", 76, "Compiling the N64 game…"),
@@ -37,7 +33,6 @@ class BuildProgress:
         self.percent = 0
         self.compiler = False
         self.movies = set()
-        self.active_movies = set()
         self.compiler_objects = set()
 
     def advance(self, percent, message):
@@ -47,13 +42,6 @@ class BuildProgress:
         if percent > self.percent:
             self.percent = percent
             self.send("progress", (percent, message))
-
-    def movie_status(self):
-        active = [name for key, name in MOVIE_GROUPS.items() if key in self.active_movies]
-        count = f"{len(self.movies)} of {len(MOVIE_GROUPS)} movie groups complete"
-        if not active:
-            return count
-        return f"Preparing {', '.join(active)}…\n{count}"
 
     def observe(self, line):
         if line.startswith("#"):
@@ -86,12 +74,6 @@ class BuildProgress:
                 percent = 68 + percent * 32 // 100
             self.advance(percent, message)
 
-        if line.startswith("Preparing movie frames: "):
-            movie = line.partition(": ")[2].strip()
-            if movie in MOVIE_GROUPS and movie not in self.movies:
-                self.active_movies.add(movie)
-                self.send("status", self.movie_status())
-            return
         if (
             line.startswith('  "output": "/ki/assets/generated/selection/')
             and "-frames.bin" in line
@@ -99,9 +81,8 @@ class BuildProgress:
             movie = line.split('"')[3].rsplit("/", 1)[-1].removesuffix("-frames.bin")
             if movie not in MOVIE_GROUPS:
                 return
-            self.active_movies.discard(movie)
             self.movies.add(movie)
-            stage(27 + 7 * len(self.movies), self.movie_status())
+            stage(27 + 7 * len(self.movies), FMV_STATUS)
             return
         for marker, percent, message in STAGES:
             if marker in line:

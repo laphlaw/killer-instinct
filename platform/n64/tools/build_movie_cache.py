@@ -390,7 +390,6 @@ def main() -> None:
         raise ValueError("output must differ from the original source asset")
     if work == source or work == output:
         raise ValueError("work must be a directory separate from asset files")
-    print(f"Preparing movie frames: {frame_stem}", file=sys.stderr, flush=True)
     work.mkdir(parents=True, exist_ok=True)
     identities: dict[str, str] = {}
     source_data = source.read_bytes()
