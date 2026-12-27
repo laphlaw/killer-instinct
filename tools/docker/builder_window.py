@@ -693,8 +693,8 @@ def install_prompt(root):
         pady=5,
         highlightbackground=MUTED,
         highlightthickness=1,
-        text="Docker runs apps in a separate space on your computer. "
-        "That lets KI Builder use the same tools to build your ROM on Windows, Mac, and Linux.",
+        text="Docker runs the same tools on Windows, Mac, and Linux to build your ROM. "
+        "This one-time setup makes future KI Builder updates much easier.",
     )
 
     def show_info(event):
