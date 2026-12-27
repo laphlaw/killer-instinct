@@ -105,8 +105,9 @@ static void boot_report_ready(const GameLoop *loop) {
 }
 
 static void boot_report_controls(void) {
-    debugf("CONTROLS B=LP CL=MP CU/L=FP A=LK CD=MK CR/R=HK DPAD/STICK=movement UP=jump DOWN=crouch "
-           "START=pause Z+START=debug_menu PRACTICE_Z=reset PRACTICE_Z+button=configured_shortcut\n");
+    debugf(
+        "CONTROLS B=LP CL=MP CU/L=FP A=LK CD=MK CR/R=HK DPAD/STICK=movement UP=jump DOWN=crouch "
+        "START=pause Z+START=debug_menu PRACTICE_Z=reset PRACTICE_Z+button=configured_shortcut\n");
 }
 
 static void boot_frontend(void) {
