@@ -685,9 +685,9 @@ def install_prompt(root):
         style="Hint.TLabel",
         wraplength=355,
         text=(
-            "Install Docker Desktop with administrator approval. KI Builder won’t enable startup at login."
+            "Install Docker Desktop with administrator approval."
             if sys.platform == "darwin" and package
-            else "Download and open the official Docker Desktop installer. KI Builder won’t enable startup at login."
+            else "Download and open the official Docker Desktop installer."
             if package
             else "Automatic installation isn’t available on this system. Set up Docker and Compose, then return here."
         ),
