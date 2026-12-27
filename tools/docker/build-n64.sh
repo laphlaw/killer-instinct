@@ -15,7 +15,7 @@ fi
 
 source build/asset-python/bin/activate
 if [[ "${KI_BUILDER_VOICES:-}" == 1 ]]; then
-    python3 tools/docker/announcer.py
+    python3 tools/ki-builder/announcer.py
 fi
 python3 tools/assets/setup.py --rom-dir /roms --target n64 --jobs 4
 make -j4 n64 "${options[@]}"

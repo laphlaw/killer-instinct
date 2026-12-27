@@ -13,7 +13,7 @@ Exec=KI-Builder
 Icon=ki-builder
 Categories=Game;
 EOF
-cp ../../../tools/docker/ki-builder.svg KI-Builder/
+cp ../../../tools/ki-builder/ki-builder.svg KI-Builder/
 mksquashfs KI-Builder builder.squashfs -noappend -all-root -comp gzip
 cat runtime builder.squashfs > KI-Builder.AppImage
 chmod +x KI-Builder.AppImage

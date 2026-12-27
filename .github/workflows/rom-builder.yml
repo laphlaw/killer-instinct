@@ -3,7 +3,7 @@ name: KI Builder
 on:
   pull_request:
     paths:
-      - 'Build ROM.pyw'
+      - 'tools/ki-builder/**'
       - 'tools/docker/**'
       - 'tests/tools/test_docker_builder.py'
       - 'compose.yaml'
@@ -40,11 +40,11 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install packaging tools
-        run: python -m pip install -r tools/docker/builder-requirements.txt
+        run: python -m pip install -r tools/ki-builder/requirements.txt
       - name: Test input staging and source verification
         run: python tests/tools/test_docker_builder.py
       - name: Bundle the Mac app
-        run: python tools/docker/package_builder.py
+        run: python tools/ki-builder/package_builder.py
       - name: Verify the Mac ZIP, launcher and pinned game source
         run: |
           cd build/builder/dist

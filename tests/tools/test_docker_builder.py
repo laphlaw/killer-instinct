@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/docker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder"))
 import announcer  # noqa: E402
 import builder  # noqa: E402
 import builder_source  # noqa: E402

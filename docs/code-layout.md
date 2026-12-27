@@ -14,8 +14,10 @@
 `core/`, `runtime/` and the N64 build free of desktop code.
 
 Tools are grouped in [tools](../tools): `assets` extracts and converts, `build`
-packages, `verify` compares and measures, and `dev` checks the checkout. N64
-tools are in [platform/n64/tools](../platform/n64/tools).
+packages, `verify` compares and measures, and `dev` checks the checkout.
+[KI Builder](../tools/ki-builder/) contains the Mac app, and
+[tools/docker](../tools/docker/) contains the toolchain definition and ROM build script.
+N64 tools are in [platform/n64/tools](../platform/n64/tools).
 
 ## Includes
 

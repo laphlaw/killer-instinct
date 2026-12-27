@@ -11,7 +11,7 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 KI Builder supports Apple silicon and Intel Macs. Extract the ZIP and open
 **KI-Builder.app**. The app is ad hoc signed and has not been notarized by
-Apple. You can [inspect the builder source](tools/docker/) or
+Apple. You can [inspect the builder source](tools/ki-builder/) or
 [run it from source](#ki-builder-window).
 
 If Docker Desktop is missing, choose **Install Docker** or install it yourself.
@@ -93,8 +93,8 @@ folder, run
 ```sh
 python3 -m venv build/builder-venv
 source build/builder-venv/bin/activate
-python3 -m pip install -r tools/docker/builder-requirements.txt
-python3 "Build ROM.pyw"
+python3 -m pip install -r tools/ki-builder/requirements.txt
+python3 tools/ki-builder/main.py
 ```
 
 The [Mac packaging workflow](.github/workflows/rom-builder.yml) shows how
