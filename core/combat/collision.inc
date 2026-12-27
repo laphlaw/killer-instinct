@@ -169,7 +169,8 @@ static int attack_contacts_victim(const KiCombatRuntime *runtime, const KiSimula
         TJ_ULTRA_LAUNCHER = 101,
         RIPTOR_LAUNCHER_EXTENSION = 24,
         THUNDER_MP_JUGGLE_FINISH = 83,
-        JAGO_JUGGLE_EXTENSION = 4
+        JAGO_JUGGLE_EXTENSION = 4,
+        EYEDOL_HEADBUTT = 24
     };
 
     /* Lower the launcher's two bottom vertices for grounded Riptor so the hit
@@ -188,6 +189,15 @@ static int attack_contacts_victim(const KiCombatRuntime *runtime, const KiSimula
         victim_fighter->character == KI_CHARACTER_JAGO && victim_fighter->airborne) {
         attack_polygon[1] += JAGO_JUGGLE_EXTENSION;
         attack_polygon[7] += JAGO_JUGGLE_EXTENSION;
+    }
+    /* In v1.5d body push leaves standing Fulgore 66 units away on the first
+     * active tick. The Headbutt's front edge connects only up to 65. */
+    if ((runtime->bug_fixes & KI_BUG_FIX_EYEDOL_HEADBUTT) && hit->type == EYEDOL_HEADBUTT &&
+        hit->owner < 2 && !runtime->announcer.ultra_mode &&
+        attacker_fighter->character == KI_CHARACTER_EYEDOL && attacker_fighter->facing == orient &&
+        hurt_polygon == hurt_points[KI_CHARACTER_FULGORE][0]) {
+        ++attack_polygon[0];
+        ++attack_polygon[2];
     }
     /* Original traversal nests body then attack edges inside each attacking
      * edge. Filtering must preserve that order; a whole-polygon early return

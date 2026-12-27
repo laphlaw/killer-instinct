@@ -16,6 +16,13 @@ Changes to breaker frequency are saved and apply to the current bout when
 changed from the pause menu. **Combo Breakers** controls the input strength
 required during a breaker window.
 
+## Arcade bug fixes
+
+From the title menu, open **Options → Gameplay → Arcade Bug Fixes**.
+Each fix starts off. Press **A** to toggle a fix, or select **Details**
+to see what changes. Enable **Eyedol vs Fulgore** to let Eyedol's Headbutt
+(Back, Forward + Light Punch) connect with a standing Fulgore.
+
 ## HUD position
 
 **Pause → Options → CRT HUD Offset** moves the fight HUD vertically in
