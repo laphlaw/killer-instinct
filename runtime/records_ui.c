@@ -78,6 +78,9 @@ void ki_records_initials_draw(KiSelection *s, uint16_t *p, const KiRecord *entry
         ki_selection_qualify(s, p, 1, ki_record_qualify_palette, center - 35, y);
         ki_selection_qualify(s, p, 5, ki_record_qualify_palette, center, y);
     }
+    if (v->qualify_only) {
+        return;
+    }
     ki_records_grid_draw(s, p, entry, v);
     /*220d4: 900 update countdown, sourcefont2, no host time approximation. */
     unsigned count = v->remaining_ticks * 10 / 900;

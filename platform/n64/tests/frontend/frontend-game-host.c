@@ -626,6 +626,7 @@ static void reset_result(unsigned mode, unsigned winner, unsigned bout, unsigned
     f.session.phase_ticks = 177;
     f.session.winner = winner;
     f.session.bout = bout;
+    f.session.ladder_initials[0] = 0; /* Each result fixture starts an independent run. */
     f.session.record_flags = 0;
     f.session.records_checked = false;
     f.session.draw_rematch = false;
@@ -930,6 +931,14 @@ int main(int argc, char **argv) {
     const int speed_y = 55 + 9 * !!(f.session.record_flags & KI_RECORD_SCORE) +
                         9 * !!(f.session.record_flags & KI_RECORD_COMBO);
     const uint32_t speed_qualify = display_region_hash(0, 0, 320, 240);
+    /* A repeat qualification keeps the labels and leaves the grid area untouched. */
+    const uint32_t labels = display_region_hash(0, 0, 320, 85);
+    memcpy(f.session.ladder_initials, "ABC", 4);
+    assert(ki_n64_records_frontend_draw(&f, display.pixels));
+    assert(display_region_hash(0, 0, 320, 85) == labels);
+    assert(!memcmp(display.pixels + 320 * 90, f.records_backdrop + 320 * 90,
+                   320 * 150 * sizeof(uint16_t)));
+    f.session.ladder_initials[0] = 0;
     f.session.record_flags &= ~KI_RECORD_SPEED;
     assert(ki_n64_records_frontend_draw(&f, display.pixels));
     assert(display_region_hash(0, 0, 320, 240) != speed_qualify);

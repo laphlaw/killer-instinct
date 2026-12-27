@@ -7,7 +7,7 @@
 typedef struct {
     unsigned grid_x, grid_y, cursor, blink, completion_ticks, remaining_ticks;
     int origin_x; /* Source27be0:80 single human,3/163 two-human columns. */
-    bool winner;
+    bool winner, qualify_only;
 } KiRecordEntryVisual;
 
 void ki_records_grid_draw(KiSelection *, uint16_t *, const KiRecord *, const KiRecordEntryVisual *);

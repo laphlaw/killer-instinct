@@ -699,6 +699,74 @@ static void cabinet_freeplay(void) {
     assert(!session.continuing && !session.credits && session.input_player == 0);
 }
 
+static void qualification_notice(unsigned flags, const char *expected) {
+    assert(!step(true, false) && session.phase == KI_SESSION_INITIALS);
+    assert(session.record_flags == flags && ki_session_has_ladder_initials(&session));
+    assert(!strcmp(session.pending_record.initials, expected));
+    for (unsigned i = 0; i < 90 && session.phase == KI_SESSION_INITIALS; ++i) {
+        assert(!session.initials_armed && !session.initial_remaining);
+        assert(!step(false, false));
+    }
+    assert(session.phase == KI_SESSION_CONTINUE && session.submitted_record_flags == flags);
+}
+
+static void ladder_records(bool blank) {
+    const char *expected = blank ? "   " : "ABC";
+    KiRecords records;
+    clear();
+    ki_records_init(&records);
+    session.records = &records;
+    session.home_attract = true;
+    start();
+
+    defeat(1);
+    game.combat.vitals[0].score = 60000;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    assert(!step(false, false) && session.phase == KI_SESSION_INITIALS);
+    assert(!step(false, false) && session.initials_armed);
+    /* A single button accepts END. Attack chords enter ABC. */
+    for (unsigned i = 0; i < (blank ? 1 : 3); ++i) {
+        unsigned mask = blank ? 1 : (9u << i);
+        held[0] = pressed[0] = mask << 4;
+        assert(!step(false, false));
+        held[0] = pressed[0] = 0;
+        assert(!step(false, false));
+    }
+    for (unsigned i = 0; i < 29; ++i) {
+        assert(!step(false, false));
+    }
+    assert(session.phase == KI_SESSION_LADDER && !strcmp(records.scores[0].initials, expected));
+
+    memset(&game, 0, sizeof game);
+    ready();
+    defeat(0);
+    game.combat.commands[0].best_combo = 12;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    qualification_notice(KI_RECORD_COMBO, expected);
+    assert(!strcmp(records.combos[session.characters[0]][0].initials, expected));
+    assert(!step(true, false) && session.phase == KI_SESSION_SELECT && session.continuing);
+
+    memset(&game, 0, sizeof game);
+    start();
+    defeat(0);
+    game.combat.vitals[0].score = 70000;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    qualification_notice(KI_RECORD_SCORE, expected);
+    assert(records.scores[0].score == 70000 && !strcmp(records.scores[0].initials, expected));
+
+    session.phase_ticks = KI_SESSION_CABINET_CONTINUE_TICKS - 1;
+    assert(!step(false, false) && session.phase == KI_SESSION_GAME_OVER);
+    assert(!step(true, false) && session.phase == KI_SESSION_SELECT && !session.continuing);
+    memset(&game, 0, sizeof game);
+    start();
+    defeat(1);
+    game.combat.vitals[0].score = 80000;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    assert(!step(false, false) && session.phase == KI_SESSION_INITIALS);
+    assert(!strcmp(session.pending_record.initials, "   "));
+    printf("LADDER_RECORDS_PASS score combo continue fresh_ladder blank=%d\n", blank);
+}
+
 /* MAME: a versus winner qualifies for records and enters the initials with
  * their own controller. The loser's buttons do not type. */
 static void versus_records(void) {
@@ -760,6 +828,8 @@ static void solo_colors(void) {
 
 int main(void) {
     solo_colors();
+    ladder_records(false);
+    ladder_records(true);
     versus_records();
     credits_skip();
     arcade_clock_timeout();

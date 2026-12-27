@@ -2331,7 +2331,9 @@ static void drawCabinetTitle(uint16_t *p) {
 
 static void drawInitials(uint16_t *p) {
     memcpy(p, recordsBackdrop, sizeof recordsBackdrop);
-    KiRecordEntryVisual visual = {.grid_x = ki_desktop.session.initial_draw_x,
+    KiRecordEntryVisual visual = {.qualify_only =
+                                      ki_session_has_ladder_initials(&ki_desktop.session),
+                                  .grid_x = ki_desktop.session.initial_draw_x,
                                   .grid_y = ki_desktop.session.initial_draw_y,
                                   .cursor = ki_desktop.session.initial_draw_cursor,
                                   .blink = ki_desktop.session.initial_blink,

@@ -51,6 +51,7 @@ static uint32_t ladder_random(KiSession *session) {
 }
 
 void ki_session_ladder_init(KiSession *session, uint32_t seed) {
+    session->ladder_initials[0] = 0;
     unsigned slots[8];
     for (unsigned i = 0; i < 8; ++i) {
         slots[i] = 8;
@@ -355,6 +356,11 @@ static bool arcade_completed(const KiSession *session) {
            session->bout == KI_SESSION_LADDER_BOUTS;
 }
 
+static void submit_record(KiSession *session) {
+    session->submitted_record_flags = ki_records_submit(session->records, &session->pending_record);
+    session->record_flags = 0;
+}
+
 static void advance_after_result(KiSession *session) {
     /* 276A8/2779C: the final human win runs boss movies and ending/credits
      * before records input. Keep the qualified record pending across them. */
@@ -380,7 +386,14 @@ static void advance_after_result(KiSession *session) {
             session->initial_attacks = 0;
         session->initial_remaining = 900;
         session->initials_armed = false;
-        memcpy(session->pending_record.initials, "   ", 4);
+        if (ki_session_has_ladder_initials(session)) {
+            /* Show the qualification labels without reopening the letter grid. */
+            memcpy(session->pending_record.initials, session->ladder_initials, 4);
+            session->initial_remaining = 0;
+            session->initial_completion = session->initial_draw_completion = 90;
+        } else {
+            memcpy(session->pending_record.initials, "   ", 4);
+        }
         enter_phase(session, KI_SESSION_INITIALS);
         return;
     }
@@ -716,6 +729,10 @@ static void step_versus_continue(KiSession *session, const unsigned held[2], uns
     session->phase_ticks += (held[loser] & INPUT_ATTACKS) ? 5 : 1;
     if (session->phase_ticks >= KI_SESSION_CABINET_CONTINUE_TICKS) {
         unsigned winner = session->winner;
+        /* A challenger can take over the ladder, but not the previous player's initials. */
+        if (winner != session->input_player) {
+            session->ladder_initials[0] = 0;
+        }
         session->input_player = winner;
         session->characters[0] = session->characters[winner];
         session->palettes[0] = session->palettes[winner];
@@ -785,9 +802,10 @@ static bool step_initials(KiSession *session, const unsigned held[2], const unsi
         session->initial_grid_x = 6;
         session->initial_grid_y = 3;
         if (--session->initial_completion == 1) {
-            session->submitted_record_flags =
-                ki_records_submit(session->records, &session->pending_record);
-            session->record_flags = 0;
+            submit_record(session);
+            if (session->mode == KI_SESSION_ARCADE && session->submitted_record_flags) {
+                memcpy(session->ladder_initials, session->pending_record.initials, 4);
+            }
             advance_after_result(session);
         }
         return false;
@@ -1185,11 +1203,8 @@ static void step_credits(KiSession *session, bool skip) {
         return;
     }
     if (arcade_completed(session)) {
-        if (skip && session->record_flags) {
-            /* Save the record with its blank initials when skipping straight to title. */
-            session->submitted_record_flags =
-                ki_records_submit(session->records, &session->pending_record);
-            session->record_flags = 0;
+        if (skip && session->record_flags && !ki_session_has_ladder_initials(session)) {
+            submit_record(session);
         }
         advance_after_result(session);
     } else {
