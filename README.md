@@ -28,7 +28,7 @@ After a build or when you quit, KI Builder only tries to close a session it
 started if it detects no running containers or other Docker commands.
 Uncheck **Close Docker when finished** to keep it running.
 
-[Choose your cartridge and files](#rom-builder-window). The app includes Python
+[Choose your cartridge and files](#ki-builder-window). The app includes Python
 and downloads the matching source from GitHub on the first build. It checks
 the source against the files from the commit used to package the app and
 caches it for reuse. The app saves ROMs in `KI-Builder/output` in your home
@@ -46,7 +46,7 @@ Instinct v1.5d arcade files and an Expansion Pak to play on a console.
    8 GB of memory and 20 GB of free disk space for the first build.
 2. [Download the source ZIP](https://github.com/laphlaw/killer-instinct/archive/refs/heads/main.zip)
    and extract it. Open the folder containing `compose.yaml`.
-   If you have Python 3 with Tk, you can use the [ROM builder window](#rom-builder-window)
+   If you have Python 3 with Tk, you can use the [KI Builder window](#ki-builder-window)
    instead of steps 3–5.
 3. Create a folder called `roms` there. Put **`kinst.zip`** (boot and sound
    ROMs) and **`kinst.chd`** (or `kinst.raw`) inside. Leave `kinst.zip` zipped.
@@ -91,7 +91,7 @@ Prefer to build without Docker? See [Windows with WSL](N64-Windows.md)
 or [Mac](N64.md). For desktop builds, start with
 [your arcade files](BUILD.md#make-the-assets).
 
-### ROM builder window
+### KI Builder window
 
 If you downloaded a standalone app, skip to step 1. For a source checkout,
 open [Build ROM.pyw](Build%20ROM.pyw) with Python 3. On Windows you can
@@ -104,7 +104,7 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 3. Optionally use **Add** to select [announcer or soundtrack files](#optional-audio).
    You can select multiple recordings or ZIPs. Only files selected in the
    window go into this build.
-4. Click **Build ROM**. When the window says **Ready**, click **Open output
+4. Click **Build**. When the window says **Ready**, click **Open output
    folder** and follow the SD card instructions above for your cartridge.
 
 ### Optional audio

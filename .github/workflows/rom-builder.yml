@@ -1,4 +1,4 @@
-name: ROM builder
+name: KI Builder
 
 on:
   pull_request:

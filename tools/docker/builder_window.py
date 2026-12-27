@@ -100,7 +100,7 @@ class Window:
         self.controls = []
         self.labels = []
         self.audio = {}
-        root.title("Killer Instinct  •  ROM builder")
+        root.title("KI Builder")
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
@@ -112,7 +112,7 @@ class Window:
         ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
-        ttk.Label(view, text=f"ROM BUILDER   /   v{VERSION}", style="Section.TLabel").grid(
+        ttk.Label(view, text=f"KI BUILDER   /   v{VERSION}", style="Section.TLabel").grid(
             row=0, column=1, columnspan=3, sticky="e"
         )
         ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=14)
@@ -162,7 +162,7 @@ class Window:
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew")
         self.start = ttk.Button(
-            actions, text="Build ROM", style="Build.TButton", command=self.build
+            actions, text="Build", style="Build.TButton", command=self.build
         )
         self.start.pack(side="left")
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
@@ -441,7 +441,7 @@ def install_prompt(root):
     icon.create_rectangle(11, 26, 27, 31, fill=BG, outline="")
     icon.create_line(19, 10, 19, 20, fill=TEXT, width=2)
     icon.create_line(14, 15, 19, 20, 24, 15, fill=TEXT, width=2)
-    ttk.Label(header, text="ROM BUILDER   /   SETUP", style="Section.TLabel").pack(side="left")
+    ttk.Label(header, text="KI BUILDER   /   SETUP", style="Section.TLabel").pack(side="left")
     ttk.Label(header, text=f"v{VERSION}", style="Hint.TLabel").pack(side="right")
     ttk.Label(
         panel,
