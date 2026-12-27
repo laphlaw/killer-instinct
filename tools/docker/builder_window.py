@@ -1,7 +1,6 @@
 """File picker and live Docker build log for the N64 cartridge targets."""
 
 from http.client import HTTPException
-import os
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
@@ -241,8 +240,6 @@ class Window:
                 self.controls.append(button)
         details = ttk.Frame(view)
         details.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(12, 6))
-        self.destination = ttk.Label(details, style="Hint.TLabel")
-        self.destination.pack(anchor="w")
         self.close_docker = tk.BooleanVar(value=True)
         self.cleanup = ttk.Checkbutton(
             details,
@@ -342,7 +339,6 @@ class Window:
                 foreground=TEXT if files else MUTED,
             )
             self.controls[i * 2 + 1].configure(state="normal" if files else "disabled")
-        self.destination.configure(text="Output    /    output/" + TARGETS[self.target.get()][1])
         self.open.configure(state="normal" if (ROOT / "output").is_dir() else "disabled")
         ready = all(self.files[:2]) and not self.starting
         self.start.configure(state="normal" if ready else "disabled")
@@ -355,12 +351,20 @@ class Window:
             message = "Checking Docker in the background…"
         self.status.configure(text=message, foreground=TEXT)
 
-    def open_output(self):
-        folder = str(ROOT / "output")
-        if os.name == "nt":
-            os.startfile(folder)
+    def open_output(self, rom=None):
+        folder = str(rom.parent if rom else ROOT / "output")
+        if sys.platform == "win32":
+            command = ["explorer.exe", "/select,", str(rom)] if rom else ["explorer.exe", folder]
+        elif sys.platform == "darwin":
+            command = ["open", "-R", str(rom)] if rom else ["open", folder]
         else:
-            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder])
+            command = ["xdg-open", folder]
+        try:
+            subprocess.Popen(command, env=docker_setup.external_env())
+        except OSError as exc:
+            messagebox.showwarning(
+                "Could not open output folder", f"{folder}\n\n{exc}", parent=self.root
+            )
 
     def build(self):
         job = Build(
@@ -456,6 +460,7 @@ class Window:
                     control.configure(state="normal")
                 self.refresh()
                 if kind == "ready":
+                    self.open_output(Path(value))
                     value = f"Ready!  {Path(value).name}"
                 self.status.configure(
                     text=value, foreground="#ff9b8e" if kind == "error" else ACCENT

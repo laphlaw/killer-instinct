@@ -109,8 +109,8 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
    or Ogg recording. Timing and volume may differ. The limits are 123,492
    samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
    (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
-4. Click **Build**. When the window says **Ready**, click **Open output
-   folder** and follow the SD card instructions above for your cartridge.
+4. Click **Build**. When the ROM is ready, its folder opens automatically.
+   Follow the SD card instructions above for your cartridge.
 
 ### Optional audio
 
