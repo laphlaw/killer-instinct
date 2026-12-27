@@ -64,8 +64,8 @@ static void frames(KiN64RecordsStore *store, KiRecords *r, unsigned count) {
     for (unsigned i = 0; i < count; ++i) {
         tick();
         ki_n64_records_poll(store, r);
-        if (r->dirty && (store->state == KI_N64_RECORDS_READY ||
-                         store->state == KI_N64_RECORDS_EMPTY)) {
+        if (r->dirty &&
+            (store->state == KI_N64_RECORDS_READY || store->state == KI_N64_RECORDS_EMPTY)) {
             assert(ki_n64_records_save(store, r));
         }
     }
