@@ -7,6 +7,7 @@ from queue import Empty, Queue
 import subprocess
 import sys
 from threading import Thread, Event
+from time import monotonic
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
@@ -93,6 +94,7 @@ class Window:
         self.root = root
         self.events = Queue()
         self.job = None
+        self.started_at = None
         self.starting = start_docker
         self.closing = False
         self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
@@ -168,8 +170,14 @@ class Window:
         self.stop.pack(side="left", padx=8)
         self.open = ttk.Button(actions, text="Open output folder", command=self.open_output)
         self.open.pack(side="right")
-        self.progress = ttk.Progressbar(view, mode="determinate", length=1)
-        self.progress.grid(row=10, column=0, columnspan=4, sticky="ew", pady=(12, 7))
+        meter = ttk.Frame(view)
+        meter.grid(row=10, column=0, columnspan=4, sticky="ew", pady=(12, 7))
+        self.estimate = ttk.Label(meter, style="Section.TLabel", text="0%", width=9)
+        self.estimate.pack(side="left")
+        self.elapsed = ttk.Label(meter, style="Hint.TLabel", text="Elapsed  00:00")
+        self.elapsed.pack(side="right", padx=(12, 0))
+        self.progress = ttk.Progressbar(meter, mode="determinate", length=1)
+        self.progress.pack(fill="x", expand=True)
         self.status = ttk.Label(view, wraplength=590)
         self.status.grid(row=11, column=0, columnspan=4, sticky="w")
         self.summary = ttk.Label(view, style="Hint.TLabel", wraplength=610)
@@ -282,9 +290,20 @@ class Window:
         for widget in self.controls_to_lock + [self.start, self.target]:
             widget.configure(state="disabled")
         self.stop.configure(state="normal")
-        self.progress.configure(mode="indeterminate")
-        self.progress.start()
+        self.started_at = monotonic()
+        self.update_elapsed()
+        self.progress.configure(value=0)
+        self.estimate.configure(text="0%")
         Thread(target=job.run, daemon=True).start()
+
+    def update_elapsed(self):
+        seconds = int(monotonic() - self.started_at)
+        hours, rest = divmod(seconds, 3600)
+        minutes, seconds = divmod(rest, 60)
+        clock = f"{minutes:02}:{seconds:02}"
+        if hours:
+            clock = f"{hours}:{clock}"
+        self.elapsed.configure(text=f"Elapsed  {clock}")
 
     def cancel(self):
         self.stop.configure(state="disabled")
@@ -325,15 +344,23 @@ class Window:
                 self.refresh()
             elif kind == "log":
                 lines.append(value)
-            elif kind == "status":
+            elif kind in ("status", "progress"):
+                if self.job and self.job.cancel.is_set():
+                    continue
+                if kind == "progress":
+                    percent, value = value
+                    self.progress.configure(value=percent)
+                    self.estimate.configure(text=f"≈ {percent}%")
                 self.status.configure(text=value, foreground=TEXT)
             elif kind == "audio":
                 self.audio[value.split(":")[0]] = value
                 self.summary.configure(text="\n".join(self.audio.values()))
             else:
+                self.update_elapsed()
                 self.job = None
-                self.progress.stop()
-                self.progress.configure(mode="determinate", value=100 if kind == "ready" else 0)
+                if kind == "ready":
+                    self.progress.configure(value=100)
+                    self.estimate.configure(text="100%")
                 self.stop.configure(state="disabled")
                 self.target.configure(state="readonly")
                 for control in self.controls_to_lock:
@@ -345,6 +372,8 @@ class Window:
                 self.status.configure(
                     text=value, foreground="#ff9b8e" if kind == "error" else ACCENT
                 )
+        if self.job:
+            self.update_elapsed()
         if lines:
             self.log.configure(state="normal")
             self.log.insert("end", "".join(lines))

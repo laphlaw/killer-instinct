@@ -19,6 +19,37 @@ import docker_session  # noqa: E402
 import docker_setup  # noqa: E402
 
 
+class ProgressTest(unittest.TestCase):
+    def test_cached_and_first_build(self):
+        for cold in (False, True):
+            events = []
+            progress = builder.BuildProgress(lambda kind, value: events.append(value))
+            if cold:
+                progress.observe("#7 1.2 Building the N64 cross-compiler. This can take a while.")
+                for i in range(80):
+                    progress.observe(f"#7 45 gcc_compile_target -o compiler{i}.o")
+                self.assertGreater(progress.percent, 22)
+                progress.observe("#7 555 N64 SDK ready in /opt/libdragon")
+            else:
+                progress.observe("#7 [sdk 6/6] RUN python3 -u tools/setup_n64.py -j4")
+                progress.observe("#7 CACHED")
+            progress.observe("Checking /roms")
+            self.assertEqual(progress.percent, 69 if cold else 6)
+            for movie in ("ending", "ending", "attract", "selection", "victory"):
+                progress.observe(
+                    f'  "output": "/ki/assets/generated/selection/{movie}-frames.bin",'
+                )
+            self.assertIn("4 of 4", events[-1][1])
+            progress.observe("All assets are ready.")
+            progress.observe("Optional packs, from sources/ki2013/")
+            self.assertIn("Compiling", events[-1][1])
+            progress.observe("    [MSYM] Killer-Instinct.msym")
+            progress.observe("Ready: output/Killer-Instinct.z64")
+            numbers = [percent for percent, message in events]
+            self.assertEqual(numbers, sorted(set(numbers)))
+            self.assertEqual(numbers[-1], 99)
+
+
 class SetupTest(unittest.TestCase):
     def test_platform_packages(self):
         for system, distro, suffix in [
@@ -262,6 +293,7 @@ class BuilderTest(unittest.TestCase):
                     job.run()
                 self.assertEqual(self.events[-1], ("ready", str(job.output)))
                 self.assertIn(("audio", "N64 KI (2013) Ultra: found"), self.events)
+                self.assertIn(("progress", (99, "Finishing the build…")), self.events)
                 self.assertFalse(list((self.root / "build").iterdir()))
 
     def test_old_rom_does_not_count_as_success(self):

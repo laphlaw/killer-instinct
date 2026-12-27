@@ -10,6 +10,7 @@ import uuid
 import zipfile
 
 import builder_source
+from build_progress import BuildProgress
 from docker_session import DockerSession
 from docker_setup import FLAGS as PROCESS_FLAGS, docker_path
 
@@ -48,6 +49,7 @@ class Build:
         self.output = ROOT / "output" / filename
         self.selections = selections if supports_soundtrack(target) else selections[:3]
         self.send = send
+        self.progress = BuildProgress(send)
         self.cancel = threading.Event()
         self.name = "ki-builder-" + uuid.uuid4().hex
         self.session = session or DockerSession(docker_path(), send)
@@ -79,7 +81,7 @@ class Build:
 
     def run(self):
         try:
-            self.send("status", "Checking Docker and Compose…")
+            self.progress.advance(1, "Checking Docker and Compose…")
             self.check()
             (ROOT / "build").mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="ki-inputs-") as tmp:
@@ -90,7 +92,7 @@ class Build:
                         ROOT, work, builder_source.RELEASE, self.send, self.cancel
                     )
                 if not self.cancel.is_set():
-                    self.send("status", "Preparing selected files…")
+                    self.progress.advance(3, "Preparing selected files…")
                     folder = source / "build/inputs" if builder_source.FROZEN else work
                     prepare(folder, self.selections)
                     if not self.cancel.is_set():
@@ -139,7 +141,7 @@ class Build:
             self.name,
             self.service,
         ]
-        self.send("status", "Building the Docker image…")
+        self.progress.advance(4, "Preparing the Docker build environment…")
         ready = False
         with subprocess.Popen(
             command,
@@ -158,12 +160,9 @@ class Build:
                 nonlocal ready
                 for line in proc.stdout:
                     self.send("log", line)
-                    if line.startswith("Optional packs, from"):
-                        self.send("status", "Checking optional recordings…")
+                    self.progress.observe(line)
                     if line.startswith("  Enhanced music:") or line.startswith("  N64 KI (2013)"):
                         self.send("audio", line.strip())
-                    if line.startswith("All assets are ready."):
-                        self.send("status", "Compiling the cartridge…")
                     if line.strip() == f"Ready: output/{self.output.name}":
                         ready = True
 
