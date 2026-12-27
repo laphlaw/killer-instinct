@@ -662,7 +662,7 @@ def install_prompt(root):
     apply_theme(root)
     panel = ttk.Frame(root, padding=(28, 24))
     panel.pack()
-    ttk.Label(panel, text="One-time setup", font=("TkDefaultFont", 20, "bold")).pack(
+    ttk.Label(panel, text="Killer Instinct Builder", font=("TkDefaultFont", 20, "bold")).pack(
         anchor="w", pady=(0, 8)
     )
     description = ttk.Label(
