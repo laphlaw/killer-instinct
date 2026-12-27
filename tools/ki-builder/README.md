@@ -18,9 +18,8 @@ The source version uses your checkout and writes ROMs to `output/`.
 
 ## Windows x64 beta
 
-Download the `KI-Builder-Windows-x64` artifact from a successful
-[KI Builder run](https://github.com/laphlaw/killer-instinct/actions/workflows/rom-builder.yml).
-Extract the ZIP and open `KI-Builder.exe`. Use Docker Desktop with Linux containers.
+[Download KI Builder for Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-windows-v1.0.1-beta.1/KI-Builder.exe)
+and open `KI-Builder.exe`. Use Docker Desktop with Linux containers.
 The app uses the same AMD64 tools as an Intel Mac.
 
 To package locally in PowerShell with 64-bit Python 3.13, run

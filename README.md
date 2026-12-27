@@ -4,15 +4,17 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ## Quick start
 
-### Build an N64 ROM with KI Builder for Mac
+### Build an N64 ROM with KI Builder
 
-1. [Download KI Builder for macOS (beta)](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.1/KI-Builder-macOS.zip), unzip it and open **KI-Builder.app**.
+**Download the beta** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.1/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-windows-v1.0.1-beta.1/KI-Builder.exe)
+
+1. On Mac, unzip the download and open **KI-Builder.app**. On Windows, run **KI-Builder.exe**.
 2. If prompted, click **Install Docker** and finish setup.
 3. Choose **SummerCart64** or **EverDrive 64 v2.5** and select your
    Killer Instinct v1.5d arcade files, `kinst.zip` and either `kinst.chd` or `kinst.raw`.
-4. Click **Build**. Finder opens when your ROM is ready.
+4. Click **Build**. The folder containing your ROM opens automatically.
 
-**Windows or Linux?** Follow the [Docker build guide](DOCKER.md).
+**Using Linux or prefer the command line?** Follow the [Docker build guide](DOCKER.md).
 
 ### KI Builder window
 
