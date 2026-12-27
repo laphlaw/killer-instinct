@@ -85,7 +85,7 @@ its own line in `ED64/save_db.txt` once. **Reset to the EverDrive menu
 before powering off** to [keep your saves](platform/n64/README.md#save-on-an-everdrive-64-v25).
 
 Docker downloads the tools first, then builds the game offline with
-read-only access to `roms/` and `sources/`. The movies are inside the ROM. If a build
+read-only access to `roms/` and `sources/`. The FMVs are inside the ROM. If a build
 fails, fix the reported problem and run the same command again.
 
 Prefer to build without Docker? See [Windows with WSL](N64-Windows.md)
@@ -176,7 +176,7 @@ prerequisites for each target.
 | Windows x86-64 | `windows` (MinGW-w64 cross-build) | `build/windows/Killer-Instinct/Killer Instinct.exe` |
 | Nintendo 64 | `n64` | `build/n64-game/Killer-Instinct.z64` |
 
-The N64 ROM includes the movies and requires an 8 MiB Expansion Pak. Desktop
+The N64 ROM includes the FMVs and requires an 8 MiB Expansion Pak. Desktop
 builds offer optional [music and announcer packs](docs/content-packs.md) and
 [Killer Instinct 2 stages](BUILD.md#optional-killer-instinct-2-stages).
 

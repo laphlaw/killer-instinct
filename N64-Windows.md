@@ -1,7 +1,7 @@
 # Build Killer Instinct for Nintendo 64 on Windows
 
 On **Windows 11**, use Ubuntu through the Windows Subsystem for Linux
-(WSL 2) to build the game. You'll get **one `.z64` file** with the movies
+(WSL 2) to build the game. You'll get **one `.z64` file** with the FMVs
 inside. Copy it to your cartridge's SD card using Windows File Explorer.
 
 > This guide hasn't been tested end to end on Windows yet.
@@ -59,7 +59,7 @@ Keep the Ubuntu window open.
 If an earlier build stopped at `AssertionError: selection-04`, run
 `git pull --ff-only` in the `killer-instinct` folder and repeat the
 `python3 tools/assets/setup.py` command above. It replaces incomplete
-or outdated movies automatically.
+or outdated FMVs automatically.
 
 ## 4. Build for your cartridge
 

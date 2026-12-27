@@ -35,7 +35,7 @@ Files are recognized by their contents, so names and `.zip` files do not
 matter. The command names any file that is missing, damaged or from another
 version of the game. Extracting `kinst.chd` needs `chdman` from MAME's tools
 (`brew install rom-tools` on macOS or `sudo apt install mame-tools` on
-Debian and Ubuntu). The movies need FFmpeg 8.0 with libx264. Add `--check`
+Debian and Ubuntu). The FMVs need FFmpeg 8.0 with libx264. Add `--check`
 to check the inputs and tools before generating assets.
 
 Setup stages the arcade files in `build/arcade/` and installs the pinned
@@ -114,7 +114,7 @@ python3 tools/local_config.py -- gmake arcade-program arcade-ram
 For an SD card, choose [Windows](N64-Windows.md) or [Mac](N64.md).
 The steps below cover developer verification and release builds.
 
-The N64 target builds the self-contained KI1 game with embedded movies within
+The N64 target builds the self-contained KI1 game with embedded FMVs within
 the 64 MiB budget. Both development and release ROMs include the original
 animation frames and colors for all No Mercies and Humiliations. Timeout
 reactions keep every frame with half horizontal body detail. The game

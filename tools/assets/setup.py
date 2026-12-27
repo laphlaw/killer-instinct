@@ -14,7 +14,7 @@ kinst.raw. Files are recognized by their contents, so their names and any
    build/arcade/kinst.raw, where the build finds them;
 3. installs the Python packages in tools/assets/requirements.txt in
    build/asset-python, leaving the system Python alone;
-4. runs the asset rules and encodes the N64 movies, then lists any build
+4. runs the asset rules and encodes the N64 FMVs, then lists any build
    input that has no tool yet.
 
 With --ki2-rom-dir naming your MAME kinst2 folder (Killer Instinct 2 v1.4:
@@ -413,13 +413,13 @@ def check_tools(targets):
         problems.append("A C and C++ compiler is required.")
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
-        problems.append(f"FFmpeg {FFMPEG_VERSION} with libx264 is required for the movies.")
+        problems.append(f"FFmpeg {FFMPEG_VERSION} with libx264 is required for the FMVs.")
     else:
         version = subprocess.run([ffmpeg, "-version"], capture_output=True, text=True).stdout
         if not version.startswith(f"ffmpeg version {FFMPEG_VERSION}"):
             first = version.splitlines()[0] if version else "an unknown version"
             print(
-                f"note: the reference movies were encoded with FFmpeg {FFMPEG_VERSION}; "
+                f"note: the reference FMVs were encoded with FFmpeg {FFMPEG_VERSION}; "
                 f"found {first}. The movie hash checks will say if the output differs."
             )
         encoders = subprocess.run(
