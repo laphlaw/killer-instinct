@@ -37,6 +37,7 @@ class BuildProgress:
         self.percent = 0
         self.compiler = False
         self.movies = set()
+        self.active_movies = set()
         self.compiler_objects = set()
 
     def advance(self, percent, message):
@@ -46,6 +47,13 @@ class BuildProgress:
         if percent > self.percent:
             self.percent = percent
             self.send("progress", (percent, message))
+
+    def movie_status(self):
+        active = [name for key, name in MOVIE_GROUPS.items() if key in self.active_movies]
+        count = f"{len(self.movies)} of {len(MOVIE_GROUPS)} movie groups complete"
+        if not active:
+            return count
+        return f"Preparing {', '.join(active)}…\n{count}"
 
     def observe(self, line):
         if line.startswith("#"):
@@ -78,6 +86,12 @@ class BuildProgress:
                 percent = 68 + percent * 32 // 100
             self.advance(percent, message)
 
+        if line.startswith("Preparing movie frames: "):
+            movie = line.partition(": ")[2].strip()
+            if movie in MOVIE_GROUPS and movie not in self.movies:
+                self.active_movies.add(movie)
+                self.send("status", self.movie_status())
+            return
         if (
             line.startswith('  "output": "/ki/assets/generated/selection/')
             and "-frames.bin" in line
@@ -85,12 +99,9 @@ class BuildProgress:
             movie = line.split('"')[3].rsplit("/", 1)[-1].removesuffix("-frames.bin")
             if movie not in MOVIE_GROUPS:
                 return
+            self.active_movies.discard(movie)
             self.movies.add(movie)
-            count = len(self.movies)
-            stage(
-                27 + 7 * count,
-                f"{MOVIE_GROUPS[movie]} ready  ·  {count} of {len(MOVIE_GROUPS)} movie groups complete",
-            )
+            stage(27 + 7 * len(self.movies), self.movie_status())
             return
         for marker, percent, message in STAGES:
             if marker in line:

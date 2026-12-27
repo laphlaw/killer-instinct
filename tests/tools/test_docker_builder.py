@@ -23,7 +23,15 @@ class ProgressTest(unittest.TestCase):
     def test_cached_and_first_build(self):
         for cold in (False, True):
             events = []
-            progress = builder.BuildProgress(lambda kind, value: events.append(value))
+            statuses = []
+
+            def record(kind, value):
+                if kind == "status":
+                    statuses.append(value)
+                else:
+                    events.append(value)
+
+            progress = builder.BuildProgress(record)
             if cold:
                 progress.observe("#7 1.2 Building the N64 cross-compiler. This can take a while.")
                 for i in range(80):
@@ -35,6 +43,13 @@ class ProgressTest(unittest.TestCase):
                 progress.observe("#7 CACHED")
             progress.observe("Checking /roms")
             self.assertEqual(progress.percent, 69 if cold else 6)
+            for movie in ("selection", "victory", "attract", "ending"):
+                progress.observe(f"Preparing movie frames: {movie}\n")
+            self.assertEqual(len(statuses), 4)
+            self.assertIn(
+                "Preparing Versus intros, Victory sequences, Attract mode, Character endings",
+                statuses[-1],
+            )
             for movie in ("ending", "ending", "attract", "selection", "victory"):
                 progress.observe(
                     f'  "output": "/ki/assets/generated/selection/{movie}-frames.bin",'
@@ -43,10 +58,10 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual(
                 [message for _, message in events if "movie groups complete" in message],
                 [
-                    "Character endings ready  ·  1 of 4 movie groups complete",
-                    "Attract mode ready  ·  2 of 4 movie groups complete",
-                    "Versus intros ready  ·  3 of 4 movie groups complete",
-                    "Victory sequences ready  ·  4 of 4 movie groups complete",
+                    "Preparing Versus intros, Victory sequences, Attract mode…\n1 of 4 movie groups complete",
+                    "Preparing Versus intros, Victory sequences…\n2 of 4 movie groups complete",
+                    "Preparing Victory sequences…\n3 of 4 movie groups complete",
+                    "4 of 4 movie groups complete",
                 ],
             )
             progress.observe("All assets are ready.")
