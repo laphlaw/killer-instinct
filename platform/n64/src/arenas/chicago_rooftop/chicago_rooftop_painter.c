@@ -37,6 +37,8 @@ static ChicagoRooftopCamera chicago_rooftop_camera(const KiLayeredCamera *camera
     };
 }
 
+enum { CHICAGO_FAR_PLANE = 32, CHICAGO_WORLD_SCALE = 512 };
+
 static bool chicago_rooftop_layer_visible(const ChicagoRooftopCamera *view) {
     const float half_width = 2.81f, half_height = 1.71f;
     const float dx = -view->x, dy = 12.7f - view->y, dz = -view->z;
@@ -51,7 +53,9 @@ static bool chicago_rooftop_layer_visible(const ChicagoRooftopCamera *view) {
                 bottom = 240.f - view->oy;
     const float f = view->focal;
     const float epsilon = 0.01f;
-    return z + rz_extent >= 0.05f - epsilon &&
+    /* A late roof exit during Eyedol's Ultra puts the lowest repeats beyond
+     * the far plane. Cull before their translations overflow Tiny3D's Q16.16. */
+    return z + rz_extent >= 0.05f - epsilon && z - rz_extent <= CHICAGO_FAR_PLANE + epsilon &&
            x * f + left * z + rx * f + fabsf(left) * rz_extent >= -epsilon &&
            -x * f + right * z + rx * f + fabsf(right) * rz_extent >= -epsilon &&
            -y * f + top * z + ry * f + fabsf(top) * rz_extent >= -epsilon &&
@@ -204,7 +208,8 @@ static void chicago_rooftop_rank_vertices(ChicagoRooftopT3dMesh *mesh,
 
 static void chicago_rooftop_t3d_view(T3DMat4 *matrix, const ChicagoRooftopCamera *v) {
     const float sx = v->sx, cx = v->cx, sy = v->sy, cy = v->cy;
-    const float xx = v->x * 512.f, yy = v->y * 512.f, zz = v->z * 512.f;
+    const float xx = v->x * CHICAGO_WORLD_SCALE, yy = v->y * CHICAGO_WORLD_SCALE,
+                zz = v->z * CHICAGO_WORLD_SCALE;
     const float rz = xx * sx + zz * cx;
     *matrix = (T3DMat4){{{cx, sx * sy, -sx * cy, 0},
                          {0, cy, sy, 0},
@@ -347,8 +352,7 @@ void ki_chicago_rooftop_painter_draw(KiChicagoRooftopAdapter *s, uint16_t *outpu
     data_cache_writeback_invalidate_all();
     rdpq_attach(&display, &zbuf);
     rdpq_clear_z(ZBUF_MAX);
-    /* Source coordinates are packed at 512 units per world unit. */
-    const float near = 25.6f, far = 16384.f;
+    const float near = 25.6f, far = CHICAGO_FAR_PLANE * CHICAGO_WORLD_SCALE;
     const T3DMat4 projection = {
         {{base.focal / 160.f, 0, 0, 0},
          {0, base.focal / 120.f, 0, 0},

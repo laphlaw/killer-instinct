@@ -329,8 +329,10 @@ zero hits. Use simulation ticks 41–96 for contact and aftermath timing.
 To replay [Eyedol's Ultra](tests/performance/eyedol-ultra.json), use
 `--scenes platform/n64/tests/performance/eyedol-ultra.json` and
 `--output build/n64-eyedol-ultra`. The four-hit opener and 18-hit Ultra must
-total 22 hits in Castle Interior, the Coliseum and Castle Rooftop. The rooftop
-also requires a fall. Check ticks 129–155 in Castle Interior to see the
+total 22 hits in Castle Interior, the Coliseum, Castle Rooftop and Chicago
+Rooftop. Both rooftops require a fall. In Chicago, P2 starts far enough
+from the edge to trigger the fall camera near the apex of the launch.
+Check ticks 129–155 in Castle Interior to see the
 three fireballs and the transition into the headbutt.
 
 Check size when ROM space or boot heap is at risk, or for a distribution build.

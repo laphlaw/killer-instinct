@@ -23,10 +23,7 @@ ki_chicago_rooftop_shadow_interior(uint16_t *pixels, const KiFighter *fighter, c
 
     const int32_t screen_x =
         fighter->projection_scale ? fighter->screen_x_q16 : (int32_t)(fighter->screen_x * 65536.0f);
-    const int32_t screen_y =
-        fighter->projection_scale ? fighter->screen_y_q16 : (int32_t)(fighter->screen_y * 65536.0f);
-    const int ground_y =
-        (int32_t)(screen_y + ((int64_t)fighter->shadow_height_q8 * ((288 * scale) >> 8) >> 4)) >> 8;
+    const int ground_y = ki_shadow_ground_y_q8(fighter, scale, 288);
     const int vertical = scale >> 1;
     const int origin_y = (int16_t)ki_shadow_le16(raw + 2);
     const int yy = ground_y * 16 + 2048 + ((((origin_y - 4) * vertical) >> 12) * vertical);
