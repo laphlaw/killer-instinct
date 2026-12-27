@@ -33,7 +33,7 @@ docker compose run --rm --build summercart
 ```
 
 Copy `output/Killer-Instinct.z64` to the top level of your
-[SummerCart SD card](platform/n64/README.md#install-on-a-summercart64).
+[SummerCart SD card](platform/n64/cartridges.md#install-on-a-summercart64).
 
 ## EverDrive 64 v2.5
 
@@ -43,7 +43,7 @@ docker compose run --rm --build everdrive
 
 Copy `output/Killer-Instinct-ED-v2.5.z64` to your SD card. Add `Q7=2` on
 its own line in `ED64/save_db.txt` once. **Reset to the EverDrive menu
-before powering off** to [keep your saves](platform/n64/README.md#save-on-an-everdrive-64-v25).
+before powering off** to [keep your saves](platform/n64/cartridges.md#save-on-an-everdrive-64-v25).
 
 Docker downloads the tools first, then builds the game offline with
 read-only access to `roms/` and `sources/`. The FMVs are inside the ROM. If a build

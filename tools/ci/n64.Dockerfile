@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# N64 toolchain and SDK at the versions in platform/n64/README.md, laid out
+# N64 toolchain and SDK at the versions in platform/n64/setup.md, laid out
 # like the local install: $N64_SDK_ROOT/{toolchain,sdk,src/libdragon,src/tiny3d}.
 # CI builds this once and keeps the layers in the GitHub Actions cache.
 

@@ -10,7 +10,7 @@ desktop commands where it is GNU Make.
 | Request | Build command | Build output |
 | --- | --- | --- |
 | N64, Ares, or SummerCart playtest | `gmake -j8 n64` | `build/n64-game/Killer-Instinct.z64` |
-| [EverDrive 64 v2.5](platform/n64/README.md#save-on-an-everdrive-64-v25) | `gmake -j8 n64 N64_EVERDRIVE_V25=1` | `build/n64-game/Killer-Instinct-ED-v2.5.z64` |
+| [EverDrive 64 v2.5](platform/n64/cartridges.md#save-on-an-everdrive-64-v25) | `gmake -j8 n64 N64_EVERDRIVE_V25=1` | `build/n64-game/Killer-Instinct-ED-v2.5.z64` |
 | macOS | `gmake -j4 macos` | `build/macos/Killer-Instinct.app` |
 | Linux | `make -j4 linux` on Linux | `build/linux/killer-instinct` |
 | Windows x86-64 | `gmake -j4 windows` | `build/windows/Killer-Instinct/Killer Instinct.exe` |
@@ -120,9 +120,9 @@ animation frames and colors for all No Mercies and Humiliations. Timeout
 reactions keep every frame with half horizontal body detail. The game
 requires an 8 MiB Expansion Pak.
 
-1. Install the [host prerequisites](platform/n64/README.md#local-prerequisites).
+1. Install the [host prerequisites](platform/n64/setup.md#local-prerequisites).
    Run the SDK installer once, then [make the assets](#make-the-assets)
-   and [cartridge media](platform/n64/README.md#cartridge-media) from your arcade files.
+   and [cartridge media](platform/n64/media.md#cartridge-media) from your arcade files.
 
    ```sh
    python3 tools/setup_n64.py
@@ -136,7 +136,7 @@ requires an 8 MiB Expansion Pak.
 
    The default output is `build/n64-game/Killer-Instinct.z64` for SummerCart64
    and Ares. For EverDrive 64 v2.5, add `N64_EVERDRIVE_V25=1` and follow
-   the [EEPROM setup](platform/n64/README.md#save-on-an-everdrive-64-v25).
+   the [EEPROM setup](platform/n64/cartridges.md#save-on-an-everdrive-64-v25).
    Each invocation selects one ROM and leaves the other variant in place.
 
    For a clean comparison build, choose a separate output directory with
@@ -156,7 +156,7 @@ requires an 8 MiB Expansion Pak.
      --rom "$rom" --ares-acceptance "$receipt" --expected-sha256 "$sha"
    ```
 
-4. Follow the [SummerCart installation guide](platform/n64/README.md#install-on-a-summercart64)
+4. Follow the [SummerCart installation guide](platform/n64/cartridges.md#install-on-a-summercart64)
    for a verified SD copy or a guarded live reload. Report the installed
    filename and its SHA-256. For performance comparisons, use the same stage
    and test sequence on both builds and report Ares and physical N64 results

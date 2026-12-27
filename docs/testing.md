@@ -65,7 +65,7 @@ python3 tools/verify/identical.py --parts game macos
 python3 tools/verify/identical.py --keep /new/directory
 ```
 
-It needs the [N64 prerequisites](../platform/n64/README.md#local-prerequisites),
+It needs the [N64 prerequisites](../platform/n64/setup.md#local-prerequisites),
 the arcade captures that [desktop assets](../BUILD.md#desktop-assets) use, Xcode,
 and Python 3.12 or newer. It finds prepared media and stage packs in this
 checkout, in the main checkout, or through `local.toml`. Only committed files are
@@ -134,7 +134,7 @@ against stand-ins for them, so a fresh clone can check that the code builds:
 | --- | --- |
 | `gmake synthetic-linux` | The Linux program |
 | `gmake synthetic-windows` | The Windows program, with MinGW-w64 and `SDL2_SDK` as in [BUILD.md](../BUILD.md#windows) |
-| `gmake synthetic-n64` | The N64 game ELF and every component ELF, with the [N64 toolchain](../platform/n64/README.md#local-prerequisites). Packing the ROM needs the assets |
+| `gmake synthetic-n64` | The N64 game ELF and every component ELF, with the [N64 toolchain](../platform/n64/setup.md#local-prerequisites). Packing the ROM needs the assets |
 
 [synthetic_inputs.py](../tools/ci/synthetic_inputs.py) writes the stand-ins to
 `build/synthetic/`. Each declares the names, types and sizes the code uses and
@@ -169,11 +169,11 @@ The container's dependency files name `/src` paths, so remove
 practice mode in an Ares build that takes scripted input.
 `gmake verify-n64-startup` reads the locked startup values from the running
 game. `gmake verify-n64-frames` compares every presented frame with a baseline.
-See [Test in Ares](../platform/n64/README.md#test-in-ares).
+See [Test in Ares](../platform/n64/testing.md#test-in-ares).
 
 T5 runs the same scripted replay on a physical N64, with a ROM that already
 passed in Ares. Follow
-[Verify on physical N64](../platform/n64/README.md#verify-on-physical-n64).
+[Verify on physical N64](../platform/n64/hardware.md#verify-on-physical-n64).
 
 ## N64 performance and size
 
@@ -195,5 +195,5 @@ documentation and diagnostic text alone skip this sweep.
 and frame times with a baseline. Any gameplay difference fails.
 `verify-n64-size` warns about growth and checks that the ROM fits below the
 SummerCart menu and the boot heap stays above its floor. See
-[Check speed and size](../platform/n64/README.md#check-speed-and-size).
+[Check speed and size](../platform/n64/testing.md#check-speed-and-size).
 On a console, compare a console only with itself.

@@ -142,7 +142,7 @@ reach game code through interfaces that compile out. Scripted runs use the
 Build settings belong to
 [game.mk](../platform/n64/mk/profiles/game.mk) and
 [diagnostics.mk](../platform/n64/mk/profiles/diagnostics.mk). See
-[adding a diagnostic](../platform/n64/README.md#add-a-diagnostic).
+[adding a diagnostic](../platform/n64/diagnostics.md#add-a-diagnostic).
 
 ## Verification
 

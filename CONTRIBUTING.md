@@ -30,7 +30,7 @@ build/format-tools/bin/pip install -r tools/dev/requirements-format.txt
 For a playable build, [prepare the assets from your arcade ROM](BUILD.md#make-the-assets).
 You can [check compilation](docs/testing.md#compile-without-the-assets)
 with placeholder headers. For N64 work, set up the
-[N64 toolchain](platform/n64/README.md#local-prerequisites).
+[N64 toolchain](platform/n64/setup.md#local-prerequisites).
 
 ## Learn the code
 
@@ -105,9 +105,9 @@ its floor; other growth is reported as a warning.
 
 To test N64 code, use the first of these that fits:
 
-1. [Session hooks](platform/n64/README.md#add-a-diagnostic) to drive the whole
+1. [Session hooks](platform/n64/diagnostics.md#add-a-diagnostic) to drive the whole
    game.
-2. An existing [diagnostic setting](platform/n64/README.md#build-profiles).
+2. An existing [diagnostic setting](platform/n64/diagnostics.md#build-profiles).
 3. A component ROM that compiles only the files under test.
 
 Add a build flag only if none fits. Name it after the feature it enables, not

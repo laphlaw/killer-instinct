@@ -36,7 +36,7 @@ COMPARE = (0, 6, 12, 18, 24, 36, 48, 60, 72, 85, 97, 104, 113, 120)
 def ares_executable():
     exe = os.environ.get("ARES_QA")
     if not exe:
-        raise SystemExit("Set ARES_QA to the patched Ares (see platform/n64/README.md)")
+        raise SystemExit("Set ARES_QA to the patched Ares (see platform/n64/testing.md)")
     return exe
 
 

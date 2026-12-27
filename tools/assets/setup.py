@@ -434,7 +434,7 @@ def check_tools(targets):
         if not (inst / "include/n64.mk").is_file():
             problems.append(
                 f"The N64 SDK is missing at {inst}. Run python3 tools/setup_n64.py or set "
-                "N64_SDK_ROOT. See platform/n64/README.md#local-prerequisites."
+                "N64_SDK_ROOT. See platform/n64/setup.md#local-prerequisites."
             )
     return problems
 
