@@ -151,13 +151,26 @@ def audio_tooltip(root):
     return tip
 
 
-def audio_help(parent, text, tip):
+def help_icon(parent, symbol, tip, show):
     icon = tk.Canvas(parent, width=18, height=18, bg=BG, highlightthickness=0, takefocus=True)
     icon.pack(side="left", padx=(6, 0))
     icon.create_oval(1, 1, 17, 17, outline=ACCENT)
-    icon.create_text(9, 9, text="?", fill=ACCENT, font=("TkDefaultFont", 10, "bold"))
+    icon.create_text(9, 9, text=symbol, fill=ACCENT, font=("TkDefaultFont", 10, "bold"))
 
+    def hide(event):
+        tip.place_forget()
+        if event.type == tk.EventType.KeyPress:
+            return "break"
+
+    for event in ("<Enter>", "<FocusIn>"):
+        icon.bind(event, show)
+    for event in ("<Leave>", "<FocusOut>", "<Escape>", "<Unmap>"):
+        icon.bind(event, hide)
+
+
+def audio_help(parent, text, tip):
     def show(event):
+        icon = event.widget
         root = icon.winfo_toplevel()
         labels = tip.winfo_children()
         paragraphs = (text,) if isinstance(text, str) else text
@@ -173,13 +186,7 @@ def audio_help(parent, text, tip):
         tip.place(x=max(8, x), y=y - 5, anchor="sw")
         tip.lift()
 
-    def hide(event):
-        tip.place_forget()
-
-    for event in ("<Enter>", "<FocusIn>"):
-        icon.bind(event, show)
-    for event in ("<Leave>", "<FocusOut>", "<Escape>", "<Unmap>"):
-        icon.bind(event, hide)
+    help_icon(parent, "?", tip, show)
 
 
 def confirm_custom(root, slot, path):
@@ -665,34 +672,37 @@ def install_prompt(root):
     ttk.Label(panel, text="Killer Instinct Builder", font=("TkDefaultFont", 20, "bold")).pack(
         anchor="w", pady=(0, 8)
     )
+    info = ttk.Frame(panel)
+    info.pack(anchor="w", pady=(0, 22))
     description = ttk.Label(
-        panel,
+        info,
         style="Hint.TLabel",
         wraplength=300,
         text="Before we start, KI Builder requires Docker Desktop."
         if package
         else "Before we start, KI Builder requires Docker and Compose.",
     )
-    description.pack(anchor="w")
-    style = ttk.Style(root)
-    style.configure(
-        "Link.TButton",
-        background=BG,
-        foreground=ACCENT,
-        font=("TkDefaultFont", 10, "underline"),
-        padding=0,
-        width=0,
-    )
-    style.map("Link.TButton", background=[("active", BG)], foreground=[("active", TEXT)])
-    link = ttk.Button(
+    description.pack(side="left")
+    tip = tk.Label(
         panel,
-        text="What is Docker?",
-        style="Link.TButton",
-        cursor="hand2",
-        command=lambda: webbrowser.open(docker_setup.OVERVIEW),
+        bg=PANEL,
+        fg=TEXT,
+        font=("TkDefaultFont", 10),
+        justify="left",
+        padx=8,
+        pady=5,
+        highlightbackground=MUTED,
+        highlightthickness=1,
+        text="Docker runs apps in a separate space on your computer. "
+        "That lets KI Builder use the same tools to build your ROM on Windows, Mac, and Linux.",
     )
-    link.pack(anchor="w", pady=(5, 22))
-    link.bind("<Return>", lambda _: link.invoke())
+
+    def show_info(event):
+        tip.configure(wraplength=panel.winfo_width() - 40)
+        tip.place(x=panel.winfo_width() // 2, y=info.winfo_y() - 4, anchor="s", bordermode="ignore")
+        tip.lift()
+
+    help_icon(info, "i", tip, show_info)
     actions = ttk.Frame(panel)
     actions.pack(fill="x")
     guide = ttk.Button(
@@ -706,7 +716,14 @@ def install_prompt(root):
     quit_button.pack(side="right", padx=(0, 8))
     guide.bind("<Return>", lambda _: guide.invoke())
     guide.focus_set()
-    root.bind("<Escape>", lambda _: quit_setup())
+
+    def escape(event):
+        if tip.winfo_ismapped():
+            tip.place_forget()
+        else:
+            quit_setup()
+
+    root.bind("<Escape>", escape)
     root.tk.call("tk::PlaceWindow", root, "center")
 
 

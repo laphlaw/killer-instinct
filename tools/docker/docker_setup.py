@@ -13,7 +13,6 @@ import tempfile
 from urllib.parse import quote
 from urllib.request import urlopen
 
-OVERVIEW = "https://docs.docker.com/desktop/"
 GUIDE = "https://docs.docker.com/get-started/get-docker/"
 FLAGS = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 
