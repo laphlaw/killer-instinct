@@ -669,9 +669,9 @@ def install_prompt(root):
         panel,
         style="Hint.TLabel",
         wraplength=300,
-        text="KI Builder requires Docker Desktop."
+        text="Before we start, KI Builder requires Docker Desktop."
         if package
-        else "KI Builder requires Docker and Compose.",
+        else "Before we start, KI Builder requires Docker and Compose.",
     )
     description.pack(anchor="w")
     style = ttk.Style(root)
