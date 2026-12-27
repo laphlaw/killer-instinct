@@ -694,7 +694,7 @@ def install_prompt(root):
         highlightbackground=MUTED,
         highlightthickness=1,
         text="Docker runs the same tools on Windows, Mac, and Linux to build your ROM. "
-        "This one-time setup makes future KI Builder updates much easier.",
+        "This one-time setup makes future Killer Instinct updates much easier.",
     )
 
     def show_info(event):
