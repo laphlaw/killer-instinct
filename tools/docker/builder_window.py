@@ -44,10 +44,11 @@ def apply_theme(root):
     style.theme_use("clam")
     style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
     style.configure("TLabel", background=BG)
-    # Keep the images alive for the lifetime of the Tk theme.
-    root.checkbox_icons = (checkbox_icon(root, False), checkbox_icon(root, True))
-    empty, checked = root.checkbox_icons
-    style.element_create("KI.indicator", "image", empty, ("selected", checked))
+    # Setup and the main window share the same Tk theme after installation.
+    if "KI.indicator" not in style.element_names():
+        root.checkbox_icons = (checkbox_icon(root, False), checkbox_icon(root, True))
+        empty, checked = root.checkbox_icons
+        style.element_create("KI.indicator", "image", empty, ("selected", checked))
     style.layout(
         "TCheckbutton",
         [
@@ -629,12 +630,10 @@ def install_prompt(root):
                 description.configure(
                     text="Complete any Docker Desktop setup prompts. KI Builder will continue automatically."
                 )
-                guide.configure(text="Waiting for installation…")
+                guide.configure(text="Waiting…")
                 check()
                 return
-            description.configure(
-                text="Installation could not start. Try again or open the setup guide."
-            )
+            description.configure(text="Installation could not start. Try again.")
             guide.configure(state="normal", text="Retry")
             messagebox.showerror("Docker Desktop", str(value), parent=root)
             return
@@ -663,42 +662,48 @@ def install_prompt(root):
     apply_theme(root)
     panel = ttk.Frame(root, padding=(28, 24))
     panel.pack()
-    header = ttk.Frame(panel)
-    header.pack(fill="x")
-    ttk.Label(header, text="KI BUILDER   /   SETUP", style="Section.TLabel").pack(side="left")
-    ttk.Label(header, text=f"v{VERSION}", style="Hint.TLabel").pack(side="right")
-    ttk.Label(
-        panel,
-        text="KI Builder needs some\nsoftware dependencies",
-        font=("TkDefaultFont", 20, "bold"),
-        justify="left",
-    ).pack(anchor="w", pady=(20, 10))
+    ttk.Label(panel, text="One-time setup", font=("TkDefaultFont", 20, "bold")).pack(
+        anchor="w", pady=(0, 8)
+    )
     description = ttk.Label(
         panel,
         style="Hint.TLabel",
-        wraplength=355,
-        text=(
-            "Install Docker Desktop with administrator approval."
-            if sys.platform == "darwin" and package
-            else "Download and open the official Docker Desktop installer."
-            if package
-            else "Automatic installation isn’t available on this system. Set up Docker and Compose, then return here."
-        ),
+        wraplength=300,
+        text="KI Builder requires Docker Desktop."
+        if package
+        else "KI Builder requires Docker and Compose.",
     )
-    description.pack(anchor="w", pady=(0, 24))
-    guide = ttk.Button(
+    description.pack(anchor="w")
+    style = ttk.Style(root)
+    style.configure(
+        "Link.TButton",
+        background=BG,
+        foreground=ACCENT,
+        font=("TkDefaultFont", 10, "underline"),
+        padding=0,
+        width=0,
+    )
+    style.map("Link.TButton", background=[("active", BG)], foreground=[("active", TEXT)])
+    link = ttk.Button(
         panel,
-        text="Download & Install" if package else "Open installation guide",
+        text="What is Docker?",
+        style="Link.TButton",
+        cursor="hand2",
+        command=lambda: webbrowser.open(docker_setup.OVERVIEW),
+    )
+    link.pack(anchor="w", pady=(5, 22))
+    link.bind("<Return>", lambda _: link.invoke())
+    actions = ttk.Frame(panel)
+    actions.pack(fill="x")
+    guide = ttk.Button(
+        actions,
+        text="Install Docker" if package else "Open installation guide",
         style="Build.TButton",
         command=install,
     )
     guide.pack(side="right")
-    quit_button = ttk.Button(panel, text="Quit", command=quit_setup, padding=(16, 10))
-    quit_button.pack(side="left")
-    if package:
-        ttk.Button(
-            panel, text="What is Docker?", command=lambda: webbrowser.open(docker_setup.OVERVIEW)
-        ).pack(side="left", padx=6)
+    quit_button = ttk.Button(actions, text="Quit", command=quit_setup, padding=(16, 9))
+    quit_button.pack(side="right", padx=(0, 8))
     guide.bind("<Return>", lambda _: guide.invoke())
     guide.focus_set()
     root.bind("<Escape>", lambda _: quit_setup())
