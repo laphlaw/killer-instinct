@@ -82,6 +82,18 @@ build/n64-game --output build/fulgore-fireballs --calibrate 0 --input-script
 platform/n64/tests/performance/fulgore-three-fireballs.json`, then run its
 `ares --output build/fulgore-fireballs` step and the [cold-boot runner](hardware.md#scripted-diagnostics).
 
+## Chicago Rooftop zoom
+
+Use the [Fulgore replay command](#fulgore-fireballs) with
+`--input-script platform/n64/tests/performance/chicago-rooftop-zoom.json`
+and `--output build/chicago-rooftop-zoom`. After the opening zoom, Orchid
+and TJ Combo [jump apart and walk together](tests/performance/chicago-rooftop-zoom.json)
+three times. The replay checks for camera movement during jumps and requires
+all 600 ticks to finish. On projected stages the replay measures changes in
+camera distance because the flat background scroll stays at zero.
+For the camera that follows a fighter off the roof, use
+[Eyedol’s Ultra](#eyedols-ultra).
+
 ## Chief Thunder’s Phoenix
 
 For a single Chief Thunder Phoenix hitting the other fighter at normal Versus spacing,
