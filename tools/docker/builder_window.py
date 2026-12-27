@@ -108,7 +108,9 @@ def audio_help(parent):
             tip,
             text=(
                 "Unlocks an N64 menu option to change the announcer for "
-                "Ultra Combo and Combo Breaker."
+                "Ultra Combo and Combo Breaker.\n"
+                "Add a zip file containing two files. You'll know you have the right "
+                "files if they're named ANN_ComboUltra_1.wav and ANN_ComboBreaker.wav"
             ),
             bg=PANEL,
             fg=TEXT,
