@@ -17,18 +17,19 @@ permissions:
   contents: read
 
 jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check Compose
+        run: |
+          docker compose config --quiet
+          KI_BUILDER_ROMS=./build/inputs/roms KI_BUILDER_SOURCES=./build/inputs/sources docker compose config --quiet
+
   package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: KI-Builder.exe
-          - os: macos-15
-            artifact: KI-Builder-macOS.zip
-          - os: ubuntu-22.04
-            artifact: KI-Builder.AppImage
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -42,37 +43,28 @@ jobs:
         run: python -m pip install -r tools/docker/builder-requirements.txt
       - name: Test input staging and source verification
         run: python tests/tools/test_docker_builder.py
-      - name: Check Compose and install AppImage tools
-        if: runner.os == 'Linux'
-        run: |
-          docker compose config --quiet
-          KI_BUILDER_ROMS=./build/inputs/roms KI_BUILDER_SOURCES=./build/inputs/sources docker compose config
-          sudo apt-get update
-          sudo apt-get install -y squashfs-tools xvfb xauth
-      - name: Bundle the app
+      - name: Bundle the Mac app
         run: python tools/docker/package_builder.py
-      - name: Verify Windows launcher and download
-        if: runner.os == 'Windows'
+      - name: Verify the Mac ZIP, launcher and pinned game source
         run: |
-          $job = Start-Process -FilePath build/builder/dist/KI-Builder.exe -ArgumentList '--check-package' -PassThru -Wait
-          exit $job.ExitCode
-      - name: Verify macOS launcher and download
-        if: runner.os == 'macOS'
-        run: build/builder/dist/KI-Builder.app/Contents/MacOS/KI-Builder --check-package
-      - name: Verify Linux launcher and download
-        if: runner.os == 'Linux'
-        run: |
-          bash tools/docker/appimage.sh
-          xvfb-run -a build/builder/dist/KI-Builder.AppImage --appimage-extract-and-run --check-package
+          cd build/builder/dist
+          shasum -a 256 KI-Builder-macOS.zip > SHA256SUMS
+          ditto -x -k KI-Builder-macOS.zip "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify"
+          lipo KI-Builder.app/Contents/MacOS/KI-Builder -verify_arch arm64 x86_64
+          codesign --verify --deep --strict KI-Builder.app
+          KI-Builder.app/Contents/MacOS/KI-Builder --check-package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.artifact }}
-          path: build/builder/dist/${{ matrix.artifact }}
+          name: KI-Builder-macOS
+          path: |
+            build/builder/dist/KI-Builder-macOS.zip
+            build/builder/dist/SHA256SUMS
           if-no-files-found: error
 
   draft:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: package
+    needs: [compose, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -15,6 +15,8 @@ DIST = OUT / "dist"
 
 
 def main():
+    if sys.platform != "darwin":
+        sys.exit("KI Builder is currently packaged for macOS only.")
     OUT.mkdir(parents=True, exist_ok=True)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     tag = os.environ.get("GITHUB_REF", "")
@@ -26,15 +28,14 @@ def main():
     with zipfile.ZipFile(io.BytesIO(tree)) as archive:
         release = {"version": VERSION, "commit": commit, "digest": digest(archive)}
     (OUT / "release.json").write_text(json.dumps(release))
-    flags = ["--windowed", "--onefile"] if sys.platform == "win32" else ["--onedir"]
-    if sys.platform == "darwin":
-        flags += [
-            "--windowed",
-            "--osx-bundle-identifier",
-            "org.kiport.builder",
-            "--target-arch",
-            "universal2",
-        ]
+    flags = [
+        "--onedir",
+        "--windowed",
+        "--osx-bundle-identifier",
+        "org.kiport.builder",
+        "--target-arch",
+        "universal2",
+    ]
     subprocess.run(
         [
             sys.executable,
@@ -62,18 +63,18 @@ def main():
         cwd=ROOT,
         check=True,
     )
-    if sys.platform == "darwin":
-        subprocess.run(
-            [
-                "ditto",
-                "-c",
-                "-k",
-                "--keepParent",
-                str(DIST / "KI-Builder.app"),
-                str(DIST / "KI-Builder-macOS.zip"),
-            ],
-            check=True,
-        )
+    subprocess.run(
+        [
+            "ditto",
+            "-c",
+            "-k",
+            "--norsrc",
+            "--keepParent",
+            str(DIST / "KI-Builder.app"),
+            str(DIST / "KI-Builder-macOS.zip"),
+        ],
+        check=True,
+    )
 
 
 if __name__ == "__main__":

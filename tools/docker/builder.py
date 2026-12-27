@@ -87,6 +87,7 @@ class Build:
         self.progress = BuildProgress(send)
         self.cancel = threading.Event()
         self.name = "ki-builder-" + uuid.uuid4().hex
+        self.owns_session = session is None
         self.session = session or DockerSession(docker_path(), send)
         self.docker = self.session.docker
         self.env = self.session.env
@@ -149,7 +150,8 @@ class Build:
         ) as exc:
             result = ("error", str(exc))
         finally:
-            self.session.finish()
+            if self.owns_session:
+                self.session.finish()
         self.send(*result)
 
     def compose(self, source, folder):

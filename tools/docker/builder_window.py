@@ -228,6 +228,38 @@ def confirm_custom(root, slot, path):
     return approved
 
 
+def confirm_quit(root):
+    dialog = tk.Toplevel(root)
+    dialog.withdraw()
+    dialog.title("KI Builder")
+    dialog.transient(root)
+    dialog.resizable(False, False)
+    panel = ttk.Frame(dialog, padding=20)
+    panel.pack()
+    ttk.Label(panel, text="Quit KI Builder?", font=("TkDefaultFont", 16, "bold")).pack(anchor="w")
+    stop = tk.BooleanVar(dialog, value=True)
+    ttk.Checkbutton(panel, text="Quit Docker too", variable=stop).pack(anchor="w", pady=(12, 20))
+    choice = None
+
+    def accept():
+        nonlocal choice
+        choice = stop.get()
+        dialog.destroy()
+
+    quit_button = ttk.Button(panel, text="Quit", style="Build.TButton", command=accept)
+    quit_button.pack(side="right")
+    ttk.Button(panel, text="Cancel", command=dialog.destroy).pack(side="right", padx=(0, 8))
+    dialog.bind("<Escape>", lambda _: dialog.destroy())
+    dialog.bind("<Return>", lambda _: accept())
+    dialog.tk.call("tk::PlaceWindow", dialog, "widget", root)
+    dialog.deiconify()
+    dialog.wait_visibility()
+    dialog.grab_set()
+    quit_button.focus_set()
+    root.wait_window(dialog)
+    return choice
+
+
 class Window:
     def __init__(self, root, start_docker=True):
         self.root = root
@@ -244,6 +276,7 @@ class Window:
         self.labels = []
         root.title("KI Builder")
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.createcommand("tk::mac::Quit", self.close)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
         apply_theme(root)
@@ -524,11 +557,17 @@ class Window:
                 self.cancel()
         elif not self.closing:
             self.closing = True
-            self.root.withdraw()
-            Thread(target=self.finish_session, daemon=True).start()
+            stop = confirm_quit(self.root)
+            if stop is None:
+                self.closing = False
+            elif stop:
+                self.root.withdraw()
+                Thread(target=self.finish_session, daemon=True).start()
+            else:
+                self.root.destroy()
 
     def finish_session(self):
-        self.session.finish()
+        self.session.finish(requested=True)
         self.events.put(("closed", ""))
 
     def poll(self):
@@ -693,7 +732,7 @@ def install_prompt(root):
         pady=5,
         highlightbackground=MUTED,
         highlightthickness=1,
-        text="Docker runs the same tools on Windows, Mac, and Linux to build your ROM. "
+        text="Docker runs the tools needed to build your ROM in an isolated environment on your Mac. "
         "This one-time setup makes future Killer Instinct updates much easier.",
     )
 
@@ -728,6 +767,8 @@ def install_prompt(root):
 
 
 def main():
+    if sys.platform != "darwin":
+        sys.exit("KI Builder currently supports macOS only.")
     root = tk.Tk()
     check_package = sys.argv[1:] == ["--check-package"]
     if not check_package and not docker_path():

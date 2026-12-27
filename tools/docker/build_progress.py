@@ -10,6 +10,7 @@ STAGES = (
     ("kinst.raw <-", 7, "Preparing the arcade hard disk…"),
     ("Optional packs, from", 8, "Checking the optional announcer clips…"),
     ("arcade-program arcade-ram", 9, "Extracting game data from the arcade ROMs…"),
+    ("build_program_image.py", 10, "Decompressing the arcade program…"),
     ("build_ram_snapshots.py", 15, "Reconstructing arcade memory…"),
     ("Keeping the original 1995", 18, "Preparing arcade audio…"),
     ("assets.mk ultra64-2025", 18, "Preparing arcade audio…"),

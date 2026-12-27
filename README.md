@@ -4,37 +4,29 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ## Quick start
 
-### Build with the desktop app
+### Build an N64 ROM with KI Builder for Mac
 
-From [GitHub Releases](https://github.com/laphlaw/killer-instinct/releases),
-choose a release that includes the builder for your computer.
+KI Builder supports Apple silicon and Intel Macs. Open
+[GitHub Releases](https://github.com/laphlaw/killer-instinct/releases) and
+choose a release with `KI-Builder-macOS.zip`. Extract the ZIP and open
+**KI-Builder.app**. The app is ad hoc signed and has not been notarized by
+Apple. You can [inspect the builder source](tools/docker/) or
+[run it from source](#ki-builder-window).
 
-| Computer | Download | Open |
-| --- | --- | --- |
-| Windows x64 | `KI-Builder.exe` | Double-click the executable. |
-| Mac | `KI-Builder-macOS.zip` | Extract the ZIP and open `KI-Builder.app`. |
-| Linux x86-64, including Steam Deck in Desktop Mode | `KI-Builder.AppImage` | Allow execution in the file's permissions and double-click it. |
+If Docker Desktop is missing, choose **Install Docker** or install it yourself.
+KI Builder checks the official download and verifies the installer signature.
+Approve the macOS administrator prompt and complete Docker's first-run setup.
+KI Builder can start Docker in the background and leaves login settings alone.
 
-If Docker is missing, choose **Install Docker**. KI Builder verifies the
-download and runs the official Docker Desktop installer. On Mac, approve the
-administrator prompt. KI Builder ejects the disk image and deletes the
-download automatically. Complete any setup
-prompts and leave KI Builder open so it can detect Docker. On SteamOS and
-other systems without a supported installer, choose **Open installation guide**
-and set up Docker with Compose separately.
+[Choose your cartridge and files](#ki-builder-window). KI Builder downloads the
+matching game source from GitHub, verifies it against the packaged source digest
+and caches it for reuse. Your arcade files and optional recordings stay local.
+Finder reveals the finished ROM in `~/KI-Builder/output`.
 
-KI Builder tries to start Docker in the background when you open the app.
-It leaves login and boot settings alone. On Linux it can start Docker Desktop
-or a rootless user service. Start a system-wide Docker service yourself.
-After a build or when you quit, KI Builder only tries to close a session it
-started if it detects no running containers or other Docker commands.
-
-[Choose your cartridge and files](#ki-builder-window). The app includes Python
-and downloads the matching source from GitHub on the first build. It checks
-the source against the files from the commit used to package the app and
-caches it for reuse. The app saves ROMs in `KI-Builder/output` in your home
-folder. You supply the arcade files and any optional recordings locally.
-If your system blocks unsigned apps, use the source instructions below.
+Docker stays open between builds. **Quit Docker too** is checked by default
+when you quit KI Builder, even if Docker Desktop was already open. Uncheck it
+to leave Docker running. The app checks for running containers and other Docker
+commands before stopping Docker.
 
 ### Build an N64 ROM with Docker
 
@@ -47,8 +39,7 @@ Instinct v1.5d arcade files and an Expansion Pak to play on a console.
    8 GB of memory and 20 GB of free disk space for the first build.
 2. [Download the source ZIP](https://github.com/laphlaw/killer-instinct/archive/refs/heads/main.zip)
    and extract it. Open the folder containing `compose.yaml`.
-   If you have Python 3 with Tk, you can use the [KI Builder window](#ki-builder-window)
-   instead of steps 3–5.
+   On Mac, you can use the [KI Builder window](#ki-builder-window) instead of steps 3–5.
 3. Create a folder called `roms` there. Put **`kinst.zip`** (boot and sound
    ROMs) and **`kinst.chd`** (or `kinst.raw`) inside. Leave `kinst.zip` zipped.
    Optionally, put either or both KI (2013) announcer recordings in
@@ -94,11 +85,20 @@ or [Mac](N64.md). For desktop builds, start with
 
 ### KI Builder window
 
-If you downloaded a standalone app, skip to step 1. For a source checkout,
-open [Build ROM.pyw](Build%20ROM.pyw) with Python 3. On Windows you can
-double-click it if Python handles `.pyw` files. On Mac or Linux, run
-`python3 "Build ROM.pyw"` in the extracted folder. The window uses Tk
-(`python3-tk` on Debian and Ubuntu). Docker still needs to be running.
+If you downloaded KI Builder, skip to step 1. To run the Mac UI from a
+source checkout, use Python 3.13 with Tk and Docker Desktop. From the checkout
+folder, run
+
+```sh
+python3 -m venv build/builder-venv
+source build/builder-venv/bin/activate
+python3 -m pip install -r tools/docker/builder-requirements.txt
+python3 "Build ROM.pyw"
+```
+
+The [Mac packaging workflow](.github/workflows/rom-builder.yml) shows how
+the app is built and checked. The source version builds the local checkout
+and saves ROMs in its `output/` folder.
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.

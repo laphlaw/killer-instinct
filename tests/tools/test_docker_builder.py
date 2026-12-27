@@ -1,6 +1,7 @@
 """Exercise the desktop build handoff without Docker or arcade data."""
 
 import hashlib
+import subprocess
 import io
 from itertools import product
 import wave
@@ -83,6 +84,13 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(
             events, [(5, "Loading prebuilt N64 tools…"), (6, "Checking the arcade files…")]
         )
+
+    def test_program_image_step(self):
+        events = []
+        progress = builder.BuildProgress(lambda kind, value: events.append(value))
+        progress.observe("$ gmake -j4 arcade-program arcade-ram")
+        progress.observe('python3 "/ki/tools/assets/build_program_image.py" --output program.bin')
+        self.assertEqual(events[-1], (10, "Decompressing the arcade program…"))
 
     def test_cached_and_first_build(self):
         for cold in (False, True):
@@ -214,6 +222,9 @@ class SessionTest(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def command(self, *args, **kwargs):
+        if args[0] == "open":
+            self.running = True
+            return ""
         if args[1] == "info":
             return "engine" if self.running else None
         if args[1] == "context":
@@ -249,6 +260,56 @@ class SessionTest(unittest.TestCase):
             "systemctl", "--user", "stop", "docker-desktop.service"
         )
 
+    def test_mac_first_launch_uses_bundled_plugin(self):
+        with (
+            mock.patch.object(sys, "platform", "darwin"),
+            mock.patch.object(docker_session, "MAC_APP") as app,
+            mock.patch.object(docker_session, "MAC_DESKTOP_PLUGIN") as plugin,
+        ):
+            app.is_dir.return_value = False
+            plugin.is_file.return_value = True
+            self.session.start()
+            self.assertTrue(self.running)
+            self.session.finish()
+            self.assertFalse(self.running)
+            self.session.command.assert_any_call(str(plugin), "desktop", "start", "--detach")
+            self.session.command.assert_any_call(
+                str(plugin), "desktop", "stop", "--timeout", "25", timeout=30
+            )
+
+    def test_mac_waits_for_engine_without_desktop_status(self):
+        for starting in (False, True):
+            with (
+                self.subTest(starting=starting),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(docker_session, "MAC_APP") as app,
+                mock.patch.object(
+                    docker_session,
+                    "processes",
+                    return_value=({"pid"} if starting else set(), False),
+                ),
+                mock.patch.object(self.session, "desktop_state") as status,
+                mock.patch.object(
+                    self.session,
+                    "engine",
+                    side_effect=[
+                        None,
+                        subprocess.TimeoutExpired("info", 10),
+                        None,
+                        "engine",
+                        "engine",
+                    ],
+                ) as engine,
+            ):
+                self.session.command.reset_mock()
+                self.session.start()
+                status.assert_not_called()
+                self.assertGreaterEqual(engine.call_count, 4)
+                self.assertEqual(
+                    mock.call("open", "-gj", str(app)) in self.session.command.call_args_list,
+                    not starting,
+                )
+
     def test_leave_active_or_uncertain_sessions_alone(self):
         for case in ("existing", "client", "container", "unknown", "restarted"):
             with self.subTest(case=case):
@@ -261,6 +322,17 @@ class SessionTest(unittest.TestCase):
                     self.token = "second"
                 self.session.finish()
                 self.assertTrue(self.running)
+
+    def test_explicit_quit_can_close_existing_idle_desktop(self):
+        self.running = True
+        self.session.start()
+        with mock.patch.object(self.session, "desktop_state", return_value="running"):
+            self.containers = "busy"
+            self.session.finish(requested=True)
+            self.assertTrue(self.running)
+            self.containers = ""
+            self.session.finish(requested=True)
+            self.assertFalse(self.running)
 
     def test_remote_context(self):
         self.host = "ssh://remote"
@@ -403,6 +475,14 @@ class BuilderTest(unittest.TestCase):
                 self.assertFalse(any(kind == "audio" for kind, _ in self.events))
                 self.assertIn(("progress", (99, "Finishing the build…")), self.events)
                 self.assertFalse(list((self.root / "build").iterdir()))
+
+    def test_window_session_remains_open_after_build_error(self):
+        session = mock.Mock()
+        job = self.job(next(iter(builder.TARGETS)), session=session)
+        with mock.patch.object(job, "check", side_effect=RuntimeError("failed")):
+            job.run()
+        self.assertEqual(self.events[-1], ("error", "failed"))
+        session.finish.assert_not_called()
 
     def test_old_rom_does_not_count_as_success(self):
         job = self.job(next(iter(builder.TARGETS)))

@@ -12,6 +12,10 @@ import time
 from docker_setup import FLAGS, external_env
 
 
+MAC_APP = Path("/Applications/Docker.app")
+MAC_DESKTOP_PLUGIN = MAC_APP / "Contents/Resources/cli-plugins/docker-desktop"
+
+
 def processes():
     """Return Desktop backend PIDs and whether another local Docker client is active."""
     windows = sys.platform == "win32"
@@ -71,6 +75,13 @@ class DockerSession:
     def engine(self):
         return self.cli("info", "--format", "{{.ID}}")
 
+    def engine_ready(self):
+        try:
+            return bool(self.engine())
+        except subprocess.TimeoutExpired:
+            # The socket can exist before the engine answers requests.
+            return False
+
     def context(self):
         name = self.cli("context", "show")
         if name not in ("default", "desktop-linux", "rootless"):
@@ -80,8 +91,14 @@ class DockerSession:
             return name
         return None
 
+    def desktop(self, *args, **kwargs):
+        # On first launch Docker hasn't registered its CLI plugin yet.
+        if sys.platform == "darwin" and MAC_DESKTOP_PLUGIN.is_file():
+            return self.command(str(MAC_DESKTOP_PLUGIN), "desktop", *args, **kwargs)
+        return self.cli("desktop", *args, **kwargs)
+
     def desktop_state(self):
-        data = json.loads(self.cli("desktop", "status", "--format", "json") or "{}")
+        data = json.loads(self.desktop("status", "--format", "json") or "{}")
         if not isinstance(data, dict):
             return ""
         return str(data.get("Status", data.get("status", ""))).lower()
@@ -117,7 +134,7 @@ class DockerSession:
             if self.env.get("DOCKER_HOST") or self.env.get("DOCKER_CONTEXT"):
                 return
             context = self.context()
-            if not context or self.engine():
+            if not context or self.engine_ready():
                 return
             self.owner = None
             managed = True
@@ -131,22 +148,25 @@ class DockerSession:
                     return
                 if self.service("start", "--no-block") is None:
                     return
+            elif sys.platform == "darwin" and MAC_APP.is_dir():
+                # Desktop status can hang while the app is closed. Launch through
+                # macOS and wait for the engine, including an in-progress startup.
+                managed = processes()[0] == set()
+                if managed and self.command("open", "-gj", str(MAC_APP)) is None:
+                    raise RuntimeError("Could not open Docker Desktop.")
             else:
                 state = self.desktop_state()
                 if processes()[0] != set():
                     return
                 if state == "stopped":
-                    result = self.cli("desktop", "start", "--detach")
+                    result = self.desktop("start", "--detach")
                     if result is None or "already" in result.lower():
                         return
                 elif not state:
                     # First launch can precede installation of the Desktop CLI plugin.
                     # Leave this session open because we couldn't confirm prior state.
                     managed = False
-                    if sys.platform == "darwin" and Path("/Applications/Docker.app").is_dir():
-                        if self.command("open", "-gj", "/Applications/Docker.app") is None:
-                            return
-                    elif sys.platform == "win32":
+                    if sys.platform == "win32":
                         from docker_setup import windows_folders
 
                         app = next(
@@ -166,7 +186,7 @@ class DockerSession:
                     return
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
-                if self.engine():
+                if self.engine_ready():
                     if managed:
                         self.owner = self.identity()
                     return
@@ -183,20 +203,28 @@ class DockerSession:
         # A failed query is not an empty list. Include paused and restarting containers.
         return self.cli("ps", "--quiet") == ""
 
-    def finish(self):
+    def finish(self, *, requested=False):
         with self.lock:
-            if not self.owner:
-                return
             try:
+                # Only an explicit quit choice can include an existing Desktop session.
+                if not self.owner and requested and not self.unit and self.docker:
+                    if self.env.get("DOCKER_HOST") or self.env.get("DOCKER_CONTEXT"):
+                        return
+                    if self.context() not in ("desktop-linux", "default"):
+                        return
+                    if self.desktop_state() == "running":
+                        self.owner = self.identity()
+                if not self.owner:
+                    return
                 if self.idle():
                     time.sleep(1)
                     if self.idle():
                         if self.unit:
                             stopped = self.service("stop")
                         else:
-                            stopped = self.cli("desktop", "stop", "--timeout", "25", timeout=30)
+                            stopped = self.desktop("stop", "--timeout", "25", timeout=30)
                         if stopped is not None:
-                            self.send("log", "Closed the Docker session started by KI Builder.\n")
+                            self.send("log", "Closed Docker.\n")
                             return
             except (OSError, ValueError, subprocess.SubprocessError):
                 pass
