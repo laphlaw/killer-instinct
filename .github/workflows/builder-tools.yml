@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/builder-tools.yml'
+      - 'Dockerfile'
+      - 'tools/docker/Toolchain.Dockerfile'
       - 'tools/ci/n64.Dockerfile'
       - 'tools/ci/n64-sdk.txt'
       - 'tools/ci/n64-toolchain.sha256'
@@ -15,7 +17,36 @@ permissions:
   contents: read
 
 jobs:
+  check-published:
+    if: github.event_name == 'pull_request'
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the published image with the current source
+        run: |
+          docker build -t ki-builder-check .
+          docker run --rm --network none --entrypoint bash ki-builder-check -ec '
+            test "$(uname -m)" = ${{ matrix.arch }}
+            test -f tools/docker/build-n64.sh
+            python3 -B tools/setup_n64.py
+            source build/asset-python/bin/activate
+            python -B -c "import numpy, scipy.signal, PIL.Image"
+            cmp tools/assets/requirements.txt /tmp/requirements.txt
+            command -v chdman ffmpeg
+          '
+
   amd64:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -35,11 +66,11 @@ jobs:
         run: |
           docker buildx build --builder default --load --provenance=false \
             --build-context sdk=docker-image://ki-n64-toolchain:latest \
-            --target tools-amd64 --tag ki-builder-tools:amd64 \
+            -f tools/docker/Toolchain.Dockerfile --tag ki-builder-tools:amd64 \
             --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
-            --label org.opencontainers.image.revision="${{ github.event.pull_request.head.sha || github.sha }}" \
+            --label org.opencontainers.image.revision="${{ github.sha }}" \
             --label org.opencontainers.image.title="KI Builder tools" \
-            --label org.opencontainers.image.version="${{ github.event.pull_request.head.sha || github.sha }}-amd64" \
+            --label org.opencontainers.image.version="${{ github.sha }}-amd64" \
             --label org.opencontainers.image.description="Linux AMD64 N64 toolchain and asset build dependencies for KI Builder" .
       - name: Check the toolchain and media dependencies offline
         run: |

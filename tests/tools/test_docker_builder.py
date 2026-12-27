@@ -76,9 +76,9 @@ class ProgressTest(unittest.TestCase):
         events = []
         progress = builder.BuildProgress(lambda kind, value: events.append(value))
         progress.observe(
-            "#3 [internal] load metadata for ghcr.io/laphlaw/ki-builder-tools:dc5930b-arm64"
+            "#3 [internal] load metadata for ghcr.io/laphlaw/ki-builder-tools@sha256:abcd"
         )
-        progress.observe("#5 [tools-arm64 1/1] FROM ghcr.io/laphlaw/ki-builder-tools")
+        progress.observe("#5 [1/2] FROM ghcr.io/laphlaw/ki-builder-tools@sha256:abcd")
         progress.observe("Checking /roms")
         self.assertEqual(
             events, [(5, "Loading prebuilt N64 tools…"), (6, "Checking the arcade files…")]

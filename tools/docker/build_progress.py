@@ -3,8 +3,8 @@
 MOVIE_GROUPS = {"selection", "victory", "attract", "ending"}
 FMV_STATUS = "Preparing FMVs…"
 
-# Approximate shares of the work after the Docker image is ready. The first
-# AMD64 build spends most of its time compiling the SDK. ARM64 uses prebuilt tools.
+# Approximate shares after the image is ready. Source builds of the SDK
+# report compiler progress separately from the prebuilt ARM64 and AMD64 paths.
 STAGES = (
     ("Checking /roms", 6, "Checking the arcade files…"),
     ("kinst.raw <-", 7, "Preparing the arcade hard disk…"),
