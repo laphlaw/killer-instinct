@@ -9,6 +9,10 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 **Download the beta** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.1/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-windows-v1.0.1-beta.1/KI-Builder.exe)
 
 1. On Mac, unzip the download and open **KI-Builder.app**. On Windows, run **KI-Builder.exe**.
+   - **Mac** — If Apple can’t verify KI-Builder and you trust the download, click **Done**.
+     Go to **System Settings → Privacy & Security**, scroll to **KI-Builder** and click **Open Anyway**.
+   - **Windows** — If SmartScreen says the app is unrecognized and you trust the download,
+     choose **More info → Run anyway** if available.
 2. If prompted, click **Install Docker** and finish setup.
 3. Choose **SummerCart64** or **EverDrive 64 v2.5** and select your
    Killer Instinct v1.5d arcade files, `kinst.zip` and either `kinst.chd` or `kinst.raw`.
