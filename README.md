@@ -6,28 +6,11 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ### Build an N64 ROM with KI Builder for Mac
 
-[Download KI Builder for macOS (beta)](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.1/KI-Builder-macOS.zip)
-· [Release notes and checksum](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.1)
-
-KI Builder supports Apple silicon and Intel Macs. Extract the ZIP and open
-**KI-Builder.app**. The app is ad hoc signed and has not been notarized by
-Apple. You can [inspect the builder source](tools/ki-builder/) or
-[run it from source](#ki-builder-window).
-
-If Docker Desktop is missing, choose **Install Docker** or install it yourself.
-KI Builder checks the official download and verifies the installer signature.
-Approve the macOS administrator prompt and complete Docker's first-run setup.
-KI Builder can start Docker in the background and leaves login settings alone.
-
-[Choose your cartridge and files](#ki-builder-window). KI Builder downloads the
-matching game source from GitHub, verifies it against the packaged source digest
-and caches it for reuse. Your arcade files and optional recordings stay local.
-Finder reveals the finished ROM in `~/KI-Builder/output`.
-
-Docker stays open between builds. **Quit Docker too** is checked by default
-when you quit KI Builder, even if Docker Desktop was already open. Uncheck it
-to leave Docker running. The app checks for running containers and other Docker
-commands before stopping Docker.
+1. [Download KI Builder for macOS (beta)](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.1/KI-Builder-macOS.zip), unzip it and open **KI-Builder.app**.
+2. If prompted, click **Install Docker** and finish setup.
+3. Choose **SummerCart64** or **EverDrive 64 v2.5** and select your
+   Killer Instinct v1.5d arcade files, `kinst.zip` and either `kinst.chd` or `kinst.raw`.
+4. Click **Build**. Finder opens when your ROM is ready.
 
 ### Build an N64 ROM with Docker
 
