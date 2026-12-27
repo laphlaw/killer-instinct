@@ -2,7 +2,8 @@
 
 A stable release pairs a game source tag such as `v1.0.1` with a Mac builder
 that downloads that exact commit. GitHub Actions checks Compose and runs the
-builder tests. **Package the app on a Mac and publish the release manually.**
+builder tests. The [Windows beta](tools/ki-builder/README.md#windows-x64-beta)
+is a separate Actions artifact. **Package the app on a Mac and publish the release manually.**
 Pushing a tag does neither.
 
 Use a clean checkout of `laphlaw/killer-instinct` with `origin` pointing to that

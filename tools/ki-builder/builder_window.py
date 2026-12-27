@@ -276,7 +276,8 @@ class Window:
         self.labels = []
         root.title("KI Builder")
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.createcommand("tk::mac::Quit", self.close)
+        if sys.platform == "darwin":
+            root.createcommand("tk::mac::Quit", self.close)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
         apply_theme(root)
@@ -732,7 +733,7 @@ def install_prompt(root):
         pady=5,
         highlightbackground=MUTED,
         highlightthickness=1,
-        text="Docker runs the tools needed to build your ROM in an isolated environment on your Mac. "
+        text="Docker runs the tools needed to build your ROM in an isolated environment on your computer. "
         "This one-time setup makes future Killer Instinct updates much easier.",
     )
 
@@ -767,8 +768,8 @@ def install_prompt(root):
 
 
 def main():
-    if sys.platform != "darwin":
-        sys.exit("KI Builder currently supports macOS only.")
+    if sys.platform not in ("darwin", "win32"):
+        sys.exit("KI Builder requires macOS or Windows.")
     root = tk.Tk()
     check_package = sys.argv[1:] == ["--check-package"]
     if not check_package and not docker_path():

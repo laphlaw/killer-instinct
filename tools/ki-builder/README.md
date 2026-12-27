@@ -1,7 +1,7 @@
 # KI Builder
 
-KI Builder is a Mac app that uses Docker Desktop to build an N64 ROM from
-your arcade files. See the [setup and usage guide](../../README.md#ki-builder-window).
+KI Builder uses Docker Desktop to build an N64 ROM from your arcade files
+on macOS and Windows x64 (beta). See the [setup and usage guide](../../README.md#ki-builder-window).
 
 ## Run from source
 
@@ -15,6 +15,23 @@ python3 tools/ki-builder/main.py
 ```
 
 The source version uses your checkout and writes ROMs to `output/`.
+
+## Windows x64 beta
+
+Download the `KI-Builder-Windows-x64` artifact from a successful
+[KI Builder run](https://github.com/laphlaw/killer-instinct/actions/workflows/rom-builder.yml).
+Extract the ZIP and open `KI-Builder.exe`. Use Docker Desktop with Linux containers.
+The app uses the same AMD64 tools as an Intel Mac.
+
+To package locally in PowerShell with 64-bit Python 3.13, run
+
+```powershell
+py -3.13 -m venv build/builder-venv
+build/builder-venv/Scripts/python.exe -m pip install -r tools/ki-builder/requirements.txt
+build/builder-venv/Scripts/python.exe tools/ki-builder/package_builder.py
+```
+
+The executable is written to `build/builder/dist/KI-Builder.exe`.
 
 ## Package for macOS
 
