@@ -8,7 +8,7 @@ import sys
 from threading import Thread, Event
 from time import monotonic
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
 import announcer
@@ -122,27 +122,24 @@ def apply_theme(root):
 def announcer_help(slot):
     reference = announcer.REFERENCES[slot]
     return (
-        f"Unlocks the N64 menu option to change the {announcer.SLOTS[slot]} announcer.\n\n"
+        f"Unlocks the N64 menu option to change the {announcer.SLOTS[slot]} announcer.",
+        "You must provide your own copy of the KI 2013 WAV files.",
         f"Tested KI (2013) recording\n{reference['source']['name']}\n\n"
         "Custom clips are welcome. Use them at your own risk. "
         f"Keep this clip within {reference['frames'] / announcer.RATE:.2f} seconds "
-        "and 32 KiB after encoding."
+        "and 32 KiB after encoding.",
     )
 
 
 def audio_tooltip(root):
     # Keep help inside the builder so it cannot leave a separate window behind.
-    tip = tk.Label(
-        root,
-        bg=PANEL,
-        fg=TEXT,
-        justify="left",
-        wraplength=320,
-        padx=12,
-        pady=10,
-        highlightbackground=MUTED,
-        highlightthickness=1,
+    tip = tk.Frame(
+        root, bg=PANEL, padx=12, pady=10, highlightbackground=MUTED, highlightthickness=1
     )
+    tip.bold = font.nametofont("TkDefaultFont").copy()
+    tip.bold.configure(weight="bold")
+    for face in ("TkDefaultFont", tip.bold, "TkDefaultFont"):
+        tk.Label(tip, bg=PANEL, fg=TEXT, font=face, justify="left", wraplength=360, padx=0, pady=0)
 
     def dismiss(event):
         if event.widget is root or event.type != tk.EventType.Configure:
@@ -161,10 +158,17 @@ def audio_help(parent, text, tip):
 
     def show(event):
         root = icon.winfo_toplevel()
-        tip.configure(text=text)
+        labels = tip.winfo_children()
+        paragraphs = (text,) if isinstance(text, str) else text
+        for label in labels:
+            label.pack_forget()
+        for i, (label, paragraph) in enumerate(zip(labels, paragraphs)):
+            label.configure(text=paragraph)
+            label.pack(anchor="w", pady=(8 if i else 0, 0))
         x = icon.winfo_rootx() - root.winfo_rootx()
         y = icon.winfo_rooty() - root.winfo_rooty()
-        x = min(x, root.winfo_width() - tip.winfo_reqwidth() - 8)
+        width = max(label.winfo_reqwidth() for label in labels[: len(paragraphs)]) + 26
+        x = min(x, root.winfo_width() - width - 8)
         tip.place(x=max(8, x), y=y - 5, anchor="sw")
         tip.lift()
 
