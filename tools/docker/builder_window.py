@@ -63,6 +63,14 @@ def apply_theme(root):
     style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
     style.configure("TButton", background=PANEL, borderwidth=0, padding=(10, 6))
     style.configure(
+        "Section.TButton",
+        background=BG,
+        foreground=ACCENT,
+        font=("TkDefaultFont", 10, "bold"),
+        padding=(0, 4),
+    )
+    style.map("Section.TButton", background=[("active", BG)], foreground=[("active", TEXT)])
+    style.configure(
         "Build.TButton",
         background=ACCENT,
         foreground=BG,
@@ -243,18 +251,24 @@ class Window:
         self.target.grid(row=1, column=1, columnspan=3, sticky="ew", padx=(10, 0))
         self.target.bind("<<ComboboxSelected>>", lambda _: self.refresh())
         tip = audio_tooltip(root)
+        ttk.Label(view, text="ARCADE FILES    /    v1.5d", style="Section.TLabel").grid(
+            row=2, column=0, columnspan=4, sticky="w", pady=(9, 4)
+        )
+        self.features = ttk.Button(
+            view, style="Section.TButton", command=self.toggle_features, cursor="hand2"
+        )
+        self.features.grid(row=5, column=0, columnspan=4, sticky="w", pady=(9, 4))
+        caption_width = 0
         for i, (name, hint, _) in enumerate(FIELDS):
             row = (3, 4, 6, 7)[i]
-            if i in (0, 2):
-                section = ttk.Frame(view)
-                section.grid(row=row - 1, column=0, columnspan=4, sticky="w", pady=(9, 4))
-                heading = "ARCADE FILES    /    v1.5d" if i == 0 else "OPTIONAL FEATURES"
-                ttk.Label(section, text=heading, style="Section.TLabel").pack(side="left")
             caption = ttk.Frame(view)
             caption.grid(row=row, column=0, sticky="w")
             ttk.Label(caption, text=f"{name} Announcer" if i >= 2 else name).pack(side="left")
             if i >= 2:
                 audio_help(caption, announcer_help(VOICE_SLOTS[i - 2]), tip)
+                caption_width = max(
+                    caption_width, sum(w.winfo_reqwidth() for w in caption.winfo_children()) + 6
+                )
             label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
             label.grid(row=row, column=1, sticky="ew", padx=10)
             self.labels.append(label)
@@ -283,12 +297,16 @@ class Window:
             "Uncheck to keep the original 1995 recording.",
             tip,
         )
+        # Keep the file columns aligned and the window width stable when folded.
+        view.columnconfigure(0, minsize=caption_width)
+        self.feature_widgets = [widget for row in (6, 7, 8) for widget in view.grid_slaves(row=row)]
+        self.set_features_visible(False)
         actions = ttk.Frame(view)
-        actions.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        actions.grid(row=9, column=0, columnspan=4, pady=(12, 0))
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
-        self.start.pack(side="left")
+        self.start.grid(row=0, column=0, padx=(0, 8))
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
-        self.stop.pack(side="left", padx=8)
+        self.stop.grid(row=0, column=1)
         self.open = ttk.Button(actions, text="Open output folder", command=self.open_output)
         self.build_details = ttk.Frame(view)
         self.build_details.columnconfigure(0, weight=1)
@@ -334,6 +352,18 @@ class Window:
         root.after(100, self.poll)
         if start_docker:
             Thread(target=self.start_session, daemon=True).start()
+
+    def toggle_features(self):
+        self.set_features_visible(not self.features_visible)
+
+    def set_features_visible(self, visible):
+        self.features_visible = visible
+        self.features.configure(text=("▼" if visible else "▶") + "  OPTIONAL FEATURES")
+        for widget in self.feature_widgets:
+            if visible:
+                widget.grid()
+            else:
+                widget.grid_remove()
 
     def start_session(self):
         self.session.start()
@@ -417,7 +447,7 @@ class Window:
         ):
             return
         self.job = job
-        self.open.pack_forget()
+        self.open.grid_remove()
         self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
         self.build_details.grid(row=10, column=0, columnspan=4, sticky="nsew")
         self.log.configure(state="normal")
@@ -497,7 +527,7 @@ class Window:
                     control.configure(state="normal")
                 self.refresh()
                 if kind == "ready":
-                    self.open.pack(side="right")
+                    self.open.grid(row=1, column=0, columnspan=2, pady=(8, 0))
                     self.open_output(Path(value))
                     value = f"Ready!  {Path(value).name}"
                 self.status.configure(

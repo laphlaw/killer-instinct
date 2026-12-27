@@ -101,7 +101,8 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
-3. For the optional [KI (2013) announcer](#optional-audio), click **Choose**
+3. Expand **Optional Features** to customize the audio. For the optional
+   [KI (2013) announcer](#optional-audio), click **Choose**
    beside **Ultra Combo Announcer** or **Combo Breaker Announcer** to select each audio file.
    You can use either clip, both, or neither. KI Builder checks the SHA-256
    for each slot. Choose **Use anyway** to try a custom WAV, FLAC, AIFF, MP3
