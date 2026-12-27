@@ -29,6 +29,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -430,18 +431,17 @@ def main() -> None:
             "build/generated/ending_data.h",
         ]
     if attract or ending:
-        snapshot_sources += [
-            "runtime/selection.c",
-            "runtime/selection.h",
-            "runtime/selection_art.c",
-            "runtime/selection_art.h",
-            "runtime/selection_background.h",
-            "core/effects/hit_effects_render.h",
-            "core/platform_policy.h",
-            "core/render_rows.h",
-        ]
+        # Selection includes the session and its transitive game headers. Ask
+        # the host compiler for the full list before isolating the decoder.
+        for source_file in ("runtime/selection.c", "runtime/selection_art.c"):
+            deps = subprocess.check_output(
+                [args.cc, "-std=c11", "-I.", "-MM", "-MT", "snapshot", source_file],
+                cwd=ROOT,
+                text=True,
+            )
+            snapshot_sources.extend(shlex.split(deps.partition(":")[2].replace("\\\n", " ")))
     snapshot_identities = {}
-    for relative in snapshot_sources:
+    for relative in dict.fromkeys(snapshot_sources):
         path = ROOT / relative
         data = path.read_bytes()
         identities[str(path)] = digest(data)
@@ -459,8 +459,12 @@ def main() -> None:
         words = [str(word) for word in command]
         commands.append(words)
         with (work / log).open("w") as stream:
-            subprocess.run(words, stdout=stream, stderr=subprocess.STDOUT, check=True)
-        return (work / log).read_text()
+            result = subprocess.run(words, stdout=stream, stderr=subprocess.STDOUT)
+        details = (work / log).read_text()
+        if result.returncode:
+            print(details, file=sys.stderr)
+            result.check_returncode()
+        return details
 
     common = [
         args.cc,
