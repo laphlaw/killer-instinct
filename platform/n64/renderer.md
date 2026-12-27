@@ -1,14 +1,13 @@
 # How Killer Instinct renders a frame on N64
 
-Watch the ropes on Canyon. The far ropes pass behind the fighters while
-the near ropes cross in front of them. The game draws the fighters as
-2D sprites and places them between those layers. On Chicago Rooftop, the
-same sprites stand on a floor made of textured triangles.
+The N64 port draws fighters as animated 2D sprites in all 17 arenas.
+How it draws the scenery depends on the stage. Eleven arenas use
+pre-rendered backgrounds that warp as the camera moves, two combine
+layers of scenery, and four use projected 3D geometry.
 
-The port uses three ways to draw its 17 arenas. **Eleven warp pre-rendered
-images, two combine layers, and four project 3D geometry.** Only the fall
-from Chicago Rooftop uses Tiny3D for stage geometry. The opening logos and
-the Rare loading badge also use Tiny3D.
+The port handles most 3D geometry with its own renderer. It uses Tiny3D
+for the tower walls during a Chicago Rooftop fall, the opening logos
+and the spinning Rare badge on loading screens.
 
 ## From a game tick to the TV
 
