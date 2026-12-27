@@ -287,6 +287,10 @@ The values the game boots with are locked in
 against it. To read them from a running game in every arena, use
 `python3 tools/local_config.py -- gmake verify-n64-startup`.
 
+To check the Rare logo, knock a fighter off Chicago Rooftop. Without resetting,
+watch the next stage load, then return to the title and let the opening replay.
+The gold R should stay solid on both spinning badges.
+
 ### Check speed and size
 
 Run the performance sweep for a specific timing risk during gameplay.

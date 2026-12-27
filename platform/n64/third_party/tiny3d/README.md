@@ -14,17 +14,8 @@ Upstream: https://github.com/HailToDodongo/tiny3d at
 | `rsp_tiny3d_clipping.S` | Keep that rank on clipped vertices |
 | `rspq_triangle_rspl.inc` | In a marked viewport, write affine texture terms |
 
-The high bit of the RSP screen depth offset selects the rooftop painter.
-Tiny3D preserves this field across `t3d_destroy()` and `t3d_init()`. The
-[painter](../../src/arenas/chicago_rooftop/chicago_rooftop_painter.c) resets
-the offset before unregistering the overlay so the next logo uses ordinary
-perspective and depth.
-
-To check the handoff in Ares, knock a fighter off Chicago Rooftop and let
-the camera follow the fall. Without resetting the game, check the spinning
-Rare badge on the next stage load, then return to the title and wait for
-the opening to repeat. The gold R should be solid on both rotating badges.
-The still badge on the licensing screen doesn't exercise Tiny3D.
+The high bit of the RSP depth offset selects the rooftop painter. The painter
+resets it on release because the offset survives `t3d_destroy()` and `t3d_init()`.
 
 The `.S` and `.inc` files are RSPL compiler output. Tiny3D's build uses
 them as they are.
