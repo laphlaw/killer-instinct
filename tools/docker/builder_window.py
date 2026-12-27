@@ -26,12 +26,38 @@ FIELDS = (
 BG, PANEL, TEXT, MUTED, ACCENT = "#101722", "#1c2839", "#f3f6fb", "#afbed2", "#64e5c1"
 
 
+def checkbox_icon(root, checked):
+    icon = tk.PhotoImage(master=root, width=20, height=16)
+    icon.put(ACCENT if checked else MUTED, to=(0, 1, 14, 15))
+    if checked:
+        for x in range(10):
+            y = 10 - abs(x - 3)
+            icon.put(BG, to=(x + 2, y, x + 3, y + 2))
+    else:
+        icon.put(PANEL, to=(1, 2, 13, 14))
+    return icon
+
+
 def apply_theme(root):
     root.configure(bg=BG)
     style = ttk.Style(root)
     style.theme_use("clam")
     style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
     style.configure("TLabel", background=BG)
+    # Keep the images alive for the lifetime of the Tk theme.
+    root.checkbox_icons = (checkbox_icon(root, False), checkbox_icon(root, True))
+    empty, checked = root.checkbox_icons
+    style.element_create("KI.indicator", "image", empty, ("selected", checked))
+    style.layout(
+        "TCheckbutton",
+        [
+            ("KI.indicator", {"side": "left"}),
+            (
+                "Checkbutton.focus",
+                {"side": "left", "children": [("Checkbutton.label", {"sticky": "nswe"})]},
+            ),
+        ],
+    )
     style.map("TCheckbutton", background=[("active", BG)], foreground=[("disabled", MUTED)])
     style.configure("Hint.TLabel", foreground=MUTED)
     style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
