@@ -532,12 +532,17 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
                 next_character(session->characters[player], move == INPUT_LEFT ? -1 : 1);
             *repeat = move == horizontal ? SELECTION_REPEAT_TICKS : 0;
         }
-        if (released & INPUT_DOWN) {
-            session->palettes[player] = ki_session_palette_next(session->palettes[player],
-                                                                session->palettes[1 - player], 1);
-        } else if (released & INPUT_UP) {
-            session->palettes[player] = ki_session_palette_next(session->palettes[player],
-                                                                session->palettes[1 - player], -1);
+        if (released & (INPUT_DOWN | INPUT_UP)) {
+            /* Only a second human reserves a color. Keep the CPU distinct for
+             * mirror matches and for a challenger joining during selection. */
+            const bool solo = session->mode == KI_SESSION_ARCADE;
+            const unsigned other = solo ? 6 : session->palettes[1 - player];
+            const int direction = (released & INPUT_DOWN) ? 1 : -1;
+            session->palettes[player] =
+                ki_session_palette_next(session->palettes[player], other, direction);
+            if (solo) {
+                session->palettes[1] = session->palettes[0] == 1 ? 0 : 1;
+            }
         }
         if (confirm || start || (pressed[player] & INPUT_ATTACKS)) {
             session->confirmed[player] = 1;

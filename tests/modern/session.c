@@ -737,7 +737,29 @@ static void versus_records(void) {
     puts("VERSUS_RECORDS_PASS winner_initials both_sides loser_ignored scores_reset");
 }
 
+static void solo_colors(void) {
+    clear();
+    for (unsigned reverse = 0; reverse < 2; ++reverse) {
+        for (unsigned i = 1; i <= 6; ++i) {
+            held[0] = reverse ? 4 : 8;
+            step(false, false);
+            held[0] = 0;
+            step(false, false);
+            assert(session.palettes[0] == (reverse ? 6 - i : i % 6));
+            assert(session.palettes[0] != session.palettes[1]);
+        }
+    }
+    held[0] = 8;
+    step(false, false);
+    held[0] = 0;
+    step(false, false);
+    ki_session_join(&session, 0, held);
+    assert(session.mode == KI_SESSION_VERSUS);
+    assert(session.palettes[0] == 1 && session.palettes[1] == 0);
+}
+
 int main(void) {
+    solo_colors();
     versus_records();
     credits_skip();
     arcade_clock_timeout();
