@@ -272,6 +272,9 @@ static bool painter_initialized;
 
 void ki_chicago_rooftop_painter_release(void) {
     if (painter_initialized) {
+        /* Tiny3D keeps the overlay's depth offset across destroy/init.
+         * Clear the painter flag before the logos reuse vertex normals. */
+        t3d_state_set_depth_offset(0);
         rspq_wait();
         t3d_destroy();
         painter_initialized = false;
