@@ -607,17 +607,35 @@ def main():
     env["ARCADE_ROM_DIR"] = str(STAGED)
     disk_arg = f"ARCADE_DISK={DISK}"
     run_make([f"-j{args.jobs}", "arcade-program", "arcade-ram", disk_arg], env)
-    approved = json.loads(PROVENANCE.read_text())["runtime_sha256"]
-    if ULTRA64_2025.exists() and hashlib.sha256(ULTRA64_2025.read_bytes()).hexdigest() != approved:
-        print(f"Replacing {ULTRA64_2025.relative_to(ROOT)}, which is not the approved narration.")
-        ULTRA64_2025.unlink()
-    try:
-        run_make(["-f", "platform/desktop/shared/assets.mk", "ultra64-2025", disk_arg], env)
-    except subprocess.CalledProcessError:
-        unbuilt.append(
-            f"Enhanced 2025 narration, {ULTRA64_2025.relative_to(ROOT)}: make_ultra64_2025.py "
-            "failed; see its message above. Enhanced and the N64 play the original narration"
+    if n64_only and os.environ.get("KI_BUILDER_YEAR") == "original":
+        # The narration rule normally extracts all eight sound ROMs as a prerequisite.
+        print("Keeping the original 1995 Ultra 64 narration.")
+        run_make(
+            [
+                "-f",
+                "platform/desktop/shared/assets.mk",
+                str(ROOT / "assets/generated/audio/u10-l1"),
+                disk_arg,
+            ],
+            env,
         )
+    else:
+        approved = json.loads(PROVENANCE.read_text())["runtime_sha256"]
+        if (
+            ULTRA64_2025.exists()
+            and hashlib.sha256(ULTRA64_2025.read_bytes()).hexdigest() != approved
+        ):
+            print(
+                f"Replacing {ULTRA64_2025.relative_to(ROOT)}, which is not the approved narration."
+            )
+            ULTRA64_2025.unlink()
+        try:
+            run_make(["-f", "platform/desktop/shared/assets.mk", "ultra64-2025", disk_arg], env)
+        except subprocess.CalledProcessError:
+            unbuilt.append(
+                f"Enhanced 2025 narration, {ULTRA64_2025.relative_to(ROOT)}: make_ultra64_2025.py "
+                "failed; see its message above. Enhanced and the N64 play the original narration"
+            )
     if "desktop" in targets:
         run_make([f"-j{args.jobs}", "desktop-assets", disk_arg], env)
         if ki2_dir and not build_ki2_stage_pack.installed():

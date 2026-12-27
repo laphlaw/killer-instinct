@@ -102,13 +102,17 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
 3. For the optional [KI (2013) announcer](#optional-audio), click **Choose**
-   beside **Ultra Combo** or **Combo Breaker** to select each audio file.
+   beside **Ultra Combo Announcer** or **Combo Breaker Announcer** to select each audio file.
    You can use either clip, both, or neither. KI Builder checks the SHA-256
    for each slot. Choose **Use anyway** to try a custom WAV, FLAC, AIFF, MP3
    or Ogg recording. Timing and volume may differ. The limits are 123,492
    samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
    (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
-4. Click **Build**. When the ROM is ready, its folder opens automatically.
+4. **Ultra 64 Narration** is checked by default and uses the included 2025
+   recording. To replace it, choose a recording of just the year (up to
+   1.40 seconds) in any of the audio formats above. **Clear** restores 2025.
+   Uncheck the box to keep the original 1995 announcement.
+5. Click **Build**. When the ROM is ready, its folder opens automatically.
    Follow the SD card instructions above for your cartridge.
 
 ### Optional audio

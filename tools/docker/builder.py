@@ -75,11 +75,14 @@ def prepare(folder, selections):
 
 
 class Build:
-    def __init__(self, target, selections, send, session=None, *, voices=None):
+    def __init__(self, target, selections, send, session=None, *, voices=None, narration_2025=True):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
         self.selections = selections if supports_soundtrack(target) else selections[:3]
-        self.voices = voices or {}
+        self.voices = dict(voices or {})
+        if not narration_2025:
+            self.voices.pop("year", None)
+        self.narration_2025 = narration_2025
         self.send = send
         self.progress = BuildProgress(send)
         self.cancel = threading.Event()
@@ -170,6 +173,11 @@ class Build:
             "-T",
             "--name",
             self.name,
+            "-e",
+            "KI_BUILDER_YEAR="
+            + (
+                "custom" if "year" in self.voices else "2025" if self.narration_2025 else "original"
+            ),
             *(["-e", "KI_BUILDER_VOICES=1"] if self.voices else []),
             self.service,
         ]

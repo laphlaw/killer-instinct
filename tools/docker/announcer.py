@@ -10,7 +10,7 @@ import wave
 
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "content/packs/voices/ki-enhanced/sources.json"
-SLOTS = {"ultra-combo": "Ultra Combo", "combo-breaker": "Combo Breaker"}
+SLOTS = {"ultra-combo": "Ultra Combo", "combo-breaker": "Combo Breaker", "year": "Spoken year"}
 RATE = 31250
 ERROR_PREFIX = "Announcer error: "
 
@@ -22,6 +22,9 @@ def references():
 
 
 REFERENCES = references()
+# Leave room for the fades in the 1.42 s cut in the Ultra 64 announcement.
+LIMITS = {slot: item["frames"] for slot, item in REFERENCES.items()}
+LIMITS["year"] = RATE * 14 // 10
 
 
 def digest(path):
@@ -33,7 +36,7 @@ def digest(path):
 
 
 def check_length(slot, frames):
-    limit = REFERENCES[slot]["frames"]
+    limit = LIMITS[slot]
     if frames <= 0:
         raise ValueError(f"{SLOTS[slot]} contains no audio.")
     if frames > limit:
@@ -67,7 +70,7 @@ def stage(folder, clips):
 def convert(slot, path, output):
     # Bound decoding just beyond the limit so lengthy recordings are rejected,
     # never silently cut to fit. Only read the selected file through stdin.
-    limit = REFERENCES[slot]["frames"]
+    limit = LIMITS[slot]
     with path.open("rb") as source:
         result = subprocess.run(
             [
@@ -105,7 +108,7 @@ def convert(slot, path, output):
     check_length(slot, len(pcm) // 2)
     # The packer stores 505 samples per 256-byte IMA block at half the PCM rate.
     # It also checks the actual encoded payload before writing the cartridge.
-    if (len(pcm) // 2 + 1) // 2 > 505 * 128:
+    if slot != "year" and (len(pcm) // 2 + 1) // 2 > 505 * 128:
         raise ValueError(f"{SLOTS[slot]} exceeds the 32 KiB cartridge limit.")
     output.mkdir(parents=True, exist_ok=True)
     with wave.open(str(output / f"{slot}.wav"), "wb") as audio:

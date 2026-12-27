@@ -32,6 +32,7 @@ def apply_theme(root):
     style.theme_use("clam")
     style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
     style.configure("TLabel", background=BG)
+    style.map("TCheckbutton", background=[("active", BG)], foreground=[("disabled", MUTED)])
     style.configure("Hint.TLabel", foreground=MUTED)
     style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
     style.configure("TButton", background=PANEL, borderwidth=0, padding=(10, 6))
@@ -84,7 +85,18 @@ def apply_theme(root):
     )
 
 
-def audio_help(parent):
+def announcer_help(slot):
+    reference = announcer.REFERENCES[slot]
+    return (
+        f"Unlocks the N64 menu option to change the {announcer.SLOTS[slot]} announcer.\n\n"
+        f"Tested KI (2013) recording\n{reference['source']['name']}\n\n"
+        "Custom clips are welcome. Use them at your own risk. "
+        f"Keep this clip within {reference['frames'] / announcer.RATE:.2f} seconds "
+        "and 32 KiB after encoding."
+    )
+
+
+def audio_help(parent, text):
     icon = tk.Canvas(parent, width=18, height=18, bg=BG, highlightthickness=0, takefocus=True)
     icon.pack(side="left", padx=(6, 0))
     icon.create_oval(1, 1, 17, 17, outline=ACCENT)
@@ -100,16 +112,7 @@ def audio_help(parent):
         tip.overrideredirect(True)
         tk.Label(
             tip,
-            text=(
-                "Unlocks an N64 menu option to change the announcer for "
-                "Ultra Combo and Combo Breaker.\n\n"
-                "These KI (2013) recordings have been tested.\n"
-                "ANN_ComboUltra_1.wav\n"
-                "ANN_ComboBreaker.wav\n\n"
-                "Custom clips are welcome. Use them at your own risk.\n\n"
-                "Keep Ultra Combo within 3.95 seconds "
-                "and Combo Breaker within 2.82 seconds. Each encoded clip must fit in 32 KiB."
-            ),
+            text=text,
             bg=PANEL,
             fg=TEXT,
             justify="left",
@@ -154,8 +157,12 @@ def confirm_custom(root, slot, path):
         wraplength=340,
         justify="left",
         text=(
-            f"{path.name} doesn’t match the SHA-256 of the tested recording. "
-            "Timing and volume may differ. KI Builder will still check the duration and size."
+            (
+                f"{path.name} replaces the included 2025 recording. "
+                if slot == "year"
+                else f"{path.name} doesn’t match the SHA-256 of the tested recording. "
+            )
+            + "Timing and volume may differ. KI Builder will still check the duration and size."
         ),
     ).pack(anchor="w", pady=(9, 18))
     approved = False
@@ -187,7 +194,8 @@ class Window:
         self.starting = start_docker
         self.closing = False
         self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
-        self.files = [[], [], [], []]
+        self.files = [[] for _ in FIELDS]
+        self.narration_2025 = tk.BooleanVar(value=True)
         self.voices = {}
         self.controls = []
         self.labels = []
@@ -212,15 +220,33 @@ class Window:
         self.target.grid(row=1, column=1, columnspan=3, sticky="ew", padx=(10, 0))
         self.target.bind("<<ComboboxSelected>>", lambda _: self.refresh())
         for i, (name, hint, _) in enumerate(FIELDS):
-            row = (3, 4, 6, 7)[i]
+            row = (3, 4, 6, 7, 8)[i]
             if i in (0, 2):
                 section = ttk.Frame(view)
                 section.grid(row=row - 1, column=0, columnspan=4, sticky="w", pady=(9, 4))
-                heading = "ARCADE FILES    /    v1.5d" if i == 0 else "OPTIONAL KI 2013 ANNOUNCER"
+                heading = "ARCADE FILES    /    v1.5d" if i == 0 else "OPTIONAL FEATURES"
                 ttk.Label(section, text=heading, style="Section.TLabel").pack(side="left")
-                if i == 2:
-                    audio_help(section)
-            ttk.Label(view, text=name).grid(row=row, column=0, sticky="w")
+            caption = ttk.Frame(view)
+            caption.grid(row=row, column=0, sticky="w")
+            if i >= 2 and VOICE_SLOTS[i - 2] == "year":
+                self.year_index = i
+                self.year_checkbox = ttk.Checkbutton(
+                    caption,
+                    text="Ultra 64 Narration",
+                    variable=self.narration_2025,
+                    command=self.refresh,
+                )
+                self.year_checkbox.pack(side="left")
+                audio_help(
+                    caption,
+                    "Replaces 1995 with 2025 in the Ultra 64 announcement. Uncheck to keep 1995.\n\n"
+                    "To use another year, choose a recording of just the year, up to 1.40 seconds. "
+                    "Clear restores 2025.",
+                )
+            else:
+                ttk.Label(caption, text=f"{name} Announcer" if i >= 2 else name).pack(side="left")
+                if i >= 2:
+                    audio_help(caption, announcer_help(VOICE_SLOTS[i - 2]))
             label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
             label.grid(row=row, column=1, sticky="ew", padx=10)
             self.labels.append(label)
@@ -236,6 +262,7 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
+        self.controls.append(self.year_checkbox)
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(12, 0))
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
@@ -307,7 +334,7 @@ class Window:
                 except (OSError, ValueError) as exc:
                     messagebox.showerror("Invalid announcer clip", str(exc), parent=self.root)
                     return
-                if digest != announcer.REFERENCES[slot]["source"]["sha256"]:
+                if slot == "year" or digest != announcer.REFERENCES[slot]["source"]["sha256"]:
                     if not confirm_custom(self.root, slot, path):
                         return
                 self.voices[slot] = (path, digest)
@@ -323,6 +350,14 @@ class Window:
     def refresh(self):
         for i, files in enumerate(self.files):
             label = files[0].name if files else FIELDS[i][1]
+            if i == self.year_index:
+                enabled = self.narration_2025.get()
+                self.controls[i * 2].configure(state="normal" if enabled else "disabled")
+                if not enabled:
+                    files = []
+                    label = "1995 (original)"
+                elif not files:
+                    label = "2025 (included)"
             side = 16
             self.labels[i].configure(
                 text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
@@ -363,6 +398,7 @@ class Window:
             self.session.send,
             self.session,
             voices=self.voices.copy(),
+            narration_2025=self.narration_2025.get(),
         )
         if job.output.exists() and not messagebox.askyesno(
             "Replace ROM?", f"Replace {job.output.name} after a successful build?"
