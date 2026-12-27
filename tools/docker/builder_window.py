@@ -243,7 +243,6 @@ class Window:
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
         self.stop.pack(side="left", padx=8)
         self.open = ttk.Button(actions, text="Open output folder", command=self.open_output)
-        self.open.pack(side="right")
         self.build_details = ttk.Frame(view)
         self.build_details.columnconfigure(0, weight=1)
         self.build_details.rowconfigure(3, weight=1)
@@ -370,6 +369,7 @@ class Window:
         ):
             return
         self.job = job
+        self.open.pack_forget()
         self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
         self.build_details.grid(row=10, column=0, columnspan=4, sticky="nsew")
         self.log.configure(state="normal")
@@ -449,6 +449,7 @@ class Window:
                     control.configure(state="normal")
                 self.refresh()
                 if kind == "ready":
+                    self.open.pack(side="right")
                     self.open_output(Path(value))
                     value = f"Ready!  {Path(value).name}"
                 self.status.configure(
