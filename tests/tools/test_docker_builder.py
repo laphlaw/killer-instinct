@@ -40,6 +40,15 @@ class ProgressTest(unittest.TestCase):
                     f'  "output": "/ki/assets/generated/selection/{movie}-frames.bin",'
                 )
             self.assertIn("4 of 4", events[-1][1])
+            self.assertEqual(
+                [message for _, message in events if "movie groups complete" in message],
+                [
+                    "Character endings ready  ·  1 of 4 movie groups complete",
+                    "Attract mode ready  ·  2 of 4 movie groups complete",
+                    "Versus intros ready  ·  3 of 4 movie groups complete",
+                    "Victory sequences ready  ·  4 of 4 movie groups complete",
+                ],
+            )
             progress.observe("All assets are ready.")
             progress.observe("Optional packs, from sources/ki2013/")
             self.assertIn("Compiling", events[-1][1])

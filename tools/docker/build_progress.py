@@ -1,5 +1,12 @@
 """Estimate build completion from Docker and asset-tool output."""
 
+MOVIE_GROUPS = {
+    "selection": "Versus intros",
+    "victory": "Victory sequences",
+    "attract": "Attract mode",
+    "ending": "Character endings",
+}
+
 # Approximate shares of the work after the Docker image is ready. The first
 # build spends most of its time compiling the SDK. Cached builds skip that cost.
 STAGES = (
@@ -76,11 +83,14 @@ class BuildProgress:
             and "-frames.bin" in line
         ):
             movie = line.split('"')[3].rsplit("/", 1)[-1].removesuffix("-frames.bin")
-            if movie not in {"selection", "victory", "attract", "ending"}:
+            if movie not in MOVIE_GROUPS:
                 return
             self.movies.add(movie)
             count = len(self.movies)
-            stage(27 + 7 * count, f"Preparing N64 movies… {count} of 4 complete")
+            stage(
+                27 + 7 * count,
+                f"{MOVIE_GROUPS[movie]} ready  ·  {count} of {len(MOVIE_GROUPS)} movie groups complete",
+            )
             return
         for marker, percent, message in STAGES:
             if marker in line:
