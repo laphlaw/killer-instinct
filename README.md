@@ -27,9 +27,7 @@ python3 -m pip install -r tools/ki-builder/requirements.txt
 python3 tools/ki-builder/main.py
 ```
 
-The [Mac packaging workflow](.github/workflows/rom-builder.yml) shows how
-the app is built and checked. The source version builds the local checkout
-and saves ROMs in its `output/` folder.
+The source version builds the local checkout and saves ROMs in its `output/` folder.
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
