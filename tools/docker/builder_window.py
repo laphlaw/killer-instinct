@@ -665,13 +665,6 @@ def install_prompt(root):
     panel.pack()
     header = ttk.Frame(panel)
     header.pack(fill="x")
-    icon = tk.Canvas(header, width=38, height=32, bg=BG, highlightthickness=0)
-    icon.pack(side="left", padx=(0, 10))
-    icon.create_polygon(1, 7, 7, 2, 31, 2, 37, 7, 37, 30, 1, 30, fill=ACCENT)
-    icon.create_rectangle(7, 8, 31, 23, fill=PANEL, outline="")
-    icon.create_rectangle(11, 26, 27, 31, fill=BG, outline="")
-    icon.create_line(19, 10, 19, 20, fill=TEXT, width=2)
-    icon.create_line(14, 15, 19, 20, 24, 15, fill=TEXT, width=2)
     ttk.Label(header, text="KI BUILDER   /   SETUP", style="Section.TLabel").pack(side="left")
     ttk.Label(header, text=f"v{VERSION}", style="Hint.TLabel").pack(side="right")
     ttk.Label(
