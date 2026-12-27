@@ -72,6 +72,18 @@ class AnnouncerTest(unittest.TestCase):
 
 
 class ProgressTest(unittest.TestCase):
+    def test_prebuilt_tools(self):
+        events = []
+        progress = builder.BuildProgress(lambda kind, value: events.append(value))
+        progress.observe(
+            "#3 [internal] load metadata for ghcr.io/laphlaw/ki-builder-tools:dc5930b-arm64"
+        )
+        progress.observe("#5 [tools-arm64 1/1] FROM ghcr.io/laphlaw/ki-builder-tools")
+        progress.observe("Checking /roms")
+        self.assertEqual(
+            events, [(5, "Loading prebuilt N64 tools…"), (6, "Checking the arcade files…")]
+        )
+
     def test_cached_and_first_build(self):
         for cold in (False, True):
             events = []

@@ -61,8 +61,9 @@ Instinct v1.5d arcade files and an Expansion Pak to play on a console.
 5. Run **one** command below. Wait for **Ready** before copying the ROM.
    If Docker says `output clipped`, keep waiting. Missing announcer clips use the arcade voice.
 
-On a six-core ARM64 Linux VM, the tools took about 12 minutes to build
-and the game took about 4 minutes. Docker caches the tools for next time.
+On ARM64, including Apple silicon, Docker downloads the prebuilt N64 tools
+from GitHub Container Registry. On AMD64, Docker builds the tools from source
+on the first run. Both paths cache the tools and build the game locally.
 
 **SummerCart64**
 

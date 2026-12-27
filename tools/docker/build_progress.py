@@ -4,7 +4,7 @@ MOVIE_GROUPS = {"selection", "victory", "attract", "ending"}
 FMV_STATUS = "Preparing FMVs…"
 
 # Approximate shares of the work after the Docker image is ready. The first
-# build spends most of its time compiling the SDK. Cached builds skip that cost.
+# AMD64 build spends most of its time compiling the SDK. ARM64 uses prebuilt tools.
 STAGES = (
     ("Checking /roms", 6, "Checking the arcade files…"),
     ("kinst.raw <-", 7, "Preparing the arcade hard disk…"),
@@ -46,7 +46,9 @@ class BuildProgress:
 
     def observe(self, line):
         if line.startswith("#"):
-            if "Downloading gcc-" in line:
+            if "ghcr.io/laphlaw/ki-builder-tools" in line:
+                self.advance(5, "Loading prebuilt N64 tools…")
+            elif "Downloading gcc-" in line:
                 self.advance(6, "Downloading the N64 compiler source…")
             elif "Building the N64 cross-compiler" in line:
                 self.compiler = True
