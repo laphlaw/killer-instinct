@@ -53,15 +53,14 @@ Instinct v1.5d arcade files and an Expansion Pak to play on a console.
 3. Create a folder called `roms` there. Put **`kinst.zip`** (boot and sound
    ROMs) and **`kinst.chd`** (or `kinst.raw`) inside. Leave `kinst.zip` zipped.
    Optionally, put either or both KI (2013) announcer recordings in
-   `sources/ki2013/` and music in `sources/soundtrack/`. See
+   `sources/ki2013/`. See
    [optional audio](#optional-audio) below.
 4. Open a terminal in the folder containing `compose.yaml`. On Windows,
    right-click in the folder and choose **Open in Terminal**. On Mac,
    right-click the folder in Finder and choose **New Terminal at Folder**
    under **Services**.
 5. Run **one** command below. Wait for **Ready** before copying the ROM.
-   If Docker says `output clipped`, keep waiting. Missing optional music
-   and voice packs are fine.
+   If Docker says `output clipped`, keep waiting. Missing announcer clips use the arcade voice.
 
 On a six-core ARM64 Linux VM, the tools took about 12 minutes to build
 and the game took about 4 minutes. Docker caches the tools for next time.
@@ -103,7 +102,7 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
-3. Optionally use **Add** to select [announcer or soundtrack files](#optional-audio).
+3. Optionally use **Add** to select [announcer files](#optional-audio).
    You can select multiple recordings or ZIPs. Only files selected in the
    window go into this build.
 4. Click **Build**. When the window says **Ready**, click **Open output
@@ -111,9 +110,10 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 
 ### Optional audio
 
-Docker includes all the audio tools. Docker and native setup search the same
-folders, including subfolders and ZIP archives. Keep your filenames and use
-the usual build command.
+N64 builds use arcade music and skip `sources/soundtrack/`. Desktop builds
+can use the optional soundtrack. Both setups search subfolders and ZIP archives.
+Docker includes all the audio tools. Keep your filenames and use the usual
+build command.
 
 ```text
 roms/

@@ -71,6 +71,40 @@ class AudioSummaryTest(unittest.TestCase):
             self.assertIn("Ultra: not found (required in", log)
             self.assertIn("Combo Breaker: found", log)
 
+    def test_n64_only_skips_soundtrack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = [
+                "setup.py",
+                "--target",
+                "n64",
+                "--check",
+                "--rom-dir",
+                tmp,
+                "--ki2013-dir",
+                tmp,
+                "--soundtrack-dir",
+                str(Path(tmp) / "unused"),
+            ]
+            output = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(setup, "identify", return_value=({}, ("chd", None))),
+                mock.patch.object(setup, "check_tools", return_value=[]),
+                mock.patch.object(setup, "gaps", return_value=[]),
+                mock.patch.object(setup.build_packs, "find_by_sound") as music,
+                redirect_stdout(output),
+            ):
+                setup.main()
+            music.assert_not_called()
+            self.assertNotIn("music/ki-enhanced", output.getvalue())
+            self.assertIn("voices/ki-enhanced", output.getvalue())
+            manifests = setup.build_packs.load_manifests(setup.build_packs.CONTENT, n64_only=True)
+            self.assertEqual([m["pack"] for _, m in manifests], ["voices/ki-enhanced"])
+            self.assertEqual(
+                {e["source"]["name"] for e in manifests[0][1]["files"]},
+                {"ANN_ComboUltra_1.wav", "ANN_ComboBreaker.wav"},
+            )
+
     def test_music_and_desktop_pack_status(self):
         music = mock.Mock(pack="music/ki-enhanced", status="partial", total=3, missing=[1])
         voices = mock.Mock(pack="voices/ki-enhanced", status="missing", total=3, missing=[1])

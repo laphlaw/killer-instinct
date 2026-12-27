@@ -21,9 +21,13 @@ TARGETS = {
 INPUTS = ("roms", "roms", "sources/ki2013", "sources/soundtrack")
 
 
+def supports_soundtrack(target):
+    return TARGETS[target][0] not in ("summercart", "everdrive")
+
+
 def prepare(folder, selections):
     """Keep user data outside the Docker build context and the tracked source tree."""
-    for name in set(INPUTS):
+    for name in set(INPUTS[: len(selections)]):
         (folder / name).mkdir(parents=True)
     for index, files in enumerate(selections):
         for number, path in enumerate(files):
@@ -42,7 +46,7 @@ class Build:
     def __init__(self, target, selections, send, session=None, close_docker=True):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
-        self.selections = selections
+        self.selections = selections if supports_soundtrack(target) else selections[:3]
         self.send = send
         self.cancel = threading.Event()
         self.name = "ki-builder-" + uuid.uuid4().hex

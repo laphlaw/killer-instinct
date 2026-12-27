@@ -26,8 +26,9 @@ Put the files in these folders of your checkout. Git ignores them.
 | `sources/ki2013/` | The Killer Instinct (2013) voice and sound-effect files |
 | `sources/soundtrack/` | The music recordings |
 
-Any subfolders, file names and `.zip` files work, and it does not matter which
-of the two folders a file is in. Docker mounts `sources/` read-only and runs
+N64-only setup searches `sources/ki2013/` for the two announcer calls and skips
+the soundtrack. Desktop setup searches both folders. Any subfolders, file
+names and `.zip` files work. Docker mounts `sources/` read-only and runs
 the same setup as a native build. Setup first checks each file by SHA-256.
 
 - **Announcer calls** also match when a WAV, FLAC or AIFF file up to 8 MiB
@@ -54,7 +55,7 @@ Then run the setup command as usual:
 python3 tools/assets/setup.py --rom-dir /path/to/kinst
 ```
 
-It looks in both folders every time. To use other folders, add
+To use other folders, add
 `--ki2013-dir DIR` or `--soundtrack-dir DIR`. The soundtrack folder can be your
 whole music library: setup searches every subfolder and ignores what it does
 not need. To make only the packs, run

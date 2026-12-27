@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
-from builder import Build, ROOT, TARGETS, docker_path
+from builder import Build, ROOT, TARGETS, docker_path, supports_soundtrack
 from builder_source import VERSION
 import docker_setup
 from docker_session import DockerSession
@@ -147,6 +147,7 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
+        self.soundtrack_row = view.grid_slaves(row=7)
         details = ttk.Frame(view)
         details.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(12, 6))
         self.destination = ttk.Label(details, style="Hint.TLabel")
@@ -229,6 +230,11 @@ class Window:
         self.refresh()
 
     def refresh(self):
+        for widget in self.soundtrack_row:
+            if supports_soundtrack(self.target.get()):
+                widget.grid()
+            else:
+                widget.grid_remove()
         for i, files in enumerate(self.files):
             label = FIELDS[i][1]
             if files:

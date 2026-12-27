@@ -92,13 +92,19 @@ def wav_samples(data):
     raise PackError("WAV file has no data chunk")
 
 
-def load_manifests(content_root):
+def load_manifests(content_root, *, n64_only=False):
     """Return [(pack folder, manifest)] for every pack with a sources.json."""
     found = []
-    for path in sorted((content_root / "packs").glob(f"*/*/{MANIFEST}")):
+    category = "voices" if n64_only else "*"
+    for path in sorted((content_root / "packs").glob(f"{category}/*/{MANIFEST}")):
         manifest = json.loads(path.read_text())
         if manifest.get("schema_version") != 1:
             raise PackError(f"{path}: unknown schema_version")
+        if n64_only:
+            copied = {copy["file"] for copy in manifest.get("copies", ())}
+            manifest["files"] = [entry for entry in manifest["files"] if entry["file"] in copied]
+            if not manifest["files"]:
+                continue
         found.append((path.parent, manifest))
     return found
 
@@ -555,9 +561,9 @@ def build_pack(folder, manifest, found, ffmpeg, check=False):
     return result
 
 
-def build(folders, content_root=CONTENT, check=False):
+def build(folders, content_root=CONTENT, check=False, *, n64_only=False):
     """Make every pack whose recordings are in folders. Returns [Result]."""
-    manifests = load_manifests(content_root)
+    manifests = load_manifests(content_root, n64_only=n64_only)
     folders = [f for f in [*folders, COMMITTED_SOURCES] if f.is_dir()]
     candidates = []
     found = scan(folders, wanted_sources(manifests), candidates)

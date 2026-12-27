@@ -29,6 +29,7 @@ other folders with --ki2013-dir and --soundtrack-dir. Files are matched by
 contents. It prints, for each pack, how many files it found and which are
 missing. The music pack is made from what is found, and the original music
 plays for the rest. The desktop announcer pack requires all its recordings.
+N64-only setup skips the soundtrack folder and music pack.
 The N64 uses either available call and plays the arcade voice for the other.
 See docs/content-packs.md.
 
@@ -459,12 +460,12 @@ def gaps(targets):
     return missing
 
 
-def make_packs(folders, check=False):
+def make_packs(folders, check=False, *, n64_only=False):
     """Make the optional packs whose recordings are in folders, and say what is missing."""
     shown = [str(f.relative_to(ROOT)) + "/" if f.is_relative_to(ROOT) else str(f) for f in folders]
     print("Optional packs, from " + ", ".join(shown))
-    results = build_packs.build(folders, check=check)
-    build_packs.report(results, ", ".join(shown))
+    results = build_packs.build(folders, check=check, n64_only=n64_only)
+    build_packs.report(results, ", ".join(shown), out=sys.stdout)
     return results
 
 
@@ -484,7 +485,7 @@ def audio_summary(results, targets):
     """Show the installed audio after the asset build's longer output."""
     print("\nOptional audio")
     for result in results:
-        if result.pack == "voices/ki-enhanced" and "desktop" not in targets:
+        if "desktop" not in targets:
             continue
         label = {
             "music/ki-enhanced": "Enhanced music",
@@ -549,10 +550,13 @@ def main():
             help=f"recordings for the optional packs (default: {folder.relative_to(ROOT)})",
         )
     args = parser.parse_args()
-    pack_folders = [
-        getattr(args, f"{name}_dir").expanduser().resolve() for name in build_packs.SOURCE_FOLDERS
-    ]
-    for folder, default in zip(pack_folders, build_packs.SOURCE_FOLDERS.values()):
+    n64_only = args.target == "n64"
+    pack_folders = []
+    for name, default in build_packs.SOURCE_FOLDERS.items():
+        if n64_only and name == "soundtrack":
+            continue
+        folder = getattr(args, f"{name}_dir").expanduser().resolve()
+        pack_folders.append(folder)
         if folder != default and not folder.is_dir():
             parser.error(f"not a folder: {folder}")
     if not args.year_clip.is_file():
@@ -576,7 +580,7 @@ def main():
         if problems:
             raise SetupError("\n".join(problems))
         if args.check:
-            make_packs(pack_folders, check=True)
+            make_packs(pack_folders, check=True, n64_only=n64_only)
             for target, what, path, why in gaps(targets):
                 print(f"not yet buildable ({target}): {what}, {path}: {why}")
             return
@@ -589,7 +593,7 @@ def main():
         sys.exit(f"setup: {error}")
     unbuilt = []
     try:
-        audio_packs = make_packs(pack_folders)
+        audio_packs = make_packs(pack_folders, n64_only=n64_only)
     except build_packs.PackError as error:
         audio_packs = None
         unbuilt.append(f"optional packs: {error}")

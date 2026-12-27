@@ -237,13 +237,14 @@ class BuilderTest(unittest.TestCase):
                     self.assertEqual(cwd, self.root)
                     for key, files in [
                         ("KI_BUILDER_ROMS", self.files[:2]),
-                        ("KI_BUILDER_SOURCES", self.files[2:]),
+                        ("KI_BUILDER_SOURCES", self.files[2:3]),
                     ]:
                         staged = [p for p in (cwd / env[key]).rglob("*") if p.is_file()]
                         self.assertCountEqual(
                             [p.read_text() for p in staged],
                             [p.name for group in files for p in group],
                         )
+                    self.assertFalse((cwd / env["KI_BUILDER_SOURCES"] / "soundtrack").exists())
                     job.output.parent.mkdir(exist_ok=True)
                     job.output.write_bytes(b"fixture")
                     proc = mock.MagicMock()
