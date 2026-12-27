@@ -697,7 +697,7 @@ def install_prompt(root):
     quit_button.pack(side="left")
     if package:
         ttk.Button(
-            panel, text="Setup guide", command=lambda: webbrowser.open(docker_setup.GUIDE)
+            panel, text="What is Docker?", command=lambda: webbrowser.open(docker_setup.OVERVIEW)
         ).pack(side="left", padx=6)
     guide.bind("<Return>", lambda _: guide.invoke())
     guide.focus_set()
