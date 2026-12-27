@@ -90,6 +90,57 @@ def apply_theme(root):
     )
 
 
+def audio_help(parent):
+    icon = tk.Canvas(parent, width=18, height=18, bg=BG, highlightthickness=0, takefocus=True)
+    icon.pack(side="left", padx=(6, 0))
+    icon.create_oval(1, 1, 17, 17, outline=ACCENT)
+    icon.create_text(9, 9, text="?", fill=ACCENT, font=("TkDefaultFont", 10, "bold"))
+    tip = None
+
+    def show(event):
+        nonlocal tip
+        if tip is not None:
+            return
+        tip = tk.Toplevel(icon)
+        tip.withdraw()
+        tip.overrideredirect(True)
+        tk.Label(
+            tip,
+            text=(
+                "Add the KI (2013) Ultra Combo or Combo Breaker clip, or both. "
+                "You can select individual files or a ZIP.\n\n"
+                "To use them in-game, choose Options → Gameplay → Announcer → KI (2013). "
+                "Missing clips use the original arcade voice."
+            ),
+            bg=PANEL,
+            fg=TEXT,
+            justify="left",
+            wraplength=320,
+            padx=12,
+            pady=10,
+            highlightbackground=MUTED,
+            highlightthickness=1,
+        ).pack()
+        tip.update_idletasks()
+        x = min(icon.winfo_rootx(), icon.winfo_screenwidth() - tip.winfo_reqwidth() - 8)
+        y = icon.winfo_rooty() + icon.winfo_height() + 5
+        if y + tip.winfo_reqheight() > icon.winfo_screenheight():
+            y = icon.winfo_rooty() - tip.winfo_reqheight() - 5
+        tip.geometry(f"+{max(0, x)}+{max(0, y)}")
+        tip.deiconify()
+
+    def hide(event):
+        nonlocal tip
+        if tip is not None:
+            tip.destroy()
+            tip = None
+
+    for event in ("<Enter>", "<FocusIn>"):
+        icon.bind(event, show)
+    for event in ("<Leave>", "<FocusOut>", "<Escape>", "<Unmap>"):
+        icon.bind(event, hide)
+
+
 class Window:
     def __init__(self, root, start_docker=True):
         self.root = root
@@ -125,14 +176,12 @@ class Window:
         for i, (name, hint, _) in enumerate(FIELDS):
             row = (3, 4, 6, 7)[i]
             if i in (0, 2):
-                heading = (
-                    "ARCADE FILES    /    v1.5d"
-                    if i == 0
-                    else "OPTIONAL AUDIO    /    ARCADE AUDIO BY DEFAULT"
-                )
-                ttk.Label(view, text=heading, style="Section.TLabel").grid(
-                    row=row - 1, column=0, columnspan=4, sticky="w", pady=(9, 4)
-                )
+                section = ttk.Frame(view)
+                section.grid(row=row - 1, column=0, columnspan=4, sticky="w", pady=(9, 4))
+                heading = "ARCADE FILES    /    v1.5d" if i == 0 else "OPTIONAL AUDIO"
+                ttk.Label(section, text=heading, style="Section.TLabel").pack(side="left")
+                if i == 2:
+                    audio_help(section)
             ttk.Label(view, text=name).grid(row=row, column=0, sticky="w")
             label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
             label.grid(row=row, column=1, sticky="ew", padx=10)
