@@ -110,7 +110,8 @@ def audio_help(parent):
                 "Unlocks an N64 menu option to change the announcer for "
                 "Ultra Combo and Combo Breaker.\n"
                 "Add a zip file containing two files. You'll know you have the right "
-                "files if they're named ANN_ComboUltra_1.wav and ANN_ComboBreaker.wav"
+                "files if they're named ANN_ComboUltra_1.wav and ANN_ComboBreaker.wav\n"
+                "for now only those two audio tracks are supported due to rom size space"
             ),
             bg=PANEL,
             fg=TEXT,
