@@ -2,7 +2,7 @@
 """Check how tools/assets/build_packs.py finds recordings and makes packs.
 
 The real recordings are not available here, so the tests use small stand-in
-WAV files and replace the FFmpeg call with a copy.
+WAV files. Only the voice matching tests need real FFmpeg.
 """
 
 import hashlib
@@ -10,6 +10,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -351,6 +352,74 @@ class BuildPacksTest(unittest.TestCase):
         (result,) = build_packs.build([self.sources], self.content, check=True)
         self.assertEqual(result.status, "ready")
         self.assertFalse((self.pack / "audio").exists())
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "voice matching needs FFmpeg")
+class CartridgeVoiceTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.sources = self.root / "sources"
+        self.sources.mkdir()
+        self.pack = self.root / "content/packs/voices/ki-enhanced"
+        self.pack.mkdir(parents=True)
+        manifest = json.loads(
+            (build_packs.CONTENT / "packs/voices/ki-enhanced/sources.json").read_text()
+        )
+        self.ultra, self.breaker = [self.root / c["to"] for c in manifest["copies"]]
+        manifest["files"] = [
+            entry("ultra.wav", ONE, manifest["copies"][0]["file"]),
+            entry("breaker.wav", TWO, manifest["copies"][1]["file"]),
+            entry("desktop.wav", wav(b"\x03\x00" * 8), "audio/desktop.wav"),
+        ]
+        (self.pack / "sources.json").write_text(json.dumps(manifest))
+
+    def build(self, check=False):
+        (result,) = build_packs.build([self.sources], self.root / "content", check)
+        self.assertEqual(result.status, "missing")  # Desktop pack still incomplete.
+        return result
+
+    def test_exact_ultra_alone(self):
+        (self.sources / "arbitrary.bin").write_bytes(ONE)
+        self.build()
+        self.assertEqual(
+            build_packs.wav_samples(self.ultra.read_bytes()), build_packs.wav_samples(ONE)
+        )
+        self.assertFalse(self.breaker.exists())
+
+    def test_rewrapped_breaker_in_zip_then_add_ultra(self):
+        archive = self.sources / "voices.zip"
+        flac = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "flac", "pipe:1"],
+            input=TWO,
+            capture_output=True,
+            check=True,
+        )
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("nested/unrelated.wav", wav(b"\x04\x00" * 10))
+            z.writestr("nested/renamed.bin", flac.stdout)
+        self.assertIn("can make assets/generated/audio/combo-breaker.wav", self.build(True).notes)
+        self.assertFalse(self.breaker.exists())
+        self.assertFalse((self.pack / "audio").exists())
+        self.build()
+        self.assertFalse(self.ultra.exists())
+        self.assertEqual(
+            build_packs.wav_samples(self.breaker.read_bytes()), build_packs.wav_samples(TWO)
+        )
+        archive.unlink()
+        self.breaker.unlink()
+        (self.sources / "another.wav").write_bytes(ONE)
+        self.build()
+        self.assertTrue(self.ultra.exists())
+        self.assertTrue(self.breaker.exists())
+
+    def test_reject_wrong_samples_and_longer_clip(self):
+        (self.sources / "ultra.wav").write_bytes(wav(b"\x04\x00" * 10))
+        (self.sources / "breaker.wav").write_bytes(wav(b"\x02\x00" * 13))
+        self.build()
+        self.assertFalse(self.ultra.exists())
+        self.assertFalse(self.breaker.exists())
 
 
 class ManifestTest(unittest.TestCase):

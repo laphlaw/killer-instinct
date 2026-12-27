@@ -134,8 +134,8 @@ includes at least one of the two recordings.
 
 The cartridge packs `assets/generated/audio/ultra-combo.wav` and
 `combo-breaker.wav` when they exist. The setup command copies them there from
-the Enhanced announcer pack when it makes or finds that pack; see
-[Content packs](../../docs/content-packs.md).
+`sources/ki2013/` independently. Either call works without the full desktop
+pack. See [Content packs](../../docs/content-packs.md).
 
 To require both recordings across worktrees, keep the two WAVs in a permanent
 directory outside the checkout and run this once in the repository:

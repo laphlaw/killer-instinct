@@ -28,6 +28,9 @@ Instinct v1.5d arcade files and an Expansion Pak to play on a console.
    and extract it. Open the folder containing `compose.yaml`.
 3. Create a folder called `roms` there. Put **`kinst.zip`** (boot and sound
    ROMs) and **`kinst.chd`** (or `kinst.raw`) inside. Leave `kinst.zip` zipped.
+   Optionally, put either or both KI (2013) announcer recordings in
+   `sources/ki2013/` and music in `sources/soundtrack/`. See
+   [optional audio](#optional-audio) below.
 4. Open a terminal in the folder containing `compose.yaml`. On Windows,
    right-click in the folder and choose **Open in Terminal**. On Mac,
    right-click the folder in Finder and choose **New Terminal at Folder**
@@ -59,12 +62,36 @@ its own line in `ED64/save_db.txt` once. **Reset to the EverDrive menu
 before powering off** to [keep your saves](platform/n64/README.md#save-on-an-everdrive-64-v25).
 
 Docker downloads the tools first, then builds the game offline with
-read-only access to `roms`. The movies are inside the ROM. If a build
+read-only access to `roms/` and `sources/`. The movies are inside the ROM. If a build
 fails, fix the reported problem and run the same command again.
 
 Prefer to build without Docker? See [Windows with WSL](N64-Windows.md)
 or [Mac](N64.md). For desktop builds, start with
 [your arcade files](BUILD.md#make-the-assets).
+
+### Optional audio
+
+Docker includes all the audio tools. Docker and native setup search the same
+folders, including subfolders and ZIP archives. Keep your filenames and use
+the usual build command.
+
+```text
+roms/
+  kinst.zip
+  kinst.chd
+sources/
+  ki2013/
+  soundtrack/
+```
+
+For N64, put **Ultra Combo** (`ANN_ComboUltra_1.wav`), **Combo Breaker**
+(`ANN_ComboBreaker.wav`), or both in `sources/ki2013/` before building.
+Select **Options → Gameplay → Announcer → KI (2013)** in the game.
+Each missing call uses the arcade voice. With neither call, the menu hides
+the option. Original is the default.
+
+See [Content packs](docs/content-packs.md) for supported recordings and
+the full desktop announcer pack.
 
 ### Developer checks
 

@@ -28,8 +28,8 @@ not in the arcade game, if you put them in sources/ki2013 (Killer Instinct
 other folders with --ki2013-dir and --soundtrack-dir. Files are matched by
 contents. It prints, for each pack, how many files it found and which are
 missing. The music pack is made from what is found, and the original music
-plays for the rest; any other pack with files missing is not made, and the
-original sound plays.
+plays for the rest. The desktop announcer pack requires all its recordings.
+The N64 uses either available call and plays the arcade voice for the other.
 See docs/content-packs.md.
 
 It also makes the Enhanced "2025" narration, which Enhanced and the N64 play,
