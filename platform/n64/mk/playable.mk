@@ -185,7 +185,9 @@ chicago_rooftop_ultra64_data.h: $(N64_FMV_ATTRACT_FRAMES_DIR)/attract-frames.bin
 coliseum_adapter.o: $(N64)/src/arenas/coliseum/coliseum_adapter.c
 coliseum_flash.o: $(N64)/src/arenas/coliseum/coliseum_flash.c
 arcade_cpu.o: $(N64)/src/runtime/arcade_cpu.c
-main.o: $(N64)/src/runtime/main.c
+include $(ROOT)/version.mk
+main.o: $(N64)/src/runtime/main.c $(ROOT)/version.mk
+main.o: LOCAL_FLAGS += -DKI_VERSION='"$(KI_VERSION)"'
 # A diagnostic drives the main loop through its own hook directory.
 SESSION_HOOKS ?= $(N64)/src/diagnostics/session
 main.o: LOCAL_FLAGS += -iquote $(SESSION_HOOKS)

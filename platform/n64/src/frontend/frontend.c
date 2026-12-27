@@ -964,6 +964,12 @@ static void draw_home_title_overlay(KiN64Frontend *f, uint16_t *pixels, bool rgb
                       FONT_HEIGHT * zoom / (2 * FONT_SCALE_ONE);
         ki_selection_text_scaled(&f->selection, pixels, rows[i], 160, y, 0, zoom, fade, rgba);
     }
+    if (f->title_version) {
+        surface_t fb = ki_n64_menu_pixels(pixels);
+        const int x = 304 - (int)strlen(f->title_version) * KI_N64_MENU_GLYPH_WIDTH;
+        ki_n64_menu_text(&fb, f->title_version, x + 1, 217, rgba ? 1 : 0);
+        ki_n64_menu_text(&fb, f->title_version, x, 216, rgba ? 0xffff : 0x7fff);
+    }
 }
 
 static void extras_draw_hint(KiSelection *selection, uint16_t *pixels, KiFmvMenuHint hint,
@@ -1251,6 +1257,7 @@ static void frontend_begin(KiN64Frontend *f, const unsigned characters[2], unsig
     f->extras_open = f->extras_playing = false;
     f->title_scores_open = false;
     f->title_break_ticks = 0;
+    f->title_version = NULL;
     f->title_row = KI_N64_TITLE_ARCADE;
     f->title_scroll_from = 0;
     f->practice_selecting = practice;
@@ -1608,6 +1615,7 @@ static void frontend_phase_changed(KiN64Frontend *f, const KiGame *g, KiSessionP
         ki_n64_ultra64_stop();
     }
     if (f->session.phase == KI_SESSION_TITLE && f->session.home_attract) {
+        f->title_version = NULL;
         f->title_row = KI_N64_TITLE_ARCADE;
         f->title_scroll_from = 0;
         release_media(f);

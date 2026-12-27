@@ -64,6 +64,7 @@ typedef struct {
     unsigned title_break_ticks, title_break_pose;
     KiN64TitleBreak title_break;
     uint8_t title_row, title_scores_page;
+    const char *title_version;
     int title_scroll_from;
     unsigned title_scroll_start;
     uint8_t extras_available;

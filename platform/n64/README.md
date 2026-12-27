@@ -8,6 +8,9 @@ By default, `gmake -j8 n64` builds `build/n64-game/Killer-Instinct.z64` for
 SummerCart64 and Ares. Both cartridge builds include the movies and require
 an 8 MiB Expansion Pak on a console.
 
+Press **Z** on either controller at the title menu to show the port version
+in the lower-right corner. Press **Z** again to hide it.
+
 Start with [Ares](#test-in-ares) to play or verify the ROM. To use a flash
 cartridge, follow the [EverDrive 64 v2.5](#save-on-an-everdrive-64-v25)
 or [SummerCart64](#install-on-a-summercart64) guide.
