@@ -130,6 +130,43 @@ KiN64RecordsSaveState ki_split_load(KiN64RecordsStore *s, KiRecords *records,
     return damaged ? KI_N64_RECORDS_IO_ERROR : KI_N64_RECORDS_EMPTY;
 }
 
+/* Planning replaces the compact image before the header is published. Rebuild
+ * the allocation map from verified media, without losing newer RAM scores. */
+bool ki_split_recover(KiN64RecordsStore *s, KiRecords *records, const uint8_t *image) {
+    KiN64RecordsStore disk = {.slot = -1, .pending_slot = -1};
+    KiRecords saved;
+    disk.state = ki_split_load(&disk, &saved, image);
+    if (disk.state == KI_N64_RECORDS_IO_ERROR) {
+        return false;
+    }
+    if (records->dirty) {
+        if (disk.slot < 0) {
+            if (s->slot >= 0) {
+                return false;
+            }
+        } else {
+            /* Only resume from our last good directory or the write whose
+             * final verification failed. Never replace an unseen leaderboard. */
+            const uint8_t *root = disk.wire + ACTIVE;
+            bool previous = disk.slot == s->slot && !memcmp(root, s->wire + ACTIVE, ROOT_BYTES);
+            bool published = disk.slot == s->pending_slot &&
+                             !memcmp(root, s->wire + PENDING, ROOT_BYTES) &&
+                             !memcmp(disk.wire, s->wire, KI_N64_COMPACT_SLOT_BYTES);
+            if (!previous && !published) {
+                return false;
+            }
+            if (published) {
+                ki_split_accept(s, records);
+                return true;
+            }
+        }
+    } else {
+        *records = saved;
+    }
+    *s = disk;
+    return true;
+}
+
 static void emit(KiSplitWrites *writes, unsigned block, const uint8_t *data, unsigned bytes) {
     for (unsigned off = 0; off < bytes; off += KI_SPLIT_BLOCK) {
         writes->blocks[writes->count] = (uint8_t)block++;

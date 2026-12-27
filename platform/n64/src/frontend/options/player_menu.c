@@ -208,7 +208,9 @@ static void combo_progress_load(void) {
         return;
     }
     uint8_t bytes[8];
-    ki_n64_eeprom_read(bytes, COMBO_PROGRESS_OFFSET, sizeof bytes);
+    if (!ki_n64_eeprom_read(bytes, COMBO_PROGRESS_OFFSET, sizeof bytes)) {
+        return;
+    }
     const uint16_t completed = (uint16_t)(bytes[4] << 8 | bytes[5]);
     if (!memcmp(bytes, "KCC2", 4) && bytes[7] == (uint8_t)setting_checksum(bytes, 7)) {
         combo_completed |= (uint32_t)bytes[4] << 16 | (uint32_t)bytes[5] << 8 | bytes[6];
@@ -262,7 +264,7 @@ bool ki_n64_fight_settings_read(KiN64FightSettings *settings) {
 }
 
 bool ki_n64_fight_settings_write(const KiN64FightSettings *settings) {
-    if (ki_n64_eeprom_ready() != 1) {
+    if (!ki_n64_settings_ready()) {
         return false;
     }
     uint8_t bytes[16] = {'K', 'I', 'F', '1'};
@@ -356,8 +358,11 @@ void ki_n64_player_settings_load(void) {
 }
 
 void ki_n64_player_settings_poll(void) {
-    if (combo_progress_dirty && ki_n64_eeprom_ready() == 1) {
+    if (combo_progress_dirty && ki_n64_settings_ready()) {
         combo_progress_load();
+        if (!combo_progress_loaded) {
+            return;
+        }
         uint8_t bytes[8] = {
             'K', 'C', 'C', '2', combo_completed >> 16, combo_completed >> 8, combo_completed, 0};
         bytes[7] = (uint8_t)setting_checksum(bytes, 7);
@@ -365,7 +370,7 @@ void ki_n64_player_settings_poll(void) {
     }
     if ((!bindings_dirty && !shortcuts_dirty && !breaker_difficulty_dirty && !overscan_dirty &&
          !announcer_dirty && !cpu_options_dirty && !bug_fixes_dirty) ||
-        ki_n64_eeprom_ready() != 1) {
+        !ki_n64_settings_ready()) {
         return;
     }
     if (cpu_options_dirty) {
@@ -466,9 +471,6 @@ bool ki_n64_crt_hud_adjust(int direction) {
 }
 
 void ki_n64_crt_hud_poll(bool menu_open) {
-    if (!crt_hud_persistent) {
-        return;
-    }
     if (crt_hud_saving) {
         int ready = ki_n64_eeprom_ready();
         if (ready == 0) {
@@ -481,7 +483,7 @@ void ki_n64_crt_hud_poll(bool menu_open) {
         debugf("CRT_HUD_SAVE rows=%u persisted=%u\n", crt_hud_saved_rows,
                !ki_n64_hud_offset_save_failed());
     }
-    if (crt_hud_persistent && !menu_open && crt_hud_rows != crt_hud_saved_rows &&
+    if (!menu_open && crt_hud_rows != crt_hud_saved_rows && ki_n64_settings_ready() &&
         ki_n64_hud_offset_write(crt_hud_rows)) {
         crt_hud_saved_rows = crt_hud_rows;
         crt_hud_saving = true;
@@ -1311,7 +1313,7 @@ void ki_n64_player_menu_draw_home(const KiN64PlayerMenu *m, KiSelection *selecti
         ki_n64_arcade_menu_text(selection, pixels, text, 160, 213, 2, true, rgba);
         return;
     }
-    if (ki_n64_eeprom_settings_failed()) {
+    if (ki_n64_settings_notice()) {
         ki_n64_arcade_menu_text(selection, pixels, "Settings save failed", 160, 213, 2, true, rgba);
         return;
     }
@@ -1388,9 +1390,9 @@ void ki_n64_player_menu_draw(const KiN64PlayerMenu *m, surface_t *fb) {
     case KI_PLAYER_GAMEPLAY: {
         unsigned rows[OPTIONS_ROWS];
         const unsigned count = option_rows(m, rows);
-        const char *notice = m->notice                         ? m->notice
-                             : ki_n64_eeprom_settings_failed() ? "Settings save failed"
-                                                               : NULL;
+        const char *notice = m->notice                  ? m->notice
+                             : ki_n64_settings_notice() ? "Settings save failed"
+                                                        : NULL;
         const int height = 39 + 17 * count + (notice ? 17 : 0);
         const char *title = m->page == KI_PLAYER_GAMEPLAY ? "Gameplay" : "Options";
         const MenuPanel p = panel(fb, 264, height, title, true, MENU_HINTS_SELECT_BACK);

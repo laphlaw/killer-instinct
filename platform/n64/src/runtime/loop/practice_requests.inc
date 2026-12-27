@@ -217,16 +217,13 @@ static void reset_practice(GameLoop *loop, const PracticeRequest *request) {
     }
 }
 
-static void clear_scores(KiN64PlayerMenu *menu) {
-    KiRecords blank = {0};
-    ki_records_init(&blank);
-    blank.arcade_clears = frontend.records.arcade_clears;
-    blank.dirty = true;
-    if (frontend.records_initialized && ki_n64_records_save(&frontend.records_store, &blank)) {
-        frontend.records = blank;
-    } else {
-        menu->notice = "EEPROM busy or unavailable";
-    }
+static void clear_scores(void) {
+    /* Reset the live cabinet even if the cart is busy or absent. The normal
+     * records poll saves it when safe, including after an in-flight save. */
+    uint16_t clears = frontend.records.arcade_clears;
+    ki_records_init(&frontend.records);
+    frontend.records.arcade_clears = clears;
+    frontend.records.dirty = true;
 }
 
 static void set_practice_health(GameLoop *loop, const PracticeRequest *request) {
@@ -294,7 +291,7 @@ static void apply_practice_request(GameLoop *loop, const PracticeRequest *reques
     } else if (request->reset_practice) {
         reset_practice(loop, request);
     } else if (request->intent == KI_PLAYER_CLEAR_SCORES) {
-        clear_scores(&loop->player_menu);
+        clear_scores();
     }
     if (request->health) {
         set_practice_health(loop, request);

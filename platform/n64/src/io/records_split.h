@@ -13,6 +13,7 @@ typedef struct {
  * an active page. The last 8-byte transfer publishes the new directory. */
 KiN64RecordsSaveState ki_split_load(KiN64RecordsStore *store, KiRecords *records,
                                     const uint8_t *image);
+bool ki_split_recover(KiN64RecordsStore *, KiRecords *, const uint8_t *image);
 bool ki_split_plan(KiN64RecordsStore *store, const KiRecords *records, KiSplitWrites *writes);
 bool ki_split_matches(const KiN64RecordsStore *store, const uint8_t *image, bool committing);
 void ki_split_accept(KiN64RecordsStore *store, KiRecords *records);
