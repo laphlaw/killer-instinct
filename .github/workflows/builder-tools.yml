@@ -32,6 +32,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Verify that registry layers are compressed
+        run: |
+          image=$(awk '$1 == "FROM" {print $2; exit}' Dockerfile)
+          arch=$(docker version --format '{{.Server.Arch}}')
+          digest=$(docker buildx imagetools inspect --raw "$image" |
+            jq -er --arg arch "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')
+          docker buildx imagetools inspect --raw "${image%@*}@$digest" |
+            jq -e '(.layers | length > 0) and all(.layers[]; .mediaType | endswith("+gzip"))'
       - name: Check the published image with the current source
         run: |
           docker build -t ki-builder-check .
