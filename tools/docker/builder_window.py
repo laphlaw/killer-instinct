@@ -273,7 +273,7 @@ class Window:
         narration = ttk.Frame(view)
         narration.grid(row=8, column=0, columnspan=4, sticky="w", pady=(7, 0))
         self.year_checkbox = ttk.Checkbutton(
-            narration, text="Ultra 64 release year", variable=self.narration_2025
+            narration, text="Change Ultra 64 Release Year", variable=self.narration_2025
         )
         self.year_checkbox.pack(side="left")
         self.controls.append(self.year_checkbox)

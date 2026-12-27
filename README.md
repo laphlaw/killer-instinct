@@ -108,7 +108,7 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
    or Ogg recording. Timing and volume may differ. The limits are 123,492
    samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
    (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
-4. **Ultra 64 release year** is checked by default and uses the included 2025
+4. **Change Ultra 64 Release Year** is checked by default and uses the included 2025
    recording.
    Uncheck the box to keep the original 1995 announcement.
 5. Click **Build**. When the ROM is ready, its folder opens automatically.
