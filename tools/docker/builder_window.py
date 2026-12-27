@@ -122,45 +122,46 @@ def announcer_help(slot):
     )
 
 
-def audio_help(parent, text):
+def audio_tooltip(root):
+    # Keep help inside the builder so it cannot leave a separate window behind.
+    tip = tk.Label(
+        root,
+        bg=PANEL,
+        fg=TEXT,
+        justify="left",
+        wraplength=320,
+        padx=12,
+        pady=10,
+        highlightbackground=MUTED,
+        highlightthickness=1,
+    )
+
+    def dismiss(event):
+        if event.widget is root or event.type != tk.EventType.Configure:
+            tip.place_forget()
+
+    for event in ("<Configure>", "<FocusOut>", "<Escape>", "<ButtonPress>"):
+        root.bind(event, dismiss, add="+")
+    return tip
+
+
+def audio_help(parent, text, tip):
     icon = tk.Canvas(parent, width=18, height=18, bg=BG, highlightthickness=0, takefocus=True)
     icon.pack(side="left", padx=(6, 0))
     icon.create_oval(1, 1, 17, 17, outline=ACCENT)
     icon.create_text(9, 9, text="?", fill=ACCENT, font=("TkDefaultFont", 10, "bold"))
-    tip = None
 
     def show(event):
-        nonlocal tip
-        if tip is not None:
-            return
-        tip = tk.Toplevel(icon)
-        tip.withdraw()
-        tip.overrideredirect(True)
-        tk.Label(
-            tip,
-            text=text,
-            bg=PANEL,
-            fg=TEXT,
-            justify="left",
-            wraplength=320,
-            padx=12,
-            pady=10,
-            highlightbackground=MUTED,
-            highlightthickness=1,
-        ).pack()
-        tip.update_idletasks()
-        x = min(icon.winfo_rootx(), icon.winfo_screenwidth() - tip.winfo_reqwidth() - 8)
-        y = icon.winfo_rooty() + icon.winfo_height() + 5
-        if y + tip.winfo_reqheight() > icon.winfo_screenheight():
-            y = icon.winfo_rooty() - tip.winfo_reqheight() - 5
-        tip.geometry(f"+{max(0, x)}+{max(0, y)}")
-        tip.deiconify()
+        root = icon.winfo_toplevel()
+        tip.configure(text=text)
+        x = icon.winfo_rootx() - root.winfo_rootx()
+        y = icon.winfo_rooty() - root.winfo_rooty()
+        x = min(x, root.winfo_width() - tip.winfo_reqwidth() - 8)
+        tip.place(x=max(8, x), y=y - 5, anchor="sw")
+        tip.lift()
 
     def hide(event):
-        nonlocal tip
-        if tip is not None:
-            tip.destroy()
-            tip = None
+        tip.place_forget()
 
     for event in ("<Enter>", "<FocusIn>"):
         icon.bind(event, show)
@@ -241,6 +242,7 @@ class Window:
         self.target.current(0)
         self.target.grid(row=1, column=1, columnspan=3, sticky="ew", padx=(10, 0))
         self.target.bind("<<ComboboxSelected>>", lambda _: self.refresh())
+        tip = audio_tooltip(root)
         for i, (name, hint, _) in enumerate(FIELDS):
             row = (3, 4, 6, 7)[i]
             if i in (0, 2):
@@ -252,7 +254,7 @@ class Window:
             caption.grid(row=row, column=0, sticky="w")
             ttk.Label(caption, text=f"{name} Announcer" if i >= 2 else name).pack(side="left")
             if i >= 2:
-                audio_help(caption, announcer_help(VOICE_SLOTS[i - 2]))
+                audio_help(caption, announcer_help(VOICE_SLOTS[i - 2]), tip)
             label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
             label.grid(row=row, column=1, sticky="ew", padx=10)
             self.labels.append(label)
@@ -279,6 +281,7 @@ class Window:
             narration,
             "Changes the spoken year in the Ultra 64 announcement to 2025. "
             "Uncheck to keep the original 1995 recording.",
+            tip,
         )
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(12, 0))
