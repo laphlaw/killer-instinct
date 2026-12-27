@@ -32,8 +32,6 @@ def apply_theme(root):
     style.theme_use("clam")
     style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
     style.configure("TLabel", background=BG)
-    style.configure("TCheckbutton", foreground=MUTED)
-    style.map("TCheckbutton", background=[("active", BG)], foreground=[("active", TEXT)])
     style.configure("Hint.TLabel", foreground=MUTED)
     style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
     style.configure("TButton", background=PANEL, borderwidth=0, padding=(10, 6))
@@ -238,18 +236,8 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
-        details = ttk.Frame(view)
-        details.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(12, 6))
-        self.close_docker = tk.BooleanVar(value=True)
-        self.cleanup = ttk.Checkbutton(
-            details,
-            variable=self.close_docker,
-            text="Close Docker when finished if KI Builder started it and it’s idle",
-        )
-        self.cleanup.pack(anchor="w", pady=(4, 0))
-        self.controls_to_lock = [*self.controls, self.cleanup]
         actions = ttk.Frame(view)
-        actions.grid(row=9, column=0, columnspan=4, sticky="ew")
+        actions.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(12, 0))
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
         self.start.pack(side="left")
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
@@ -372,7 +360,6 @@ class Window:
             self.files[:2],
             self.session.send,
             self.session,
-            self.close_docker.get(),
             voices=self.voices.copy(),
         )
         if job.output.exists() and not messagebox.askyesno(
@@ -383,7 +370,7 @@ class Window:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
-        for widget in self.controls_to_lock + [self.start, self.target]:
+        for widget in self.controls + [self.start, self.target]:
             widget.configure(state="disabled")
         self.stop.configure(state="normal")
         self.started_at = monotonic()
@@ -416,10 +403,7 @@ class Window:
         elif not self.closing:
             self.closing = True
             self.root.withdraw()
-            if self.close_docker.get():
-                Thread(target=self.finish_session, daemon=True).start()
-            else:
-                self.root.destroy()
+            Thread(target=self.finish_session, daemon=True).start()
 
     def finish_session(self):
         self.session.finish()
@@ -456,7 +440,7 @@ class Window:
                     self.estimate.configure(text="100%")
                 self.stop.configure(state="disabled")
                 self.target.configure(state="readonly")
-                for control in self.controls_to_lock:
+                for control in self.controls:
                     control.configure(state="normal")
                 self.refresh()
                 if kind == "ready":

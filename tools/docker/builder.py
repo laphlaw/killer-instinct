@@ -75,7 +75,7 @@ def prepare(folder, selections):
 
 
 class Build:
-    def __init__(self, target, selections, send, session=None, close_docker=True, *, voices=None):
+    def __init__(self, target, selections, send, session=None, *, voices=None):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
         self.selections = selections if supports_soundtrack(target) else selections[:3]
@@ -85,7 +85,6 @@ class Build:
         self.cancel = threading.Event()
         self.name = "ki-builder-" + uuid.uuid4().hex
         self.session = session or DockerSession(docker_path(), send)
-        self.close_docker = close_docker
         self.docker = self.session.docker
         self.env = self.session.env
 
@@ -147,8 +146,7 @@ class Build:
         ) as exc:
             result = ("error", str(exc))
         finally:
-            if self.close_docker:
-                self.session.finish()
+            self.session.finish()
         self.send(*result)
 
     def compose(self, source, folder):

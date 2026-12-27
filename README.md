@@ -28,7 +28,6 @@ It leaves login and boot settings alone. On Linux it can start Docker Desktop
 or a rootless user service. Start a system-wide Docker service yourself.
 After a build or when you quit, KI Builder only tries to close a session it
 started if it detects no running containers or other Docker commands.
-Uncheck **Close Docker when finished** to keep it running.
 
 [Choose your cartridge and files](#ki-builder-window). The app includes Python
 and downloads the matching source from GitHub on the first build. It checks
