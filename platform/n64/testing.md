@@ -62,6 +62,16 @@ The values the game boots with are locked in
 against it. To read them from a running game in every arena, use
 `python3 tools/local_config.py -- gmake verify-n64-startup`.
 
+To check for stalls during the 2025 intro, use a new output directory.
+The first three cold boots play the narration through the next logo.
+The fourth presses Start during the narration and checks for the title screen.
+Each boot uses a separate save directory.
+
+```sh
+python3 tools/local_config.py -- python3 platform/n64/tools/check_opening.py \
+  --rom build/n64-game/Killer-Instinct.z64 --out build/verification/opening
+```
+
 ## Check speed and size
 
 Run the performance sweep for a specific timing risk during gameplay.
