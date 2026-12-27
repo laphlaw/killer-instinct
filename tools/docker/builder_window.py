@@ -199,7 +199,7 @@ class Window:
         view = ttk.Frame(root, padding=(24, 18))
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
-        view.rowconfigure(13, weight=1)
+        view.rowconfigure(10, weight=1)
         ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
@@ -244,21 +244,24 @@ class Window:
         self.stop.pack(side="left", padx=8)
         self.open = ttk.Button(actions, text="Open output folder", command=self.open_output)
         self.open.pack(side="right")
-        meter = ttk.Frame(view)
-        meter.grid(row=10, column=0, columnspan=4, sticky="ew", pady=(12, 7))
+        self.build_details = ttk.Frame(view)
+        self.build_details.columnconfigure(0, weight=1)
+        self.build_details.rowconfigure(3, weight=1)
+        meter = ttk.Frame(self.build_details)
+        meter.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(12, 7))
         self.estimate = ttk.Label(meter, style="Section.TLabel", text="0%", width=9)
         self.estimate.pack(side="left")
         self.elapsed = ttk.Label(meter, style="Hint.TLabel", text="Elapsed  00:00")
         self.elapsed.pack(side="right", padx=(12, 0))
         self.progress = ttk.Progressbar(meter, mode="determinate", length=1)
         self.progress.pack(fill="x", expand=True)
-        self.status = ttk.Label(view, wraplength=590)
-        self.status.grid(row=11, column=0, columnspan=4, sticky="w")
-        ttk.Label(view, text="BUILD LOG", style="Section.TLabel").grid(
-            row=12, column=0, sticky="w", pady=(8, 4)
+        self.status = ttk.Label(self.build_details, wraplength=590)
+        self.status.grid(row=1, column=0, columnspan=2, sticky="w")
+        ttk.Label(self.build_details, text="BUILD LOG", style="Section.TLabel").grid(
+            row=2, column=0, sticky="w", pady=(8, 4)
         )
         self.log = tk.Text(
-            view,
+            self.build_details,
             height=6,
             width=68,
             wrap="word",
@@ -271,9 +274,9 @@ class Window:
             padx=9,
             pady=6,
         )
-        self.log.grid(row=13, column=0, columnspan=4, sticky="nsew")
-        scroll = ttk.Scrollbar(view, command=self.log.yview)
-        scroll.grid(row=13, column=3, sticky="nse")
+        self.log.grid(row=3, column=0, sticky="nsew")
+        scroll = ttk.Scrollbar(self.build_details, command=self.log.yview)
+        scroll.grid(row=3, column=1, sticky="nse")
         self.log.configure(yscrollcommand=scroll.set)
         for i, candidates in enumerate([["kinst.zip"], ["kinst.chd", "kinst.raw"]]):
             for name in candidates:
@@ -367,6 +370,8 @@ class Window:
         ):
             return
         self.job = job
+        self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
+        self.build_details.grid(row=10, column=0, columnspan=4, sticky="nsew")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
