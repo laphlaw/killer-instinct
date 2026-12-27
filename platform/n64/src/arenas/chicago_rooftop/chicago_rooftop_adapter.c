@@ -458,6 +458,9 @@ static int chicago_rooftop_direct(KiChicagoRooftopAdapter *s, uint16_t *pixels, 
     }
     ki_chicago_rooftop_light_phase = g->simulation.projected_motion.wobble_phase;
     if (layers & (1u << KI_CHICAGO_ROOFTOP_GEOMETRY)) {
+        /* Only Chicago's fall repeats the tower walls up to nine times.
+         * Projecting those layers on the CPU was slow, so we use Tiny3D
+         * for the fall and keep the shared rooftop renderer for fights. */
         if (fall) {
             RENDER_PROFILE(2, ki_chicago_rooftop_painter_draw(s, pixels, g));
         } else {
