@@ -263,7 +263,7 @@ class Window:
             row = (3, 4, 6, 7)[i]
             caption = ttk.Frame(view)
             caption.grid(row=row, column=0, sticky="w")
-            ttk.Label(caption, text=f"{name} Announcer" if i >= 2 else name).pack(side="left")
+            ttk.Label(caption, text=f"Alt. {name} Announcer" if i >= 2 else name).pack(side="left")
             if i >= 2:
                 audio_help(caption, announcer_help(VOICE_SLOTS[i - 2]), tip)
                 caption_width = max(

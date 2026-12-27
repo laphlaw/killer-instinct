@@ -103,7 +103,7 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
 3. Expand **Optional Features** to customize the audio. For the optional
    [KI (2013) announcer](#optional-audio), click **Choose**
-   beside **Ultra Combo Announcer** or **Combo Breaker Announcer** to select each audio file.
+   beside **Alt. Ultra Combo Announcer** or **Alt. Combo Breaker Announcer** to select each audio file.
    You can use either clip, both, or neither. KI Builder checks the SHA-256
    for each slot. Choose **Use anyway** to try a custom WAV, FLAC, AIFF, MP3
    or Ogg recording. Timing and volume may differ. The limits are 123,492
