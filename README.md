@@ -104,7 +104,11 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
 3. For the optional [KI (2013) announcer](#optional-audio), click **Choose**
    beside **Ultra Combo** or **Combo Breaker** to select each audio file.
-   You can use either clip, both, or neither.
+   You can use either clip, both, or neither. KI Builder checks the SHA-256
+   for each slot. Choose **Use anyway** to try a custom WAV, FLAC, AIFF, MP3
+   or Ogg recording. Timing and volume may differ. The limits are 123,492
+   samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
+   (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
 4. Click **Build**. When the window says **Ready**, click **Open output
    folder** and follow the SD card instructions above for your cartridge.
 
@@ -124,7 +128,7 @@ sources/
   soundtrack/
 ```
 
-For N64, put either or both KI (2013) recordings in `sources/ki2013/`
+For N64 command-line builds, put either or both KI (2013) recordings in `sources/ki2013/`
 before building. **Any filename works.** Setup identifies each recording
 by its contents.
 

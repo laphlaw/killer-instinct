@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import wave
 from threading import Event
 import zipfile
 from pathlib import Path
@@ -11,12 +12,59 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/docker"))
+import announcer  # noqa: E402
 import builder  # noqa: E402
 import builder_source  # noqa: E402
 
 
 import docker_session  # noqa: E402
 import docker_setup  # noqa: E402
+
+
+class AnnouncerTest(unittest.TestCase):
+    def test_duration_and_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "renamed.wav"
+            for slot, frames in [("ultra-combo", 123492), ("combo-breaker", 88073)]:
+                with self.subTest(slot=slot):
+
+                    def write(count):
+                        with wave.open(str(source), "wb") as audio:
+                            audio.setparams((1, 2, 31250, 0, "NONE", "not compressed"))
+                            audio.writeframes(bytes(count * 2))
+
+                    write(frames)
+                    approved = announcer.inspect_clip(slot, source)
+                    self.assertNotEqual(approved, announcer.REFERENCES[slot]["source"]["sha256"])
+                    clips = {slot: (source, approved)}
+                    announcer.stage(root / "voices", clips)
+                    self.assertEqual((root / "voices" / slot).read_bytes(), source.read_bytes())
+                    write(frames + 1)
+                    with self.assertRaisesRegex(ValueError, "too long"):
+                        announcer.inspect_clip(slot, source)
+                    with self.assertRaisesRegex(ValueError, "changed after selection"):
+                        announcer.stage(root / "voices", clips)
+
+    def test_decoded_limits(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(announcer.subprocess, "run") as ffmpeg,
+        ):
+            source = Path(tmp) / "custom.flac"
+            source.touch()
+            result = ffmpeg.return_value
+            result.returncode = 0
+            result.stdout = bytes(2 * 88074)
+            with self.assertRaisesRegex(ValueError, "too long"):
+                announcer.convert("combo-breaker", source, Path(tmp))
+            result.stdout = b""
+            with self.assertRaisesRegex(ValueError, "no audio"):
+                announcer.convert("combo-breaker", source, Path(tmp))
+            result.returncode = 1
+            with self.assertRaisesRegex(ValueError, "Cannot decode"):
+                announcer.convert("combo-breaker", source, Path(tmp))
+            self.assertFalse((Path(tmp) / "combo-breaker.wav").exists())
 
 
 class ProgressTest(unittest.TestCase):

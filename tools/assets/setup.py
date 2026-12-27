@@ -593,7 +593,12 @@ def main():
         sys.exit(f"setup: {error}")
     unbuilt = []
     try:
-        audio_packs = make_packs(pack_folders, n64_only=n64_only)
+        # Explicit Builder selections are already decoded into the chosen slots.
+        # Do not rediscover or overwrite them by matching the other slot's audio.
+        if n64_only and os.environ.get("KI_BUILDER_VOICES") == "1":
+            audio_packs = []
+        else:
+            audio_packs = make_packs(pack_folders, n64_only=n64_only)
     except build_packs.PackError as error:
         audio_packs = None
         unbuilt.append(f"optional packs: {error}")

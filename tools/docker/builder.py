@@ -9,6 +9,7 @@ import threading
 import uuid
 import zipfile
 
+import announcer
 import builder_source
 from build_progress import BuildProgress
 from docker_session import DockerSession
@@ -57,6 +58,7 @@ def prepare(folder, selections):
     """Keep user data outside the Docker build context and the tracked source tree."""
     for name in set(INPUTS[: len(selections)]):
         (folder / name).mkdir(parents=True)
+    (folder / "sources").mkdir(exist_ok=True)
     for index, files in enumerate(selections):
         if index == 2:
             files = announcer_files(files, folder.resolve())
@@ -73,10 +75,11 @@ def prepare(folder, selections):
 
 
 class Build:
-    def __init__(self, target, selections, send, session=None, close_docker=True):
+    def __init__(self, target, selections, send, session=None, close_docker=True, *, voices=None):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
         self.selections = selections if supports_soundtrack(target) else selections[:3]
+        self.voices = voices or {}
         self.send = send
         self.progress = BuildProgress(send)
         self.cancel = threading.Event()
@@ -124,6 +127,7 @@ class Build:
                     self.progress.advance(3, "Preparing selected files…")
                     folder = source / "build/inputs" if builder_source.FROZEN else work
                     prepare(folder, self.selections)
+                    announcer.stage(folder / "sources/selected-voices", self.voices)
                     if not self.cancel.is_set():
                         self.compose(source, folder)
                         if builder_source.FROZEN and not self.cancel.is_set():
@@ -168,10 +172,12 @@ class Build:
             "-T",
             "--name",
             self.name,
+            *(["-e", "KI_BUILDER_VOICES=1"] if self.voices else []),
             self.service,
         ]
         self.progress.advance(4, "Preparing the Docker build environment…")
         ready = False
+        audio_error = None
         with subprocess.Popen(
             command,
             cwd=source,
@@ -186,10 +192,12 @@ class Build:
         ) as proc:
 
             def read_log():
-                nonlocal ready
+                nonlocal ready, audio_error
                 for line in proc.stdout:
                     self.send("log", line)
                     self.progress.observe(line)
+                    if line.startswith(announcer.ERROR_PREFIX):
+                        audio_error = line.removeprefix(announcer.ERROR_PREFIX).strip()
                     if line.strip() == f"Ready: output/{self.output.name}":
                         ready = True
 
@@ -210,4 +218,4 @@ class Build:
         if not self.cancel.is_set() and (
             proc.returncode or not ready or not output.is_file() or not output.stat().st_size
         ):
-            raise RuntimeError("Build failed. Check the log below for details.")
+            raise RuntimeError(audio_error or "Build failed. Check the log below for details.")

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import zipfile
 
+from announcer import MANIFEST
 from builder_source import ROOT, VERSION, digest
 
 OUT = ROOT / "build/builder"
@@ -53,6 +54,8 @@ def main():
             str(OUT),
             "--add-data",
             str(OUT / "release.json") + ":.",
+            "--add-data",
+            str(MANIFEST) + ":content/packs/voices/ki-enhanced",
             *flags,
             str(ROOT / "Build ROM.pyw"),
         ],

@@ -12,16 +12,17 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
+import announcer
 from builder import Build, ROOT, TARGETS, docker_path
 from builder_source import VERSION
 import docker_setup
 from docker_session import DockerSession
 
+VOICE_SLOTS = tuple(announcer.SLOTS)
 FIELDS = (
     ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
     ("Hard disk", "Choose kinst.chd or kinst.raw", "*.chd *.raw"),
-    ("Ultra Combo", "", "*.wav *.flac *.aif *.aiff"),
-    ("Combo Breaker", "", "*.wav *.flac *.aif *.aiff"),
+    *((name, "", "*.wav *.flac *.aif *.aiff *.mp3 *.ogg") for name in announcer.SLOTS.values()),
 )
 BG, PANEL, TEXT, MUTED, ACCENT = "#101722", "#1c2839", "#f3f6fb", "#afbed2", "#64e5c1"
 
@@ -105,9 +106,8 @@ def audio_help(parent):
             text=(
                 "Unlocks an N64 menu option to change the announcer for "
                 "Ultra Combo and Combo Breaker.\n\n"
-                "You'll know you have the right "
-                "files if they're named ANN_ComboUltra_1.wav and ANN_ComboBreaker.wav.\n\n"
-                "For now, only these two clips are supported due to ROM space limits."
+                "Custom clips are welcome. Keep Ultra Combo within 3.95 seconds "
+                "and Combo Breaker within 2.82 seconds. Each encoded clip must fit in 32 KiB."
             ),
             bg=PANEL,
             fg=TEXT,
@@ -138,6 +138,45 @@ def audio_help(parent):
         icon.bind(event, hide)
 
 
+def confirm_custom(root, slot, path):
+    dialog = tk.Toplevel(root)
+    dialog.withdraw()
+    dialog.title("Unverified audio file")
+    dialog.transient(root)
+    dialog.resizable(False, False)
+    panel = ttk.Frame(dialog, padding=20)
+    panel.pack()
+    name = announcer.SLOTS[slot]
+    ttk.Label(panel, text=f"Use a custom {name} clip?", style="Section.TLabel").pack(anchor="w")
+    ttk.Label(
+        panel,
+        wraplength=340,
+        justify="left",
+        text=(
+            f"{path.name} doesn’t match the SHA-256 of the tested recording. "
+            "Timing and volume may differ. KI Builder will still check the duration and size."
+        ),
+    ).pack(anchor="w", pady=(9, 18))
+    approved = False
+
+    def accept():
+        nonlocal approved
+        approved = True
+        dialog.destroy()
+
+    ttk.Button(panel, text="Use anyway", command=accept).pack(side="right")
+    cancel = ttk.Button(panel, text="Cancel", command=dialog.destroy)
+    cancel.pack(side="right", padx=8)
+    dialog.bind("<Escape>", lambda _: dialog.destroy())
+    dialog.tk.call("tk::PlaceWindow", dialog, "widget", root)
+    dialog.deiconify()
+    dialog.wait_visibility()
+    dialog.grab_set()
+    cancel.focus_set()
+    root.wait_window(dialog)
+    return approved
+
+
 class Window:
     def __init__(self, root, start_docker=True):
         self.root = root
@@ -148,6 +187,7 @@ class Window:
         self.closing = False
         self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
         self.files = [[], [], [], []]
+        self.voices = {}
         self.controls = []
         self.labels = []
         root.title("KI Builder")
@@ -268,10 +308,24 @@ class Window:
             types.append(("All files", "*"))
         chosen = filedialog.askopenfilename(parent=self.root, title=name, filetypes=types)
         if chosen:
-            self.files[index] = [Path(chosen)]
+            path = Path(chosen)
+            if index >= 2:
+                slot = VOICE_SLOTS[index - 2]
+                try:
+                    digest = announcer.inspect_clip(slot, path)
+                except (OSError, ValueError) as exc:
+                    messagebox.showerror("Invalid announcer clip", str(exc), parent=self.root)
+                    return
+                if digest != announcer.REFERENCES[slot]["source"]["sha256"]:
+                    if not confirm_custom(self.root, slot, path):
+                        return
+                self.voices[slot] = (path, digest)
+            self.files[index] = [path]
             self.refresh()
 
     def clear(self, index):
+        if index >= 2:
+            self.voices.pop(VOICE_SLOTS[index - 2], None)
         self.files[index] = []
         self.refresh()
 
@@ -305,10 +359,13 @@ class Window:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder])
 
     def build(self):
-        # Both optional rows feed the same content-matched announcer pack.
-        selections = [*self.files[:2], self.files[2] + self.files[3]]
         job = Build(
-            self.target.get(), selections, self.session.send, self.session, self.close_docker.get()
+            self.target.get(),
+            self.files[:2],
+            self.session.send,
+            self.session,
+            self.close_docker.get(),
+            voices=self.voices.copy(),
         )
         if job.output.exists() and not messagebox.askyesno(
             "Replace ROM?", f"Replace {job.output.name} after a successful build?"
