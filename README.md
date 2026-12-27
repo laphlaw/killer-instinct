@@ -6,9 +6,10 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ### Build an N64 ROM with KI Builder for Mac
 
-KI Builder supports Apple silicon and Intel Macs. Open
-[GitHub Releases](https://github.com/laphlaw/killer-instinct/releases) and
-choose a release with `KI-Builder-macOS.zip`. Extract the ZIP and open
+[Download KI Builder for macOS (beta)](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.1/KI-Builder-macOS.zip)
+· [Release notes and checksum](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.1)
+
+KI Builder supports Apple silicon and Intel Macs. Extract the ZIP and open
 **KI-Builder.app**. The app is ad hoc signed and has not been notarized by
 Apple. You can [inspect the builder source](tools/docker/) or
 [run it from source](#ki-builder-window).
