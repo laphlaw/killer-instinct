@@ -301,7 +301,8 @@ class BuilderTest(unittest.TestCase):
                 ):
                     job.run()
                 self.assertEqual(self.events[-1], ("ready", str(job.output)))
-                self.assertIn(("audio", "N64 KI (2013) Ultra: found"), self.events)
+                self.assertIn(("log", "  N64 KI (2013) Ultra: found\n"), self.events)
+                self.assertFalse(any(kind == "audio" for kind, _ in self.events))
                 self.assertIn(("progress", (99, "Finishing the build…")), self.events)
                 self.assertFalse(list((self.root / "build").iterdir()))
 

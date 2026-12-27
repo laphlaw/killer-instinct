@@ -101,7 +101,6 @@ class Window:
         self.files = [[], [], [], []]
         self.controls = []
         self.labels = []
-        self.audio = {}
         root.title("KI Builder")
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure(0, weight=1)
@@ -110,7 +109,7 @@ class Window:
         view = ttk.Frame(root, padding=(24, 18))
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
-        view.rowconfigure(14, weight=1)
+        view.rowconfigure(13, weight=1)
         ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
@@ -180,10 +179,8 @@ class Window:
         self.progress.pack(fill="x", expand=True)
         self.status = ttk.Label(view, wraplength=590)
         self.status.grid(row=11, column=0, columnspan=4, sticky="w")
-        self.summary = ttk.Label(view, style="Hint.TLabel", wraplength=610)
-        self.summary.grid(row=12, column=0, columnspan=4, sticky="w")
         ttk.Label(view, text="BUILD LOG", style="Section.TLabel").grid(
-            row=13, column=0, sticky="w", pady=(8, 4)
+            row=12, column=0, sticky="w", pady=(8, 4)
         )
         self.log = tk.Text(
             view,
@@ -199,9 +196,9 @@ class Window:
             padx=9,
             pady=6,
         )
-        self.log.grid(row=14, column=0, columnspan=4, sticky="nsew")
+        self.log.grid(row=13, column=0, columnspan=4, sticky="nsew")
         scroll = ttk.Scrollbar(view, command=self.log.yview)
-        scroll.grid(row=14, column=3, sticky="nse")
+        scroll.grid(row=13, column=3, sticky="nse")
         self.log.configure(yscrollcommand=scroll.set)
         for i, candidates in enumerate([["kinst.zip"], ["kinst.chd", "kinst.raw"]]):
             for name in candidates:
@@ -264,7 +261,6 @@ class Window:
         if self.starting:
             message = "Checking Docker in the background…"
         self.status.configure(text=message, foreground=TEXT)
-        self.summary.configure(text="")
 
     def open_output(self):
         folder = str(ROOT / "output")
@@ -282,8 +278,6 @@ class Window:
         ):
             return
         self.job = job
-        self.audio.clear()
-        self.summary.configure(text="")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
@@ -352,9 +346,6 @@ class Window:
                     self.progress.configure(value=percent)
                     self.estimate.configure(text=f"≈ {percent}%")
                 self.status.configure(text=value, foreground=TEXT)
-            elif kind == "audio":
-                self.audio[value.split(":")[0]] = value
-                self.summary.configure(text="\n".join(self.audio.values()))
             else:
                 self.update_elapsed()
                 self.job = None
@@ -366,7 +357,6 @@ class Window:
                 for control in self.controls_to_lock:
                     control.configure(state="normal")
                 self.refresh()
-                self.summary.configure(text="\n".join(self.audio.values()))
                 if kind == "ready":
                     value = f"Ready!  {Path(value).name}"
                 self.status.configure(

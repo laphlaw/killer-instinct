@@ -161,8 +161,6 @@ class Build:
                 for line in proc.stdout:
                     self.send("log", line)
                     self.progress.observe(line)
-                    if line.startswith("  Enhanced music:") or line.startswith("  N64 KI (2013)"):
-                        self.send("audio", line.strip())
                     if line.strip() == f"Ready: output/{self.output.name}":
                         ready = True
 
