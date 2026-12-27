@@ -49,7 +49,7 @@ The installer and build use `~/.local/share/libdragon` by default.
 | `toolchain/` | The N64 cross-compiler and binutils, including `bin/mips64-elf-gcc` |
 | `sdk/` | The installed libdragon SDK, including `include/n64.mk` |
 | `src/libdragon/` | Libdragon source matching the installed SDK |
-| `src/tiny3d/` | Tiny3D source used by the opening renderer |
+| `src/tiny3d/` | [Tiny3D](third_party/tiny3d/README.md) source for logos and Chicago Rooftop falls |
 
 Use GCC 14.2.0, libdragon revision
 `39d0d6096130836a65710da6730290701d060272`, and Tiny3D revision
@@ -286,10 +286,6 @@ The values the game boots with are locked in
 [startup_values.json](tests/startup_values.json). Unit tests check the source
 against it. To read them from a running game in every arena, use
 `python3 tools/local_config.py -- gmake verify-n64-startup`.
-
-To check the Rare logo, knock a fighter off Chicago Rooftop. Without resetting,
-watch the next stage load, then return to the title and let the opening replay.
-The gold R should stay solid on both spinning badges.
 
 ### Check speed and size
 
