@@ -84,8 +84,15 @@ sources/
   soundtrack/
 ```
 
-For N64, put **Ultra Combo** (`ANN_ComboUltra_1.wav`), **Combo Breaker**
-(`ANN_ComboBreaker.wav`), or both in `sources/ki2013/` before building.
+For N64, put either or both KI (2013) recordings in `sources/ki2013/`
+before building. **Any filename works.** Setup identifies each recording
+by its contents.
+
+| Announcer call | Example filename |
+| --- | --- |
+| “Ultra!” (3.95 seconds) | `ANN_ComboUltra_1.wav` |
+| “C-C-C-Combo Breaker!” (2.82 seconds) | `ANN_ComboBreaker.wav` |
+
 Select **Options → Gameplay → Announcer → KI (2013)** in the game.
 Each missing call uses the arcade voice. With neither call, the menu hides
 the option. Original is the default.
