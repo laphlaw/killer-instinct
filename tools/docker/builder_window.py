@@ -26,6 +26,63 @@ FIELDS = (
 BG, PANEL, TEXT, MUTED, ACCENT = "#101722", "#1c2839", "#f3f6fb", "#afbed2", "#64e5c1"
 
 
+def apply_theme(root):
+    root.configure(bg=BG)
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
+    style.configure("TLabel", background=BG)
+    style.configure("Hint.TLabel", foreground=MUTED)
+    style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
+    style.configure("TButton", background=PANEL, borderwidth=0, padding=(10, 6))
+    style.configure(
+        "Build.TButton",
+        background=ACCENT,
+        foreground=BG,
+        font=("TkDefaultFont", 12, "bold"),
+        padding=(18, 9),
+    )
+    style.map(
+        "TButton",
+        background=[("disabled", PANEL), ("active", "#31445f")],
+        foreground=[("disabled", MUTED)],
+    )
+    style.map("Build.TButton", background=[("disabled", PANEL), ("active", "#a1f6de")])
+    style.configure(
+        "TCombobox",
+        arrowcolor=TEXT,
+        padding=6,
+        bordercolor=PANEL,
+        lightcolor=PANEL,
+        darkcolor=PANEL,
+    )
+    style.configure(
+        "Vertical.TScrollbar",
+        background=PANEL,
+        troughcolor=BG,
+        bordercolor=BG,
+        lightcolor=PANEL,
+        darkcolor=PANEL,
+        arrowcolor=MUTED,
+    )
+    style.map(
+        "TCombobox",
+        fieldbackground=[("readonly", PANEL)],
+        selectbackground=[("readonly", PANEL)],
+        selectforeground=[("readonly", TEXT)],
+    )
+    style.configure(
+        "TProgressbar",
+        background=ACCENT,
+        troughcolor=PANEL,
+        borderwidth=0,
+        thickness=5,
+        bordercolor=PANEL,
+        lightcolor=ACCENT,
+        darkcolor=ACCENT,
+    )
+
+
 class Window:
     def __init__(self, root):
         self.root = root
@@ -36,38 +93,10 @@ class Window:
         self.labels = []
         self.audio = {}
         root.title("Killer Instinct  •  ROM builder")
-        root.configure(bg=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
-        style.configure("TLabel", background=BG)
-        style.configure("Hint.TLabel", foreground=MUTED)
-        style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
-        style.configure("TButton", background=PANEL, borderwidth=0, padding=(10, 6))
-        style.configure(
-            "Build.TButton",
-            background=ACCENT,
-            foreground=BG,
-            font=("TkDefaultFont", 12, "bold"),
-            padding=(18, 9),
-        )
-        style.map(
-            "TButton",
-            background=[("disabled", PANEL), ("active", "#31445f")],
-            foreground=[("disabled", MUTED)],
-        )
-        style.map("Build.TButton", background=[("disabled", PANEL), ("active", "#a1f6de")])
-        style.configure("TCombobox", arrowcolor=TEXT, padding=6)
-        style.map(
-            "TCombobox",
-            fieldbackground=[("readonly", PANEL)],
-            selectbackground=[("readonly", PANEL)],
-            selectforeground=[("readonly", TEXT)],
-        )
-        style.configure("TProgressbar", background=ACCENT, troughcolor=PANEL, borderwidth=0)
+        apply_theme(root)
         view = ttk.Frame(root, padding=(24, 18))
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
@@ -122,7 +151,7 @@ class Window:
         self.stop.pack(side="left", padx=8)
         self.open = ttk.Button(actions, text="Open output folder", command=self.open_output)
         self.open.pack(side="right")
-        self.progress = ttk.Progressbar(view, mode="indeterminate")
+        self.progress = ttk.Progressbar(view, mode="determinate", length=1)
         self.progress.grid(row=10, column=0, columnspan=4, sticky="ew", pady=(12, 7))
         self.status = ttk.Label(view, wraplength=590)
         self.status.grid(row=11, column=0, columnspan=4, sticky="w")
@@ -141,6 +170,7 @@ class Window:
             font=("TkFixedFont", 10),
             state="disabled",
             borderwidth=0,
+            highlightthickness=0,
             padx=9,
             pady=6,
         )
@@ -220,6 +250,7 @@ class Window:
         for widget in self.controls + [self.start, self.target]:
             widget.configure(state="disabled")
         self.stop.configure(state="normal")
+        self.progress.configure(mode="indeterminate")
         self.progress.start()
         Thread(target=job.run, daemon=True).start()
 
@@ -255,6 +286,7 @@ class Window:
             else:
                 self.job = None
                 self.progress.stop()
+                self.progress.configure(mode="determinate", value=100 if kind == "ready" else 0)
                 self.stop.configure(state="disabled")
                 self.target.configure(state="readonly")
                 for control in self.controls:
@@ -282,22 +314,43 @@ def install_prompt(root):
         if webbrowser.open(url):
             root.destroy()
         else:
-            messagebox.showerror("Open Docker's installation guide", url, parent=root)
+            messagebox.showerror("Open the setup guide", url, parent=root)
 
     root.title("KI Builder")
     root.resizable(False, False)
-    panel = ttk.Frame(root, padding=24)
+    apply_theme(root)
+    panel = ttk.Frame(root, padding=(28, 24))
     panel.pack()
-    ttk.Label(panel, text="Install Docker to build a ROM", font=("TkDefaultFont", 15, "bold")).pack(
-        anchor="w"
-    )
+    header = ttk.Frame(panel)
+    header.pack(fill="x")
+    icon = tk.Canvas(header, width=38, height=32, bg=BG, highlightthickness=0)
+    icon.pack(side="left", padx=(0, 10))
+    icon.create_polygon(1, 7, 7, 2, 31, 2, 37, 7, 37, 30, 1, 30, fill=ACCENT)
+    icon.create_rectangle(7, 8, 31, 23, fill=PANEL, outline="")
+    icon.create_rectangle(11, 26, 27, 31, fill=BG, outline="")
+    icon.create_line(19, 10, 19, 20, fill=TEXT, width=2)
+    icon.create_line(14, 15, 19, 20, 24, 15, fill=TEXT, width=2)
+    ttk.Label(header, text="ROM BUILDER   /   SETUP", style="Section.TLabel").pack(side="left")
+    ttk.Label(header, text=f"v{VERSION}", style="Hint.TLabel").pack(side="right")
     ttk.Label(
         panel,
-        text="KI Builder couldn't find Docker. Install and start Docker, then reopen KI Builder.",
-        wraplength=340,
-    ).pack(anchor="w", pady=(10, 20))
-    ttk.Button(panel, text="Install Docker", command=install).pack(side="right")
-    ttk.Button(panel, text="Quit", command=root.destroy).pack(side="right", padx=8)
+        text="KI Builder needs some\nsoftware dependencies",
+        font=("TkDefaultFont", 20, "bold"),
+        justify="left",
+    ).pack(anchor="w", pady=(20, 10))
+    ttk.Label(
+        panel,
+        style="Hint.TLabel",
+        wraplength=355,
+        text="Follow the installation guide in your browser. Once the software is running, reopen KI Builder.",
+    ).pack(anchor="w", pady=(0, 24))
+    guide = ttk.Button(
+        panel, text="Open installation guide", style="Build.TButton", command=install
+    )
+    guide.pack(side="right")
+    ttk.Button(panel, text="Quit", command=root.destroy, padding=(16, 10)).pack(side="left")
+    guide.bind("<Return>", lambda _: guide.invoke())
+    guide.focus_set()
     root.bind("<Escape>", lambda _: root.destroy())
     root.tk.call("tk::PlaceWindow", root, "center")
 

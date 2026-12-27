@@ -15,8 +15,8 @@ choose a release that includes the builder for your computer.
 | Mac | `KI-Builder-macOS.zip` | Extract the ZIP and open `KI-Builder.app`. |
 | Linux x86-64, including Steam Deck in Desktop Mode | `KI-Builder.AppImage` | Allow execution in the file's permissions and double-click it. |
 
-If the app can’t find Docker, click **Install Docker** to open the installation
-guide. Start Docker, then reopen the builder.
+If the app prompts you for dependencies, click **Open installation guide**.
+Install and start Docker, then reopen the builder.
 
 [Choose your cartridge and files](#rom-builder-window). The app includes Python
 and downloads the matching source from GitHub on the first build. It checks
