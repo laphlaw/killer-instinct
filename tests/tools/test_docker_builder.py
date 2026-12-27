@@ -44,6 +44,33 @@ class SetupTest(unittest.TestCase):
                 else:
                     self.assertIsNone(package)
 
+    def test_mac_install_cleanup(self):
+        for failure in (None, "codesign", "osascript"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                image = Path(tmp) / "Docker.dmg"
+                image.touch()
+                calls = []
+
+                def run(tool, *args):
+                    calls.append((Path(tool).name, *args))
+                    if calls[-1][0] == failure:
+                        raise RuntimeError("Rejected")
+
+                with mock.patch.object(docker_setup, "mac_command", run):
+                    if failure:
+                        with self.assertRaisesRegex(RuntimeError, "Rejected"):
+                            docker_setup.install_mac(image)
+                    else:
+                        docker_setup.install_mac(image)
+                self.assertIn("-nobrowse", calls[0])
+                self.assertIn("-readonly", calls[0])
+                mount = calls[0][-2]
+                self.assertEqual(calls[-1], ("hdiutil", "detach", mount))
+                self.assertFalse(Path(mount).exists())
+                self.assertFalse(image.exists())
+                self.assertEqual(any(c[0] == "osascript" for c in calls), failure != "codesign")
+                self.assertNotIn("--accept-license", str(calls))
+
     def test_verified_installer_only(self):
         digest = hashlib.sha256(b"installer").hexdigest()
 

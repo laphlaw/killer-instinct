@@ -16,7 +16,9 @@ choose a release that includes the builder for your computer.
 | Linux x86-64, including Steam Deck in Desktop Mode | `KI-Builder.AppImage` | Allow execution in the file's permissions and double-click it. |
 
 If Docker is missing, choose **Download & Install**. KI Builder verifies the
-download and opens the official Docker Desktop installer. Complete any setup
+download and runs the official Docker Desktop installer. On Mac, approve the
+administrator prompt. KI Builder ejects the disk image and deletes the
+download automatically. Complete any setup
 prompts and leave KI Builder open so it can detect Docker. On SteamOS and
 other systems without a supported installer, choose **Open installation guide**
 and set up Docker with Compose separately.

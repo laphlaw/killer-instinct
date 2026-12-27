@@ -114,10 +114,63 @@ def download(package, folder, cancel, progress):
         return target
 
 
+def mac_command(*args):
+    result = subprocess.run(
+        args, capture_output=True, text=True, errors="replace", env=external_env()
+    )
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "Docker Desktop setup was cancelled.")
+
+
+def install_mac(path):
+    # Never recursively delete a mount point, even if ejecting the image fails.
+    mount = Path(tempfile.mkdtemp(prefix="ki-docker-"))
+    try:
+        mac_command(
+            "/usr/bin/hdiutil",
+            "attach",
+            "-nobrowse",
+            "-readonly",
+            "-mountpoint",
+            str(mount),
+            str(path),
+        )
+        try:
+            installer = mount / "Docker.app/Contents/MacOS/install"
+            mac_command(
+                "/usr/bin/codesign",
+                "--verify",
+                "--strict",
+                "-R",
+                '=anchor apple generic and certificate leaf[subject.OU] = "9BNSXJN65R" and identifier "install"',
+                str(installer),
+            )
+            # Pass the path as data. macOS handles authentication and Docker
+            # presents its own terms on first launch.
+            mac_command(
+                "/usr/bin/osascript",
+                "-e",
+                "on run argv",
+                "-e",
+                "do shell script (quoted form of (item 1 of argv)) with administrator privileges",
+                "-e",
+                "end run",
+                str(installer),
+            )
+        finally:
+            mac_command("/usr/bin/hdiutil", "detach", str(mount))
+    finally:
+        try:
+            mount.rmdir()
+        except OSError:
+            pass
+        path.unlink(missing_ok=True)
+
+
 def launch_installer(path):
-    # Use the interactive installer. The user handles licensing and OS prompts.
-    if sys.platform == "win32":
+    if sys.platform == "darwin":
+        install_mac(path)
+    elif sys.platform == "win32":
         subprocess.Popen([str(path), "install", "--user"], env=external_env())
     else:
-        launcher = "open" if sys.platform == "darwin" else "xdg-open"
-        subprocess.Popen([launcher, str(path)], env=external_env())
+        subprocess.Popen(["xdg-open", str(path)], env=external_env())

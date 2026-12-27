@@ -161,9 +161,7 @@ class Window:
         self.controls_to_lock = [*self.controls, self.cleanup]
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew")
-        self.start = ttk.Button(
-            actions, text="Build", style="Build.TButton", command=self.build
-        )
+        self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
         self.start.pack(side="left")
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
         self.stop.pack(side="left", padx=8)
@@ -368,6 +366,13 @@ def install_prompt(root):
         except (HTTPException, OSError, ValueError, RuntimeError) as exc:
             events.put(("error", str(exc)))
 
+    def launch(path):
+        try:
+            docker_setup.launch_installer(path)
+            events.put(("launched", None))
+        except (OSError, RuntimeError) as exc:
+            events.put(("error", str(exc)))
+
     def check():
         if docker_path():
             root.unbind("<Escape>")
@@ -386,23 +391,20 @@ def install_prompt(root):
                 description.configure(text=f"Downloading Docker Desktop… {value} MiB")
                 continue
             if kind == "downloaded":
-                try:
-                    docker_setup.launch_installer(value)
-                except OSError as exc:
-                    value = str(exc)
-                else:
-                    instructions = (
-                        "Drag Docker into Applications."
-                        if sys.platform == "darwin"
-                        else "Complete the Docker Desktop installation."
-                    )
-                    description.configure(
-                        text=instructions
-                        + " Approve any setup prompts. KI Builder will continue automatically."
-                    )
-                    guide.configure(text="Waiting for installation…")
-                    check()
-                    return
+                quit_button.configure(state="disabled")
+                description.configure(
+                    text="Approve the installation when prompted by your computer."
+                )
+                Thread(target=launch, args=(value,), daemon=True).start()
+                continue
+            quit_button.configure(state="normal")
+            if kind == "launched":
+                description.configure(
+                    text="Complete any Docker Desktop setup prompts. KI Builder will continue automatically."
+                )
+                guide.configure(text="Waiting for installation…")
+                check()
+                return
             description.configure(
                 text="Installation could not start. Try again or open the setup guide."
             )
@@ -423,6 +425,8 @@ def install_prompt(root):
         root.after(150, poll)
 
     def quit_setup():
+        if quit_button.instate(["disabled"]):
+            return
         cancel.set()
         root.destroy()
 
@@ -454,7 +458,9 @@ def install_prompt(root):
         style="Hint.TLabel",
         wraplength=355,
         text=(
-            "Download and open the official Docker Desktop installer. KI Builder won’t enable startup at login."
+            "Install Docker Desktop with administrator approval. KI Builder won’t enable startup at login."
+            if sys.platform == "darwin" and package
+            else "Download and open the official Docker Desktop installer. KI Builder won’t enable startup at login."
             if package
             else "Automatic installation isn’t available on this system. Set up Docker and Compose, then return here."
         ),
@@ -467,7 +473,8 @@ def install_prompt(root):
         command=install,
     )
     guide.pack(side="right")
-    ttk.Button(panel, text="Quit", command=quit_setup, padding=(16, 10)).pack(side="left")
+    quit_button = ttk.Button(panel, text="Quit", command=quit_setup, padding=(16, 10))
+    quit_button.pack(side="left")
     if package:
         ttk.Button(
             panel, text="Setup guide", command=lambda: webbrowser.open(docker_setup.GUIDE)
