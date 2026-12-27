@@ -73,9 +73,10 @@ def apply_theme(root):
     )
     style.map(
         "TCombobox",
-        fieldbackground=[("readonly", PANEL)],
-        selectbackground=[("readonly", PANEL)],
-        selectforeground=[("readonly", TEXT)],
+        fieldbackground=[("disabled", PANEL), ("readonly", PANEL)],
+        foreground=[("disabled", TEXT), ("readonly", TEXT)],
+        selectbackground=[("disabled", PANEL), ("readonly", PANEL)],
+        selectforeground=[("disabled", TEXT), ("readonly", TEXT)],
     )
     style.configure(
         "TProgressbar",
