@@ -1,40 +1,38 @@
-# How Killer Instinct renders a frame on N64
+# N64 rendering architecture
 
 The N64 port draws fighters as animated 2D sprites in all 17 arenas.
-How it draws the scenery depends on the stage. Eleven arenas use
-pre-rendered backgrounds that warp as the camera moves, two combine
-layers of scenery, and four use projected 3D geometry.
+Eleven arenas use pre-rendered backgrounds that warp as the camera moves,
+two use layered scenery, and four use projected 3D geometry.
 
-The port handles most 3D geometry with its own renderer. It uses Tiny3D
-for the tower walls during a Chicago Rooftop fall, the opening logos
-and the spinning Rare badge on loading screens.
+The port uses its own renderer for most stage geometry. Tiny3D draws the
+tower walls during Chicago Rooftop falls, the opening logos and the
+spinning Rare badge on loading screens.
 
-## From a game tick to the TV
+## Frame scheduling and display
 
-The [fight loop](src/runtime/loop/fight_ticks.inc) advances input, combat,
-animation and audio on fixed ticks. Rendering runs on its own schedule.
-If a picture takes longer to draw, the previous one can stay on screen
-while the game advances.
+The [fight loop](src/runtime/loop/fight_ticks.inc) processes input, combat,
+animation and audio at fixed intervals. The simulation continues even
+when the display repeats a frame.
 
-| Hardware | Work it does during a fight |
+| Hardware | Rendering responsibilities |
 | --- | --- |
 | CPU | Runs the game, positions the camera, selects animation frames, projects stage geometry and draws some sprites and HUD elements directly into memory. |
 | Reality Signal Processor (RSP) | Runs small programs that decode backgrounds, unpack fighter sprites and transform Tiny3D vertices. |
 | Reality Display Processor (RDP) | Draws textured triangles, copies image regions, applies palettes and blends pixels into the framebuffer. |
-| Video Interface (VI) | Reads the displayed framebuffer and sends the picture to the TV. |
+| Video Interface (VI) | Reads the active framebuffer and generates the video signal. |
 
-The [frame renderer](src/runtime/loop/fight_frame.inc) can prepare the
-next fighter poses on the CPU while the RSP and RDP build the background.
-It waits before another processor needs that work and keeps the CPU cache
-in sync with memory. The stage decides where the fighters and effects fit
-among the scenery. The HUD goes on top.
+The [frame renderer](src/runtime/loop/fight_frame.inc) overlaps CPU
+preparation of fighter sprites with background rendering on the RSP and
+RDP. It synchronizes access to shared buffers and updates the CPU cache
+before processors exchange data. Each stage defines the draw order for
+scenery, fighters and effects. The HUD draws over the completed scene.
 
-Each 320 × 240 picture uses 16-bit color and occupies 150 KiB. The game
+Each 320 × 240 framebuffer uses 16-bit color and occupies 150 KiB. The game
 uses up to [three display buffers](src/render/display/flat_display.h).
-That lets it draw one picture while another is on screen, or keep a
-snapshot for the pause menu.
+The renderer draws into one buffer while the VI reads another. The third
+can hold a snapshot for the pause menu.
 
-## How each stage works
+## Stage renderers
 
 The tables use [menu names and arcade IDs](../../core/stages.h). Eyedol's
 two stages have opposite names in the code. **Coliseum** is ID 14
@@ -43,11 +41,10 @@ two stages have opposite names in the code. **Coliseum** is ID 14
 
 ### Pre-rendered views
 
-On these stages, moving the camera changes which background image the
-game uses. Between stored views, a motion map tells the renderer how far
-to shift each strip of the picture. Strips that move by different amounts
-give the impression of depth. The game reuses the resulting image while
-the camera stays still.
+The camera position selects a stored background view. Between views,
+a motion map specifies the horizontal displacement of each image strip.
+Different displacements create parallax. The renderer reuses the decoded
+background while the view and scroll position remain unchanged.
 
 The [arena catalog](src/arenas/arena_catalog.h) sets how far the camera
 moves for each scroll step. The [background decoder](src/arenas/flat/)
@@ -70,68 +67,73 @@ whole pixels so adjacent strips can share a copy command.
 
 ### Layered scenery
 
-The [layered renderer](src/arenas/layered/) can put scenery on either side
-of the fighter draw. Both stages use a panorama for the distance and draw
-the bridge separately, so the foreground can move relative to the horizon.
+The [layered renderer](src/arenas/layered/) draws the panorama and bridge
+separately so they can scroll at different rates. It draws the fighters
+between the rear and front layers of the bridge.
 
-| Stage | ID | How the scene comes together |
+| Stage | ID | Scene composition |
 | --- | ---: | --- |
 | [Canyon](src/arenas/canyon/) | 5 | The RDP draws the horizon, rocks and tiled wooden deck. Rear ropes sit behind the fighters and front ropes cross over them. |
 | [Lava Bridge](src/arenas/coliseum/) | 20 | The panorama, plasma, deck and rear supports sit behind the fighters. The front rail covers the near edge. |
 
 ### Projected geometry
 
-The port has its own [projection and triangle drawing code](src/arenas/projected/projected_rdp.c).
-It transforms the scene for the current camera and sends textured triangles
-to the RDP through libdragon. This lets the floor and walls change shape
-as the camera moves. Backdrops, sprites and foreground overlays fill in the
-rest of the picture.
+The [projected renderer](src/arenas/projected/projected_rdp.c) transforms
+stage geometry using the current camera position and orientation. It
+submits textured triangles to the RDP through libdragon and combines
+them with background images, sprites and foreground overlays.
 
-| Stage | ID | How the scene comes together |
+| Stage | ID | Scene composition |
 | --- | ---: | --- |
 | [Castle Rooftop](src/arenas/castle_rooftop/) | 6 | Draws the roof and towers against the sky and trees. Spires, bats, lightning bolts and the full-screen flash have separate passes. |
 | [Chicago Rooftop](src/arenas/chicago_rooftop/) | 7 | Uses the shared rooftop renderer during fights. The fall switches to Tiny3D for the repeating tower walls. |
 | [Desert Rooftop](src/arenas/projected/projected_adapter.c) | 8 | Draws a compact roof and wall mesh over a panorama, with separate flying objects and screen effects. |
 | [Sky Platform](src/arenas/sky_platform/) | 9 | Draws the platform over a packed sky image. During a fall the deck can hide a fighter, and the descent uses a separate backdrop and overlay. |
 
-### Why Chicago Rooftop switches to Tiny3D
+### Chicago Rooftop fall rendering
 
-During a fall, the camera can pass up to nine repeats of the tower walls.
-Projecting them all on the CPU was expensive. Tiny3D moves that work to
-the RSP. The [rooftop renderer](src/arenas/chicago_rooftop/chicago_rooftop_painter.c)
-groups walls by texture and gives each surface a depth based on the
-arcade game's draw order. This keeps the right wall in front even when
-the game submits the triangles in a different order.
+During a fall, the [rooftop renderer](src/arenas/chicago_rooftop/chicago_rooftop_painter.c)
+repeats the tower walls up to nine times. Tiny3D projects the vertices on
+the RSP to reduce CPU load. The renderer assigns each surface a depth
+based on the arcade game's draw order. It can then group triangles by
+texture without changing which surfaces obscure others.
 
 The build [patches a local copy of Tiny3D](third_party/tiny3d/README.md)
-to support this depth rule. The rooftop renderer turns it off when it
-finishes so the logos use normal 3D lighting and depth.
+to support this depth calculation. The rooftop renderer restores the
+default depth mode on release because the logos share the same library.
 
-## Fighters, shadows and effects
+## Fighter sprites
 
-All fighters use pre-rendered animation frames. Even on a 3D rooftop,
-the camera changes a fighter's screen position and scale while the
-animation selects the pose.
+Each animation frame supplies a pre-rendered pose. The camera determines
+the sprite's screen position and scale.
 
-1. **Fetch the pose.** The [fighter cache](src/render/fighters/raw_fighters.c)
-   has two 152 KiB slots per player. Larger animation groups can load
-   just the needed frames. For finishers, the game decompresses artwork
-   in 16 KiB pages and caches them for both bodies and glows.
-2. **Draw the body.** The artwork describes horizontal runs of visible
-   pixels, skipping transparent gaps. On eligible frames the
-   [fighter backend](src/render/fighters/backend.c) uses the RSP to unpack
-   color indices. The RDP looks up the player's palette and flips the
-   image for the opposite facing. The CPU handles edge blending and can
-   [draw the runs directly](src/render/fighters/raw_fighters/body.inc)
-   when a pose needs a different scale or clipping treatment.
-3. **Blend shadows and effects.** [Shadow drawing](src/render/fighters/raw_fighters/shadow_spans.inc)
-   blends visible spans into the ground. Separate passes add effects such
-   as Glacius's frost and glow, Cinder's embers and hit particles. An
-   opaque flash can cover the whole fight, so the renderer can skip
-   drawing the hidden scene.
-4. **Draw the HUD.** The [HUD renderer](src/render/hud/hud_painter.c)
-   batches draws and reuses decoded letters as combo text animates.
-   Health bars and other indicators remain visible over a fight flash.
+### Animation cache
+
+The [fighter cache](src/render/fighters/raw_fighters.c) has two 152 KiB
+slots per player. For animation groups larger than a slot, the game can
+load individual frames. Finishers share a cache of 16 KiB artwork pages
+for fighter bodies and glows.
+
+### Sprite drawing
+
+Fighter sprites store horizontal runs of visible pixels and skip transparent
+gaps. On eligible frames, the [fighter backend](src/render/fighters/backend.c)
+uses the RSP to unpack color indices. The RDP applies the player's palette
+and mirrors the sprite according to the fighter's facing direction.
+The CPU blends edge pixels and can
+[draw the runs directly](src/render/fighters/raw_fighters/body.inc)
+when scaling or clipping requires it.
+
+## Shadows, effects and HUD
+
+The [shadow renderer](src/render/fighters/raw_fighters/shadow_spans.inc)
+blends visible spans into the ground. Separate passes draw Glacius's
+frost and glow, Cinder's embers and hit particles. The renderer can skip
+the background and fighters when an opaque flash covers the scene.
+
+The [HUD renderer](src/render/hud/hud_painter.c) batches draw commands
+and reuses decoded letters during combo text animations. Health bars and
+other indicators remain visible during flashes.
 
 ## Opening and loading screens
 
@@ -140,10 +142,10 @@ Nintendo, Ultra 64 and Killer Instinct logo models one at a time. Tiny3D
 draws them in real time. Other sequences use
 [video frames stored on the cartridge](src/frontend/media/cart64_movies.c).
 
-While a stage unpacks, the game draws the rotating Rare badge over the
-previous screen. When a spare framebuffer is available, it records just
-the corner containing the badge. It can then replay those pictures while
-the game reclaims the 3D renderer's memory for the fight.
+During stage decompression, the game draws the rotating Rare badge over
+the previous screen. If a spare framebuffer is available, the game records
+the region containing the badge. Replaying those frames allows the game
+to release the 3D renderer's memory before loading finishes.
 
 See [N64 optimizations](optimizations.md) for the tradeoffs in speed,
 memory and picture quality, and [renderer defaults](tests/startup_values.json)

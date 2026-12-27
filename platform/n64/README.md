@@ -15,9 +15,9 @@ Start with [Ares](#test-in-ares) to play or verify the ROM. To use a flash
 cartridge, follow the [EverDrive 64 v2.5](#save-on-an-everdrive-64-v25)
 or [SummerCart64](#install-on-a-summercart64) guide.
 
-## How the game is rendered
+## Rendering
 
-[How Killer Instinct renders a frame on N64](renderer.md) explains how all
+[N64 rendering architecture](renderer.md) describes how all
 17 stages are drawn, how fighter sprites fit into 3D scenery, and why
 Chicago Rooftop switches to Tiny3D when a fighter falls.
 
