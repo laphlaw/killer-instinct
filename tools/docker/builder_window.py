@@ -258,7 +258,7 @@ class Window:
                 self.year_index = i
                 self.year_checkbox = ttk.Checkbutton(
                     caption,
-                    text="Ultra 64 Narration",
+                    text="Ultra 64 release year",
                     variable=self.narration_2025,
                     command=self.refresh,
                 )

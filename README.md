@@ -108,7 +108,7 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
    or Ogg recording. Timing and volume may differ. The limits are 123,492
    samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
    (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
-4. **Ultra 64 Narration** is checked by default and uses the included 2025
+4. **Ultra 64 release year** is checked by default and uses the included 2025
    recording. To replace it, choose a recording of just the year (up to
    1.40 seconds) in any of the audio formats above. **Clear** restores 2025.
    Uncheck the box to keep the original 1995 announcement.
