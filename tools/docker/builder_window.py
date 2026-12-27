@@ -154,12 +154,6 @@ class Window:
                 if path.is_file():
                     self.files[i] = [path]
                     break
-        if not docker_path():
-            ttk.Button(
-                actions,
-                text="Install Docker",
-                command=lambda: webbrowser.open("https://docs.docker.com/get-started/get-docker/"),
-            ).pack(side="left")
         self.refresh()
         root.after(100, self.poll)
 
@@ -201,12 +195,7 @@ class Window:
             if ready
             else "Choose both arcade files to continue."
         )
-        self.status.configure(
-            text=message
-            if docker_path()
-            else "Docker was not found. Install and start Docker before building.",
-            foreground=TEXT,
-        )
+        self.status.configure(text=message, foreground=TEXT)
         self.summary.configure(text="")
 
     def open_output(self):
@@ -286,10 +275,43 @@ class Window:
         self.root.after(100, self.poll)
 
 
+def install_prompt(root):
+    url = "https://docs.docker.com/get-started/get-docker/"
+
+    def install():
+        if webbrowser.open(url):
+            root.destroy()
+        else:
+            messagebox.showerror("Open Docker's installation guide", url, parent=root)
+
+    root.title("KI Builder")
+    root.resizable(False, False)
+    panel = ttk.Frame(root, padding=24)
+    panel.pack()
+    ttk.Label(panel, text="Install Docker to build a ROM", font=("TkDefaultFont", 15, "bold")).pack(
+        anchor="w"
+    )
+    ttk.Label(
+        panel,
+        text="KI Builder couldn't find Docker. Install and start Docker, then reopen KI Builder.",
+        wraplength=340,
+    ).pack(anchor="w", pady=(10, 20))
+    ttk.Button(panel, text="Install Docker", command=install).pack(side="right")
+    ttk.Button(panel, text="Quit", command=root.destroy).pack(side="right", padx=8)
+    root.bind("<Escape>", lambda _: root.destroy())
+    root.tk.call("tk::PlaceWindow", root, "center")
+
+
 def main():
     root = tk.Tk()
+    check_package = sys.argv[1:] == ["--check-package"]
+    if not check_package and not docker_path():
+        install_prompt(root)
+        root.mainloop()
+        return
+
     window = Window(root)
-    if sys.argv[1:] == ["--check-package"]:
+    if check_package:
         import tempfile
         from threading import Event
         from builder_source import RELEASE, checkout
