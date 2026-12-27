@@ -5,8 +5,8 @@ the game, music and movies. Builds use the original arcade files.
 
 ## Build and play
 
-Follow the [Windows](../../N64-Windows.md) or [Mac](../../N64.md) build guide.
-The ROMs are in `build/n64-game/`.
+- **[KI Builder](../../README.md#build-an-n64-rom-with-ki-builder)** for macOS and Windows x64 opens the ROM folder automatically when the build finishes.
+- **Manual builds** follow the [Windows](../../N64-Windows.md) or [Mac](../../N64.md) guide and write ROMs to `build/n64-game/`.
 
 | Platform | ROM | Instructions |
 | --- | --- | --- |
