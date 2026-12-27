@@ -11,7 +11,6 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
-import sys
 
 from compression_libs import compression_library
 from playable_assets import MANIFEST, accepted
@@ -385,12 +384,6 @@ def package(args):
         root = Path(tmp)
         filesystem = root / "romfs"
         expand_dfs(base, filesystem)
-        if args.custom_narration:
-            # Apply user audio only after validating the entire stock bundle.
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-            from pack_ultra64_voice import encode_narration
-
-            encode_narration(args.custom_narration, filesystem)
         with tempfile.TemporaryDirectory(dir=root) as work:
             pack_sky_fall(filesystem / "stage9/fall-cache.bin", args.mkasset, work)
         pack_desert_fall(filesystem)
@@ -538,7 +531,6 @@ def main():
         help="Path for the generated inline fighter cinematics table",
     )
     parser.add_argument("--finisher-replays", type=Path)
-    parser.add_argument("--custom-narration", type=Path, help="Edited Ultra 64 announcement")
     parser.add_argument("--ultra-combo", type=Path, help="Enhanced Ultra Combo recording")
     parser.add_argument("--combo-breaker", type=Path, help="Enhanced Combo Breaker recording")
     parser.add_argument("--eyedol-victory", type=Path, required=True)

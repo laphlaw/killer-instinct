@@ -18,12 +18,6 @@ if [[ "${KI_BUILDER_VOICES:-}" == 1 ]]; then
     python3 tools/docker/announcer.py
 fi
 python3 tools/assets/setup.py --rom-dir /roms --target n64 --jobs 4
-if [[ "${KI_BUILDER_YEAR:-}" == custom ]]; then
-    echo "Preparing the custom Ultra 64 narration..."
-    python3 tools/assets/make_ultra64_2025.py --year-clip assets/generated/audio/year.wav \
-        --output build/arcade/custom-narration.wav
-    options+=("N64_CUSTOM_NARRATION=$PWD/build/arcade/custom-narration.wav")
-fi
 make -j4 n64 "${options[@]}"
 
 # Publish only a complete ROM, leaving any previous output intact on failure.

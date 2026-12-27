@@ -40,18 +40,10 @@ def pack_ultra64_voice(root: Path, romfs: Path, source: Path | None = None):
         )
     if hashlib.sha256(source.read_bytes()).hexdigest() != APPROVED_SHA256:
         raise ValueError(f"Unexpected Ultra64 narration input: {source}")
-    size = encode_narration(source, romfs)
-    return {"source_sha256": APPROVED_SHA256, "samples": size, "rate": 15625}
-
-
-def encode_narration(source, romfs):
-    """Encode a complete edited line into the fixed Ultra 64 narration slot."""
     with wave.open(str(source), "rb") as audio:
         assert audio.getparams()[:4] == (1, 2, 31250, 199760)
         original = np.frombuffer(audio.readframes(199760), dtype="<i2")
     samples = np.clip(np.rint(resample_poly(original, 1, 2)), -32768, 32767).astype(np.int32)
     encoded = _mulaw(samples)
-    if encoded.size != 99880:
-        raise ValueError("Ultra 64 narration must encode to exactly 99,880 bytes")
     (romfs / PACK_NAME).write_bytes(encoded.tobytes())
-    return int(encoded.size)
+    return {"source_sha256": APPROVED_SHA256, "samples": int(encoded.size), "rate": 15625}

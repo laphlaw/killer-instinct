@@ -80,8 +80,8 @@ class Build:
         self.output = ROOT / "output" / filename
         self.selections = selections if supports_soundtrack(target) else selections[:3]
         self.voices = dict(voices or {})
-        if not narration_2025:
-            self.voices.pop("year", None)
+        if "year" in self.voices:
+            raise ValueError("Custom release year clips are not supported.")
         self.narration_2025 = narration_2025
         self.send = send
         self.progress = BuildProgress(send)
@@ -174,10 +174,7 @@ class Build:
             "--name",
             self.name,
             "-e",
-            "KI_BUILDER_YEAR="
-            + (
-                "custom" if "year" in self.voices else "2025" if self.narration_2025 else "original"
-            ),
+            "KI_BUILDER_YEAR=" + ("2025" if self.narration_2025 else "original"),
             *(["-e", "KI_BUILDER_VOICES=1"] if self.voices else []),
             self.service,
         ]

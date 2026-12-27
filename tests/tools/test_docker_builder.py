@@ -47,20 +47,8 @@ class AnnouncerTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "changed after selection"):
                         announcer.stage(root / "voices", clips)
 
-    def test_custom_year(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "year.wav"
-            for frames in (43750, 43751):
-                with wave.open(str(source), "wb") as audio:
-                    audio.setparams((1, 2, 31250, 0, "NONE", "not compressed"))
-                    audio.writeframes(bytes(frames * 2))
-                if frames == 43750:
-                    self.assertEqual(
-                        announcer.inspect_clip("year", source), announcer.digest(source)
-                    )
-                else:
-                    with self.assertRaisesRegex(ValueError, "too long"):
-                        announcer.inspect_clip("year", source)
+    def test_no_year_picker(self):
+        self.assertEqual(set(announcer.SLOTS), {"ultra-combo", "combo-breaker"})
 
     def test_decoded_limits(self):
         with (
@@ -346,21 +334,28 @@ class BuilderTest(unittest.TestCase):
             ["clip.wav", "clip.wav", "pack.ZIP"],
         )
 
+    def test_reject_custom_year(self):
+        year = self.root / "spoken.wav"
+        year.write_bytes(b"selected")
+        for enabled in (True, False):
+            with self.assertRaisesRegex(ValueError, "Custom release year"):
+                self.job(
+                    next(iter(builder.TARGETS)),
+                    narration_2025=enabled,
+                    voices={"year": (year, announcer.digest(year))},
+                )
+
     def test_both_targets_and_audio(self):
-        for target, narration in product(builder.TARGETS, ("2025", "original", "custom")):
+        for target, narration in product(builder.TARGETS, ("2025", "original")):
             with self.subTest(target=target, narration=narration):
-                year = self.root / "spoken.wav"
-                year.write_bytes(b"selected")
-                voices = {"year": (year, announcer.digest(year))} if narration != "2025" else {}
-                job = self.job(target, narration_2025=narration != "original", voices=voices)
+                job = self.job(target, narration_2025=narration == "2025")
 
                 def compose(command, cwd, env, **kwargs):
                     flag = "KI_BUILDER_YEAR=" + narration
-                    self.assertEqual("KI_BUILDER_VOICES=1" in command, narration == "custom")
-                    selected = cwd / env["KI_BUILDER_SOURCES"] / "selected-voices/year"
-                    self.assertEqual(selected.exists(), narration == "custom")
-                    if narration == "custom":
-                        self.assertEqual(selected.read_bytes(), year.read_bytes())
+                    self.assertNotIn("KI_BUILDER_VOICES=1", command)
+                    self.assertFalse(
+                        (cwd / env["KI_BUILDER_SOURCES"] / "selected-voices/year").exists()
+                    )
                     self.assertIn(flag, command)
                     self.assertEqual(command[command.index(flag) - 1], "-e")
                     self.assertEqual(command[-1], job.service)
@@ -370,9 +365,7 @@ class BuilderTest(unittest.TestCase):
                         ("KI_BUILDER_ROMS", self.files[:2]),
                         ("KI_BUILDER_SOURCES", self.files[2:3]),
                     ]:
-                        staged = [
-                            p for p in (cwd / env[key]).rglob("*") if p.is_file() and p != selected
-                        ]
+                        staged = [p for p in (cwd / env[key]).rglob("*") if p.is_file()]
                         self.assertCountEqual(
                             [p.read_text() for p in staged],
                             [p.name for group in files for p in group],

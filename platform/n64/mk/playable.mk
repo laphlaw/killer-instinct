@@ -121,15 +121,14 @@ endif
 .combo-voice-sources: check-combo-voice-sources
 	@set -eu; tmp=$$(mktemp "$@.XXXXXX"); \
 	    trap 'rm -f "$$tmp"' 0; \
-	    printf '%s\n' "$(ULTRA_COMBO_WAV)" "$(COMBO_BREAKER_WAV)" "$(N64_CUSTOM_NARRATION)" > "$$tmp"; \
+	    printf '%s\n' "$(ULTRA_COMBO_WAV)" "$(COMBO_BREAKER_WAV)" > "$$tmp"; \
 	    if ! cmp -s "$$tmp" "$@"; then mv "$$tmp" "$@"; fi
-$(PLAYABLE_DFS) $(CARTRIDGE_CINEMATICS_HEADER) gym_audio_blocks.h &: $(N64_FINISHER_REPLAYS) $(CART_PACKER_INPUTS) $(ASSETS)/assets.dfs $(FIGHTER_BANK_FILES) $(N64_FMV_CATALOG) $(wildcard $(N64_FMV_STREAMS)/*.h264) $(ENDING_MEDIA) $(EYEDOL_VICTORY) $(wildcard $(addsuffix /*.m1v,$(CART_MPEG_DIRECTORIES))) .combo-voice-sources $(ULTRA_COMBO_WAV) $(COMBO_BREAKER_WAV) $(N64_CUSTOM_NARRATION)
+$(PLAYABLE_DFS) $(CARTRIDGE_CINEMATICS_HEADER) gym_audio_blocks.h &: $(N64_FINISHER_REPLAYS) $(CART_PACKER_INPUTS) $(ASSETS)/assets.dfs $(FIGHTER_BANK_FILES) $(N64_FMV_CATALOG) $(wildcard $(N64_FMV_STREAMS)/*.h264) $(ENDING_MEDIA) $(EYEDOL_VICTORY) $(wildcard $(addsuffix /*.m1v,$(CART_MPEG_DIRECTORIES))) .combo-voice-sources $(ULTRA_COMBO_WAV) $(COMBO_BREAKER_WAV)
 	python3 $(CART_PACKER) --assets "$(ASSETS)/assets.dfs" --catalog "$(N64_FMV_CATALOG)" \
 	    --streams "$(N64_FMV_STREAMS)" --eyedol-victory "$(EYEDOL_VICTORY)" --fighter-banks "$(FIGHTER_BANKS)" --output "$(PLAYABLE_DFS)" \
 	    --mkasset "$(N64_BINDIR)/mkasset" --mkdfs "$(N64_MKDFS)" \
 	    --cartridge-cinematics "$(CARTRIDGE_CINEMATICS_HEADER)" --attract-mpeg1 "$(N64_FMV_ATTRACT_MPEG1)" \
 	    --opening "$(CURDIR)/opening-root" --versus-mpeg1 "$(N64_FMV_VERSUS_MPEG1)" \
-	    $(if $(N64_CUSTOM_NARRATION),--custom-narration "$(N64_CUSTOM_NARRATION)") \
 	    $(if $(ULTRA_COMBO_WAV),--ultra-combo "$(ULTRA_COMBO_WAV)") \
 	    $(if $(COMBO_BREAKER_WAV),--combo-breaker "$(COMBO_BREAKER_WAV)") \
 		    $(if $(N64_FINISHER_REPLAYS),--finisher-replays "$(N64_FINISHER_REPLAYS)")
