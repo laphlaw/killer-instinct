@@ -5,7 +5,9 @@ The real ROMs are not available here, so the tests swap in small stand-in files
 and their hashes.
 """
 
+from contextlib import redirect_stdout
 import hashlib
+import io
 from pathlib import Path
 import struct
 import sys
@@ -35,6 +37,52 @@ def chd_header(data_sha1, chd_sha1):
     header[64:84] = bytes.fromhex(data_sha1)
     header[84:104] = bytes.fromhex(chd_sha1)
     return bytes(header)
+
+
+class AudioSummaryTest(unittest.TestCase):
+    def summary(self, results, targets):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            setup.audio_summary(results, targets)
+        return output.getvalue()
+
+    def test_n64_calls_are_independent_of_desktop_pack(self):
+        voices = mock.Mock(pack="voices/ki-enhanced", status="missing", total=51, missing=[1])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(setup, "ROOT", Path(tmp)),
+            mock.patch.dict(setup.os.environ, {"N64_ANNOUNCER_DIR": ""}),
+        ):
+            audio = Path(tmp) / "assets/generated/audio"
+            audio.mkdir(parents=True)
+            (audio / "ultra-combo.wav").touch()
+            log = self.summary([voices], ("n64",))
+            self.assertNotIn("Desktop", log)
+            self.assertIn("Ultra: found", log)
+            self.assertIn("Combo Breaker: not found (using arcade audio)", log)
+
+    def test_required_override_does_not_promise_fallback(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(setup.os.environ, {"N64_ANNOUNCER_DIR": tmp}),
+        ):
+            (Path(tmp) / "combo-breaker.wav").touch()
+            log = self.summary([], ("n64",))
+            self.assertIn("Ultra: not found (required in", log)
+            self.assertIn("Combo Breaker: found", log)
+
+    def test_music_and_desktop_pack_status(self):
+        music = mock.Mock(pack="music/ki-enhanced", status="partial", total=3, missing=[1])
+        voices = mock.Mock(pack="voices/ki-enhanced", status="missing", total=3, missing=[1])
+        log = self.summary([music, voices], ("desktop",))
+        self.assertIn("Enhanced music: found 2 of 3 recordings", log)
+        self.assertIn("Desktop announcer: complete pack not found", log)
+        self.assertNotIn("N64", log)
+        music.status, music.missing = "missing", [1, 2, 3]
+        voices.status, voices.missing = "present", []
+        log = self.summary([music, voices], ("desktop",))
+        self.assertIn("Enhanced music: not found (using arcade audio)", log)
+        self.assertIn("Desktop announcer: found", log)
 
 
 class N64MovieTest(unittest.TestCase):

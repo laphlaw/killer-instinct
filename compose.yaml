@@ -3,6 +3,7 @@ x-builder: &builder
   network_mode: none
   volumes:
     - ./roms:/roms:ro
+    - ./sources:/ki/sources:ro
     - ./output:/output
 
 services:

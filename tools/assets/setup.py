@@ -28,8 +28,8 @@ not in the arcade game, if you put them in sources/ki2013 (Killer Instinct
 other folders with --ki2013-dir and --soundtrack-dir. Files are matched by
 contents. It prints, for each pack, how many files it found and which are
 missing. The music pack is made from what is found, and the original music
-plays for the rest; any other pack with files missing is not made, and the
-original sound plays.
+plays for the rest. The desktop announcer pack requires all its recordings.
+The N64 uses either available call and plays the arcade voice for the other.
 See docs/content-packs.md.
 
 It also makes the Enhanced "2025" narration, which Enhanced and the N64 play,
@@ -463,7 +463,55 @@ def make_packs(folders, check=False):
     """Make the optional packs whose recordings are in folders, and say what is missing."""
     shown = [str(f.relative_to(ROOT)) + "/" if f.is_relative_to(ROOT) else str(f) for f in folders]
     print("Optional packs, from " + ", ".join(shown))
-    build_packs.report(build_packs.build(folders, check=check), ", ".join(shown))
+    results = build_packs.build(folders, check=check)
+    build_packs.report(results, ", ".join(shown))
+    return results
+
+
+def n64_announcer_dir():
+    """Follow the recording override in platform/n64/mk/playable.mk."""
+    override = os.environ.get("N64_ANNOUNCER_DIR")
+    if override is None and shutil.which("git"):
+        override = subprocess.run(
+            ["git", "-C", str(ROOT), "config", "--path", "--get", "kiport.n64AnnouncerDir"],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    return Path(override) if override else None
+
+
+def audio_summary(results, targets):
+    """Show the installed audio after the asset build's longer output."""
+    print("\nOptional audio")
+    for result in results:
+        if result.pack == "voices/ki-enhanced" and "desktop" not in targets:
+            continue
+        label = {
+            "music/ki-enhanced": "Enhanced music",
+            "voices/ki-enhanced": "Desktop announcer",
+        }.get(result.pack, result.pack)
+        if result.status == "missing":
+            status = (
+                "complete pack not found" if result.total > len(result.missing) else "not found"
+            )
+            status += " (using arcade audio)"
+        elif result.missing:
+            count = result.total - len(result.missing)
+            status = f"found {count} of {result.total} recordings (arcade audio for the rest)"
+        else:
+            status = "found"
+        print(f"  {label}: {status}")
+    if "n64" in targets:
+        override = n64_announcer_dir()
+        folder = override or ROOT / "assets/generated/audio"
+        for label, name in [("Ultra", "ultra-combo.wav"), ("Combo Breaker", "combo-breaker.wav")]:
+            if (folder / name).is_file():
+                status = "found"
+            elif override:
+                status = f"not found (required in {folder})"
+            else:
+                status = "not found (using arcade audio)"
+            print(f"  N64 KI (2013) {label}: {status}")
 
 
 def main():
@@ -541,8 +589,9 @@ def main():
         sys.exit(f"setup: {error}")
     unbuilt = []
     try:
-        make_packs(pack_folders)
+        audio_packs = make_packs(pack_folders)
     except build_packs.PackError as error:
+        audio_packs = None
         unbuilt.append(f"optional packs: {error}")
     env = dict(os.environ)
     env["PATH"] = f"{python.parent}{os.pathsep}{env['PATH']}"
@@ -611,6 +660,8 @@ def main():
             env,
         )
         print(f"Wrote {YEAR_CANDIDATE.relative_to(ROOT)} to listen to; the build does not use it.")
+    if audio_packs is not None:
+        audio_summary(audio_packs, targets)
     missing = gaps(targets)
     if missing:
         print("\nThese build inputs have no tool yet and are missing:")

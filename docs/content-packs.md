@@ -27,7 +27,13 @@ Put the files in these folders of your checkout. Git ignores them.
 | `sources/soundtrack/` | The music recordings |
 
 Any subfolders, file names and `.zip` files work, and it does not matter which
-of the two folders a file is in. Files are recognized in one of two ways:
+of the two folders a file is in. Docker mounts `sources/` read-only and runs
+the same setup as a native build. Setup first checks each file by SHA-256.
+
+- **Announcer calls** also match when a WAV, FLAC or AIFF file up to 8 MiB
+  produces exactly the expected samples after conversion to mono 31,250 Hz
+  PCM. Different tags or headers are fine. A changed sample or an extra
+  frame prevents a match.
 
 - **Whole album tracks marked *any rip*** in the lists below are recognized by
   how they sound. Any copy of the track works: MP3, AAC, FLAC, Opus or WAV, at
@@ -71,10 +77,11 @@ part cut from a track recognized by sound is checked by its length and
 loudness instead, and refused if either is off, as with a different master or
 edit of the track.
 
-When `voices/ki-enhanced` is made, the command also copies
-`combo-finisher-ultracombo-mw.wav` and `combo-breaker.wav` to
-`assets/generated/audio/ultra-combo.wav` and `combo-breaker.wav`, where the N64
-build reads them. Without them the N64 plays the arcade calls.
+The N64 needs only the calls you want. Setup handles Ultra Combo
+(`ANN_ComboUltra_1.wav`) and Combo Breaker (`ANN_ComboBreaker.wav`)
+independently, even when the desktop pack is incomplete. It copies each
+available file to `assets/generated/audio/` as `ultra-combo.wav` or
+`combo-breaker.wav`. The N64 plays the arcade call for either missing file.
 
 ## Add your own tracks
 
@@ -125,7 +132,7 @@ SHA-256. For a cut from a longer track, add `--within`.
 
 ### `voices/ki-enhanced`
 
-52 files. Without them, Enhanced plays the original announcer.
+51 files for desktop. The N64 can use either of its two calls independently.
 
 | File | From | Track | SHA-256 | Makes |
 | --- | --- | --- | --- | --- |
