@@ -106,7 +106,7 @@ def audio_help(parent):
             text=(
                 "Unlocks an N64 menu option to change the announcer for "
                 "Ultra Combo and Combo Breaker.\n\n"
-                "We tested these KI (2013) recordings\n"
+                "These KI (2013) recordings have been tested.\n"
                 "ANN_ComboUltra_1.wav\n"
                 "ANN_ComboBreaker.wav\n\n"
                 "Custom clips are welcome. Use them at your own risk.\n\n"
