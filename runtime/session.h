@@ -45,13 +45,20 @@ enum {
 };
 
 typedef struct {
+    uint8_t start, steps, duration, elapsed;
+    int8_t offset; /* Pixels from the nearest portrait while spinning. */
+} KiSelectionSpin;
+
+typedef struct {
     KiSessionPhase phase;
     unsigned mode;
     unsigned characters[2], palettes[2];
     unsigned confirmed[2], selection_held[2]; /* Per-slot locks and color release edges. */
     unsigned selection_repeat[2];             /* Ticks until the next held carousel move. */
-    unsigned bout;                            /* Zero-based ladder position. */
-    unsigned winner;                          /* Player slot 0/1; 2 means no winner/draw. */
+    KiSelectionSpin spin[2];
+    unsigned previous_pick[2]; /* Last confirmed fighter plus one, by physical side. */
+    unsigned bout;             /* Zero-based ladder position. */
+    unsigned winner;           /* Player slot 0/1; 2 means no winner/draw. */
     unsigned ticks, phase_ticks, fight_ticks, clock_ticks;
     unsigned score[2]; /* Score carried between bouts in the versus flow. */
     unsigned opponents[KI_SESSION_LADDER_BOUTS], arena; /* Original stage ID, not menu index. */

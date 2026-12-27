@@ -106,6 +106,12 @@ The N64 ROM includes the movies and requires an 8 MiB Expansion Pak. Desktop
 builds offer optional [music and announcer packs](docs/content-packs.md) and
 [Killer Instinct 2 stages](BUILD.md#optional-killer-instinct-2-stages).
 
+## Random fighter select
+
+On the character select screen, hold **Up** and press **Start**. The portraits
+spin and lock in a fighter automatically. All 11 fighters are eligible,
+including Eyedol. In Practice, repeat the input to pick a random dummy.
+
 ## Documentation
 
 | Read | For |

@@ -285,7 +285,7 @@ static void load_ui(KiN64Frontend *f) {
     memcpy(f->source_palettes, f->selection.palettes, sizeof f->source_palettes);
     ki_fighters_source_palettes(f->source_palettes, 67);
     ki_selection_feedback(&f->selection, f->session.palettes, f->session.confirmed);
-    ki_selection_step(&f->selection, f->session.characters);
+    ki_selection_step(&f->selection, &f->session);
 }
 
 static KiN64TitleStorm *title_storm(KiN64Frontend *f) {
@@ -1266,6 +1266,9 @@ static void frontend_begin(KiN64Frontend *f, const unsigned characters[2], unsig
     ki_session_init(&f->session, characters[0], characters[1]);
     f->session.eyedol_victory_available = has_eyedol_victory();
     f->session.mode = mode;
+    if (mode == KI_SESSION_VERSUS) {
+        f->session.rng = (uint32_t)get_ticks() | 1u;
+    }
     f->session.phase = phase;
     f->active = true;
     f->selection_lightning = (KiSelectionBackdrop){.rng = 0x4b494d56};
@@ -1517,7 +1520,7 @@ static void frontend_selection_step(KiN64Frontend *f, KiSessionPhase old, const 
         if (f->session.phase == KI_SESSION_LADDER) {
             ki_selection_ladder_step(&f->selection, f->session.characters);
         } else {
-            ki_selection_step(&f->selection, f->session.characters);
+            ki_selection_step(&f->selection, &f->session);
         }
     }
     if (old == KI_SESSION_SELECT) {
@@ -1647,6 +1650,7 @@ bool ki_n64_frontend_step(KiN64Frontend *f, KiGame *g, const unsigned held[2],
         /* One controller owns one unlocked slot. Compute the slot before
          * stepping so the first confirmation cannot lock the dummy too. */
         unsigned side = f->session.confirmed[0] ? 1 : 0;
+        f->session.start_edges = (f->session.start_edges & 1u) << side;
         practice_held[side] = held[0];
         practice_pressed[side] = pressed[0];
         held = practice_held;

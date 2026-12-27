@@ -6,6 +6,7 @@
 #include "records_ui.h"
 #include "build/generated/records_ui_data.h"
 #include "core/stages.h"
+#include <math.h>
 #include <string.h>
 
 /* Native session flow: selection -> ladder/versus -> match -> result/media.
@@ -268,13 +269,18 @@ void ki_session_set_enhanced(KiSession *session, bool enhanced) {
 }
 
 /* Every carousel includes Eyedol after Fulgore. */
-static unsigned next_character(unsigned character, int direction) {
+static unsigned selection_cursor(unsigned character) {
     unsigned count = KI_CHARACTER_COUNT;
     unsigned cursor = 0;
     while (cursor < count && CHARACTER_CAROUSEL[cursor] != character) {
         ++cursor;
     }
-    return CHARACTER_CAROUSEL[(cursor + count + direction) % count];
+    return cursor;
+}
+
+static unsigned next_character(unsigned character, int direction) {
+    return CHARACTER_CAROUSEL[(selection_cursor(character) + KI_CHARACTER_COUNT + direction) %
+                              KI_CHARACTER_COUNT];
 }
 
 unsigned ki_session_palette_next(unsigned color, unsigned other, int direction) {
@@ -288,6 +294,7 @@ unsigned ki_session_palette_next(unsigned color, unsigned other, int direction) 
 static void show_selection(KiSession *session) {
     session->confirmed[0] = session->confirmed[1] = 0;
     session->selection_held[0] = session->selection_held[1] = 0;
+    memset(session->spin, 0, sizeof session->spin);
     session->selection_repeat[0] = session->selection_repeat[1] = 0;
     session->welcome_ticks[0] = session->welcome_ticks[1] = 0;
     enter_phase(session, KI_SESSION_SELECT);
@@ -450,6 +457,44 @@ void ki_session_cabinet_input(KiSession *session, unsigned coins, unsigned start
 }
 
 /* Selection and the pre-fight presentation sequence. */
+/* 2455c..24614: Up held on a Start edge. Draw from the low byte and retry
+ * the previous pick up to ten draws. The port includes Eyedol in the pool. */
+static void start_spin(KiSession *session, unsigned player) {
+    static const uint8_t duration[] = {77, 80, 85, 88, 90, 97, 100, 105, 110, 113, 115};
+    unsigned side = ki_session_fight_side(session, player);
+    unsigned target = 0;
+    for (unsigned i = 0; i < 10; ++i) {
+        target = (ladder_random(session) & 255) % KI_CHARACTER_COUNT;
+        if (CHARACTER_CAROUSEL[target] + 1 != session->previous_pick[side]) {
+            break;
+        }
+    }
+    unsigned start = selection_cursor(session->characters[player]);
+    unsigned distance = (start + KI_CHARACTER_COUNT - target) % KI_CHARACTER_COUNT;
+    session->spin[player] = (KiSelectionSpin){
+        .start = start, .steps = 2 * KI_CHARACTER_COUNT + distance, .duration = duration[distance]};
+    session->selection_repeat[player] = 0;
+}
+
+/* Integrate the arcade's 24a48 cosine speed curve over two turns plus
+ * the remaining portraits, so the eleven-slot carousel lands exactly. */
+static void step_spin(KiSession *session, unsigned player) {
+    KiSelectionSpin *spin = &session->spin[player];
+    float t = (float)++spin->elapsed / spin->duration;
+    const float turn = 6.2831853f;
+    float progress = t - (2.0f / 3.0f) * sinf(turn * t) / turn;
+    int pixels = (int)(progress * spin->steps * 46 + 0.5f);
+    unsigned steps = (pixels + 23) / 46;
+    spin->offset = (int)steps * 46 - pixels;
+    unsigned cursor =
+        (spin->start + KI_CHARACTER_COUNT - steps % KI_CHARACTER_COUNT) % KI_CHARACTER_COUNT;
+    session->characters[player] = CHARACTER_CAROUSEL[cursor];
+    if (spin->elapsed == spin->duration) {
+        spin->duration = 0;
+        session->confirmed[player] = 1;
+    }
+}
+
 static void step_selection(KiSession *session, const unsigned held[2], const unsigned pressed[2],
                            unsigned starts, bool confirm) {
     for (unsigned player = 0; player < (session->mode == KI_SESSION_VERSUS ? 2u : 1u); ++player) {
@@ -458,6 +503,14 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
         session->selection_held[player] = held[player];
         if (session->confirmed[player]) {
             session->selection_repeat[player] = 0;
+            continue;
+        }
+        bool start = (starts & (1u << player)) != 0;
+        if (!session->spin[player].duration && start && (held[player] & INPUT_UP)) {
+            start_spin(session, player);
+        }
+        if (session->spin[player].duration) {
+            step_spin(session, player);
             continue;
         }
         unsigned horizontal = held[player] & INPUT_HORIZONTAL;
@@ -486,8 +539,7 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
             session->palettes[player] = ki_session_palette_next(session->palettes[player],
                                                                 session->palettes[1 - player], -1);
         }
-        if (confirm || (pressed[player] & INPUT_ATTACKS) ||
-            (session->mode == KI_SESSION_VERSUS && (starts & (1u << player)))) {
+        if (confirm || start || (pressed[player] & INPUT_ATTACKS)) {
             session->confirmed[player] = 1;
         }
     }
@@ -495,6 +547,9 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
         session->confirmed[1] = 1;
     }
     if (session->confirmed[0] && session->confirmed[1]) {
+        for (unsigned p = 0; p < (session->mode == KI_SESSION_VERSUS ? 2u : 1u); ++p) {
+            session->previous_pick[ki_session_fight_side(session, p)] = session->characters[p] + 1;
+        }
         if (!session->continuing) {
             session->score[0] = session->score[1] = 0;
         }
@@ -1047,7 +1102,7 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
         return true;
     }
     if (session->mode == KI_SESSION_ARCADE) {
-        if (session->phase == KI_SESSION_SELECT || session->phase == KI_SESSION_LADDER) {
+        if (session->phase == KI_SESSION_LADDER) {
             *confirm |= starts != 0;
         }
     } else if (session->phase != KI_SESSION_SELECT &&
@@ -1244,6 +1299,7 @@ static bool session_step(KiSession *session, const KiGame *game, const unsigned 
             cabinet_held[p] = held[p ^ 1];
             cabinet_pressed[p] = pressed[p ^ 1];
         }
+        starts = ((starts & 1) << 1) | ((starts & 2) >> 1);
         held = cabinet_held;
         pressed = cabinet_pressed;
     }

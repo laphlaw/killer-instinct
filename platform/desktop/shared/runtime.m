@@ -1035,7 +1035,7 @@ void ki_desktop_request_session_start(unsigned player) {
 static void updatePickerArt(void) {
     ki_selection_feedback(&pickerArt, ki_desktop.pickerSession.palettes,
                           ki_desktop.pickerSession.confirmed);
-    ki_selection_step(&pickerArt, ki_desktop.pickerSession.characters);
+    ki_selection_step(&pickerArt, &ki_desktop.pickerSession);
 }
 
 void ki_desktop_begin_local_picker(LocalPicker picker) {
@@ -1043,6 +1043,7 @@ void ki_desktop_begin_local_picker(LocalPicker picker) {
                                                           : ki_desktop.options.selectedCharacters;
     ki_session_init(&ki_desktop.pickerSession, fighters[0], fighters[1]);
     ki_desktop.pickerSession.mode = KI_SESSION_VERSUS;
+    ki_desktop.pickerSession.rng = ki_desktop_random_seed() ?: ki_desktop.pickerSession.rng;
     if (ki_desktop.options.sessionEnabled) {
         memcpy(ki_desktop.pickerSession.palettes, ki_desktop.session.palettes,
                sizeof ki_desktop.session.palettes);
@@ -1115,7 +1116,10 @@ void ki_desktop_step_local_picker(void) {
     unsigned side = ki_desktop.pickerSession.confirmed[0] ? 1 : 0;
     unsigned pickerHeld[2] = {0}, pickerEdges[2] = {0}, unused[2];
     pickerHeld[side] = ki_desktop.held[0];
-    pickerEdges[side] = ki_desktop.edges[0] | (ki_desktop.startRequested ? 16u : 0u);
+    pickerEdges[side] = ki_desktop.edges[0];
+    if (ki_desktop.startRequested) {
+        ki_session_cabinet_input(&ki_desktop.pickerSession, 0, 1u << side);
+    }
     /* Staying in this screen must not enter the regular session's attract loop. */
     ki_session_activity(&ki_desktop.pickerSession);
     ki_session_step(&ki_desktop.pickerSession, &ki_desktop.game, pickerHeld, pickerEdges, false,
@@ -1168,7 +1172,7 @@ void ki_desktop_select_arcade(bool quitting) {
     ki_desktop.options.selectedCharacters[1] = ki_desktop.session.characters[1];
     ki_selection_feedback(&ki_desktop.selection, ki_desktop.session.palettes,
                           ki_desktop.session.confirmed);
-    ki_selection_step(&ki_desktop.selection, ki_desktop.session.characters);
+    ki_selection_step(&ki_desktop.selection, &ki_desktop.session);
     ki_desktop.paused = false;
     ki_desktop_clear_input();
     ki_desktop_reset();
@@ -1388,6 +1392,10 @@ static bool sessionAdvance(unsigned effective[2]) {
     if (ki_desktop_title_active()) {
         sessionPressed[0] = sessionPressed[1] = 0;
     }
+    if (ki_desktop.startRequested && ki_desktop.session.phase == KI_SESSION_SELECT) {
+        ki_session_cabinet_input(&ki_desktop.session, 0, 1);
+        ki_desktop.startRequested = false;
+    }
     return ki_session_step_arcade_clock(&ki_desktop.session, &ki_desktop.game, sessionHeld,
                                         sessionPressed, ki_desktop.startRequested,
                                         ki_desktop.backRequested, effective);
@@ -1473,7 +1481,7 @@ static void sessionRecordsAndSelection(const SessionStep *step) {
         if (ki_desktop.session.phase == KI_SESSION_LADDER) {
             ki_selection_ladder_step(&ki_desktop.selection, ki_desktop.session.characters);
         } else {
-            ki_selection_step(&ki_desktop.selection, ki_desktop.session.characters);
+            ki_selection_step(&ki_desktop.selection, &ki_desktop.session);
         }
     }
 }
@@ -2929,7 +2937,7 @@ static void startSession(void) {
         ki_desktop_ensure_session_media();
         ki_selection_feedback(&ki_desktop.selection, ki_desktop.session.palettes,
                               ki_desktop.session.confirmed);
-        ki_selection_step(&ki_desktop.selection, ki_desktop.session.characters);
+        ki_selection_step(&ki_desktop.selection, &ki_desktop.session);
     }
 }
 
