@@ -20,7 +20,7 @@ from docker_session import DockerSession
 FIELDS = (
     ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
     ("Hard disk", "Choose kinst.chd or kinst.raw", "*.chd *.raw"),
-    ("KI (2013) announcer", "", "*.wav *.flac *.aif *.aiff *.zip"),
+    ("Voice clips", "", "*.wav *.flac *.aif *.aiff *.zip"),
     (
         "Soundtrack",
         "Music files or ZIP archives",
@@ -107,11 +107,8 @@ def audio_help(parent):
         tk.Label(
             tip,
             text=(
-                "Choose a KI (2013) announcer folder, ZIP or individual clips. "
-                "KI Builder finds Ultra Combo and Combo Breaker automatically, "
-                "even in subfolders. A music-only album won't contain these calls.\n\n"
-                "To use them in-game, choose Options → Gameplay → Announcer → KI (2013). "
-                "Missing clips use the original arcade voice."
+                "Unlocks an N64 menu option to change the announcer for "
+                "Ultra Combo and Combo Breaker."
             ),
             bg=PANEL,
             fg=TEXT,
@@ -179,7 +176,7 @@ class Window:
             if i in (0, 2):
                 section = ttk.Frame(view)
                 section.grid(row=row - 1, column=0, columnspan=4, sticky="w", pady=(9, 4))
-                heading = "ARCADE FILES    /    v1.5d" if i == 0 else "OPTIONAL AUDIO"
+                heading = "ARCADE FILES    /    v1.5d" if i == 0 else "OPTIONAL KI 2013 ANNOUNCER"
                 ttk.Label(section, text=heading, style="Section.TLabel").pack(side="left")
                 if i == 2:
                     audio_help(section)
