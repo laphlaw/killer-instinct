@@ -12,7 +12,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
-from builder import Build, ROOT, TARGETS, docker_path, supports_soundtrack
+from builder import Build, ROOT, TARGETS, docker_path
 from builder_source import VERSION
 import docker_setup
 from docker_session import DockerSession
@@ -20,12 +20,8 @@ from docker_session import DockerSession
 FIELDS = (
     ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
     ("Hard disk", "Choose kinst.chd or kinst.raw", "*.chd *.raw"),
-    ("Voice clips", "", "*.wav *.flac *.aif *.aiff *.zip"),
-    (
-        "Soundtrack",
-        "Music files or ZIP archives",
-        "*.wav *.flac *.mp3 *.m4a *.ogg *.opus *.aac *.aif *.aiff *.wma *.zip",
-    ),
+    ("Ultra Combo", "", "*.wav *.flac *.aif *.aiff"),
+    ("Combo Breaker", "", "*.wav *.flac *.aif *.aiff"),
 )
 BG, PANEL, TEXT, MUTED, ACCENT = "#101722", "#1c2839", "#f3f6fb", "#afbed2", "#64e5c1"
 
@@ -108,10 +104,10 @@ def audio_help(parent):
             tip,
             text=(
                 "Unlocks an N64 menu option to change the announcer for "
-                "Ultra Combo and Combo Breaker.\n"
-                "Add a zip file containing two files.\n\nYou'll know you have the right "
-                "files if they're named ANN_ComboUltra_1.wav and ANN_ComboBreaker.wav\n\n"
-                "For now only those two audio tracks are supported due to rom size space"
+                "Ultra Combo and Combo Breaker.\n\n"
+                "You'll know you have the right "
+                "files if they're named ANN_ComboUltra_1.wav and ANN_ComboBreaker.wav.\n\n"
+                "For now, only these two clips are supported due to ROM space limits."
             ),
             bg=PANEL,
             fg=TEXT,
@@ -184,16 +180,11 @@ class Window:
                 if i == 2:
                     audio_help(section)
             ttk.Label(view, text=name).grid(row=row, column=0, sticky="w")
-            field = ttk.Frame(view)
-            field.grid(row=row, column=1, sticky="ew", padx=(10, 0))
-            if i == 2:
-                self.folder = ttk.Button(field, text="Folder…", command=self.pick_folder)
-                self.folder.pack(side="right")
-            label = ttk.Label(field, text=hint, style="Hint.TLabel", width=1 if i == 2 else 33)
-            label.pack(side="left", fill="x", expand=True, padx=(0, 5))
+            label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
+            label.grid(row=row, column=1, sticky="ew", padx=10)
             self.labels.append(label)
             for col, title, action in [
-                (2, ("Choose…", "Choose…", "ZIP / files…", "Add…")[i], self.pick),
+                (2, "Choose…", self.pick),
                 (3, "Clear", self.clear),
             ]:
                 button = ttk.Button(
@@ -204,7 +195,6 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
-        self.soundtrack_row = view.grid_slaves(row=7)
         details = ttk.Frame(view)
         details.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(12, 6))
         self.destination = ttk.Label(details, style="Hint.TLabel")
@@ -216,7 +206,7 @@ class Window:
             text="Close Docker when finished if KI Builder started it and it’s idle",
         )
         self.cleanup.pack(anchor="w", pady=(4, 0))
-        self.controls_to_lock = [*self.controls, self.folder, self.cleanup]
+        self.controls_to_lock = [*self.controls, self.cleanup]
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew")
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
@@ -271,27 +261,14 @@ class Window:
         self.session.start()
         self.events.put(("initialized", ""))
 
-    def pick_folder(self):
-        chosen = filedialog.askdirectory(
-            parent=self.root, title="KI (2013) announcer folder", mustexist=True
-        )
-        if chosen and Path(chosen) not in self.files[2]:
-            self.files[2].append(Path(chosen))
-            self.refresh()
-
     def pick(self, index):
         name, _, patterns = FIELDS[index]
-        picker = filedialog.askopenfilenames if index >= 2 else filedialog.askopenfilename
-        chosen = picker(
-            parent=self.root, title=name, filetypes=[(name, patterns), ("All files", "*")]
-        )
+        types = [(name, patterns)]
+        if index < 2:
+            types.append(("All files", "*"))
+        chosen = filedialog.askopenfilename(parent=self.root, title=name, filetypes=types)
         if chosen:
-            if index < 2:
-                self.files[index] = [Path(chosen)]
-            else:
-                self.files[index] = list(
-                    dict.fromkeys(self.files[index] + [Path(f) for f in chosen])
-                )
+            self.files[index] = [Path(chosen)]
             self.refresh()
 
     def clear(self, index):
@@ -299,16 +276,9 @@ class Window:
         self.refresh()
 
     def refresh(self):
-        for widget in self.soundtrack_row:
-            if supports_soundtrack(self.target.get()):
-                widget.grid()
-            else:
-                widget.grid_remove()
         for i, files in enumerate(self.files):
-            label = FIELDS[i][1]
-            if files:
-                label = files[0].name if len(files) == 1 else f"{len(files)} items selected"
-            side = 9 if i == 2 else 16
+            label = files[0].name if files else FIELDS[i][1]
+            side = 16
             self.labels[i].configure(
                 text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
                 foreground=TEXT if files else MUTED,
@@ -335,8 +305,10 @@ class Window:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder])
 
     def build(self):
+        # Both optional rows feed the same content-matched announcer pack.
+        selections = [*self.files[:2], self.files[2] + self.files[3]]
         job = Build(
-            self.target.get(), self.files, self.session.send, self.session, self.close_docker.get()
+            self.target.get(), selections, self.session.send, self.session, self.close_docker.get()
         )
         if job.output.exists() and not messagebox.askyesno(
             "Replace ROM?", f"Replace {job.output.name} after a successful build?"

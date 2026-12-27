@@ -102,9 +102,9 @@ double-click it if Python handles `.pyw` files. On Mac or Linux, run
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
-3. Optionally choose **Folder** or **ZIP / files** for the [KI (2013) announcer](#optional-audio).
-   KI Builder searches the full announcer collection, including subfolders,
-   for Ultra Combo and Combo Breaker. You can also select individual clips.
+3. For the optional [KI (2013) announcer](#optional-audio), click **Choose**
+   beside **Ultra Combo** or **Combo Breaker** to select each audio file.
+   You can use either clip, both, or neither.
 4. Click **Build**. When the window says **Ready**, click **Open output
    folder** and follow the SD card instructions above for your cartridge.
 
