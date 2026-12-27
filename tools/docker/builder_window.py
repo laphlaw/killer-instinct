@@ -20,7 +20,7 @@ from docker_session import DockerSession
 FIELDS = (
     ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
     ("Hard disk", "Choose kinst.chd or kinst.raw", "*.chd *.raw"),
-    ("KI (2013) announcer", "Ultra, Combo Breaker or both", "*.wav *.flac *.aif *.aiff *.zip"),
+    ("KI (2013) announcer", "", "*.wav *.flac *.aif *.aiff *.zip"),
     (
         "Soundtrack",
         "Music files or ZIP archives",
@@ -107,8 +107,9 @@ def audio_help(parent):
         tk.Label(
             tip,
             text=(
-                "Add the KI (2013) Ultra Combo or Combo Breaker clip, or both. "
-                "You can select individual files or a ZIP.\n\n"
+                "Choose a KI (2013) announcer folder, ZIP or individual clips. "
+                "KI Builder finds Ultra Combo and Combo Breaker automatically, "
+                "even in subfolders. A music-only album won't contain these calls.\n\n"
                 "To use them in-game, choose Options → Gameplay → Announcer → KI (2013). "
                 "Missing clips use the original arcade voice."
             ),
@@ -183,17 +184,22 @@ class Window:
                 if i == 2:
                     audio_help(section)
             ttk.Label(view, text=name).grid(row=row, column=0, sticky="w")
-            label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
-            label.grid(row=row, column=1, sticky="ew", padx=10)
+            field = ttk.Frame(view)
+            field.grid(row=row, column=1, sticky="ew", padx=(10, 0))
+            if i == 2:
+                self.folder = ttk.Button(field, text="Folder…", command=self.pick_folder)
+                self.folder.pack(side="right")
+            label = ttk.Label(field, text=hint, style="Hint.TLabel", width=1 if i == 2 else 33)
+            label.pack(side="left", fill="x", expand=True, padx=(0, 5))
             self.labels.append(label)
             for col, title, action in [
-                (2, "Choose…" if i < 2 else "Add…", self.pick),
+                (2, ("Choose…", "Choose…", "ZIP / files…", "Add…")[i], self.pick),
                 (3, "Clear", self.clear),
             ]:
                 button = ttk.Button(
                     view,
                     text=title,
-                    width=8 if col == 2 else 5,
+                    width=10 if col == 2 else 5,
                     command=lambda i=i, action=action: action(i),
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
@@ -210,7 +216,7 @@ class Window:
             text="Close Docker when finished if KI Builder started it and it’s idle",
         )
         self.cleanup.pack(anchor="w", pady=(4, 0))
-        self.controls_to_lock = [*self.controls, self.cleanup]
+        self.controls_to_lock = [*self.controls, self.folder, self.cleanup]
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew")
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
@@ -265,6 +271,14 @@ class Window:
         self.session.start()
         self.events.put(("initialized", ""))
 
+    def pick_folder(self):
+        chosen = filedialog.askdirectory(
+            parent=self.root, title="KI (2013) announcer folder", mustexist=True
+        )
+        if chosen and Path(chosen) not in self.files[2]:
+            self.files[2].append(Path(chosen))
+            self.refresh()
+
     def pick(self, index):
         name, _, patterns = FIELDS[index]
         picker = filedialog.askopenfilenames if index >= 2 else filedialog.askopenfilename
@@ -293,9 +307,10 @@ class Window:
         for i, files in enumerate(self.files):
             label = FIELDS[i][1]
             if files:
-                label = files[0].name if len(files) == 1 else f"{len(files)} files selected"
+                label = files[0].name if len(files) == 1 else f"{len(files)} items selected"
+            side = 9 if i == 2 else 16
             self.labels[i].configure(
-                text=label if len(label) <= 34 else label[:16] + "…" + label[-16:],
+                text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
                 foreground=TEXT if files else MUTED,
             )
             self.controls[i * 2 + 1].configure(state="normal" if files else "disabled")

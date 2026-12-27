@@ -26,11 +26,40 @@ def supports_soundtrack(target):
     return TARGETS[target][0] not in ("summercart", "everdrive")
 
 
+def announcer_files(paths, staging):
+    """Only expose supported recordings and ZIPs from a selected folder to Docker."""
+    for path in paths:
+        if not path.is_dir():
+            yield path
+            continue
+        for root, dirs, files in os.walk(path):
+            parent = Path(root)
+            dirs[:] = [
+                name
+                for name in dirs
+                if not name.startswith(".") and (parent / name).resolve() != staging
+            ]
+            for name in files:
+                item = parent / name
+                if name.startswith(".") or item.suffix.lower() not in {
+                    ".wav",
+                    ".flac",
+                    ".aif",
+                    ".aiff",
+                    ".zip",
+                }:
+                    continue
+                if not item.is_symlink() and item.is_file():
+                    yield item
+
+
 def prepare(folder, selections):
     """Keep user data outside the Docker build context and the tracked source tree."""
     for name in set(INPUTS[: len(selections)]):
         (folder / name).mkdir(parents=True)
     for index, files in enumerate(selections):
+        if index == 2:
+            files = announcer_files(files, folder.resolve())
         for number, path in enumerate(files):
             if not path.is_file():
                 raise FileNotFoundError(f"Cannot find {path}")

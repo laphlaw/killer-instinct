@@ -262,6 +262,26 @@ class BuilderTest(unittest.TestCase):
     def job(self, target):
         return builder.Build(target, self.files, lambda *event: self.events.append(event))
 
+    def test_announcer_folder(self):
+        folder = self.root / "Announcer"
+        nested = folder / "subfolder"
+        nested.mkdir(parents=True)
+        for path in (
+            folder / "clip.wav",
+            nested / "clip.wav",
+            nested / "pack.ZIP",
+            nested / "notes.txt",
+            nested / "album.mp3",
+        ):
+            path.write_text(path.name)
+        self.files[2] = [folder]
+        stage = self.root / "staged"
+        builder.prepare(stage, self.files[:3])
+        self.assertCountEqual(
+            [p.name for p in (stage / "sources/ki2013").rglob("*") if p.is_file()],
+            ["clip.wav", "clip.wav", "pack.ZIP"],
+        )
+
     def test_both_targets_and_audio(self):
         for target in builder.TARGETS:
             with self.subTest(target=target):
