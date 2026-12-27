@@ -5,14 +5,6 @@ Linux, Windows and the Nintendo 64. The game logic is recovered from the
 arcade program and runs as portable C. Each platform adds its own drawing,
 audio and input.
 
-<p>
-  <img src="docs/images/character-select.png" width="320" alt="Character select">
-  <img src="docs/images/fight-castle.png" width="320" alt="Jago and Glacius on the Castle stage">
-  <img src="docs/images/fight-canyon.png" width="320" alt="Thunder and Riptor on the Canyon stage">
-</p>
-
-Screenshots from the macOS build.
-
 ## Quick start
 
 ### Build an N64 ROM with Docker
