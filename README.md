@@ -1,9 +1,6 @@
 # Killer Instinct port
 
-A native port of the arcade game Killer Instinct (version 1.5d) to macOS,
-Linux, Windows and the Nintendo 64. The game logic is recovered from the
-arcade program and runs as portable C. Each platform adds its own drawing,
-audio and input.
+A native port of the arcade game Killer Instinct for macOS, Linux, Windows and... yes, the Nintendo Ultra 64.
 
 ## Quick start
 
