@@ -15,8 +15,18 @@ choose a release that includes the builder for your computer.
 | Mac | `KI-Builder-macOS.zip` | Extract the ZIP and open `KI-Builder.app`. |
 | Linux x86-64, including Steam Deck in Desktop Mode | `KI-Builder.AppImage` | Allow execution in the file's permissions and double-click it. |
 
-If the app prompts you for dependencies, click **Open installation guide**.
-Install and start Docker, then reopen the builder.
+If Docker is missing, choose **Download & Install**. KI Builder verifies the
+download and opens the official Docker Desktop installer. Complete any setup
+prompts and leave KI Builder open so it can detect Docker. On SteamOS and
+other systems without a supported installer, choose **Open installation guide**
+and set up Docker with Compose separately.
+
+KI Builder tries to start Docker in the background when you open the app.
+It leaves login and boot settings alone. On Linux it can start Docker Desktop
+or a rootless user service. Start a system-wide Docker service yourself.
+After a build or when you quit, KI Builder only tries to close a session it
+started if it detects no running containers or other Docker commands.
+Uncheck **Close Docker when finished** to keep it running.
 
 [Choose your cartridge and files](#rom-builder-window). The app includes Python
 and downloads the matching source from GitHub on the first build. It checks

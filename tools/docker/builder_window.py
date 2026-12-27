@@ -1,17 +1,20 @@
 """File picker and live Docker build log for the N64 cartridge targets."""
 
+from http.client import HTTPException
 import os
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
 import sys
-from threading import Thread
+from threading import Thread, Event
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
 from builder import Build, ROOT, TARGETS, docker_path
 from builder_source import VERSION
+import docker_setup
+from docker_session import DockerSession
 
 FIELDS = (
     ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
@@ -32,6 +35,8 @@ def apply_theme(root):
     style.theme_use("clam")
     style.configure(".", font=("TkDefaultFont", 11), background=BG, foreground=TEXT)
     style.configure("TLabel", background=BG)
+    style.configure("TCheckbutton", foreground=MUTED)
+    style.map("TCheckbutton", background=[("active", BG)], foreground=[("active", TEXT)])
     style.configure("Hint.TLabel", foreground=MUTED)
     style.configure("Section.TLabel", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
     style.configure("TButton", background=PANEL, borderwidth=0, padding=(10, 6))
@@ -84,10 +89,13 @@ def apply_theme(root):
 
 
 class Window:
-    def __init__(self, root):
+    def __init__(self, root, start_docker=True):
         self.root = root
         self.events = Queue()
         self.job = None
+        self.starting = start_docker
+        self.closing = False
+        self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
         self.files = [[], [], [], []]
         self.controls = []
         self.labels = []
@@ -139,8 +147,18 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
-        self.destination = ttk.Label(view, style="Hint.TLabel")
-        self.destination.grid(row=8, column=0, columnspan=4, sticky="w", pady=(13, 6))
+        details = ttk.Frame(view)
+        details.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(12, 6))
+        self.destination = ttk.Label(details, style="Hint.TLabel")
+        self.destination.pack(anchor="w")
+        self.close_docker = tk.BooleanVar(value=True)
+        self.cleanup = ttk.Checkbutton(
+            details,
+            variable=self.close_docker,
+            text="Close Docker when finished if KI Builder started it and it’s idle",
+        )
+        self.cleanup.pack(anchor="w", pady=(4, 0))
+        self.controls_to_lock = [*self.controls, self.cleanup]
         actions = ttk.Frame(view)
         actions.grid(row=9, column=0, columnspan=4, sticky="ew")
         self.start = ttk.Button(
@@ -186,6 +204,12 @@ class Window:
                     break
         self.refresh()
         root.after(100, self.poll)
+        if start_docker:
+            Thread(target=self.start_session, daemon=True).start()
+
+    def start_session(self):
+        self.session.start()
+        self.events.put(("initialized", ""))
 
     def pick(self, index):
         name, _, patterns = FIELDS[index]
@@ -218,13 +242,15 @@ class Window:
             self.controls[i * 2 + 1].configure(state="normal" if files else "disabled")
         self.destination.configure(text="Output    /    output/" + TARGETS[self.target.get()][1])
         self.open.configure(state="normal" if (ROOT / "output").is_dir() else "disabled")
-        ready = all(self.files[:2])
+        ready = all(self.files[:2]) and not self.starting
         self.start.configure(state="normal" if ready else "disabled")
         message = (
             "Ready to build. The first build can take several minutes."
             if ready
             else "Choose both arcade files to continue."
         )
+        if self.starting:
+            message = "Checking Docker in the background…"
         self.status.configure(text=message, foreground=TEXT)
         self.summary.configure(text="")
 
@@ -236,7 +262,9 @@ class Window:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder])
 
     def build(self):
-        job = Build(self.target.get(), self.files, lambda *event: self.events.put(event))
+        job = Build(
+            self.target.get(), self.files, self.session.send, self.session, self.close_docker.get()
+        )
         if job.output.exists() and not messagebox.askyesno(
             "Replace ROM?", f"Replace {job.output.name} after a successful build?"
         ):
@@ -247,7 +275,7 @@ class Window:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
-        for widget in self.controls + [self.start, self.target]:
+        for widget in self.controls_to_lock + [self.start, self.target]:
             widget.configure(state="disabled")
         self.stop.configure(state="normal")
         self.progress.configure(mode="indeterminate")
@@ -266,8 +294,17 @@ class Window:
                 "Cancel the build? The window will stay open until cleanup finishes.",
             ):
                 self.cancel()
-        else:
-            self.root.destroy()
+        elif not self.closing:
+            self.closing = True
+            self.root.withdraw()
+            if self.close_docker.get():
+                Thread(target=self.finish_session, daemon=True).start()
+            else:
+                self.root.destroy()
+
+    def finish_session(self):
+        self.session.finish()
+        self.events.put(("closed", ""))
 
     def poll(self):
         lines = []
@@ -276,7 +313,13 @@ class Window:
                 kind, value = self.events.get_nowait()
             except Empty:
                 break
-            if kind == "log":
+            if kind == "closed":
+                self.root.destroy()
+                return
+            if kind == "initialized":
+                self.starting = False
+                self.refresh()
+            elif kind == "log":
                 lines.append(value)
             elif kind == "status":
                 self.status.configure(text=value, foreground=TEXT)
@@ -289,7 +332,7 @@ class Window:
                 self.progress.configure(mode="determinate", value=100 if kind == "ready" else 0)
                 self.stop.configure(state="disabled")
                 self.target.configure(state="readonly")
-                for control in self.controls:
+                for control in self.controls_to_lock:
                     control.configure(state="normal")
                 self.refresh()
                 self.summary.configure(text="\n".join(self.audio.values()))
@@ -308,14 +351,82 @@ class Window:
 
 
 def install_prompt(root):
-    url = "https://docs.docker.com/get-started/get-docker/"
+    package = docker_setup.installer()
+    cancel = Event()
+    events = Queue()
+
+    def fetch():
+        try:
+            path = docker_setup.download(
+                package,
+                ROOT / "build/installers",
+                cancel,
+                lambda size: events.put(("progress", size)),
+            )
+            if path and not cancel.is_set():
+                events.put(("downloaded", path))
+        except (HTTPException, OSError, ValueError, RuntimeError) as exc:
+            events.put(("error", str(exc)))
+
+    def check():
+        if docker_path():
+            root.unbind("<Escape>")
+            panel.destroy()
+            root.resizable(True, True)
+            root.geometry("")
+            Window(root)
+            root.tk.call("tk::PlaceWindow", root, "center")
+        else:
+            root.after(2000, check)
+
+    def poll():
+        while not events.empty():
+            kind, value = events.get_nowait()
+            if kind == "progress":
+                description.configure(text=f"Downloading Docker Desktop… {value} MiB")
+                continue
+            if kind == "downloaded":
+                try:
+                    docker_setup.launch_installer(value)
+                except OSError as exc:
+                    value = str(exc)
+                else:
+                    instructions = (
+                        "Drag Docker into Applications."
+                        if sys.platform == "darwin"
+                        else "Complete the Docker Desktop installation."
+                    )
+                    description.configure(
+                        text=instructions
+                        + " Approve any setup prompts. KI Builder will continue automatically."
+                    )
+                    guide.configure(text="Waiting for installation…")
+                    check()
+                    return
+            description.configure(
+                text="Installation could not start. Try again or open the setup guide."
+            )
+            guide.configure(state="normal", text="Retry")
+            messagebox.showerror("Docker Desktop", str(value), parent=root)
+            return
+        root.after(150, poll)
 
     def install():
-        if webbrowser.open(url):
-            root.destroy()
-        else:
-            messagebox.showerror("Open the setup guide", url, parent=root)
+        if not package:
+            webbrowser.open(docker_setup.GUIDE)
+            guide.configure(state="disabled")
+            check()
+            return
+        guide.configure(state="disabled", text="Downloading…")
+        description.configure(text="Getting the official Docker Desktop installer…")
+        Thread(target=fetch, daemon=True).start()
+        root.after(150, poll)
 
+    def quit_setup():
+        cancel.set()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", quit_setup)
     root.title("KI Builder")
     root.resizable(False, False)
     apply_theme(root)
@@ -338,20 +449,32 @@ def install_prompt(root):
         font=("TkDefaultFont", 20, "bold"),
         justify="left",
     ).pack(anchor="w", pady=(20, 10))
-    ttk.Label(
+    description = ttk.Label(
         panel,
         style="Hint.TLabel",
         wraplength=355,
-        text="Follow the installation guide in your browser. Once the software is running, reopen KI Builder.",
-    ).pack(anchor="w", pady=(0, 24))
+        text=(
+            "Download and open the official Docker Desktop installer. KI Builder won’t enable startup at login."
+            if package
+            else "Automatic installation isn’t available on this system. Set up Docker and Compose, then return here."
+        ),
+    )
+    description.pack(anchor="w", pady=(0, 24))
     guide = ttk.Button(
-        panel, text="Open installation guide", style="Build.TButton", command=install
+        panel,
+        text="Download & Install" if package else "Open installation guide",
+        style="Build.TButton",
+        command=install,
     )
     guide.pack(side="right")
-    ttk.Button(panel, text="Quit", command=root.destroy, padding=(16, 10)).pack(side="left")
+    ttk.Button(panel, text="Quit", command=quit_setup, padding=(16, 10)).pack(side="left")
+    if package:
+        ttk.Button(
+            panel, text="Setup guide", command=lambda: webbrowser.open(docker_setup.GUIDE)
+        ).pack(side="left", padx=6)
     guide.bind("<Return>", lambda _: guide.invoke())
     guide.focus_set()
-    root.bind("<Escape>", lambda _: root.destroy())
+    root.bind("<Escape>", lambda _: quit_setup())
     root.tk.call("tk::PlaceWindow", root, "center")
 
 
@@ -363,10 +486,9 @@ def main():
         root.mainloop()
         return
 
-    window = Window(root)
+    window = Window(root, start_docker=not check_package)
     if check_package:
         import tempfile
-        from threading import Event
         from builder_source import RELEASE, checkout
 
         root.update()

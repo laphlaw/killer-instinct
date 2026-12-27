@@ -1,5 +1,6 @@
 """Exercise the desktop build handoff without Docker or arcade data."""
 
+import hashlib
 import io
 from threading import Event
 import zipfile
@@ -12,6 +13,132 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/docker"))
 import builder  # noqa: E402
 import builder_source  # noqa: E402
+
+
+import docker_session  # noqa: E402
+import docker_setup  # noqa: E402
+
+
+class SetupTest(unittest.TestCase):
+    def test_platform_packages(self):
+        for system, distro, suffix in [
+            ("darwin", "", ".dmg"),
+            ("win32", "", ".exe"),
+            ("linux", "ubuntu", ".deb"),
+            ("linux", "fedora", ".rpm"),
+            ("linux", "steamos", None),
+        ]:
+            with (
+                mock.patch.object(sys, "platform", system),
+                mock.patch.object(docker_setup.platform, "machine", return_value="x86_64"),
+                mock.patch.object(
+                    docker_setup.platform,
+                    "freedesktop_os_release",
+                    return_value={"ID": distro},
+                    create=True,
+                ),
+            ):
+                package = docker_setup.installer()
+                if suffix:
+                    self.assertTrue(package[1].endswith(suffix))
+                else:
+                    self.assertIsNone(package)
+
+    def test_verified_installer_only(self):
+        digest = hashlib.sha256(b"installer").hexdigest()
+
+        def fetch(url, **kwargs):
+            if url.endswith("checksums.txt"):
+                return io.BytesIO(f"{digest} *Docker.dmg\n".encode())
+            return io.BytesIO(data)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(docker_setup, "urlopen", fetch),
+        ):
+            args = (("mac/main/arm64", "Docker.dmg"), Path(tmp), Event(), mock.Mock())
+            data = b"corrupt"
+            with self.assertRaisesRegex(RuntimeError, "verification failed"):
+                docker_setup.download(*args)
+            self.assertFalse(list(Path(tmp).iterdir()))
+            data = b"installer"
+            self.assertEqual(docker_setup.download(*args).read_bytes(), data)
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        self.session = docker_session.DockerSession("docker", mock.Mock())
+        self.session.env = {}
+        self.session.command = mock.Mock(side_effect=self.command)
+        self.running = False
+        self.busy = False
+        self.containers = ""
+        self.token = "first"
+        self.host = "unix:///var/run/docker.sock"
+        for patch in (
+            mock.patch.object(docker_session.time, "sleep"),
+            mock.patch.object(
+                docker_session,
+                "processes",
+                side_effect=lambda: ({self.token} if self.running else set(), self.busy),
+            ),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def command(self, *args, **kwargs):
+        if args[1] == "info":
+            return "engine" if self.running else None
+        if args[1] == "context":
+            return "desktop-linux" if args[2] == "show" else self.host
+        if args[1] == "ps":
+            return self.containers
+        if args[2] == "status":
+            return '{"Status":"stopped"}'
+        if args[2] == "show":
+            return {
+                "--property=InvocationID": self.token,
+                "--property=ActiveState": "inactive",
+                "--property=LoadState": "loaded",
+            }[args[4]]
+        if args[2] in ("start", "stop"):
+            self.running = args[2] == "start"
+            return ""
+        self.fail(args)
+
+    def test_start_and_close_only_on_demand(self):
+        for system in ("darwin", "win32", "linux"):
+            with mock.patch.object(sys, "platform", system):
+                self.session.unit = None
+                self.session.start()
+                self.assertTrue(self.running)
+                self.session.start()
+                self.session.finish()
+                self.assertFalse(self.running)
+        self.session.command.assert_any_call(
+            "systemctl", "--user", "start", "--no-block", "docker-desktop.service"
+        )
+        self.session.command.assert_any_call(
+            "systemctl", "--user", "stop", "docker-desktop.service"
+        )
+
+    def test_leave_active_or_uncertain_sessions_alone(self):
+        for case in ("existing", "client", "container", "unknown", "restarted"):
+            with self.subTest(case=case):
+                self.running = case == "existing"
+                self.busy = False
+                self.session.start()
+                self.busy = case == "client"
+                self.containers = {"container": "abc", "unknown": None}.get(case, "")
+                if case == "restarted":
+                    self.token = "second"
+                self.session.finish()
+                self.assertTrue(self.running)
+
+    def test_remote_context(self):
+        self.host = "ssh://remote"
+        self.session.start()
+        self.assertFalse(self.running)
 
 
 class DownloadTest(unittest.TestCase):

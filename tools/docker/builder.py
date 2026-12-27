@@ -4,13 +4,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import uuid
 import zipfile
 
 import builder_source
+from docker_session import DockerSession
+from docker_setup import FLAGS as PROCESS_FLAGS, docker_path
 
 ROOT = builder_source.ROOT
 TARGETS = {
@@ -18,20 +19,6 @@ TARGETS = {
     "Nintendo 64  /  EverDrive 64 v2.5": ("everdrive", "Killer-Instinct-ED-v2.5.z64"),
 }
 INPUTS = ("roms", "roms", "sources/ki2013", "sources/soundtrack")
-PROCESS_FLAGS = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
-
-
-def docker_path():
-    docker = shutil.which("docker")
-    if not docker and sys.platform == "darwin":
-        for folder in (
-            Path.home() / ".docker/bin",
-            Path("/usr/local/bin"),
-            Path("/Applications/Docker.app/Contents/Resources/bin"),
-        ):
-            if (folder / "docker").is_file():
-                return str(folder / "docker")
-    return docker
 
 
 def prepare(folder, selections):
@@ -52,24 +39,22 @@ def prepare(folder, selections):
 
 
 class Build:
-    def __init__(self, target, selections, send):
+    def __init__(self, target, selections, send, session=None, close_docker=True):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
         self.selections = selections
         self.send = send
         self.cancel = threading.Event()
         self.name = "ki-builder-" + uuid.uuid4().hex
-        self.docker = docker_path()
-        self.env = os.environ.copy()
-        if builder_source.FROZEN:
-            # Use system libraries for Docker and credential helpers.
-            self.env.pop("LD_LIBRARY_PATH", None)
-            if sys.platform == "darwin" and self.docker:
-                self.env["PATH"] = str(Path(self.docker).parent) + ":" + self.env.get("PATH", "")
+        self.session = session or DockerSession(docker_path(), send)
+        self.close_docker = close_docker
+        self.docker = self.session.docker
+        self.env = self.session.env
 
     def check(self):
         if not self.docker:
             raise RuntimeError("Install Docker with Compose, then restart the builder.")
+        self.session.start()
         for args, hint in [
             (["compose", "version"], "Docker Compose is missing. Install the Compose plugin."),
             (["info", "--format", "{{.OSType}}"], "Start Docker and try again."),
@@ -109,10 +94,11 @@ class Build:
                         if builder_source.FROZEN and not self.cancel.is_set():
                             self.output.parent.mkdir(exist_ok=True)
                             (source / "output" / self.output.name).replace(self.output)
-            if self.cancel.is_set():
-                self.send("cancelled", "Build cancelled.")
-            else:
-                self.send("ready", str(self.output))
+            result = (
+                ("cancelled", "Build cancelled.")
+                if self.cancel.is_set()
+                else ("ready", str(self.output))
+            )
         except (
             OSError,
             RuntimeError,
@@ -120,7 +106,11 @@ class Build:
             zipfile.BadZipFile,
             subprocess.SubprocessError,
         ) as exc:
-            self.send("error", str(exc))
+            result = ("error", str(exc))
+        finally:
+            if self.close_docker:
+                self.session.finish()
+        self.send(*result)
 
     def compose(self, source, folder):
         output = source / "output" / self.output.name
