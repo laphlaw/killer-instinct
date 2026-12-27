@@ -258,14 +258,26 @@ class Window:
             view, style="Section.TButton", command=self.toggle_features, cursor="hand2"
         )
         self.features.grid(row=5, column=0, columnspan=4, sticky="w", pady=(9, 4))
+        self.voice_enabled = {slot: tk.BooleanVar(value=False) for slot in VOICE_SLOTS}
+        voice_checks = []
         caption_width = 0
         for i, (name, hint, _) in enumerate(FIELDS):
             row = (3, 4, 6, 7)[i]
             caption = ttk.Frame(view)
             caption.grid(row=row, column=0, sticky="w")
-            ttk.Label(caption, text=f"Alt. {name} Announcer" if i >= 2 else name).pack(side="left")
-            if i >= 2:
-                audio_help(caption, announcer_help(VOICE_SLOTS[i - 2]), tip)
+            if i < 2:
+                ttk.Label(caption, text=name).pack(side="left")
+            else:
+                slot = VOICE_SLOTS[i - 2]
+                check = ttk.Checkbutton(
+                    caption,
+                    text=f"Include Alt. {name} Announcer",
+                    variable=self.voice_enabled[slot],
+                    command=lambda i=i: self.toggle_voice(i),
+                )
+                check.pack(side="left")
+                voice_checks.append(check)
+                audio_help(caption, announcer_help(slot), tip)
                 caption_width = max(
                     caption_width, sum(w.winfo_reqwidth() for w in caption.winfo_children()) + 6
                 )
@@ -284,6 +296,7 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
+        self.controls.extend(voice_checks)
         narration = ttk.Frame(view)
         narration.grid(row=8, column=0, columnspan=4, sticky="w", pady=(7, 0))
         self.year_checkbox = ttk.Checkbutton(
@@ -369,6 +382,14 @@ class Window:
         self.session.start()
         self.events.put(("initialized", ""))
 
+    def toggle_voice(self, index):
+        slot = VOICE_SLOTS[index - 2]
+        if self.voice_enabled[slot].get() and slot not in self.voices:
+            self.voice_enabled[slot].set(False)
+            self.pick(index)
+        else:
+            self.refresh()
+
     def pick(self, index):
         name, _, patterns = FIELDS[index]
         types = [(name, patterns)]
@@ -388,22 +409,26 @@ class Window:
                     if not confirm_custom(self.root, slot, path):
                         return
                 self.voices[slot] = (path, digest)
+                self.voice_enabled[slot].set(True)
             self.files[index] = [path]
             self.refresh()
 
     def clear(self, index):
         if index >= 2:
-            self.voices.pop(VOICE_SLOTS[index - 2], None)
+            slot = VOICE_SLOTS[index - 2]
+            self.voices.pop(slot, None)
+            self.voice_enabled[slot].set(False)
         self.files[index] = []
         self.refresh()
 
     def refresh(self):
         for i, files in enumerate(self.files):
             label = files[0].name if files else FIELDS[i][1]
+            included = i < 2 or self.voice_enabled[VOICE_SLOTS[i - 2]].get()
             side = 16
             self.labels[i].configure(
                 text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
-                foreground=TEXT if files else MUTED,
+                foreground=TEXT if files and included else MUTED,
             )
             self.controls[i * 2 + 1].configure(state="normal" if files else "disabled")
         self.open.configure(state="normal" if (ROOT / "output").is_dir() else "disabled")
@@ -439,7 +464,9 @@ class Window:
             self.files[:2],
             self.session.send,
             self.session,
-            voices=self.voices.copy(),
+            voices={
+                slot: clip for slot, clip in self.voices.items() if self.voice_enabled[slot].get()
+            },
             narration_2025=self.narration_2025.get(),
         )
         if job.output.exists() and not messagebox.askyesno(
