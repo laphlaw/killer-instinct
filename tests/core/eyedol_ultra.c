@@ -62,6 +62,41 @@ static void sound(void *context, const KiSoundEvent *event) {
     }
 }
 
+/* Jago vs Eyedol, v1.5d. The CPU's sinking death bypasses the normal landing
+ * script but queues the same 21-hit result and Ultra call on the same ticks. */
+static void defeat_eyedol(unsigned cpu_mask) {
+    KiGame game;
+    assert(ki_game_reset_players(&game, KI_CHARACTER_JAGO, KI_CHARACTER_EYEDOL, cpu_mask));
+    game.simulation.stage = KI1_STAGE_MOUNTAIN_TEMPLE;
+    game.simulation.fighters[0].x_q8 = 242 * 256;
+    game.simulation.fighters[1].x_q8 = 286 * 256;
+    game.simulation.separation_distance_q8 = 44 * 256;
+    ki_simulation_project(&game.simulation);
+    KiCombatRuntime *combat = &game.combat;
+    combat->vitals[1].second_bar = game.hud.players[1].second_bar = 1;
+    combat->vitals[1].life_q8 = game.hud.players[1].life_q8 = game.hud.players[1].display_q8 =
+        0x3800;
+
+    static const uint16_t pads[] = {
+        [0] = 10, [1] = 8, [2] = 73, [18] = 72, [40] = 10, [41] = 8, [42] = 137};
+    unsigned calls = 0;
+    for (unsigned tick = 0; tick < 600 && !combat->finishing.result_owner; ++tick) {
+        KiTickInput input = {.tick = tick};
+        if (tick < sizeof pads / sizeof *pads) {
+            input.held[0] = pads[tick];
+        }
+        assert(ki_game_step_sound(&game, bank, &input, NULL, NULL, NULL, sound, &calls));
+        assert(!combat->players[0].error && !combat->players[1].error && !game.effects.errors);
+        if (tick + 1 == 298) {
+            assert(combat->boss_death_ticks == (cpu_mask ? 2 : 0));
+            assert(combat->announcer.count[0] == 21 && combat->announcer.timer[0] == 159);
+            assert(!combat->commands[0].hits && combat->commands[0].best_combo == 21);
+        }
+        assert(calls == (tick + 1 >= 321));
+    }
+    assert(calls == 1 && combat->finishing.result_owner == 9);
+}
+
 static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage) {
     KiGame game;
     unsigned victim = 1 - seat;
@@ -154,6 +189,8 @@ int main(int argc, char **argv) {
     FILE *file = fopen(argv[1], "rb");
     assert(file && fread(bank, 1, sizeof bank, file) == sizeof bank && !fclose(file));
     check_command();
+    defeat_eyedol(0);
+    defeat_eyedol(2);
     for (unsigned seat = 0; seat < 2; ++seat) {
         for (unsigned rival = 0; rival < KI_CHARACTER_COUNT; ++rival) {
             play(seat, rival, 0, KI1_STAGE_CASTLE_INTERIOR);
