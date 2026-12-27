@@ -32,6 +32,12 @@ static const struct {
         {"Eyedol's Headbutt can miss", "a standing Fulgore.", "This fix extends its reach",
          "by one unit in this matchup."},
     },
+    {
+        "Demo Fight Sounds",
+        KI_BUG_FIX_DEMO_SOUNDS,
+        {"The arcade mutes the fighters", "during demo matches.", "Turn this on to hear voices",
+         "and hit sounds in demos."},
+    },
 };
 
 enum { KI_BUG_FIX_COUNT = sizeof ki_bug_fix_entries / sizeof *ki_bug_fix_entries };

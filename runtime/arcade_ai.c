@@ -8,11 +8,16 @@
 #include <inttypes.h>
 #include <string.h>
 
-/* The original silences attract fights. A diagnostic that runs two CPU players
- * in a scored bout keeps their sound. */
+/* The arcade's F5E2 gate at 03e28 silences attract fights. Scored two-CPU
+ * diagnostics keep their sound independently of the player's choice. */
 #ifndef KI_ARCADE_AI_MUTES_ATTRACT
 #define KI_ARCADE_AI_MUTES_ATTRACT 1
 #endif
+
+static bool mute_demo(const KiArcadeAi *s, const KiGame *g) {
+    return KI_ARCADE_AI_MUTES_ATTRACT && s->attract_profile &&
+           !(g->combat.bug_fixes & KI_BUG_FIX_DEMO_SOUNDS);
+}
 
 typedef struct {
     KiArcadeAi *experiment;
@@ -648,10 +653,10 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
-    if (KI_ARCADE_AI_MUTES_ATTRACT && s->attract_profile) {
+    if (mute_demo(s, g)) {
         sound = NULL;
         sound_context = NULL;
-    } /* Original f5e2 gate03e08. */
+    }
     s->called_slots = 0;
     if (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1]) {
         return stop(s, "nonneutral_session_input", 0, 0);
@@ -873,10 +878,10 @@ bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
-    if (KI_ARCADE_AI_MUTES_ATTRACT && s->attract_profile) {
+    if (mute_demo(s, g)) {
         sound = NULL;
         sound_context = NULL;
-    } /* Original f5e2 gate03e08. */
+    }
     if (s->attract_profile &&
         (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1])) {
         return stop(s, "nonneutral_attract_input", 0, 0);

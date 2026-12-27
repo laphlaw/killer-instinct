@@ -22,6 +22,8 @@ From the title menu, open **Options → Gameplay → Arcade Bug Fixes**.
 Each fix starts off. Press **A** to toggle a fix, or select **Details**
 to see what changes. Enable **Eyedol vs Fulgore** to let Eyedol's Headbutt
 (Back, Forward + Light Punch) connect with a standing Fulgore.
+Enable **Demo Fight Sounds** to hear fighter voices and impacts during
+the CPU matches in attract mode. The arcade game mutes these sounds.
 
 ## HUD position
 

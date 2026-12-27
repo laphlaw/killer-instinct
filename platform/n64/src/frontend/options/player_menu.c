@@ -1249,7 +1249,7 @@ void ki_n64_player_menu_draw_home(const KiN64PlayerMenu *m, KiSelection *selecti
         const bool details_row = fixes && i % 2;
         const unsigned y = controls ? 55 + i * 17
                            : reset  ? 102 + i * 19
-                           : fixes  ? 58 + (i / 2) * 36 + (i % 2) * 16
+                           : fixes  ? 54 + (i / 2) * 30 + (i % 2) * 14
                                     : 58 + i * option_spacing;
         const char *label;
         const char *value = NULL;
