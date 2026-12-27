@@ -1199,6 +1199,10 @@ int main(void) {
     }
     assert(session.phase == KI_SESSION_TITLE);
     /* Both source-selected boss lists, neutral clocks and skip ownership. */
+    for (unsigned scene = 32; scene < 38; ++scene) {
+        const KiEndingSceneInfo *clip = ki_ending_source_scene(scene);
+        assert(clip && clip->cadence == 4);
+    }
     for (unsigned kind = 0; kind < 2; ++kind) {
         clear();
         session.phase = KI_SESSION_RESULT;
