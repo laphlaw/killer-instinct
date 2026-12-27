@@ -4,6 +4,25 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ## Quick start
 
+### Build with the desktop app
+
+Install and start [Docker](https://docs.docker.com/get-started/get-docker/).
+From [GitHub Releases](https://github.com/laphlaw/killer-instinct/releases),
+choose a release that includes the builder for your computer.
+
+| Computer | Download | Open |
+| --- | --- | --- |
+| Windows x64 | `KI-Builder.exe` | Double-click the executable. |
+| Mac | `KI-Builder-macOS.zip` | Extract the ZIP and open `KI-Builder.app`. |
+| Linux x86-64, including Steam Deck in Desktop Mode | `KI-Builder.AppImage` | Allow execution in the file's permissions and double-click it. |
+
+[Choose your cartridge and files](#rom-builder-window). The app includes Python
+and downloads the matching source from GitHub on the first build. It checks
+the source against the files from the commit used to package the app and
+caches it for reuse. The app saves ROMs in `KI-Builder/output` in your home
+folder. You supply the arcade files and any optional recordings locally.
+If your system blocks unsigned apps, use the source instructions below.
+
 ### Build an N64 ROM with Docker
 
 Use the same steps on **Windows, Mac or Linux**. You need your own Killer
@@ -15,6 +34,8 @@ Instinct v1.5d arcade files and an Expansion Pak to play on a console.
    8 GB of memory and 20 GB of free disk space for the first build.
 2. [Download the source ZIP](https://github.com/laphlaw/killer-instinct/archive/refs/heads/main.zip)
    and extract it. Open the folder containing `compose.yaml`.
+   If you have Python 3 with Tk, you can use the [ROM builder window](#rom-builder-window)
+   instead of steps 3–5.
 3. Create a folder called `roms` there. Put **`kinst.zip`** (boot and sound
    ROMs) and **`kinst.chd`** (or `kinst.raw`) inside. Leave `kinst.zip` zipped.
    Optionally, put either or both KI (2013) announcer recordings in
@@ -57,6 +78,22 @@ fails, fix the reported problem and run the same command again.
 Prefer to build without Docker? See [Windows with WSL](N64-Windows.md)
 or [Mac](N64.md). For desktop builds, start with
 [your arcade files](BUILD.md#make-the-assets).
+
+### ROM builder window
+
+If you downloaded a standalone app, skip to step 1. For a source checkout,
+open [Build ROM.pyw](Build%20ROM.pyw) with Python 3. On Windows you can
+double-click it if Python handles `.pyw` files. On Mac or Linux, run
+`python3 "Build ROM.pyw"` in the extracted folder. The window uses Tk
+(`python3-tk` on Debian and Ubuntu). Docker still needs to be running.
+
+1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
+2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
+3. Optionally use **Add** to select [announcer or soundtrack files](#optional-audio).
+   You can select multiple recordings or ZIPs. Only files selected in the
+   window go into this build.
+4. Click **Build ROM**. When the window says **Ready**, click **Open output
+   folder** and follow the SD card instructions above for your cartridge.
 
 ### Optional audio
 

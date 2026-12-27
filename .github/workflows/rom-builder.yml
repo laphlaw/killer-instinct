@@ -1,0 +1,91 @@
+name: ROM builder
+
+on:
+  pull_request:
+    paths:
+      - 'Build ROM.pyw'
+      - 'tools/docker/**'
+      - 'tests/tools/test_docker_builder.py'
+      - 'compose.yaml'
+      - 'version.mk'
+      - '.github/workflows/rom-builder.yml'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: KI-Builder.exe
+          - os: macos-15
+            artifact: KI-Builder-macOS.zip
+          - os: ubuntu-22.04
+            artifact: KI-Builder.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install packaging tools
+        run: python -m pip install -r tools/docker/builder-requirements.txt
+      - name: Test input staging and source verification
+        run: python tests/tools/test_docker_builder.py
+      - name: Check Compose and install AppImage tools
+        if: runner.os == 'Linux'
+        run: |
+          docker compose config --quiet
+          KI_BUILDER_ROMS=./build/inputs/roms KI_BUILDER_SOURCES=./build/inputs/sources docker compose config
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools xvfb xauth
+      - name: Bundle the app
+        run: python tools/docker/package_builder.py
+      - name: Verify Windows launcher and download
+        if: runner.os == 'Windows'
+        run: |
+          $job = Start-Process -FilePath build/builder/dist/KI-Builder.exe -ArgumentList '--check-package' -PassThru -Wait
+          exit $job.ExitCode
+      - name: Verify macOS launcher and download
+        if: runner.os == 'macOS'
+        run: build/builder/dist/KI-Builder.app/Contents/MacOS/KI-Builder --check-package
+      - name: Verify Linux launcher and download
+        if: runner.os == 'Linux'
+        run: |
+          bash tools/docker/appimage.sh
+          xvfb-run -a build/builder/dist/KI-Builder.AppImage --appimage-extract-and-run --check-package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/builder/dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Prepare draft release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          sha256sum KI-Builder* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Killer Instinct $GITHUB_REF_NAME" --generate-notes KI-Builder* SHA256SUMS
