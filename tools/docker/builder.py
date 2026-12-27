@@ -17,7 +17,7 @@ from docker_setup import FLAGS as PROCESS_FLAGS, docker_path
 
 ROOT = builder_source.ROOT
 TARGETS = {
-    "Nintendo 64  /  SummerCart64": ("summercart", "Killer-Instinct.z64"),
+    "Nintendo 64  /  SummerCart64 v2.20.2": ("summercart", "Killer-Instinct.z64"),
     "Nintendo 64  /  EverDrive 64 v2.5": ("everdrive", "Killer-Instinct-ED-v2.5.z64"),
 }
 INPUTS = ("roms", "roms", "sources/ki2013", "sources/soundtrack")

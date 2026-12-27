@@ -207,7 +207,7 @@ class Window:
             row=0, column=1, columnspan=3, sticky="e"
         )
         ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=14)
-        self.target = ttk.Combobox(view, values=list(TARGETS), state="readonly", width=34)
+        self.target = ttk.Combobox(view, values=list(TARGETS), state="readonly", width=38)
         self.target.current(0)
         self.target.grid(row=1, column=1, columnspan=3, sticky="ew", padx=(10, 0))
         self.target.bind("<<ComboboxSelected>>", lambda _: self.refresh())
