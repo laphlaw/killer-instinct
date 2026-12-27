@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping. This page covers setup, which tests to run and what a pull
-request needs.
+request needs. See the [release guide](RELEASING.md) to publish a new version.
 
 ## Set up
 

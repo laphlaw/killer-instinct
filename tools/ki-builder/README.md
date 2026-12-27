@@ -18,29 +18,8 @@ The source version uses your checkout and writes ROMs to `output/`.
 
 ## Package for macOS
 
-Use a universal2 Python installation and the same virtual environment.
-Check out the pushed release tag in a clean working tree. The app downloads
-and verifies the source for that exact commit. Run these steps on a Mac.
-
-```sh
-(
-  set -e
-  python3 tests/tools/test_docker_builder.py
-  python3 tools/ki-builder/package_builder.py
-  cd build/builder/dist
-  verify=$(mktemp -d)
-  ditto -x -k KI-Builder-macOS.zip "$verify"
-  app="$verify/KI-Builder.app"
-  lipo "$app/Contents/MacOS/KI-Builder" -verify_arch arm64 x86_64
-  codesign --verify --deep --strict "$app"
-  "$app/Contents/MacOS/KI-Builder" --check-package
-  shasum -a 256 KI-Builder-macOS.zip > SHA256SUMS
-)
-```
-
-After all checks pass, create a GitHub release for the same tag and attach
-`KI-Builder-macOS.zip` and `SHA256SUMS` from `build/builder/dist/`.
-Pushing a tag no longer packages the app or creates a draft release.
+Follow the [release guide](../../RELEASING.md) to tag the game source,
+package and verify the Mac app locally, and publish the ZIP and checksum.
 
 ## Source guide
 
