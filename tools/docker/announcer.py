@@ -38,7 +38,7 @@ def check_length(slot, frames):
         raise ValueError(f"{SLOTS[slot]} contains no audio.")
     if frames > limit:
         raise ValueError(
-            f"{SLOTS[slot]} is too long. Choose a clip up to {limit / RATE:.6f} seconds."
+            f"{SLOTS[slot]} is too long. Choose a clip up to {limit / RATE:.2f} seconds."
         )
 
 
