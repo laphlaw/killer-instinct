@@ -72,9 +72,9 @@ static bool movie_picture_due(LoopClock *clock, const OpeningPicture *shown) {
         return false;
     }
     const OpeningPicture next = opening_picture(&frontend);
-    /* Start the cue alongside the first picture. Once it is
-     * playing, retain debt and service every due audio tick. */
-    const bool follow_versus_clock = next.versus && shown->versus;
+    /* Present each VS picture before advancing past it. Leave overdue
+     * ticks queued so the next pass still services their audio. */
+    const bool follow_versus_clock = frontend.extras_playing && next.versus && shown->versus;
     /* Present the first credits picture at the transition. After
      * that, process the due cues and PCM before drawing the latest
      * scroll position. Discarding tick debt starves the DAC. */
