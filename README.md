@@ -33,8 +33,27 @@ version number.
 - **N64FlashcartMenu v0.4.0 with [the boot fix from PR #526](https://github.com/n64brew/N64FlashcartMenu/pull/526)**
   launched the same ROM successfully from the SD card.
 
-If the menu opens but the game hangs, check whether your menu build includes
-the fix. Back up `sc64menu.n64` before replacing it.
+If your game already launches, keep your current menu. If it hangs with stock
+v0.4.0, you can build the patched menu alongside the ROM. This option is
+available in the [source version of KI Builder](#ki-builder-window). The
+v1.0.1 beta downloads above predate it.
+
+1. Save a copy of your original `sc64menu.n64` outside the output folder.
+   You can also use the `sc64menu.n64` asset from the
+   [official v0.4.0 release](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0).
+2. Choose **SummerCart64** in KI Builder. Expand **Optional Features**, check
+   **Include patched SummerCart64 menu (v0.4.0)** and select that original file.
+   Builder checks the file's SHA-256 and uses its menu assets. The first
+   build needs internet access to fetch the [patched source](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c)
+   and dependencies.
+3. Click **Build**. Wait for the confirmation naming both `Killer-Instinct.z64`
+   and `sc64menu.n64`. The checkbox starts off. Unchecked builds leave any
+   previous menu in the output folder untouched.
+4. Power off the console and back up the SD card's existing `sc64menu.n64`
+   to your computer. Copy both output files to the root of the card.
+   To undo the menu change, restore your backup.
+
+KI Builder never installs the menu on the SD card or changes cartridge firmware.
 
 ### KI Builder window
 
@@ -53,7 +72,7 @@ The source version builds the local checkout and saves ROMs in its `output/` fol
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
 2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
-3. Expand **Optional Features** to customize the audio. For the optional
+3. Expand **Optional Features** to [build the patched SummerCart64 menu](#tested-summercart64-compatibility) or customize the audio. For the optional
    [KI (2013) announcer](#optional-audio), check **Include Alt. Ultra Combo Announcer**
    or **Include Alt. Combo Breaker Announcer** to choose a clip. Uncheck it
    to skip the clip without clearing the selection.

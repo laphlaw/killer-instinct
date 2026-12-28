@@ -12,7 +12,7 @@ from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
 import announcer
-from builder import Build, ROOT, TARGETS, docker_path
+from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path, menu_filesystem
 from builder_source import VERSION
 import docker_setup
 from docker_session import DockerSession
@@ -284,7 +284,7 @@ class Window:
         view = ttk.Frame(root, padding=(24, 18))
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
-        view.rowconfigure(10, weight=1)
+        view.rowconfigure(11, weight=1)
         ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
@@ -359,9 +359,27 @@ class Window:
         # Keep the file columns aligned and the window width stable when folded.
         view.columnconfigure(0, minsize=caption_width)
         self.feature_widgets = [widget for row in (6, 7, 8) for widget in view.grid_slaves(row=row)]
+        self.stock_menu = None
+        self.include_menu = tk.BooleanVar(value=False)
+        self.menu_row = ttk.Frame(view)
+        self.menu_row.grid(row=9, column=0, columnspan=4, sticky="w", pady=(7, 0))
+        menu_check = ttk.Checkbutton(
+            self.menu_row,
+            text="Include patched SummerCart64 menu (v0.4.0)",
+            variable=self.include_menu,
+            command=self.toggle_menu,
+        )
+        menu_check.pack(side="left")
+        self.controls.append(menu_check)
+        audio_help(
+            self.menu_row,
+            "Choose the original v0.4.0 sc64menu.n64. Builder creates an unofficial copy "
+            "with the launch fix in the output folder. Back up your SD card menu first.",
+            tip,
+        )
         self.set_features_visible(False)
         actions = ttk.Frame(view)
-        actions.grid(row=9, column=0, columnspan=4, pady=(12, 0))
+        actions.grid(row=10, column=0, columnspan=4, pady=(12, 0))
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
         self.start.grid(row=0, column=0, padx=(0, 8))
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
@@ -424,6 +442,41 @@ class Window:
             else:
                 widget.grid_remove()
 
+        self.refresh_menu()
+
+    def refresh_menu(self):
+        summer = TARGETS[self.target.get()][0] == "summercart"
+        if not summer:
+            self.include_menu.set(False)
+            self.stock_menu = None
+        if self.features_visible and summer:
+            self.menu_row.grid()
+        else:
+            self.menu_row.grid_remove()
+
+    def toggle_menu(self):
+        self.stock_menu = None
+        if not self.include_menu.get():
+            return
+        self.include_menu.set(False)
+        chosen = filedialog.askopenfilename(
+            parent=self.root,
+            title="Choose the original v0.4.0 sc64menu.n64",
+            filetypes=[("SummerCart64 menu", "*.n64"), ("All files", "*")],
+        )
+        if not chosen:
+            return
+        path = Path(chosen)
+        try:
+            if path.resolve() == (ROOT / "output" / MENU_NAME).resolve():
+                raise ValueError("Choose a copy outside the output folder to keep the original.")
+            menu_filesystem(path)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Invalid SummerCart64 menu", str(exc), parent=self.root)
+            return
+        self.stock_menu = path
+        self.include_menu.set(True)
+
     def start_session(self):
         self.session.start()
         self.events.put(("initialized", ""))
@@ -468,6 +521,7 @@ class Window:
         self.refresh()
 
     def refresh(self):
+        self.refresh_menu()
         for i, path in enumerate(self.files):
             label = path.name if path else FIELDS[i][1]
             included = i < 2 or self.voice_enabled[VOICE_SLOTS[i - 2]].get()
@@ -512,15 +566,17 @@ class Window:
                 slot: clip for slot, clip in self.voices.items() if self.voice_enabled[slot].get()
             },
             narration_2025=self.narration_2025.get(),
+            stock_menu=self.stock_menu,
         )
-        if job.output.exists() and not messagebox.askyesno(
-            "Replace ROM?", f"Replace {job.output.name} after a successful build?"
+        existing = [p.name for p in (job.output, job.menu_output) if p and p.exists()]
+        if existing and not messagebox.askyesno(
+            "Replace output?", f"Replace {' and '.join(existing)} after a successful build?"
         ):
             return
         self.job = job
         self.open.grid_remove()
         self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
-        self.build_details.grid(row=10, column=0, columnspan=4, sticky="nsew")
+        self.build_details.grid(row=11, column=0, columnspan=4, sticky="nsew")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
@@ -594,6 +650,7 @@ class Window:
                 self.status.configure(text=value, foreground=TEXT)
             else:
                 self.update_elapsed()
+                job = self.job
                 self.job = None
                 if kind == "ready":
                     self.progress.configure(value=100)
@@ -607,6 +664,8 @@ class Window:
                     self.open.grid(row=1, column=0, columnspan=2, pady=(8, 0))
                     self.open_output(Path(value))
                     value = f"Ready!  {Path(value).name}"
+                    if job.menu_output:
+                        value += f" and {MENU_NAME}"
                 self.status.configure(
                     text=value, foreground="#ff9b8e" if kind == "error" else ACCENT
                 )

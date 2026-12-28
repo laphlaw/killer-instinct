@@ -1,5 +1,6 @@
 """Run the cartridge build with only the files selected in the desktop window."""
 
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -20,6 +21,17 @@ TARGETS = {
     "Nintendo 64  /  SummerCart64 v2.20.2": ("summercart", "Killer-Instinct.z64"),
     "Nintendo 64  /  EverDrive 64 v2.5": ("everdrive", "Killer-Instinct-ED-v2.5.z64"),
 }
+MENU_NAME = "sc64menu.n64"
+STOCK_MENU_SHA256 = "0dd57d9ec20198d8ebdd39c2cf6ce99139027904434d1267cd098084dcc6e6f5"
+
+
+def menu_filesystem(path):
+    # These offsets are specific to the verified stock V0.4.0 release.
+    with path.open("rb") as stream:
+        stock = stream.read(3_309_568 + 1)
+    if hashlib.sha256(stock).hexdigest() != STOCK_MENU_SHA256:
+        raise ValueError("Choose the original sc64menu.n64 from N64FlashcartMenu v0.4.0.")
+    return stock[759_392 : 759_392 + 2_518_410]
 
 
 def prepare(folder, arcade_files):
@@ -41,10 +53,22 @@ def prepare(folder, arcade_files):
 
 class Build:
     def __init__(
-        self, target, arcade_files, send, session=None, *, voices=None, narration_2025=True
+        self,
+        target,
+        arcade_files,
+        send,
+        session=None,
+        *,
+        voices=None,
+        narration_2025=True,
+        stock_menu=None,
     ):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
+        if stock_menu is not None and self.service != "summercart":
+            raise ValueError("The patched menu is only available for SummerCart64.")
+        self.stock_menu = stock_menu
+        self.menu_output = self.output.with_name(MENU_NAME) if stock_menu is not None else None
         self.arcade_files = tuple(arcade_files)
         self.voices = dict(voices or {})
         if "year" in self.voices:
@@ -98,11 +122,15 @@ class Build:
                     folder = source / "build/inputs" if builder_source.FROZEN else work
                     prepare(folder, self.arcade_files)
                     announcer.stage(folder / "sources/selected-voices", self.voices)
+                    if self.menu_output and not self.cancel.is_set():
+                        self.build_menu(source, work)
                     if not self.cancel.is_set():
                         self.compose(source, folder)
                         if builder_source.FROZEN and not self.cancel.is_set():
                             self.output.parent.mkdir(exist_ok=True)
                             (source / "output" / self.output.name).replace(self.output)
+                        if self.menu_output and not self.cancel.is_set():
+                            (work / "patched" / MENU_NAME).replace(self.menu_output)
             result = (
                 ("cancelled", "Build cancelled.")
                 if self.cancel.is_set()
@@ -120,6 +148,30 @@ class Build:
             if self.owns_session:
                 self.session.finish()
         self.send(*result)
+
+    def build_menu(self, source, work):
+        self.send("status", "Building the patched SummerCart64 menu…")
+        context = work / "menu"
+        context.mkdir()
+        filesystem = menu_filesystem(self.stock_menu)
+        (context / "N64FlashcartMenu.dfs").write_bytes(filesystem)
+        command = [
+            self.docker,
+            "build",
+            "--progress=plain",
+            "-f",
+            str(source / "tools/docker/SummerCart.Dockerfile"),
+            "--output",
+            "type=local,dest=patched",
+            "menu",
+        ]
+        code = self.run_docker(command, work, self.env, lambda line: self.send("log", line))
+        if self.cancel.is_set():
+            return
+        menu = work / "patched" / MENU_NAME
+        data = menu.read_bytes() if not code and menu.is_file() else b""
+        if not data.startswith(b"\x80\x37\x12\x40") or filesystem not in data:
+            raise RuntimeError("SummerCart64 menu build failed. Check the log below for details.")
 
     def compose(self, source, folder):
         output = source / "output" / self.output.name
@@ -150,6 +202,23 @@ class Build:
         self.progress.advance(4, "Preparing the Docker build environment…")
         ready = False
         audio_error = None
+
+        def observe(line):
+            nonlocal ready, audio_error
+            self.send("log", line)
+            self.progress.observe(line)
+            if line.startswith(announcer.ERROR_PREFIX):
+                audio_error = line.removeprefix(announcer.ERROR_PREFIX).strip()
+            if line.strip() == f"Ready: output/{self.output.name}":
+                ready = True
+
+        code = self.run_docker(command, source, env, observe, container=self.name)
+        if not self.cancel.is_set() and (
+            code or not ready or not output.is_file() or not output.stat().st_size
+        ):
+            raise RuntimeError(audio_error or "Build failed. Check the log below for details.")
+
+    def run_docker(self, command, source, env, observe, *, container=None):
         with subprocess.Popen(
             command,
             cwd=source,
@@ -164,22 +233,18 @@ class Build:
         ) as proc:
 
             def read_log():
-                nonlocal ready, audio_error
                 for line in proc.stdout:
-                    self.send("log", line)
-                    self.progress.observe(line)
-                    if line.startswith(announcer.ERROR_PREFIX):
-                        audio_error = line.removeprefix(announcer.ERROR_PREFIX).strip()
-                    if line.strip() == f"Ready: output/{self.output.name}":
-                        ready = True
+                    observe(line)
 
             reader = threading.Thread(target=read_log)
             reader.start()
             while proc.poll() is None:
                 if self.cancel.wait(0.2):
                     proc.terminate()
+                    if not container:
+                        break
                     subprocess.run(
-                        [self.docker, "rm", "-f", self.name],
+                        [self.docker, "rm", "-f", container],
                         capture_output=True,
                         timeout=30,
                         env=self.env,
@@ -187,7 +252,4 @@ class Build:
                     )
                     break
             reader.join()
-        if not self.cancel.is_set() and (
-            proc.returncode or not ready or not output.is_file() or not output.stat().st_size
-        ):
-            raise RuntimeError(audio_error or "Build failed. Check the log below for details.")
+        return proc.returncode

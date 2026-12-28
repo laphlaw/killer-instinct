@@ -16,6 +16,13 @@ python3 tools/ki-builder/main.py
 
 The source version uses your checkout and writes ROMs to `output/`.
 
+For SummerCart64 only, **Optional Features → Include patched SummerCart64 menu
+(v0.4.0)** lets you select an original v0.4.0 `sc64menu.n64`. A separate
+Docker build compiles the [menu fix](https://github.com/n64brew/N64FlashcartMenu/pull/526)
+using the verified file's assets. Its build context contains only the menu
+filesystem. The patched `sc64menu.n64` appears beside the game after a successful
+build. See [installation and backup instructions](../../README.md#tested-summercart64-compatibility).
+
 ## Windows x64 beta
 
 [Download KI Builder for Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-windows-v1.0.1-beta.1/KI-Builder.exe)

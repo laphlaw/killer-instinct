@@ -503,6 +503,63 @@ class BuilderTest(unittest.TestCase):
                     voices={"year": (year, announcer.digest(year))},
                 )
 
+    def test_menu_requires_summercart_and_stock_file(self):
+        summer, everdrive = builder.TARGETS
+        with self.assertRaisesRegex(ValueError, "SummerCart64"):
+            self.job(everdrive, stock_menu=self.files[0])
+        job = self.job(summer, stock_menu=self.files[0])
+        with mock.patch.object(job, "check"), mock.patch.object(job, "run_docker") as docker:
+            job.run()
+        docker.assert_not_called()
+        self.assertEqual(self.events[-1][0], "error")
+        self.assertIn("v0.4.0", self.events[-1][1])
+        self.assertFalse(job.menu_output.exists())
+
+    def test_menu_isolated_and_published_only_after_rom_success(self):
+        summer = next(iter(builder.TARGETS))
+        stock = self.root / builder.MENU_NAME
+        stock.write_bytes(b"original")
+        menu = b"\x80\x37\x12\x40patched-assets"
+
+        def build(command, work, env, observe):
+            self.assertEqual(command[1], "build")
+            context = work / command[-1]
+            self.assertEqual([p.name for p in context.iterdir()], ["N64FlashcartMenu.dfs"])
+            self.assertEqual((context / "N64FlashcartMenu.dfs").read_bytes(), b"assets")
+            (work / "patched").mkdir()
+            (work / "patched" / builder.MENU_NAME).write_bytes(menu)
+            return 0
+
+        def compose(source, folder):
+            self.assertEqual(job.menu_output.read_bytes(), b"previous")
+            (source / "output").mkdir(exist_ok=True)
+            (source / "output" / job.output.name).write_bytes(b"rom")
+
+        for frozen, fail in product((False, True), repeat=2):
+            with self.subTest(frozen=frozen, fail=fail):
+                job = self.job(summer, stock_menu=stock)
+                job.output.parent.mkdir(exist_ok=True)
+                job.menu_output.write_bytes(b"previous")
+                with (
+                    mock.patch.object(job, "check"),
+                    mock.patch.object(builder_source, "FROZEN", frozen),
+                    mock.patch.object(builder_source, "RELEASE", {}, create=True),
+                    mock.patch.object(
+                        builder_source, "checkout", side_effect=lambda root, work, *_: work / "src"
+                    ),
+                    mock.patch.object(builder, "menu_filesystem", return_value=b"assets"),
+                    mock.patch.object(job, "run_docker", side_effect=build),
+                    mock.patch.object(
+                        job, "compose", side_effect=RuntimeError("failed") if fail else compose
+                    ),
+                ):
+                    job.run()
+                self.assertEqual(self.events[-1][0], "error" if fail else "ready")
+                self.assertEqual(job.menu_output.read_bytes(), b"previous" if fail else menu)
+                self.assertEqual(stock.read_bytes(), b"original")
+                if not fail:
+                    self.assertEqual(job.output.read_bytes(), b"rom")
+
     def test_both_targets_and_audio(self):
         clips = {}
         for slot in announcer.SLOTS:
@@ -515,6 +572,8 @@ class BuilderTest(unittest.TestCase):
                 self.events.clear()
                 voices = {slot: clips[slot] for slot in enabled}
                 job = self.job(target, narration_2025=narration == "2025", voices=voices)
+
+                self.assertIsNone(job.menu_output)
 
                 def compose(command, cwd, env, **kwargs):
                     flag = "KI_BUILDER_YEAR=" + narration
