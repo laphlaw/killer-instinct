@@ -156,7 +156,7 @@ def read_candidate(archive, member):
 def scan(folders, wanted, candidates):
     """Find the wanted recordings in folders and in any .zip there.
 
-    Collect small unmatched files for a second pass over short voice clips.
+    Collect small unmatched files for a second pass unless candidates is None.
     Returns {sha256: Source}.
     """
     sizes = set(wanted.values())
@@ -171,7 +171,7 @@ def scan(folders, wanted, candidates):
             if digest in wanted:
                 found.setdefault(digest, source)
                 return
-        if folder != COMMITTED_SOURCES and size <= MAX_VOICE_BYTES:
+        if candidates is not None and folder != COMMITTED_SOURCES and size <= MAX_VOICE_BYTES:
             candidates.append(source)
 
     for folder in folders:

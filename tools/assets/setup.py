@@ -191,8 +191,8 @@ class Source:
             return archive.read(self.member)
 
 
-def scan(rom_dir):
-    """Hash every file in rom_dir and in any .zip there.
+def scan(rom_dir, *, sizes=None):
+    """Hash files in rom_dir and ZIPs, optionally filtering by size. Always check CHD headers.
 
     Returns ({sha1: Source}, {lowercase name: [(Source, sha1)]}, [CHD files]).
     """
@@ -215,24 +215,28 @@ def scan(rom_dir):
                 for info in archive.infolist():
                     if info.is_dir() or info.file_size > 1 << 26:
                         continue
+                    if sizes is not None and info.file_size not in sizes:
+                        continue
                     data = archive.read(info)
                     name = Path(info.filename).name
                     source = Source(f"{label}:{info.filename}", path, info.filename)
                     add(source, name, hashlib.sha1(data).hexdigest())
             continue
         size = path.stat().st_size
+        if sizes is not None and size not in sizes:
+            continue
         if size in (DISK_BYTES, build_ki2_stage_pack.DISK_BYTES) or size <= 1 << 26:
             add(Source(label, path), path.name, sha1_file(path))
     return by_hash, by_name, chds
 
 
-def identify(rom_dir):
+def identify(rom_dir, *, inventory=None):
     """Match the folder against the files the game needs.
 
     Returns ({name: Source}, disk) where disk is ("raw", Source) or ("chd", path).
     Raises SetupError naming every problem.
     """
-    by_hash, by_name, chds = scan(rom_dir)
+    by_hash, by_name, chds = inventory or scan(rom_dir)
     found, problems = {}, []
     for name, expected in ROMS.items():
         if expected in by_hash:
@@ -279,13 +283,24 @@ def identify(rom_dir):
     return found, disk
 
 
-def identify_ki2(rom_dir):
+def contains_ki2(inventory):
+    """Recognize a KI2 set even when its ROMs and disk are in different folders."""
+    by_hash, _, chds = inventory
+    ki2 = build_ki2_stage_pack
+    return (
+        ki2.ROMS[ki2.BOOT_ROM] in by_hash
+        or ki2.DISK_SHA1 in by_hash
+        or any(data == ki2.DISK_SHA1 for _, data, _ in chds)
+    )
+
+
+def identify_ki2(rom_dir, *, inventory=None):
     """Match a kinst2 folder against the files the KI2 stage pack needs.
 
     Returns ({name: Source}, disk) like identify. Raises SetupError naming every problem.
     """
     ki2 = build_ki2_stage_pack
-    by_hash, by_name, chds = scan(rom_dir)
+    by_hash, by_name, chds = inventory or scan(rom_dir)
     found, problems = {}, []
     for name, expected in ki2.ROMS.items():
         if expected in by_hash:
@@ -561,14 +576,6 @@ def main():
     n64_only = args.target == "n64"
     if not args.rom_dir:
         parser.error("Set ASSET_DIR in ~/.config/ki-port/local.toml or pass --rom-dir DIR")
-    if (
-        root
-        and not n64_only
-        and not args.ki2_rom_dir
-        and (root / "ki2").is_dir()
-        and any(p.is_file() and not p.name.startswith(".") for p in (root / "ki2").rglob("*"))
-    ):
-        args.ki2_rom_dir = root / "ki2"
     pack_folders = []
     for name, default in build_packs.SOURCE_FOLDERS.items():
         if n64_only and name == "soundtrack":
@@ -589,11 +596,22 @@ def main():
         parser.error(f"--ki2-rom-dir must be a folder: {ki2_dir}")
     try:
         print(f"Checking {rom_dir}")
-        found, disk = identify(rom_dir)
+        inventory = scan(rom_dir)
+        found, disk = identify(rom_dir, inventory=inventory)
         print(f"  found all {len(found)} ROMs and the disk ({disk[0]})")
+        ki2_inventory = None
+        if root and not n64_only and not ki2_dir:
+            sources = inventory if root == rom_dir else scan(root)
+            if contains_ki2(sources):
+                ki2_dir = root
+                ki2_inventory = sources
+            elif (root / "ki2").is_dir() and any(
+                p.is_file() and not p.name.startswith(".") for p in (root / "ki2").rglob("*")
+            ):
+                ki2_dir = root / "ki2"
         if ki2_dir:
-            print(f"Checking {ki2_dir}")
-            ki2_found, ki2_disk = identify_ki2(ki2_dir)
+            print(f"Checking KI2 inputs in {ki2_dir}")
+            ki2_found, ki2_disk = identify_ki2(ki2_dir, inventory=ki2_inventory)
             print(f"  found all {len(ki2_found)} KI2 ROMs and the disk ({ki2_disk[0]})")
         problems = check_tools(targets)
         if problems:
