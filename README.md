@@ -6,7 +6,7 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ### Build an N64 ROM with KI Builder
 
-**Download KI Builder 1.0.1 Beta 3** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.3)
+**Download KI Builder 1.0.1 Beta 4** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.4/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.4/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.4)
 
 1. On Mac, unzip the download and open **KI-Builder.app**. On Windows, run **KI-Builder.exe**.
    - **Mac** — If Apple can’t verify KI-Builder and you trust the download, click **Done**.
@@ -38,11 +38,9 @@ v0.4.0, you can build the patched menu alongside the ROM.
 
 1. Choose **SummerCart64** in KI Builder. Expand **Optional Features** and
    check **Include patched SummerCart64 menu (v0.4.0)**.
-2. The [source version](#ki-builder-window) automatically downloads the
-   [official v0.4.0 menu](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0)
-   when you click **Build**. The Beta 3 apps still prompt you to select
-   `sc64menu.n64` from that release. Builder verifies the file's SHA-256
-   and uses its assets to compile the [patched menu](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c).
+2. Click **Build**. KI Builder automatically downloads the
+   [official v0.4.0 menu](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0),
+   verifies its SHA-256 and uses its assets to compile the [patched menu](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c).
 3. Wait for the confirmation naming both `Killer-Instinct.z64` and
    `sc64menu.n64`. Unchecked builds leave any previous menu in the output
    folder untouched.

@@ -26,7 +26,7 @@ build. See [installation and backup instructions](../../README.md#tested-summerc
 
 ## Windows x64 beta
 
-[Download KI Builder 1.0.1 Beta 3 for Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder.exe)
+[Download KI Builder 1.0.1 Beta 4 for Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.4/KI-Builder.exe)
 and open `KI-Builder.exe`. Use Docker Desktop with Linux containers.
 The app uses the same AMD64 tools as an Intel Mac.
 
