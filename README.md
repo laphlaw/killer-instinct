@@ -22,6 +22,20 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 **Using Linux or prefer the command line?** Follow the [Docker build guide](DOCKER.md).
 
+### Tested SummerCart64 compatibility
+
+The **v2.20.2** shown in KI Builder is the SummerCart64 **firmware** version
+we tested on a physical N64. The SD card menu (`sc64menu.n64`) has its own
+version number.
+
+- **Stock N64FlashcartMenu v0.4.0** opened normally, but the game hung after
+  we selected it.
+- **N64FlashcartMenu v0.4.0 with [the boot fix from PR #526](https://github.com/n64brew/N64FlashcartMenu/pull/526)**
+  launched the same ROM successfully from the SD card.
+
+If the menu opens but the game hangs, check whether your menu build includes
+the fix. Back up `sc64menu.n64` before replacing it.
+
 ### KI Builder window
 
 If you downloaded KI Builder, skip to step 1. To run the Mac UI from a

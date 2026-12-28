@@ -70,6 +70,12 @@ removing or inserting the SD card.
 
 ### SummerCart64
 
+**Tested on a physical N64 with SummerCart64 firmware v2.20.2.** The game
+hung after selection in stock N64FlashcartMenu v0.4.0. The same ROM launched
+with [the boot fix from PR #526](https://github.com/n64brew/N64FlashcartMenu/pull/526)
+applied to v0.4.0. The menu is a separate file on the SD card. Back up
+`sc64menu.n64` before replacing it.
+
 ```bash
 source build/asset-python/bin/activate
 make -j4 n64
