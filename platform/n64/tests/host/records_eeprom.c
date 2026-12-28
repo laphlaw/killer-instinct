@@ -144,6 +144,28 @@ static void test_recovery(KiN64RecordsStore *store, KiRecords *r) {
     assert(!memcmp(previous, storage, sizeof storage));
 }
 
+static void test_score_during_backoff(void) {
+    KiN64RecordsStore store;
+    KiRecords records;
+    memset(storage, 0xff, KI_N64_SETTINGS_START);
+    assert(ki_n64_records_load(&store, &records) == KI_N64_RECORDS_EMPTY);
+    const KiRecord first = {.score = 100, .initials = "AAA"};
+    const KiRecord next = {.score = 200, .initials = "BBB"};
+    drops[10] = 6;
+    assert(ki_records_submit(&records, &first) == KI_RECORD_SCORE);
+    frames(&store, &records, 40);
+    assert(drops[10] == 3 && store.state == KI_N64_RECORDS_IO_ERROR);
+
+    /* The newer score gets its own failure notice and delayed attempt. */
+    assert(ki_records_submit(&records, &next) == KI_RECORD_SCORE);
+    frames(&store, &records, 350);
+    assert(!drops[10] && records.dirty && ki_n64_records_notice(&store));
+    frames(&store, &records, 400);
+    assert(!records.dirty && !ki_n64_records_notice(&store));
+    assert(ki_n64_records_load(&store, &records) == KI_N64_RECORDS_READY);
+    assert(records.scores[0].score == 200 && records.scores[1].score == 100);
+}
+
 static void test_dead_writes(void) {
     KiN64RecordsStore store;
     KiRecords records;
@@ -252,6 +274,7 @@ int main(void) {
     assert(records.scores[0].score == 100 && records.speed[0].centiseconds == 1234 &&
            !strcmp(records.speed[0].initials, "KI "));
     test_recovery(&store, &records);
+    test_score_during_backoff();
     test_dead_writes();
     test_settings();
     puts("Verified EEPROM accepts FF with matching bytes, retries only a mismatch, bounds "

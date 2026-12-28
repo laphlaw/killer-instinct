@@ -394,6 +394,12 @@ bool ki_n64_records_save(KiN64RecordsStore *s, const KiRecords *r) {
     return true;
 }
 
+static bool records_changed(const KiN64RecordsStore *s, const KiRecords *r) {
+    uint8_t current[KI_N64_COMPACT_SLOT_BYTES];
+    return r->dirty && ki_n64_compact_records_encode(current, r, (uint16_t)(s->sequence + 1)) &&
+           memcmp(current, s->wire, sizeof current);
+}
+
 static void retry_records(KiN64RecordsStore *s, KiRecords *r) {
     const uint64_t now = get_ticks();
     if (!s->notice_until && r->dirty) {
@@ -406,9 +412,7 @@ static void retry_records(KiN64RecordsStore *s, KiRecords *r) {
      * the rest of the fight rewriting the same blocks. */
     if (s->retry_used) {
         s->retry_at = now + 5 * TICKS_PER_SECOND;
-        uint8_t current[KI_N64_COMPACT_SLOT_BYTES];
-        if (!r->dirty || !ki_n64_compact_records_encode(current, r, (uint16_t)(s->sequence + 1)) ||
-            !memcmp(current, s->wire, sizeof current)) {
+        if (!records_changed(s, r)) {
             return;
         }
         s->retry_used = false;
@@ -427,6 +431,9 @@ static void retry_records(KiN64RecordsStore *s, KiRecords *r) {
         }
     }
     if (s->retry_block == KI_SPLIT_SETTINGS) {
+        /* Recovery replaces the failed image. Only a retry of that same
+         * image consumes its allowance and keeps its original notice. */
+        bool retry = !s->load_failed && !records_changed(s, r);
         uint64_t notice = s->notice_until;
         if (!ki_split_recover(s, r, split.image)) {
             /* The image is damaged or belongs to a different cabinet. */
@@ -434,10 +441,8 @@ static void retry_records(KiN64RecordsStore *s, KiRecords *r) {
             return;
         }
         s->retry_block = 0;
-        s->retry_used = r->dirty;
-        if (r->dirty) {
-            s->notice_until = notice;
-        }
+        s->retry_used = r->dirty && retry;
+        s->notice_until = s->retry_used ? notice : 0;
     }
 }
 
