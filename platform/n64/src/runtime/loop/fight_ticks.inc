@@ -206,7 +206,7 @@ static inline __attribute__((always_inline)) void run_due_ticks(GameLoop *loop, 
         const unsigned prior_round_ticks = game.combat.round_ticks;
         if (challenge) {
             combo_step(loop, record, false);
-        } else if (advance && game.combat.cpu_mask) {
+        } else if (advance && KI_SESSION_CPU_ENABLED(game.combat.cpu_mask)) {
             const bool ok = step_original_cpu(&record);
             KI_SESSION_CPU_STEP(ok, &original_cpu, break);
             if (!ok) {

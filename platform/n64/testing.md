@@ -50,6 +50,19 @@ and prints the path to an `acceptance.json` receipt under `build/verification/`.
 python3 tools/local_config.py -- gmake verify-n64-e2e
 ```
 
+The end-to-end command also runs the ending regression on a separate diagnostic
+ROM. To run just that check, use the following command.
+
+```sh
+python3 tools/local_config.py -- gmake -j8 verify-n64-ending
+```
+
+The test starts Jago at the last arcade bout with Eyedol one hit from defeat.
+It supplies neutral CPU input and a light punch, then checks the knockout,
+the three boss scenes and Jago’s three ending scenes in order. Once credits
+are on screen, Ares presses A and verifies that the title screen stays up.
+The check uses a fresh save and writes its own receipt under `build/verification/`.
+
 To play all ten Practice Combo Challenge recordings against the exact game ROM:
 
 ```sh
