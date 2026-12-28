@@ -414,6 +414,23 @@ class CartridgeVoiceTest(unittest.TestCase):
         (result,) = build_packs.build([self.sources], content)
         self.assertEqual(result.status, "present")
 
+    def test_corrupt_zip_members_do_not_hide_valid_calls(self):
+        archive = self.sources / "optional.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("wrong-crc.bin", b"x" * len(TWO))
+            z.writestr("notes.txt", b"unrelated")
+            z.writestr("valid.wav", ONE)
+        data = archive.read_bytes().replace(b"x" * len(TWO), b"y" * len(TWO))
+        archive.write_bytes(data.replace(b"unrelated", b"UNRELATED"))
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as warnings:
+            self.build()
+        self.assertIn("wrong-crc.bin", warnings.getvalue())
+        self.assertIn("notes.txt", warnings.getvalue())
+        self.assertEqual(
+            build_packs.wav_samples(self.ultra.read_bytes()), build_packs.wav_samples(ONE)
+        )
+        self.assertFalse(self.breaker.exists())
+
     def test_rewrapped_breaker_in_zip_then_add_ultra(self):
         archive = self.sources / "voices.zip"
         flac = subprocess.run(

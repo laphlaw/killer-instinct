@@ -30,6 +30,7 @@ import argparse
 import hashlib
 from itertools import groupby
 import json
+import lzma
 from pathlib import Path
 import shutil
 import struct
@@ -38,6 +39,7 @@ import sys
 import tempfile
 import wave
 import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "content"
@@ -131,6 +133,16 @@ class Source:
             return archive.read(self.member)
 
 
+def read_candidate(archive, member):
+    """One damaged, encrypted or unsupported member need not hide other recordings."""
+    try:
+        return archive.read(member)
+    except (zipfile.BadZipFile, EOFError, RuntimeError, OSError, zlib.error, lzma.LZMAError) as exc:
+        name = member.filename if isinstance(member, zipfile.ZipInfo) else member
+        print(f"Skipping {archive.filename}:{name}: {exc}", file=sys.stderr)
+        return None
+
+
 def scan(folders, wanted, candidates):
     """Find the wanted recordings in folders and in any .zip there.
 
@@ -142,7 +154,10 @@ def scan(folders, wanted, candidates):
 
     def consider(size, read, source):
         if size in sizes:
-            digest = sha256_bytes(read())
+            data = read()
+            if data is None:
+                return
+            digest = sha256_bytes(data)
             if digest in wanted:
                 found.setdefault(digest, source)
                 return
@@ -159,7 +174,7 @@ def scan(folders, wanted, candidates):
                             continue
                         consider(
                             info.file_size,
-                            lambda: archive.read(info),
+                            lambda: read_candidate(archive, info),
                             Source(f"{label}:{info.filename}", path, info.filename),
                         )
                 continue
@@ -173,7 +188,9 @@ def voice_inputs(candidates):
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as archive:
                 for source in sources:
-                    yield source, archive.read(source.member)
+                    data = read_candidate(archive, source.member)
+                    if data is not None:
+                        yield source, data
         else:
             for source in sources:
                 yield source, source.read()
@@ -241,8 +258,11 @@ def audio_files(folders, extract_to):
                             continue
                         if info.file_size > LARGEST_SOURCE:
                             continue
+                        data = read_candidate(archive, info)
+                        if data is None:
+                            continue
                         target = extract_to / f"{len(files)}-{number}{suffix}"
-                        target.write_bytes(archive.read(info))
+                        target.write_bytes(data)
                         files.append((f"{path.name}:{info.filename}", target))
             elif path.suffix.lower() in AUDIO_SUFFIXES:
                 files.append((str(path.relative_to(folder)), path))
