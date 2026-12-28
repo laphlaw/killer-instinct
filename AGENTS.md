@@ -19,6 +19,10 @@ Instructions for AI coding agents. People should read
   repetitions. A ROM rebuild alone does not call for the full controls,
   end-to-end, unit, formatting, performance or frame comparison suites.
 - Preserve assertions and tests. Never weaken one to make a change pass.
+- For game and Builder releases, follow [RELEASING.md](RELEASING.md#verify-the-release).
+  Run CI locally on the Mac, including `gmake verify-release` on the exact
+  release commit. Do not dispatch or wait for GitHub Actions for release
+  verification. Leave automatic PR checks enabled.
 - Report what you ran, what failed and what you could not run, with the reason.
   Many levels need game assets made from the arcade ROM. If they are missing,
   say so; do not substitute other files or guess at results.

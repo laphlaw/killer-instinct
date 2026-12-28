@@ -12,8 +12,7 @@ Stop if a command fails.
 
 1. Set `KI_VERSION` in [version.mk](version.mk) in the release PR. Use the
    version number without the leading `v`.
-2. Merge the PR into `main`. Review the checks on the merged commit and
-   resolve release blockers before tagging.
+2. Merge the PR into `main`. Verify the merged commit locally before tagging.
 3. Fetch the merged commit and confirm the printed tag and commit are correct.
 
 ```sh
@@ -32,7 +31,11 @@ new release. If resuming an existing tag, check it out with
 
 ## Verify the release
 
-Use a clean Mac checkout before tagging either the game or Builder.
+Run release CI locally on a clean Mac checkout for both the game and Builder.
+Do not dispatch or wait for GitHub Actions for release verification.
+Automatic PR and main checks continue independently.
+Run `gmake check-format` and `python3 tests/tools/test_docker_builder.py`
+before the required `gmake verify-release` run below.
 Prepare game assets and toolchains per [BUILD.md](BUILD.md), start Docker
 with Compose and install the [Ares QA build](platform/n64/testing.md).
 Point the command at a private folder containing `kinst.zip`, `kinst.chd`,
@@ -97,7 +100,6 @@ and the game source commit in `build/builder/release.json`. Publish both
 packages with their checksums under the Builder tag and verify public
 downloads before updating the README links.
 
-Use the commit tested by the Windows packaging workflow.
 [Verify the release](#verify-the-release) on that commit. From a clean checkout
 of that commit, create the Builder tag once. Never move an existing tag.
 
@@ -144,7 +146,9 @@ Back up any ROM you want to keep before accepting a replacement. Record which ca
 
 ### Publish both apps
 
-Download the Windows artifact from the KI Builder workflow for the same commit.
+Use a Windows package built from the same commit. If an automatic PR build
+already produced that artifact, it can be reused. Otherwise follow the
+[Windows packaging steps](.github/workflows/rom-builder.yml) on a Windows machine.
 Verify its checksum and place `KI-Builder.exe` in `build/builder/dist/` beside
 the Mac ZIP. Generate a combined checksums file before uploading.
 
