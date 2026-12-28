@@ -26,7 +26,7 @@ Instructions for AI coding agents. People should read
 - Report what you ran, what failed and what you could not run, with the reason.
   Many levels need game assets made from the arcade ROM. If they are missing,
   say so; do not substitute other files or guess at results.
-- A change that claims no new behavior must pass `gmake verify-identical` where
+- A change that claims no new behavior must pass `gmake verify-refactor` where
   it can run. If it reports `DIFFERENT`, test it as a behavior change.
 - To build, follow [BUILD.md](BUILD.md) from the checkout that contains the
   change.

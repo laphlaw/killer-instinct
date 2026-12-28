@@ -7,7 +7,7 @@ the pull request. The levels below are independent options.
 | Level | Command | Run it for | Fresh clone |
 | --- | --- | --- | --- |
 | T0 Unit | `gmake test-unit` and `gmake check-format` | Broad unit coverage or repository-wide formatting, as needed | Yes |
-| T1 Identical | `gmake verify-identical` | Behavior-preserving source changes. If artifacts differ, use the checks for a behavior change | No |
+| T1 Refactor | `gmake verify-refactor` | Behavior-preserving source changes. If artifacts differ, use the checks for a behavior change | No |
 | T2 Fidelity | `gmake verify-fidelity` | Arcade fidelity risks in shared code | Part, as `gmake synthetic-fidelity` |
 | T3 Ares | `gmake verify-n64-e2e` or `gmake verify-n64-frames` | Multiple N64 flows or unchanged rendering, respectively | No |
 | T4 Desktop | `gmake verify-macos-e2e`, `verify-linux-e2e` or `verify-windows-e2e` | Changes spanning desktop flows | No |
@@ -44,12 +44,12 @@ CI runs shared core, N64, Linux, macOS and Windows unit tests on pull
 requests and pushes to main. Run `gmake test-unit-macos` locally on a Mac.
 For the full private release checks, follow [RELEASING.md](../RELEASING.md#verify-the-release).
 
-## T1 Identical
+## T1 Refactor
 
-`gmake verify-identical` builds the commit where your branch left `main` and
+`gmake verify-refactor` builds the commit where your branch left `main` and
 your current commit, then compares the results. It ends with `SAME` (exit status
 0), `DIFFERENT` (1) or `NO VERDICT` (2). `gmake` itself exits with 2 for both
-failures, so scripts should run `tools/verify/identical.py` directly.
+failures, so scripts should run `tools/verify/refactor.py` directly.
 
 | Part | What must match |
 | --- | --- |
@@ -59,17 +59,19 @@ failures, so scripts should run `tools/verify/identical.py` directly.
 | `macos` | Every macOS object file |
 
 ```sh
-gmake verify-identical
-gmake verify-identical BASE=main HEAD=my-branch
-python3 tools/verify/identical.py --parts game macos
-python3 tools/verify/identical.py --keep /new/directory
+gmake verify-refactor
+gmake verify-refactor BASE=main HEAD=my-branch
+python3 tools/verify/refactor.py --parts game macos
+python3 tools/verify/refactor.py --keep /new/directory
 ```
 
 It needs the [N64 prerequisites](../platform/n64/setup.md#local-prerequisites),
 the arcade captures that [desktop assets](../BUILD.md#desktop-assets) use, Xcode,
-and Python 3.12 or newer. It finds prepared media and stage packs in this
-checkout, in the main checkout, or through `local.toml`. Only committed files are
-compared. Each run builds in its own temporary directory, so runs can overlap.
+and Python 3.12 or newer. The macOS comparison works with KI1 alone.
+If KI2 stage files are present in this checkout or the main checkout,
+the packager checks the whole pack. Configure arcade inputs in `local.toml`.
+Only committed files are compared. Each run builds in its own temporary
+directory, so runs can overlap.
 The hashes of every build are cached, and a later run reuses them for its base.
 The head is always built.
 

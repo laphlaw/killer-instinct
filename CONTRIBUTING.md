@@ -76,11 +76,11 @@ formatting changes in their own commits, apart from changes in behavior.
 
 ## Refactors must build the same program
 
-For a refactor, run `gmake verify-identical` to compare builds of your base
+For a refactor, run `gmake verify-refactor` to compare builds of your base
 and current commits. It compares the N64 game, component and diagnostic
 builds and the macOS objects, ignoring line numbers and debug information.
 If it reports `DIFFERENT`, run the checks for a behavior change. See
-[T1 Identical](docs/testing.md#t1-identical).
+[T1 Refactor](docs/testing.md#t1-refactor).
 
 This check needs the game assets and the N64 toolchain, so maintainers
 run it for outside pull requests.

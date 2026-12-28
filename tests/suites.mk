@@ -40,9 +40,10 @@ verify:
 endif
 
 # Compare this commit's programs with its base. BASE, HEAD and VERIFY_ARGS are optional.
-.PHONY: verify-identical
-verify-identical:
-	$(PYTHON) tools/verify/identical.py $(if $(BASE),--base "$(BASE)") $(if $(HEAD),--head "$(HEAD)") $(VERIFY_ARGS)
+.PHONY: verify-refactor verify-identical
+verify-identical: verify-refactor
+verify-refactor:
+	$(PYTHON) tools/verify/refactor.py $(if $(BASE),--base "$(BASE)") $(if $(HEAD),--head "$(HEAD)") $(VERIFY_ARGS)
 
 .PHONY: verify-release
 verify-release: export RELEASE_MAKE := $(MAKE)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build two commits and report whether they produce the same programs.
+"""Check whether a refactor changed the compiled game by comparing two commits.
 
 Exit status: 0 the same, 1 different, 2 no verdict.
 See docs/testing.md for what is compared and what is ignored.

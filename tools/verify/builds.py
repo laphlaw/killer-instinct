@@ -18,7 +18,7 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import local_config
+import local_config  # noqa: E402
 
 PARTS = ("game", "components", "profiles", "macos")
 PROFILES = (
@@ -329,12 +329,9 @@ class Builder:
     def stage_catalog(self):
         """Generate the stage pack header, which only desktop builds include."""
         assets = find_input(f"{STAGE_PACK}/assets")
-        if not assets:
-            raise BuildFailed(
-                f"macos needs the prepared {STAGE_PACK}/assets in this or the main checkout"
-            )
+        # The desktop packager generates a catalog even without KI2 and rejects partial packs.
         target = self.source / STAGE_PACK / "assets"
-        if not target.exists():
+        if assets and not target.exists():
             shutil.copytree(assets, target)
         # Commits before the tools were grouped keep the packager directly in tools/.
         packager = next(

@@ -56,7 +56,7 @@ test-unit-core: synthetic-headers | $(UNIT_DIR)
 	$(PYTHON) tools/dev/check_runtime_boundaries.py
 	$(PYTHON) tools/dev/check_local_paths.py
 	$(PYTHON) tools/dev/check_stages.py
-	$(PYTHON) tests/tools/test_verify_identical.py -v
+	$(PYTHON) tests/tools/test_verify_refactor.py -v
 	$(PYTHON) tests/tools/test_verify_python_syntax.py -v
 	$(PYTHON) tests/tools/test_program_image.py -v
 	$(PYTHON) tests/tools/test_ram_snapshots.py -v
