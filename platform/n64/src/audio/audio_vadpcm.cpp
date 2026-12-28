@@ -8,7 +8,11 @@ extern "C" bool ki_n64_audio_flat_active;
 #include <libdragon.h>
 #include <cstdio>
 #include <cstring>
+#ifdef KI_N64_ALT_MUSIC
+#include "music-bank.h"
+#else
 #include "audio-vadpcm-bank.h"
+#endif
 #include "audio_logpcm_kernel.h"
 
 extern "C" void mixer_poll_async(int16_t *, int);

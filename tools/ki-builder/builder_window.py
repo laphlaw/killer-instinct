@@ -17,11 +17,14 @@ from builder_source import VERSION
 import docker_setup
 from docker_session import DockerSession
 
-VOICE_SLOTS = tuple(announcer.SLOTS)
+AUDIO_SLOTS = tuple(announcer.AUDIO_SLOTS)
 FIELDS = (
     ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
     ("Hard disk", "Choose kinst.chd or kinst.raw", "*.chd *.raw"),
-    *((name, "", "*.wav *.flac *.aif *.aiff *.mp3 *.ogg") for name in announcer.SLOTS.values()),
+    *(
+        (name, "", "*.wav *.flac *.aif *.aiff *.mp3 *.ogg")
+        for name in announcer.AUDIO_SLOTS.values()
+    ),
 )
 BG, PANEL, TEXT, MUTED, ACCENT = "#101722", "#1c2839", "#f3f6fb", "#afbed2", "#64e5c1"
 
@@ -120,10 +123,23 @@ def apply_theme(root):
     )
 
 
-def announcer_help(slot):
+def clip_help(slot):
+    if slot in announcer.MUSIC:
+        select = slot == "alt-select"
+        return (
+            "Adds a looping character select track under Options → Audio."
+            if select
+            else "Adds an alternate credits track under Options → Audio.",
+            "The tested char-select-alt.mp3 is shortened to one 32-second loop."
+            if select
+            else "The tested credits.mp3 fades out at the end of the 83-second roll.",
+            f"Use your own recording up to 32 MiB. Other files must be "
+            f"{announcer.MUSIC_LIMITS[slot]} seconds or shorter. The game decodes "
+            "some arcade music during playback to save ROM space.",
+        )
     reference = announcer.REFERENCES[slot]
     return (
-        f"Unlocks the N64 menu option to change the {announcer.SLOTS[slot]} announcer.",
+        f"Use Options → Audio to change the {announcer.AUDIO_SLOTS[slot]} announcer.",
         "You must provide your own copy of the KI 2013 WAV files.",
         f"Tested KI (2013) recording\n{reference['source']['name']}\n\n"
         "Custom clips are welcome. Use them at your own risk. "
@@ -134,13 +150,9 @@ def announcer_help(slot):
 
 def audio_tooltip(root):
     # Keep help inside the builder so it cannot leave a separate window behind.
-    tip = tk.Frame(
-        root, bg=PANEL, padx=12, pady=10, highlightbackground=MUTED, highlightthickness=1
-    )
+    tip = tk.Canvas(root, bg=PANEL, borderwidth=0, highlightbackground=MUTED, highlightthickness=1)
     tip.bold = font.nametofont("TkDefaultFont").copy()
     tip.bold.configure(weight="bold")
-    for face in ("TkDefaultFont", tip.bold, "TkDefaultFont"):
-        tk.Label(tip, bg=PANEL, fg=TEXT, font=face, justify="left", wraplength=360, padx=0, pady=0)
 
     def dismiss(event):
         if event.widget is root or event.type != tk.EventType.Configure:
@@ -172,19 +184,28 @@ def audio_help(parent, text, tip):
     def show(event):
         icon = event.widget
         root = icon.winfo_toplevel()
-        labels = tip.winfo_children()
+        tip.delete("all")
         paragraphs = (text,) if isinstance(text, str) else text
-        for label in labels:
-            label.pack_forget()
-        for i, (label, paragraph) in enumerate(zip(labels, paragraphs)):
-            label.configure(text=paragraph)
-            label.pack(anchor="w", pady=(8 if i else 0, 0))
+        bottom = 10
+        for i, paragraph in enumerate(paragraphs):
+            item = tip.create_text(
+                13,
+                bottom + (8 if i else 0),
+                anchor="nw",
+                text=paragraph,
+                fill=TEXT,
+                font=tip.bold if i == 1 else "TkDefaultFont",
+                width=360,
+            )
+            bottom = tip.bbox(item)[3]
+        width = tip.bbox("all")[2] + 12
+        tip.configure(width=width, height=bottom + 10)
         x = icon.winfo_rootx() - root.winfo_rootx()
         y = icon.winfo_rooty() - root.winfo_rooty()
-        width = max(label.winfo_reqwidth() for label in labels[: len(paragraphs)]) + 26
-        x = min(x, root.winfo_width() - width - 8)
-        tip.place(x=max(8, x), y=y - 5, anchor="sw")
-        tip.lift()
+        x = min(x, root.winfo_width() - width - 10)
+        tip.place(x=max(8, x), y=max(bottom + 12, y - 5), anchor="sw")
+        # Canvas.lift raises drawing items rather than the widget.
+        tk.Misc.lift(tip)
 
     help_icon(parent, "?", tip, show)
 
@@ -197,7 +218,7 @@ def confirm_custom(root, slot, path):
     dialog.resizable(False, False)
     panel = ttk.Frame(dialog, padding=20)
     panel.pack()
-    name = announcer.SLOTS[slot]
+    name = announcer.AUDIO_SLOTS[slot]
     ttk.Label(panel, text=f"Use a custom {name} clip?", style="Section.TLabel").pack(anchor="w")
     ttk.Label(
         panel,
@@ -271,7 +292,7 @@ class Window:
         self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
         self.files = [None] * len(FIELDS)
         self.narration_2025 = tk.BooleanVar(value=True)
-        self.voices = {}
+        self.audio_files = {}
         self.controls = []
         self.labels = []
         root.title("KI Builder")
@@ -284,7 +305,8 @@ class Window:
         view = ttk.Frame(root, padding=(24, 18))
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
-        view.rowconfigure(10, weight=1)
+        options_end = 6 + len(AUDIO_SLOTS)
+        view.rowconfigure(options_end + 2, weight=1)
         ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
@@ -304,26 +326,28 @@ class Window:
             view, style="Section.TButton", command=self.toggle_features, cursor="hand2"
         )
         self.features.grid(row=5, column=0, columnspan=4, sticky="w", pady=(9, 4))
-        self.voice_enabled = {slot: tk.BooleanVar(value=False) for slot in VOICE_SLOTS}
-        voice_checks = []
+        self.audio_enabled = {slot: tk.BooleanVar(value=False) for slot in AUDIO_SLOTS}
+        audio_checks = []
         caption_width = 0
         for i, (name, hint, _) in enumerate(FIELDS):
-            row = (3, 4, 6, 7)[i]
+            row = i + (3 if i < 2 else 4)
             caption = ttk.Frame(view)
             caption.grid(row=row, column=0, sticky="w")
             if i < 2:
                 ttk.Label(caption, text=name).pack(side="left")
             else:
-                slot = VOICE_SLOTS[i - 2]
+                slot = AUDIO_SLOTS[i - 2]
                 check = ttk.Checkbutton(
                     caption,
-                    text=f"Include Alt. {name} Announcer",
-                    variable=self.voice_enabled[slot],
-                    command=lambda i=i: self.toggle_voice(i),
+                    text=f"Include Alt. {name} Music"
+                    if slot in announcer.MUSIC
+                    else f"Include Alt. {name} Announcer",
+                    variable=self.audio_enabled[slot],
+                    command=lambda i=i: self.toggle_audio(i),
                 )
                 check.pack(side="left")
-                voice_checks.append(check)
-                audio_help(caption, announcer_help(slot), tip)
+                audio_checks.append(check)
+                audio_help(caption, clip_help(slot), tip)
                 caption_width = max(
                     caption_width, sum(w.winfo_reqwidth() for w in caption.winfo_children()) + 6
                 )
@@ -342,9 +366,9 @@ class Window:
                 )
                 button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
                 self.controls.append(button)
-        self.controls.extend(voice_checks)
+        self.controls.extend(audio_checks)
         narration = ttk.Frame(view)
-        narration.grid(row=8, column=0, columnspan=4, sticky="w", pady=(7, 0))
+        narration.grid(row=options_end, column=0, columnspan=4, sticky="w", pady=(7, 0))
         self.year_checkbox = ttk.Checkbutton(
             narration, text="Change Ultra 64 Release Year", variable=self.narration_2025
         )
@@ -358,10 +382,12 @@ class Window:
         )
         # Keep the file columns aligned and the window width stable when folded.
         view.columnconfigure(0, minsize=caption_width)
-        self.feature_widgets = [widget for row in (6, 7, 8) for widget in view.grid_slaves(row=row)]
+        self.feature_widgets = [
+            widget for row in range(6, options_end + 1) for widget in view.grid_slaves(row=row)
+        ]
         self.set_features_visible(False)
         actions = ttk.Frame(view)
-        actions.grid(row=9, column=0, columnspan=4, pady=(12, 0))
+        actions.grid(row=options_end + 1, column=0, columnspan=4, pady=(12, 0))
         self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
         self.start.grid(row=0, column=0, padx=(0, 8))
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
@@ -428,10 +454,10 @@ class Window:
         self.session.start()
         self.events.put(("initialized", ""))
 
-    def toggle_voice(self, index):
-        slot = VOICE_SLOTS[index - 2]
-        if self.voice_enabled[slot].get() and slot not in self.voices:
-            self.voice_enabled[slot].set(False)
+    def toggle_audio(self, index):
+        slot = AUDIO_SLOTS[index - 2]
+        if self.audio_enabled[slot].get() and slot not in self.audio_files:
+            self.audio_enabled[slot].set(False)
             self.pick(index)
         else:
             self.refresh()
@@ -445,32 +471,32 @@ class Window:
         if chosen:
             path = Path(chosen)
             if index >= 2:
-                slot = VOICE_SLOTS[index - 2]
+                slot = AUDIO_SLOTS[index - 2]
                 try:
                     digest = announcer.inspect_clip(slot, path)
                 except (OSError, ValueError) as exc:
-                    messagebox.showerror("Invalid announcer clip", str(exc), parent=self.root)
+                    messagebox.showerror("Invalid audio file", str(exc), parent=self.root)
                     return
-                if digest != announcer.REFERENCES[slot]["source"]["sha256"]:
+                if digest != announcer.expected_hash(slot):
                     if not confirm_custom(self.root, slot, path):
                         return
-                self.voices[slot] = (path, digest)
-                self.voice_enabled[slot].set(True)
+                self.audio_files[slot] = (path, digest)
+                self.audio_enabled[slot].set(True)
             self.files[index] = path
             self.refresh()
 
     def clear(self, index):
         if index >= 2:
-            slot = VOICE_SLOTS[index - 2]
-            self.voices.pop(slot, None)
-            self.voice_enabled[slot].set(False)
+            slot = AUDIO_SLOTS[index - 2]
+            self.audio_files.pop(slot, None)
+            self.audio_enabled[slot].set(False)
         self.files[index] = None
         self.refresh()
 
     def refresh(self):
         for i, path in enumerate(self.files):
             label = path.name if path else FIELDS[i][1]
-            included = i < 2 or self.voice_enabled[VOICE_SLOTS[i - 2]].get()
+            included = i < 2 or self.audio_enabled[AUDIO_SLOTS[i - 2]].get()
             side = 16
             self.labels[i].configure(
                 text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
@@ -509,7 +535,9 @@ class Window:
             self.session.send,
             self.session,
             voices={
-                slot: clip for slot, clip in self.voices.items() if self.voice_enabled[slot].get()
+                slot: clip
+                for slot, clip in self.audio_files.items()
+                if self.audio_enabled[slot].get()
             },
             narration_2025=self.narration_2025.get(),
         )
@@ -520,7 +548,7 @@ class Window:
         self.job = job
         self.open.grid_remove()
         self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
-        self.build_details.grid(row=10, column=0, columnspan=4, sticky="nsew")
+        self.build_details.grid(row=8 + len(AUDIO_SLOTS), column=0, columnspan=4, sticky="nsew")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")

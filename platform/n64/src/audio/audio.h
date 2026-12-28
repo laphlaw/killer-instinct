@@ -5,6 +5,9 @@
 extern "C" {
 #endif
 bool ki_n64_audio_init(void);
+#ifdef KI_N64_ALT_MUSIC
+void ki_n64_audio_select_music(bool enable);
+#endif
 void ki_n64_audio_reset(const uint8_t stage_music[4]);
 void ki_n64_audio_leave_fight(void);
 void ki_n64_audio_switch_movie(void);
@@ -17,7 +20,10 @@ bool ki_n64_audio_practice_name_played(unsigned tick);
 void ki_n64_audio_stage_music(const uint8_t stage_music[4], unsigned tick);
 void ki_n64_audio_event(void *, const KiSoundEvent *);
 bool ki_n64_audio_2013_announcer(void);
-void ki_n64_audio_set_2013_announcer(bool enabled);
+
+enum { KI_AUDIO_ANNOUNCER = 1, KI_AUDIO_SELECT_MUSIC = 2, KI_AUDIO_CREDITS_MUSIC = 4 };
+
+void ki_n64_audio_set_overrides(unsigned flags);
 bool ki_audio_exact_set(unsigned flags);
 bool ki_audio_mixer_direct_set(unsigned enabled);
 unsigned ki_n64_audio_quality_get(void);

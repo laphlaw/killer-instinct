@@ -278,7 +278,8 @@ static bool update_player_menu(GameLoop *loop, GameFrame *frame) {
     /* USB debug writes can each wait 100 ms without a host reader. */
     const bool menu_cursor_moved =
         ((menu->page == KI_PLAYER_OPTIONS || menu->page == KI_PLAYER_GAMEPLAY ||
-          menu->page == KI_PLAYER_COMBO_CHALLENGES || menu->page == KI_PLAYER_FIGHTER_COMBOS ||
+          menu->page == KI_PLAYER_AUDIO || menu->page == KI_PLAYER_COMBO_CHALLENGES ||
+          menu->page == KI_PLAYER_FIGHTER_COMBOS ||
           (menu->page == KI_PLAYER_PAUSE && menu->practice.active)) &&
          old_row != menu->row) ||
         (menu->page == KI_PLAYER_PRACTICE_STAGE && old_stage != menu->practice_stage);

@@ -14,7 +14,7 @@ import tempfile
 
 from compression_libs import compression_library
 from playable_assets import MANIFEST, accepted
-from playable_audio import GYM_PAGE_BYTES, read_gym_pages
+from playable_audio import GYM_PAGE_BYTES, bank_header, read_gym_pages
 from pack_sky_fall import pack_sky_fall, pack_desert_fall
 from pack_stage_views import pack_stage_views
 from cartridge_cinematics import cartridge_cinematics_table, repack_bank
@@ -313,7 +313,7 @@ def libdragon_slice_hint(video):
     return video[:first_picture] + b"\x00\x00\x00\x01\x06" + escaped + video[first_picture:]
 
 
-def pack_combo_voice(source, output, gain_db):
+def encode_ima(source, gain_db):
     # Store mono IMA WAV blocks without the RIFF container. The game's DAC
     # plays them at 15625 Hz, and each block can be read with one PI DMA.
     payload = subprocess.check_output(
@@ -343,9 +343,65 @@ def pack_combo_voice(source, output, gain_db):
             "-",
         ]
     )
+    return payload
+
+
+def pack_combo_voice(source, output, gain_db):
+    payload = encode_ima(source, gain_db)
     if not 0 < len(payload) <= 32 * 1024 or len(payload) % 256:
         raise ValueError(f"{source} must fit in 32 KiB of 256-byte ADPCM blocks")
     output.write_bytes(payload)
+
+
+def pack_music(source, output, seconds, *, gain_db):
+    import wave
+
+    with wave.open(str(source), "rb") as audio:
+        frames = audio.getnframes()
+        if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, 31250):
+            raise ValueError(f"{source} must be mono 31250 Hz 16-bit PCM")
+        if not 31250 <= frames <= seconds * 31250:
+            raise ValueError(f"{source} must be between 1 and {seconds} seconds")
+    samples = (frames + 1) // 2
+    payload = encode_ima(source, gain_db)
+    if len(payload) != ((samples + 504) // 505) * 256:
+        raise ValueError(f"Invalid music block count for {source}")
+    # End loops on the final sample, excluding IMA block padding.
+    output.write_bytes(struct.pack(">I12x", samples) + payload)
+    return output.stat().st_size
+
+
+# Optional predecoded music windows, grouped by DCS command. The title
+# shares 9 with character select. Retain the original ROMs for every cue.
+MUSIC_CACHES = {
+    9: "361ae2 769370",
+    1: "12119a 324256 534356 7246ea 7278f8",
+    36: "10541e 107a8e 108fdc 20a2ba 20e6e8 3053a8 30696a 308018 405700 407db8 504b64 506020 7076ac",
+    44: "15d4fc 15dbe4 15e3ea 162f04 25a33a 46c880 46cffe 5665f4 63df74 6409e2 642d00 76095e 761e98",
+}
+
+
+def fit_music(filesystem, source, header, music_bytes, select):
+    """Drop only redundant PCM caches. Unlisted streams use the native DCS decoder."""
+    original = source.read_text()
+    frames = dict(re.findall(r"\{0x([0-9a-f]{6}),(\d+)\}", original))
+    if not frames or bank_header(frames) != original:
+        raise ValueError("Unexpected audio bank layout")
+    saved = 0
+    # Leave room for the player, DFS records and alignment.
+    target = music_bytes + 8192
+    for command in (9, 1, 36, 44) if select else (1, 36, 44):
+        keys = MUSIC_CACHES[command].split()
+        for key in sorted(keys, key=lambda k: int(frames[k]), reverse=True):
+            path = filesystem / "logpcm" / f"{key}.pcm"
+            saved += path.stat().st_size
+            path.unlink()
+            del frames[key]
+            if saved >= target:
+                header.write_text(bank_header(frames))
+                print(f"Alternate music: {music_bytes} bytes, released {saved} bytes of PCM cache")
+                return
+    raise ValueError("Alternate music exceeds the available audio cache space")
 
 
 def package(args):
@@ -398,6 +454,24 @@ def package(args):
             filesystem, lz4, args.cartridge_cinematics.with_name("gym_audio_blocks.h")
         )
         print(f"Native music page savings: {saved} bytes")
+        music_bytes = 0
+        if args.alt_select:
+            # Match the original DCS track at the N64 mixer output.
+            music_bytes += pack_music(
+                args.alt_select, filesystem / "alt-select.adpcm", 32, gain_db=-13.7
+            )
+        if args.alt_credits:
+            music_bytes += pack_music(
+                args.alt_credits, filesystem / "alt-credits.adpcm", 83, gain_db=-9
+            )
+        if music_bytes:
+            fit_music(
+                filesystem,
+                args.assets.with_name("audio-vadpcm-bank.h"),
+                args.cartridge_cinematics.with_name("music-bank.h"),
+                music_bytes,
+                args.alt_select,
+            )
         pack_fighters(
             args.fighter_banks,
             filesystem,
@@ -530,6 +604,8 @@ def main():
         required=True,
         help="Path for the generated inline fighter cinematics table",
     )
+    parser.add_argument("--alt-select", type=Path)
+    parser.add_argument("--alt-credits", type=Path)
     parser.add_argument("--finisher-replays", type=Path)
     parser.add_argument("--ultra-combo", type=Path, help="Enhanced Ultra Combo recording")
     parser.add_argument("--combo-breaker", type=Path, help="Enhanced Combo Breaker recording")

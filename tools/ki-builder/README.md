@@ -43,6 +43,7 @@ package and verify the Mac app locally, and publish the ZIP and checksum.
 - [builder.py](builder.py) stages inputs and runs the [Docker build script](../docker/build-n64.sh).
 - [builder_source.py](builder_source.py) downloads and verifies the source.
 - [docker_setup.py](docker_setup.py) and [docker_session.py](docker_session.py) handle Docker installation and startup.
-- [announcer.py](announcer.py) checks optional voice clips.
+- [announcer.py](announcer.py) checks optional voice clips and prepares
+  [alternate N64 music](../../README.md#alternate-n64-music).
 - [build_progress.py](build_progress.py) translates build logs into progress updates.
 - [package_builder.py](package_builder.py) packages the macOS and Windows apps.

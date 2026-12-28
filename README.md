@@ -48,16 +48,18 @@ The source version builds the local checkout and saves ROMs in its `output/` fol
    or Ogg recording. Timing and volume may differ. The limits are 123,492
    samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
    (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
-4. **Change Ultra 64 Release Year** is checked by default and uses the included 2025
+4. For [alternate N64 music](#alternate-n64-music), check **Include Alt. Character Select Music**
+   or **Include Alt. Credits Music** and choose your recording. You can enable both.
+5. **Change Ultra 64 Release Year** is checked by default and uses the included 2025
    recording.
    Uncheck the box to keep the original 1995 announcement.
-5. Click **Build**. When the ROM is ready, its folder opens automatically.
+6. Click **Build**. When the ROM is ready, its folder opens automatically.
    Follow the SD card instructions for [SummerCart64](DOCKER.md#summercart64)
    or [EverDrive 64 v2.5](DOCKER.md#everdrive-64-v25).
 
 ### Optional audio
 
-N64 builds use arcade music and skip `sources/soundtrack/`. Desktop builds
+N64 builds default to arcade music and skip `sources/soundtrack/`. Desktop builds
 can use the optional soundtrack. Both setups search subfolders and ZIP archives.
 Docker includes all the audio tools. Keep your filenames and use the usual
 build command.
@@ -85,12 +87,42 @@ by its contents.
 | “Ultra!” (3.95 seconds) | `ANN_ComboUltra_1.wav` |
 | “C-C-C-Combo Breaker!” (2.82 seconds) | `ANN_ComboBreaker.wav` |
 
-Select **Options → Gameplay → Announcer → KI (2013)** in the game.
+Select **Options → Audio → Announcer → KI (2013)** in the game.
 Each missing call uses the arcade voice. With neither call, the menu hides
 the option. Original is the default.
 
 See [Content packs](docs/content-packs.md) for supported recordings and
 the full desktop announcer pack.
+
+### Alternate N64 music
+
+In the source version of KI Builder, open **Optional Features** and choose
+your own WAV, FLAC, AIFF, MP3 or Ogg files. In the game, open **Options → Audio**
+from the title or pause menu. Set **Char. select music** and **Credits music**
+independently to **Original** (default) or **Alternate**. Press left, right
+or A to change a choice. Your settings are saved automatically and take effect
+the next time each cue plays. The title screen keeps its original music.
+
+Only installed alternatives appear in **Audio**. The submenu is hidden
+when the ROM has no optional music or announcer recordings.
+
+| Cue | Recognized recording | Other recordings |
+| --- | --- | --- |
+| Character Select | `char-select-alt.mp3` becomes one 31.994-second loop with a 20 ms blend | 1–32 seconds, loops in full |
+| Credits | `credits.mp3` uses the first 83 seconds with a fade for the 82.5-second roll | 1–83 seconds, plays once and stops when the roll ends |
+
+KI Builder recognizes the two edits by SHA-256, regardless of filename.
+For other recordings, choose **Use anyway** after preparing the desired
+cut yourself. A short credits track leaves silence at the end. The builder
+checks the 32 MiB limit per music file, verifies the decoded length and
+encodes mono IMA ADPCM at 15,625 Hz. It checks the encoded block count
+and final ROM size before saving. Your source files stay unchanged.
+
+To make room, KI Builder removes some predecoded music from the ROM.
+The game decodes those cues from the original arcade sound data as needed.
+These builds also reserve four fewer 4 KiB pages for the audio cache to
+leave more RAM for stage loading. This can increase audio processing time.
+Fighter graphics are unchanged.
 
 ### Developer checks
 

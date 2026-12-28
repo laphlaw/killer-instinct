@@ -15,7 +15,13 @@ extern "C" unsigned ki_audio_exact_flags;
 #define KI_AUDIO_ROM_CACHE_SLOTS 32
 #endif
 struct KiAudioRomCache {
-    static constexpr unsigned PAGE = 4096, SLOTS = 64, ROM_BYTES = 0x80000;
+    static constexpr unsigned PAGE = 4096, ROM_BYTES = 0x80000;
+#ifdef KI_N64_ALT_MUSIC
+    // Leave four more pages of RDRAM for the VS-to-stage transition.
+    static constexpr unsigned SLOTS = 60;
+#else
+    static constexpr unsigned SLOTS = 64;
+#endif
     using Read = bool (*)(void *, unsigned, uint32_t, uint8_t *, size_t);
     Read source = nullptr;
     void *context = nullptr;
@@ -33,7 +39,7 @@ struct KiAudioRomCache {
     }
 
     bool configure(unsigned n) {
-        if (n != 1 && n != 64) {
+        if (n != 1 && n != SLOTS) {
             return false;
         }
         if (pages && n == active_slots) {
@@ -76,8 +82,9 @@ struct KiAudioRomCache {
         }
         const unsigned page = offset / PAGE;
         const unsigned hash = page + chip * 33;
-        const unsigned index =
-            (ki_audio_exact_flags & 1) ? (hash & (active_slots - 1)) : (hash % active_slots);
+        const unsigned index = (ki_audio_exact_flags & 1) && (SLOTS & (SLOTS - 1)) == 0
+                                   ? (hash & (active_slots - 1))
+                                   : (hash % active_slots);
         const uint32_t tag = chip * (ROM_BYTES / PAGE) + page;
         // Keep two colliding streams resident without adding ROM page storage.
         unsigned slot = index;

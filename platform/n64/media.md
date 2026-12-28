@@ -69,7 +69,7 @@ checkout and encoded movies stay unchanged. No manual patch step is needed.
 
 ## Announcer recordings
 
-Select **KI (2013)** under **Options → Gameplay → Announcer** from the title or while
+Select **KI (2013)** under **Options → Audio → Announcer** from the title or while
 paused in a normal fight to use the desktop Enhanced Ultra Combo and Combo
 Breaker calls. **Original** is the default. The Announcer row appears when the cartridge
 includes at least one of the two recordings.

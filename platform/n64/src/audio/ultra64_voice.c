@@ -167,8 +167,25 @@ static ComboVoice ultra_combo, combo_breaker;
 static const char ultra_combo_path[] = "/ultra-combo.adpcm";
 static const char combo_breaker_path[] = "/combo-breaker.adpcm";
 
-bool ki_n64_combo_voices_available(void) {
-    return dfs_rom_addr(ultra_combo_path) || dfs_rom_addr(combo_breaker_path);
+#ifdef KI_N64_ALT_MUSIC
+static const char select_path[] = "/alt-select.adpcm";
+static const char credits_path[] = "/alt-credits.adpcm";
+#endif
+
+unsigned ki_n64_audio_available_overrides(void) {
+    unsigned flags = 0;
+    if (dfs_rom_addr(ultra_combo_path) || dfs_rom_addr(combo_breaker_path)) {
+        flags |= KI_AUDIO_ANNOUNCER;
+    }
+#ifdef KI_N64_ALT_MUSIC
+    if (dfs_rom_addr(select_path)) {
+        flags |= KI_AUDIO_SELECT_MUSIC;
+    }
+    if (dfs_rom_addr(credits_path)) {
+        flags |= KI_AUDIO_CREDITS_MUSIC;
+    }
+#endif
+    return flags;
 }
 
 /* Mono IMA WAV blocks start with one PCM sample and an index into the
@@ -250,6 +267,69 @@ static int combo_voice_sample(ComboVoice *voice) {
     }
     return voice->predictor;
 }
+
+#ifdef KI_N64_ALT_MUSIC
+// One DMA block at a time. Both cues run at the 15625 Hz game DAC rate.
+static ComboVoice music;
+static unsigned music_samples, music_position;
+static bool music_loops;
+
+void ki_n64_music_stop(void) {
+    if (music.address) {
+        debugf("ALT_MUSIC stop samples=%u\n", music_position);
+        music.address = 0;
+    }
+}
+
+bool ki_n64_music_start(bool credits) {
+    ki_n64_music_stop();
+    const char *path = credits ? credits_path : select_path;
+    unsigned address = dfs_rom_addr(path);
+    if (!address) {
+        return false;
+    }
+    int bytes = dfs_rom_size(path);
+    _Alignas(16) uint32_t header[4];
+    if (bytes <= (int)sizeof header) {
+        return false;
+    }
+    data_cache_hit_writeback_invalidate(header, sizeof header);
+    dma_read(header, address, sizeof header);
+    const unsigned samples = header[0];
+    if (!samples || samples > (credits ? 83u : 32u) * 15625 ||
+        sizeof header +
+                ((samples + IMA_BLOCK_SAMPLES - 1) / IMA_BLOCK_SAMPLES) * sizeof music.block !=
+            (unsigned)bytes) {
+        return false;
+    }
+    music.address = address + sizeof header;
+    music.next_block = music.sample_in_block = music_position = 0;
+    music_samples = samples;
+    music_loops = !credits;
+    debugf("ALT_MUSIC start credits=%u samples=%u\n", credits, samples);
+    return true;
+}
+
+void ki_n64_music_mix(int16_t *output, unsigned count) {
+    if (!music.address) {
+        return;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        output[i] = clip_sample(output[i] + combo_voice_sample(&music));
+        if (++music.sample_in_block == IMA_BLOCK_SAMPLES) {
+            music.sample_in_block = 0;
+        }
+        if (++music_position == music_samples) {
+            if (!music_loops) {
+                ki_n64_music_stop();
+                return;
+            }
+            music.next_block = music.sample_in_block = music_position = 0;
+            debugf("ALT_MUSIC loop samples=%u\n", music_samples);
+        }
+    }
+}
+#endif
 
 static void combo_voice_mix(ComboVoice *voice, int16_t *output, unsigned count, const char *trace) {
     if (!voice->address) {

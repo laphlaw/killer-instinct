@@ -42,6 +42,7 @@ def play(qa, report, only_specials):
         qa.wait("KI_PERF ", lambda row: row["phase"] == 3 and row["frame"] % 60 == 46, timeout=30)
 
     def enter_match():
+        first_line = len(qa.lines)
         press("p1:start")
         ui(1)
         release()
@@ -70,6 +71,17 @@ def play(qa, report, only_specials):
             1,
         ), match
         fight = qa.wait("KI_PERF ", lambda row: row["phase"] == 3)
+        # The Ready phase begins while the logo is still spinning. The
+        # selection replacement must stay active until the stage is visible.
+        transition = qa.lines[first_line:]
+        if any(line.startswith("ALT_MUSIC start credits=0 ") for line in transition):
+            handoff = [
+                line.split()[0]
+                for line in transition
+                if line.startswith(("UI_MATCH ", "ALT_MUSIC stop "))
+            ]
+            assert handoff == ["UI_MATCH", "ALT_MUSIC"], handoff
+            report["tests"].append(dict(name="selection-music-handoff"))
         start = sample(lambda row: row["tick"] >= fight["tick"])
         assert start["stage"] == match["stage"] and start["life1"] == start["life2"] == 0x7800, (
             start

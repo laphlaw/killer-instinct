@@ -23,7 +23,7 @@ TARGETS = {
 
 
 def prepare(folder, arcade_files):
-    """Stage the two selected arcade files separately from any enabled voice clips."""
+    """Stage the two selected arcade files separately from any enabled audio files."""
     if len(arcade_files) != 2:
         raise ValueError("Select the boot and sound ROMs and the hard disk.")
     (folder / "sources").mkdir(parents=True)

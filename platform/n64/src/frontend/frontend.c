@@ -1289,11 +1289,17 @@ static void frontend_begin(KiN64Frontend *f, const unsigned characters[2], unsig
 
 void ki_n64_frontend_start(KiN64Frontend *f, const unsigned characters[2]) {
     frontend_begin(f, characters, KI_SESSION_VERSUS, KI_SESSION_SELECT, false);
+#ifdef KI_N64_ALT_MUSIC
+    ki_n64_audio_select_music(true);
+#endif
     cue(0, 0x88022e6c, 9, 0, 0);
 }
 
 void ki_n64_frontend_start_practice(KiN64Frontend *f, const unsigned characters[2]) {
     frontend_begin(f, characters, KI_SESSION_VERSUS, KI_SESSION_SELECT, true);
+#ifdef KI_N64_ALT_MUSIC
+    ki_n64_audio_select_music(true);
+#endif
     cue(0, 0x88022e6c, 9, 0, 0);
 }
 
@@ -1640,6 +1646,20 @@ static void frontend_phase_changed(KiN64Frontend *f, const KiGame *g, KiSessionP
         f->session.home_attract) {
         cue(f->session.ticks, 0, 0, 0, 0);
     }
+#ifdef KI_N64_ALT_MUSIC
+    // Command 9 is shared by the title and character select. Route the
+    // replacement by phase so title music and the Extras viewer stay intact.
+    const KiSessionPhase phase = f->session.phase;
+    if (phase == KI_SESSION_SELECT || (phase == KI_SESSION_LADDER && old != KI_SESSION_CONFIRM)) {
+        ki_n64_audio_select_music(true);
+    } else if (phase != KI_SESSION_CONFIRM && phase != KI_SESSION_LADDER &&
+               phase != KI_SESSION_VERSUS_MOVIE && phase != KI_SESSION_MATCH_LOAD &&
+               phase != KI_SESSION_READY) {
+        // Ready starts before the spinning badge. Keep the selection override
+        // until ki_n64_audio_stage_music switches tracks on the first arena frame.
+        ki_n64_audio_select_music(false);
+    }
+#endif
     frontend_phase_cue(f, g, old);
     if (f->session.phase == KI_SESSION_ATTRACT_MOVIE) {
         cue(f->session.ticks, 0, 0, 0, 0);

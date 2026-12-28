@@ -88,7 +88,7 @@ bool ki_n64_fighter_group_slots_set(unsigned n, unsigned reserve) {
         policy_fighter_error = 1;
         return false;
     }
-    if (n == 3 && ki_n64_audio_cache_pages_get() == 64) {
+    if (n == 3 && ki_n64_audio_cache_pages_get() > 1) {
         policy_fighter_error = 2;
         return false;
     }

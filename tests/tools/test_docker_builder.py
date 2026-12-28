@@ -1,6 +1,7 @@
 """Exercise the desktop build handoff without Docker or arcade data."""
 
 import hashlib
+import shutil
 from http.client import IncompleteRead
 import subprocess
 import io
@@ -48,6 +49,38 @@ class AnnouncerTest(unittest.TestCase):
                         announcer.inspect_clip(slot, source)
                     with self.assertRaisesRegex(ValueError, "changed after selection"):
                         announcer.stage(root / "voices", clips)
+
+    def test_music_limits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "custom.mp3"
+            with source.open("wb") as f:
+                f.truncate(announcer.MUSIC_FILE_LIMIT + 1)
+            for slot, seconds in (("alt-select", 32), ("alt-credits", 83)):
+                with self.subTest(slot=slot):
+                    with self.assertRaisesRegex(ValueError, "32 MiB"):
+                        announcer.inspect_clip(slot, source)
+                    announcer.check_length(slot, seconds * announcer.RATE)
+                    with self.assertRaisesRegex(ValueError, "at least one second"):
+                        announcer.check_length(slot, announcer.RATE - 1)
+                    with self.assertRaisesRegex(ValueError, "too long"):
+                        announcer.check_length(slot, seconds * announcer.RATE + 1)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg")
+    def test_only_recognized_music_is_trimmed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source = folder / "input.wav"
+            with wave.open(str(source), "wb") as audio:
+                audio.setparams((1, 2, 31250, 0, "NONE", "not compressed"))
+                audio.writeframes(bytes(84 * 31250 * 2))
+            for slot, frames in (("alt-select", 999824), ("alt-credits", 83 * 31250)):
+                with self.subTest(slot=slot):
+                    with self.assertRaisesRegex(ValueError, "too long"):
+                        announcer.convert(slot, source, folder)
+                    with mock.patch.dict(announcer.MUSIC_HASHES, {slot: announcer.digest(source)}):
+                        announcer.convert(slot, source, folder)
+                    with wave.open(str(folder / f"{slot}.wav")) as audio:
+                        self.assertEqual(audio.getnframes(), frames)
 
     def test_no_year_picker(self):
         self.assertEqual(set(announcer.SLOTS), {"ultra-combo", "combo-breaker"})
@@ -505,11 +538,19 @@ class BuilderTest(unittest.TestCase):
 
     def test_both_targets_and_audio(self):
         clips = {}
-        for slot in announcer.SLOTS:
+        for slot in announcer.AUDIO_SLOTS:
             path = self.root / f"{slot}.wav"
             path.write_text(slot)
             clips[slot] = (path, announcer.digest(path))
-        choices = [(), ("ultra-combo",), ("combo-breaker",), tuple(clips)]
+        choices = [
+            (),
+            ("ultra-combo",),
+            ("combo-breaker",),
+            tuple(announcer.SLOTS),
+            ("alt-select",),
+            ("alt-credits",),
+            tuple(clips),
+        ]
         for target, narration, enabled in product(builder.TARGETS, ("2025", "original"), choices):
             with self.subTest(target=target, narration=narration, enabled=enabled):
                 self.events.clear()

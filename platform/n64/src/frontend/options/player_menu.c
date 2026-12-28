@@ -23,8 +23,8 @@ enum {
     CONTROLLER_OFFSET = KI_N64_SETTINGS_END - 32,
     BREAKER_OFFSET = CONTROLLER_OFFSET - 8,
     OVERSCAN_OFFSET = BREAKER_OFFSET - 8,
-    ANNOUNCER_OFFSET = OVERSCAN_OFFSET - 8,
-    CPU_OPTIONS_OFFSET = ANNOUNCER_OFFSET - 8,
+    AUDIO_OFFSET = OVERSCAN_OFFSET - 8,
+    CPU_OPTIONS_OFFSET = AUDIO_OFFSET - 8,
     FIGHT_SETTINGS_OFFSET = CPU_OPTIONS_OFFSET - 16,
     COMBO_PROGRESS_OFFSET = KI_N64_SETTINGS_START + 56,
     BUG_FIXES_OFFSET = COMBO_PROGRESS_OFFSET - 8,
@@ -43,7 +43,10 @@ enum {
     OPTIONS_TV_OVERSCAN,
     OPTIONS_CRT_HUD_OFFSET,
     OPTIONS_BUG_FIXES,
+    OPTIONS_AUDIO,
     OPTIONS_ANNOUNCER,
+    OPTIONS_SELECT_MUSIC,
+    OPTIONS_CREDITS_MUSIC,
     OPTIONS_BLOOD_LEVEL,
     OPTIONS_ROWS
 };
@@ -110,7 +113,20 @@ enum { OVERSCAN_MAX_PERCENT = 10 };
 static const bool tv_overscan_enabled = false;
 static unsigned overscan_percent;
 static bool overscan_dirty;
-static bool announcer_available, announcer_dirty;
+static unsigned audio_available, audio_choices;
+static bool audio_dirty;
+static const unsigned audio_flags[OPTIONS_ROWS] = {
+    [OPTIONS_ANNOUNCER] = KI_AUDIO_ANNOUNCER,
+    [OPTIONS_SELECT_MUSIC] = KI_AUDIO_SELECT_MUSIC,
+    [OPTIONS_CREDITS_MUSIC] = KI_AUDIO_CREDITS_MUSIC,
+};
+
+static void apply_audio_choices(void) {
+    // Retain preferences for missing clips when switching between ROM builds.
+    ki_n64_audio_set_overrides(audio_choices & audio_available);
+    debugf("AUDIO_OPTIONS available=%u selected=%u\n", audio_available, audio_choices);
+}
+
 static const char *const cpu_difficulty_labels[KI_ARCADE_DIFFICULTY_COUNT] = {
     "Extra easy", "Easy", "Medium", "Hard", "Extra hard"};
 static const char *const cpu_breaker_labels[KI_CPU_BREAKERS_COUNT] = {
@@ -275,7 +291,7 @@ bool ki_n64_fight_settings_write(const KiN64FightSettings *settings) {
 }
 
 void ki_n64_player_settings_load(void) {
-    announcer_available = ki_n64_combo_voices_available();
+    audio_available = ki_n64_audio_available_overrides();
     if (ki_n64_eeprom_ready() != 1) {
         return;
     }
@@ -303,12 +319,18 @@ void ki_n64_player_settings_load(void) {
         overscan_percent = bytes[3];
     }
 
-    if (announcer_available) {
-        ki_n64_eeprom_read(bytes, ANNOUNCER_OFFSET, 8);
-        memcpy(&stored, bytes + 4, sizeof stored);
-        if (!memcmp(bytes, "KU1", 3) && bytes[3] <= 1 && stored == setting_checksum(bytes, 4)) {
-            ki_n64_audio_set_2013_announcer(bytes[3] != 0);
+    if (audio_available) {
+        // KU1 stored just the announcer in bit zero. KU2 adds both music choices
+        // in the same eight-byte record, leaving all scores and settings in place.
+        if (ki_n64_eeprom_read(bytes, AUDIO_OFFSET, 8)) {
+            memcpy(&stored, bytes + 4, sizeof stored);
+            const bool legacy = !memcmp(bytes, "KU1", 3) && bytes[3] <= 1;
+            const bool current = !memcmp(bytes, "KU2", 3) && bytes[3] <= 7;
+            if ((legacy || current) && stored == setting_checksum(bytes, 4)) {
+                audio_choices = bytes[3];
+            }
         }
+        apply_audio_choices();
     }
 
     ki_n64_eeprom_read(bytes, CPU_OPTIONS_OFFSET, 8);
@@ -369,7 +391,7 @@ void ki_n64_player_settings_poll(void) {
         combo_progress_dirty = !ki_n64_eeprom_write(bytes, COMBO_PROGRESS_OFFSET, sizeof bytes);
     }
     if ((!bindings_dirty && !shortcuts_dirty && !breaker_difficulty_dirty && !overscan_dirty &&
-         !announcer_dirty && !cpu_options_dirty && !bug_fixes_dirty) ||
+         !audio_dirty && !cpu_options_dirty && !bug_fixes_dirty) ||
         !ki_n64_settings_ready()) {
         return;
     }
@@ -403,11 +425,11 @@ void ki_n64_player_settings_poll(void) {
         overscan_dirty = !ki_n64_eeprom_write(bytes, OVERSCAN_OFFSET, sizeof bytes);
         return;
     }
-    if (announcer_dirty) {
-        uint8_t bytes[8] = {'K', 'U', '1', ki_n64_audio_2013_announcer()};
+    if (audio_dirty) {
+        uint8_t bytes[8] = {'K', 'U', audio_choices <= 1 ? '1' : '2', audio_choices};
         const uint32_t checksum = setting_checksum(bytes, 4);
         memcpy(bytes + 4, &checksum, sizeof checksum);
-        announcer_dirty = !ki_n64_eeprom_write(bytes, ANNOUNCER_OFFSET, sizeof bytes);
+        audio_dirty = !ki_n64_eeprom_write(bytes, AUDIO_OFFSET, sizeof bytes);
         return;
     }
     if (bindings_dirty) {
@@ -572,10 +594,13 @@ static unsigned option_rows(const KiN64PlayerMenu *m, unsigned rows[OPTIONS_ROWS
         if (m->home) {
             rows[count++] = OPTIONS_BUG_FIXES;
         }
-        if (announcer_available) {
-            rows[count++] = OPTIONS_ANNOUNCER;
-        }
         rows[count++] = OPTIONS_BLOOD_LEVEL;
+    } else if (m->page == KI_PLAYER_AUDIO) {
+        for (unsigned i = 0; i < OPTIONS_ROWS; ++i) {
+            if (audio_available & audio_flags[i]) {
+                rows[count++] = i;
+            }
+        }
     } else {
         rows[count++] = OPTIONS_CONTROLS;
         if (m->home) {
@@ -586,6 +611,9 @@ static unsigned option_rows(const KiN64PlayerMenu *m, unsigned rows[OPTIONS_ROWS
             rows[count++] = OPTIONS_TV_OVERSCAN;
         }
         rows[count++] = OPTIONS_CRT_HUD_OFFSET;
+        if (audio_available) {
+            rows[count++] = OPTIONS_AUDIO;
+        }
     }
     return count;
 }
@@ -624,6 +652,9 @@ static void back_from_page(KiN64PlayerMenu *m) {
     case KI_PLAYER_CONTROLS:
     case KI_PLAYER_RESET_SCORES:
         show_page(m, KI_PLAYER_OPTIONS);
+        break;
+    case KI_PLAYER_AUDIO:
+        return_to_option(m, KI_PLAYER_OPTIONS, OPTIONS_AUDIO);
         break;
     case KI_PLAYER_GAMEPLAY:
         return_to_option(m, KI_PLAYER_OPTIONS, OPTIONS_GAMEPLAY);
@@ -779,11 +810,12 @@ static void update_options(KiN64PlayerMenu *m, joypad_buttons_t pad, int horizon
         debugf("TV_OVERSCAN percent=%u\n", ki_n64_tv_overscan());
     } else if (option == OPTIONS_CRT_HUD_OFFSET && direction) {
         ki_n64_crt_hud_adjust(horizontal ? horizontal : 1);
-    } else if (option == OPTIONS_ANNOUNCER && direction) {
-        const bool enabled = !ki_n64_audio_2013_announcer();
-        ki_n64_audio_set_2013_announcer(enabled);
-        announcer_dirty = true;
-        debugf("ULTRA_ANNOUNCER ki2013=%u\n", enabled);
+    } else if (audio_flags[option] && direction) {
+        audio_choices ^= audio_flags[option];
+        apply_audio_choices();
+        audio_dirty = true;
+    } else if (open && option == OPTIONS_AUDIO) {
+        show_page(m, KI_PLAYER_AUDIO);
     } else if (option == OPTIONS_BLOOD_LEVEL && direction) {
         ki_n64_blood_mode(wrap(ki_n64_blood_mode_get(), direction,
                                sizeof blood_level_labels / sizeof *blood_level_labels));
@@ -932,6 +964,7 @@ KiN64PlayerIntent ki_n64_player_menu_update(KiN64PlayerMenu *m, joypad_buttons_t
         update_shortcuts(m, pad, horizontal, vertical);
         break;
     case KI_PLAYER_OPTIONS:
+    case KI_PLAYER_AUDIO:
     case KI_PLAYER_GAMEPLAY:
         update_options(m, pad, horizontal, vertical);
         break;
@@ -1134,7 +1167,10 @@ static const char *const option_labels[] = {
     [OPTIONS_TV_OVERSCAN] = "TV overscan",
     [OPTIONS_CRT_HUD_OFFSET] = "HUD offset",
     [OPTIONS_BUG_FIXES] = "Arcade Bug Fixes",
+    [OPTIONS_AUDIO] = "Audio",
     [OPTIONS_ANNOUNCER] = "Announcer",
+    [OPTIONS_SELECT_MUSIC] = "Char. select music",
+    [OPTIONS_CREDITS_MUSIC] = "Credits music",
     [OPTIONS_BLOOD_LEVEL] = "Blood level",
 };
 static const char *const reset_labels[] = {"Cancel", "Clear saved high scores"};
@@ -1145,7 +1181,7 @@ static const char submenu_mark[] = ">";
 
 static bool option_opens_submenu(unsigned option) {
     return option == OPTIONS_CONTROLS || option == OPTIONS_RESET_SCORES ||
-           option == OPTIONS_GAMEPLAY || option == OPTIONS_BUG_FIXES;
+           option == OPTIONS_GAMEPLAY || option == OPTIONS_AUDIO || option == OPTIONS_BUG_FIXES;
 }
 
 static const char *option_value(unsigned row) {
@@ -1171,6 +1207,9 @@ static const char *option_value(unsigned row) {
         snprintf(label, sizeof label, "%u px", ki_n64_crt_hud_rows());
         return label;
     }
+    case OPTIONS_SELECT_MUSIC:
+    case OPTIONS_CREDITS_MUSIC:
+        return audio_choices & audio_flags[row] ? "Alternate" : "Original";
     case OPTIONS_ANNOUNCER:
         return ki_n64_audio_2013_announcer() ? "KI (2013)" : "Original";
     case OPTIONS_BLOOD_LEVEL:
@@ -1225,6 +1264,7 @@ void ki_n64_player_menu_draw_home(const KiN64PlayerMenu *m, KiSelection *selecti
     static const char *const titles[] = {
         [KI_PLAYER_OPTIONS] = "Options",
         [KI_PLAYER_GAMEPLAY] = "Gameplay",
+        [KI_PLAYER_AUDIO] = "Audio",
         [KI_PLAYER_CONTROLS] = "Configure controller",
         [KI_PLAYER_RESET_SCORES] = "Reset high scores",
         [KI_PLAYER_BUG_FIXES] = "Arcade Bug Fixes",
@@ -1387,6 +1427,7 @@ void ki_n64_player_menu_draw(const KiN64PlayerMenu *m, surface_t *fb) {
         break;
     }
     case KI_PLAYER_OPTIONS:
+    case KI_PLAYER_AUDIO:
     case KI_PLAYER_GAMEPLAY: {
         unsigned rows[OPTIONS_ROWS];
         const unsigned count = option_rows(m, rows);
@@ -1394,7 +1435,9 @@ void ki_n64_player_menu_draw(const KiN64PlayerMenu *m, surface_t *fb) {
                              : ki_n64_settings_notice() ? "Settings save failed"
                                                         : NULL;
         const int height = 39 + 17 * count + (notice ? 17 : 0);
-        const char *title = m->page == KI_PLAYER_GAMEPLAY ? "Gameplay" : "Options";
+        const char *title = m->page == KI_PLAYER_GAMEPLAY ? "Gameplay"
+                            : m->page == KI_PLAYER_AUDIO  ? "Audio"
+                                                          : "Options";
         const MenuPanel p = panel(fb, 264, height, title, true, MENU_HINTS_SELECT_BACK);
         for (unsigned i = 0; i < count; ++i) {
             const unsigned option = rows[i];

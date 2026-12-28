@@ -287,11 +287,33 @@ extern "C" void ki_n64_audio_service_pause_cue(void) {
     }
 }
 
+static unsigned audio_overrides;
 static bool replaced_breaker_burst;
 static unsigned last_breaker_tick;
 
+#ifdef KI_N64_ALT_MUSIC
+static void end_music_override() {
+    ki_n64_music_stop();
+    if (decoder) {
+        decoder->SetAudibleChannels(0xff);
+    }
+}
+
+extern "C" void ki_n64_audio_select_music(bool enable) {
+    end_music_override();
+    if (enable && (audio_overrides & KI_AUDIO_SELECT_MUSIC) && decoder &&
+        ki_n64_music_start(false)) {
+        // Command 9 runs on channel 0. Keep names and UI effects audible.
+        decoder->SetAudibleChannels(0xfe);
+    }
+}
+#endif
+
 static bool device_reset() {
     ki_n64_combo_voices_stop();
+#ifdef KI_N64_ALT_MUSIC
+    end_music_override();
+#endif
     replaced_breaker_burst = false;
     KI_BOOT_AUDIO_TRACE("12A: Before device close", device_initialized);
     const bool reuse_device = device_initialized && quality_applied == quality_requested;
@@ -564,6 +586,9 @@ extern "C" void ki_n64_audio_restart_practice(const uint8_t music[4]) {
 }
 
 extern "C" void ki_n64_audio_stage_music(const uint8_t music[4], unsigned tick) {
+#ifdef KI_N64_ALT_MUSIC
+    end_music_override();
+#endif
     ki_audio_event_mapper_stage_music(&mapper, music);
     KiSoundEvent event = {};
     event.tick = tick;
@@ -573,14 +598,12 @@ extern "C" void ki_n64_audio_stage_music(const uint8_t music[4], unsigned tick) 
     ki_n64_audio_event(nullptr, &event);
 }
 
-static bool announcer_2013;
-
 extern "C" bool ki_n64_audio_2013_announcer(void) {
-    return announcer_2013;
+    return audio_overrides & KI_AUDIO_ANNOUNCER;
 }
 
-extern "C" void ki_n64_audio_set_2013_announcer(bool enabled) {
-    announcer_2013 = enabled;
+extern "C" void ki_n64_audio_set_overrides(unsigned flags) {
+    audio_overrides = flags;
 }
 
 extern "C" void ki_n64_audio_event(void *, const KiSoundEvent *event) {
@@ -601,17 +624,29 @@ extern "C" void ki_n64_audio_event(void *, const KiSoundEvent *event) {
     }
     if (event->direct && result.command == 0) {
         ki_n64_combo_voices_stop();
+#ifdef KI_N64_ALT_MUSIC
+        end_music_override();
+#endif
         replaced_breaker_burst = false;
     }
-    if (announcer_2013 && event->direct && event->source == 0x8800b760 && result.command == 5354 &&
-        ki_n64_ultra_combo_start(event->tick)) {
+#ifdef KI_N64_ALT_MUSIC
+    // The credits start with 77. Keep channel 1 muted for the percussion
+    // that 78 adds later, without restarting the replacement recording.
+    if (event->direct && event->source == 0x8802a4dc && result.command == 77 &&
+        (audio_overrides & KI_AUDIO_CREDITS_MUSIC) && decoder && ki_n64_music_start(true)) {
+        decoder->SetAudibleChannels(0xfc);
+    }
+#endif
+    if (ki_n64_audio_2013_announcer() && event->direct && event->source == 0x8800b760 &&
+        result.command == 5354 && ki_n64_ultra_combo_start(event->tick)) {
         ++events;
         return;
     }
     if (event->direct && event->source == 0x8800b760 && result.command == 5358) {
         // The arcade cue repeats every eight ticks. Replace the whole burst with one clip.
         if (!replaced_breaker_burst || event->tick - last_breaker_tick > 8) {
-            replaced_breaker_burst = announcer_2013 && ki_n64_combo_breaker_start(event->tick);
+            replaced_breaker_burst =
+                ki_n64_audio_2013_announcer() && ki_n64_combo_breaker_start(event->tick);
         }
         last_breaker_tick = event->tick;
         if (replaced_breaker_burst) {
@@ -741,6 +776,9 @@ static void render_sample_span(unsigned count) {
                     span[i] = decoder->GetNextSample();
                 }
             }
+#ifdef KI_N64_ALT_MUSIC
+            ki_n64_music_mix(span, n);
+#endif
             ki_n64_combo_voices_mix(span, n);
             for (unsigned i = 0; i < n; ++i) {
                 uint16_t bits = (uint16_t)span[i];
@@ -866,6 +904,9 @@ extern "C" void ki_n64_audio_policy_stop(void) {
     deferred_samples = commands_read = commands_written = warehouse_shake_phase = 0;
     ki_n64_boxing_gym_audio_leave();
     ki_n64_combo_voices_stop();
+#ifdef KI_N64_ALT_MUSIC
+    end_music_override();
+#endif
     ki_n64_dcs_vadpcm_close();
     if (device_initialized) {
         audio_close();
@@ -882,7 +923,7 @@ extern "C" unsigned ki_n64_audio_cache_pages_get(void) {
 }
 
 extern "C" unsigned ki_n64_audio_cache_required(unsigned n) {
-    return (n == 1 || n == 64) ? n * sizeof(KiAudioRomCache::Page) : 0;
+    return (n == 1 || n == KiAudioRomCache::SLOTS) ? n * sizeof(KiAudioRomCache::Page) : 0;
 }
 
 extern "C" unsigned ki_n64_audio_policy_error(void) {
@@ -891,11 +932,11 @@ extern "C" unsigned ki_n64_audio_policy_error(void) {
 
 extern "C" bool ki_n64_audio_cache_pages_set(unsigned n, unsigned reserve) {
     policy_audio_error = 0;
-    if (n != 1 && n != 64) {
+    if (n != 1 && n != KiAudioRomCache::SLOTS) {
         policy_audio_error = 1;
         return false;
     }
-    if (n == 64 && ki_n64_fighter_group_slots_get() == 3) {
+    if (n == KiAudioRomCache::SLOTS && ki_n64_fighter_group_slots_get() == 3) {
         policy_audio_error = 2;
         return false;
     }

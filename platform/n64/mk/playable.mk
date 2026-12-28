@@ -116,19 +116,30 @@ else
 ULTRA_COMBO_WAV := $(wildcard $(ROOT)/assets/generated/audio/ultra-combo.wav)
 COMBO_BREAKER_WAV := $(wildcard $(ROOT)/assets/generated/audio/combo-breaker.wav)
 endif
+ifneq ($(strip $(N64_MUSIC_DIR)),)
+ALT_SELECT := $(wildcard $(N64_MUSIC_DIR)/alt-select.wav)
+ALT_CREDITS := $(wildcard $(N64_MUSIC_DIR)/alt-credits.wav)
+endif
+ifneq ($(strip $(ALT_SELECT) $(ALT_CREDITS)),)
+audio.o ultra64_voice.o frontend.o audio_vadpcm.o: LOCAL_FLAGS += -DKI_N64_ALT_MUSIC=1
+MUSIC_BANK := music-bank.h
+audio_vadpcm.o: LOCAL_FLAGS += -iquote $(CURDIR)
+endif
 # Repack when an optional recording is added or removed.
 .PHONY: check-combo-voice-sources
 .combo-voice-sources: check-combo-voice-sources
 	@set -eu; tmp=$$(mktemp "$@.XXXXXX"); \
 	    trap 'rm -f "$$tmp"' 0; \
-	    printf '%s\n' "$(ULTRA_COMBO_WAV)" "$(COMBO_BREAKER_WAV)" > "$$tmp"; \
+	    printf '%s\n' "$(ULTRA_COMBO_WAV)" "$(COMBO_BREAKER_WAV)" "$(ALT_SELECT)" "$(ALT_CREDITS)" > "$$tmp"; \
 	    if ! cmp -s "$$tmp" "$@"; then mv "$$tmp" "$@"; fi
-$(PLAYABLE_DFS) $(CARTRIDGE_CINEMATICS_HEADER) gym_audio_blocks.h &: $(N64_FINISHER_REPLAYS) $(CART_PACKER_INPUTS) $(ASSETS)/assets.dfs $(FIGHTER_BANK_FILES) $(N64_FMV_CATALOG) $(wildcard $(N64_FMV_STREAMS)/*.h264) $(ENDING_MEDIA) $(EYEDOL_VICTORY) $(wildcard $(addsuffix /*.m1v,$(CART_MPEG_DIRECTORIES))) .combo-voice-sources $(ULTRA_COMBO_WAV) $(COMBO_BREAKER_WAV)
+$(PLAYABLE_DFS) $(CARTRIDGE_CINEMATICS_HEADER) gym_audio_blocks.h $(MUSIC_BANK) &: $(N64_FINISHER_REPLAYS) $(CART_PACKER_INPUTS) $(ASSETS)/assets.dfs $(FIGHTER_BANK_FILES) $(N64_FMV_CATALOG) $(wildcard $(N64_FMV_STREAMS)/*.h264) $(ENDING_MEDIA) $(EYEDOL_VICTORY) $(wildcard $(addsuffix /*.m1v,$(CART_MPEG_DIRECTORIES))) .combo-voice-sources $(ULTRA_COMBO_WAV) $(COMBO_BREAKER_WAV) $(ALT_SELECT) $(ALT_CREDITS)
 	python3 $(CART_PACKER) --assets "$(ASSETS)/assets.dfs" --catalog "$(N64_FMV_CATALOG)" \
 	    --streams "$(N64_FMV_STREAMS)" --eyedol-victory "$(EYEDOL_VICTORY)" --fighter-banks "$(FIGHTER_BANKS)" --output "$(PLAYABLE_DFS)" \
 	    --mkasset "$(N64_BINDIR)/mkasset" --mkdfs "$(N64_MKDFS)" \
 	    --cartridge-cinematics "$(CARTRIDGE_CINEMATICS_HEADER)" --attract-mpeg1 "$(N64_FMV_ATTRACT_MPEG1)" \
 	    --opening "$(CURDIR)/opening-root" --versus-mpeg1 "$(N64_FMV_VERSUS_MPEG1)" \
+	    $(if $(ALT_SELECT),--alt-select "$(ALT_SELECT)") \
+	    $(if $(ALT_CREDITS),--alt-credits "$(ALT_CREDITS)") \
 	    $(if $(ULTRA_COMBO_WAV),--ultra-combo "$(ULTRA_COMBO_WAV)") \
 	    $(if $(COMBO_BREAKER_WAV),--combo-breaker "$(COMBO_BREAKER_WAV)") \
 		    $(if $(N64_FINISHER_REPLAYS),--finisher-replays "$(N64_FINISHER_REPLAYS)")
@@ -280,7 +291,7 @@ audio_device.o: $(N64)/src/audio/audio_device.c $(LIBDRAGON_SRC)/src/audio.c
 audio_handoff_trace.o: $(N64)/src/audio/audio_handoff_trace.c
 stage_profile.o effect_profile.o: %.o: $(N64)/src/diagnostics/profiling/%.c
 DCSDecoderNative.o: $(DCS)/DCSDecoderNative.cpp
-audio_vadpcm.o: $(N64)/src/audio/audio_vadpcm.cpp
+audio_vadpcm.o: $(N64)/src/audio/audio_vadpcm.cpp $(MUSIC_BANK) .combo-voice-sources
 stage.o: $(N64)/src/arenas/flat/flat_copy_stage.c
 sc64_reload.o: $(N64)/src/io/sc64_reload.c
 usb.o: $(N64)/src/io/cart_usb.c
@@ -326,6 +337,7 @@ rsp_chicago_rooftop_tv.S: $(N64)/src/arenas/chicago_rooftop/rsp_chicago_rooftop_
 	@cp $< $@
 
 # The generated sample table and the vendored decoder name headers by folder.
+audio.o ultra64_voice.o frontend.o: .combo-voice-sources
 audio.o: LOCAL_FLAGS += -I$(ROOT)/core
 DCSDecoderNative.o: LOCAL_FLAGS += -I$(N64)/src/audio
 
