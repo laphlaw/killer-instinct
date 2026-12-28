@@ -14,7 +14,9 @@ only part of its recording, so one album track can make several files.
 A pack may also have a fingerprints.json that describes how some of its album
 tracks sound. Those tracks are also recognized in any other rip, in any format
 (see audio_match.py): the parts are cut where they fall in that rip, and the
-result is checked by its length and loudness instead of its hash.
+result is checked by its length and loudness instead of its hash. An optional
+ordered list of "parts" also lets the pack join separate recordings when
+the complete edit is unavailable.
 
 Without --source, the tool looks in the drop folders under sources/ (see
 SOURCE_FOLDERS). A pack is made only when every recording it needs is found,
@@ -131,6 +133,14 @@ class Source:
             return self.path.read_bytes()
         with zipfile.ZipFile(self.path) as archive:
             return archive.read(self.member)
+
+
+class JoinedSource:
+    """An ordered set of sound matches that together make one complete entry."""
+
+    def __init__(self, parts):
+        self.parts = parts
+        self.label = " + ".join(part.label for part in parts)
 
 
 def read_candidate(archive, member):
@@ -277,13 +287,21 @@ def matcher_python():
 def find_by_sound(folders, references, extract_to):
     """Find fingerprinted tracks among the audio files in folders.
 
-    Returns {sha256: Source} for each reference found.
+    Returns a Source or JoinedSource for each matched reference SHA-256.
     """
     files = audio_files(folders, extract_to)
     if not files or not references:
         return {}
+    # Search for complete edits and their individual parts in one pass over the files.
+    tracks = dict(references)
+    joins = {}
+    for digest, reference in references.items():
+        if parts := reference.get("parts"):
+            keys = [f"{digest}:{i}" for i in range(len(parts))]
+            joins[digest] = keys
+            tracks.update(zip(keys, parts))
     table = extract_to / "fingerprints.json"
-    table.write_text(json.dumps({"schema_version": 1, "tracks": references}))
+    table.write_text(json.dumps({"schema_version": 1, "tracks": tracks}))
     result = subprocess.run(
         [str(matcher_python()), str(MATCHER), "locate", str(table)]
         + [str(path) for _, path in files],
@@ -298,17 +316,21 @@ def find_by_sound(folders, references, extract_to):
     if result.returncode:
         raise PackError(f"Matching recordings by sound failed.\n{result.stderr.strip()}")
     labels = {str(path): label for label, path in files}
-    return {
+    matches = {
         digest: Source(
             labels[match["path"]],
             Path(match["path"]),
             offset=match["offset"],
-            rate=references[digest]["rate"],
-            lufs=references[digest]["lufs"],
-            seconds=references[digest]["seconds"] if references[digest].get("within") else None,
+            rate=tracks[digest]["rate"],
+            lufs=tracks[digest]["lufs"],
+            seconds=tracks[digest]["seconds"] if tracks[digest].get("within") else None,
         )
         for digest, match in json.loads(result.stdout).items()
     }
+    for digest, keys in joins.items():
+        if digest not in matches and all(key in matches for key in keys):
+            matches[digest] = JoinedSource([matches[key] for key in keys])
+    return {key: matches[key] for key in references if key in matches}
 
 
 def wanted_sources(manifests):
@@ -388,7 +410,7 @@ def sound_filter(entry, source, rate):
         # reference's leading silence: put the silence back.
         steps.append(f"adelay=delays={-start}S:all=1")
     steps.append(f"volume={source.gain:.2f}dB")
-    return ["-af", ",".join(steps)]
+    return ",".join(steps)
 
 
 def receipt(folder):
@@ -453,6 +475,38 @@ def cut_part(ffmpeg, path, source, staging):
         capture_output=True,
     )
     return part
+
+
+def matched_filter(ffmpeg, source, entry, staging):
+    if source.gain is None:
+        path = source.path
+        if source.seconds is not None:
+            path = cut_part(ffmpeg, path, source, staging)
+        source.gain = source.lufs - loudness(path)
+    return sound_filter(entry, source, sample_rate(source.path))
+
+
+def conversion_args(ffmpeg, source, entry, staging, number):
+    """Select and align the inputs before the pack's usual output conversion."""
+    if isinstance(source, JoinedSource):
+        if entry.get("trim"):
+            raise PackError(f"{entry['file']}: joined sources must describe the complete output")
+        inputs, filters, pads = [], [], []
+        for i, part in enumerate(source.parts):
+            inputs.extend(["-i", str(part.path)])
+            chain = matched_filter(ffmpeg, part, entry, staging)
+            filters.append(f"[{i}:a:0]{chain}[part{i}]")
+            pads.append(f"[part{i}]")
+        filters.append("".join(pads) + f"concat=n={len(pads)}:v=0:a=1[out]")
+        return [*inputs, "-filter_complex", ";".join(filters), "-map", "[out]"]
+
+    if source.offset is not None:
+        return ["-i", str(source.path), "-af", matched_filter(ffmpeg, source, entry, staging)]
+    path = source.path
+    if source.member is not None:
+        path = staging / f"source-{number}{Path(source.member).suffix}"
+        path.write_bytes(source.read())
+    return ["-i", str(path), *trim_filter(entry)]
 
 
 def check_by_sound(manifest, entry, source, output):
@@ -537,29 +591,21 @@ def build_pack(folder, manifest, found, ffmpeg, check=False, *, cache, n64_only)
                 verified_outputs[entry["file"]] = sha256_file(output)
                 continue
             source = found[entry["source"]["sha256"]]
-            input_path = source.path
-            if source.member is not None:
-                input_path = staging / f"source-{number}{Path(source.member).suffix}"
-                input_path.write_bytes(source.read())
-            by_sound = source.offset is not None
-            if by_sound and source.gain is None:
-                source.gain = source.lufs - loudness(
-                    input_path
-                    if source.seconds is None
-                    else cut_part(ffmpeg, input_path, source, staging)
-                )
+            args = conversion_args(ffmpeg, source, entry, staging, number)
             subprocess.run(
-                [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(input_path)]
-                + (
-                    sound_filter(entry, source, sample_rate(input_path))
-                    if by_sound
-                    else trim_filter(entry)
-                )
-                + [*manifest["conversion"], str(output)],
+                [
+                    ffmpeg,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    *args,
+                    *manifest["conversion"],
+                    str(output),
+                ],
                 check=True,
                 capture_output=True,
             )
-            if by_sound:
+            if isinstance(source, JoinedSource) or source.offset is not None:
                 result.notes.append(check_by_sound(manifest, entry, source, output))
                 verified_outputs[entry["file"]] = sha256_file(output)
                 continue
@@ -669,6 +715,9 @@ def copy_outputs(folder, cache, manifest, root, result, found, check):
 
 def describe(source, by_sound=False):
     text = f"{source['name']} ({source['product']}"
+    if "album_tracks" in source:
+        tracks = " + ".join(source["album_tracks"])
+        return f"{text}, combined edit or both original tracks, {tracks})"
     if "album_track" in source:
         text += f", cut from {source['album_track']!r}"
     if by_sound:
@@ -712,7 +761,13 @@ def list_sources(content_root=CONTENT, out=sys.stdout):
         for key, text in manifest["products"].items():
             print(f"  {key}: {text}", file=out)
         for source in unique_sources(manifest):
-            print(f"    {source['sha256']}  {source['product']}  {source['name']}", file=out)
+            alternative = ""
+            if "album_tracks" in source:
+                alternative = " or " + " + ".join(source["album_tracks"])
+            print(
+                f"    {source['sha256']}  {source['product']}  {source['name']}{alternative}",
+                file=out,
+            )
 
 
 def main():

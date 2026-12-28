@@ -207,7 +207,9 @@ def compare(samples, reference):
         value = float((a * b).sum() / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9))
         if best is None or value > best[0]:
             best = (value, at)
-    if best is None:
+    # Similar fade-outs can score highly on band loudness alone. For references
+    # with that ambiguity, require the short onset pattern to match too.
+    if best is None or best[0] < reference.get("min_onset_score", -1.0):
         return score, None
     at = best[1]
     # Place the peak between frames.
@@ -222,7 +224,13 @@ def compare(samples, reference):
     if values and values[0] - 2 * values[1] + values[2] < 0:
         shift = 0.5 * (values[0] - values[2]) / (values[0] - 2 * values[1] + values[2])
     offset = (at + shift) * FINE_HOP / RATE - reference["onsets_start"]
-    return score, 0.0 if abs(offset) < SNAP else round(offset, 4)
+    # Keep a known album cut sample-aligned just as we do a stand-alone rip.
+    if abs(offset) < SNAP:
+        return score, 0.0
+    start = reference.get("album_offset")
+    if start is not None and abs(offset - start) < SNAP:
+        return score, start
+    return score, round(offset, 4)
 
 
 def locate(references, files):

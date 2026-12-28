@@ -71,6 +71,11 @@ sources/
   soundtrack/
 ```
 
+For the **desktop Enhanced credits**, put **The Extreme** and **The Way U Move**
+in `sources/soundtrack/`. Setup cuts and joins them automatically. If you
+already have the combined `credits.mp3`, that file alone still works.
+See [Credits music](docs/content-packs.md#credits-music) for the album and track numbers.
+
 For N64 command-line builds, put either or both KI (2013) recordings in `sources/ki2013/`
 before building. **Any filename works.** Setup identifies each recording
 by its contents.

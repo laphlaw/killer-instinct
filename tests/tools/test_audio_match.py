@@ -14,8 +14,11 @@ import sys
 import tempfile
 import unittest
 import wave
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/assets"))
+
+import build_packs  # noqa: E402
 
 try:
     import numpy as np
@@ -108,6 +111,79 @@ class AudioMatchTest(unittest.TestCase):
         self.assertIsNone(offset)
         self.assertLess(score, audio_match.MIN_SCORE)
         self.assertEqual(audio_match.locate({"t": self.reference}, [self.dir / "other.wav"]), {})
+
+    def test_similar_band_levels_cannot_replace_the_required_onsets(self):
+        # Change the beat spacing too. All synthetic tracks share a fixed drum grid.
+        write(self.dir / "different.wav", track(7), rate=48000)
+        other = audio_match.fingerprint(self.dir / "different.wav")
+        reference = dict(self.reference, onsets=other["onsets"], min_onset_score=0.5)
+        score, offset = audio_match.compare(
+            audio_match.decode(self.dir / "reference.wav"), reference
+        )
+        self.assertGreater(score, audio_match.MIN_SCORE)
+        self.assertIsNone(offset)
+
+    def test_pack_joins_a_tail_and_a_whole_track_in_manifest_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = root / "sources"
+            sources.mkdir()
+            pack = root / "content/packs/music/example"
+            pack.mkdir(parents=True)
+            tail, song = track(8, 12), track(9, 16)
+            write(root / "tail.wav", tail)
+            write(sources / "a.wav", song)
+            write(root / "edit.wav", np.concatenate([tail, song]))
+            reference = audio_match.fingerprint(root / "edit.wav")
+            reference["parts"] = [
+                audio_match.fingerprint(root / "tail.wav", within=True),
+                audio_match.fingerprint(sources / "a.wav"),
+            ]
+            reference["parts"][0]["album_offset"] = 8.0
+            for part in reference["parts"]:
+                part["min_onset_score"] = 0.5
+            table = {"schema_version": 1, "tracks": {"edit": reference}}
+            (pack / "fingerprints.json").write_text(json.dumps(table))
+            entry = {
+                "file": "audio/edit.wav",
+                "source": {"sha256": "edit", "bytes": 1},
+                "frames": 28 * 31250,
+                "lufs": reference["lufs"],
+                "sha256": "unused",
+            }
+            manifest = {
+                "schema_version": 1,
+                "pack": "music/example",
+                "conversion": ["-ac", "1", "-ar", "31250", "-c:a", "pcm_s16le"],
+                "fallback": "arcade",
+                "files": [entry],
+            }
+            (pack / "sources.json").write_text(json.dumps(manifest))
+
+            def build(check=False):
+                return build_packs.build([sources], root / "content", check)[0]
+
+            output = pack / entry["file"]
+            self.assertEqual(build().status, "missing")
+            write(root / "album.wav", np.concatenate([track(10, 8), tail]) * 0.5)
+            with zipfile.ZipFile(sources / "z.zip", "w") as archive:
+                archive.write(root / "album.wav", "nested/renamed.wav")
+            self.assertEqual(build(check=True).status, "ready")
+            self.assertFalse(output.exists())
+            result = build()
+            self.assertEqual(result.status, "made")
+            self.assertIn("z.zip:nested/renamed.wav + a.wav", result.notes[0])
+            with wave.open(str(output)) as stream:
+                self.assertEqual(stream.getnframes(), entry["frames"])
+            actual = audio_match.decode(output)
+            expected = audio_match.decode(root / "edit.wav")
+            self.assertGreater(np.corrcoef(actual, expected)[0, 1], 0.99)
+            self.assertEqual(build().status, "present")
+
+            # A complete edit matched by sound takes priority even if found last.
+            output.unlink()
+            shutil.copyfile(root / "edit.wav", sources / "zzz.wav")
+            self.assertIn("made from zzz.wav,", build().notes[0])
 
     def test_a_part_is_found_inside_a_longer_track(self):
         part = track(3, seconds=12.0)

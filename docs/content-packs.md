@@ -84,6 +84,29 @@ independently, even when the desktop pack is incomplete. It copies each
 available file to `assets/generated/audio/` as `ultra-combo.wav` or
 `combo-breaker.wav`. The N64 plays the arcade call for either missing file.
 
+## Credits music
+
+For the desktop **Enhanced** pack, put both of these recordings from
+[Killer Instinct: The Complete Soundtrack (2017)](https://store.steampowered.com/app/720530/Killer_Instinct_The_Complete_Soundtrack/)
+in `sources/soundtrack/`. You can keep the album's filenames and subfolders
+or use a ZIP. The numbers below follow the Steam listing.
+
+| Track | Recording | What setup uses |
+| --- | --- | --- |
+| 47 | The Extreme | The ending from 1:54 onward (about 37 seconds) |
+| 34 | The Way U Move | The full original recording (about 3:58). Skip the SeamlessR remix. |
+
+Run desktop setup as usual, or run `python3 tools/assets/build_packs.py`
+from the repository root to build just the packs. Setup recognizes the
+recordings by sound and joins the two parts in the order above, keeping
+the quiet ending of the first part. It writes `audio/credits.wav` in the
+pack and leaves your recordings untouched.
+
+If you already have the combined `credits.mp3`, you can use it alone.
+Setup prefers a matching combined edit when both options are available.
+If setup finds neither the edit nor both recordings, the game keeps using
+arcade music for the credits. Already installed tracks stay in place.
+
 ## Add your own tracks
 
 To add tracks of your own to a pack, write a `pack.local.json` beside its
@@ -219,7 +242,7 @@ SHA-256. For a cut from a longer track, add `--within`.
 | `3-17 K.I. Feeling [Orchid] (Rave Version).mp3` | *The Complete Soundtrack* | K.I. Feeling [Orchid] (Rave Version) | any rip | `orchid-rave-danger.wav`, `orchid-rave-end.wav`, `orchid-rave-main.wav` |
 | `4-14. Robin Beanland - Rumble.mp3` | *The Complete Soundtrack* | Rumble | any rip | `riptor-danger.wav`, `riptor-end.wav`, `riptor-main.wav` |
 | `5-17. Robin Beanland - Character Select (Alternate Version).mp3` | *The Complete Soundtrack* | Character Select (Alternate Version) | any rip | `selection.wav` |
-| `credits.mp3` | *The Complete Soundtrack* | Credits - Combined | any rip of the cut, or the album track holding it | `credits.wav` |
+| [Credits music](#credits-music) | *The Complete Soundtrack* | The Extreme + The Way U Move | both recordings or the combined `credits.mp3` | `credits.wav` |
 | `eyedol-danger1.mp3` | *The Complete Soundtrack* | Eyedol Danger - Part 1 | any rip of the cut, or the album track holding it | `eyedol-danger.wav` |
 | `eyedol-end1.mp3` | *The Complete Soundtrack* | Eyedol Danger - Part 2 | any rip of the cut, or the album track holding it | `eyedol-end.wav` |
 | `eyedol-main1.mp3` | *The Complete Soundtrack* | The Extreme - Part 1 | any rip of the cut, or the album track holding it | `eyedol-main.wav` |

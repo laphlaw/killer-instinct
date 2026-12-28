@@ -468,6 +468,21 @@ class CartridgeVoiceTest(unittest.TestCase):
 class ManifestTest(unittest.TestCase):
     """The committed manifests name sources only by hash and file name."""
 
+    def test_credits_parts_cover_the_combined_edit(self):
+        manifests = build_packs.load_manifests(build_packs.CONTENT)
+        tracks = build_packs.load_fingerprints(manifests)
+        music = next(m for _, m in manifests if m["pack"] == "music/ki-enhanced")
+        entry = next(e for e in music["files"] if e["file"] == "audio/credits.wav")
+        source = entry["source"]
+        self.assertEqual(source["name"], "credits.mp3")
+        self.assertEqual(source["album_tracks"], ["The Extreme", "The Way U Move"])
+        edit = tracks[source["sha256"]]
+        tail, song = edit["parts"]
+        self.assertTrue(tail["within"])
+        self.assertEqual(tail["album_offset"], 114)
+        self.assertFalse(song.get("within"))
+        self.assertAlmostEqual(tail["seconds"] + song["seconds"], edit["seconds"], places=3)
+
     def test_committed_manifests(self):
         manifests = build_packs.load_manifests(build_packs.CONTENT)
         self.assertEqual(
