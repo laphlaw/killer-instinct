@@ -311,6 +311,37 @@ class SessionTest(unittest.TestCase):
                     not starting,
                 )
 
+    def test_windows_waits_for_existing_startup_without_taking_ownership(self):
+        for pids, state in [({"pid"}, "stopped"), (set(), "starting"), (None, "running")]:
+            with (
+                self.subTest(pids=pids, state=state),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(docker_session, "processes", return_value=(pids, False)),
+                mock.patch.object(self.session, "desktop_state", return_value=state),
+                mock.patch.object(self.session, "desktop") as desktop,
+                mock.patch.object(
+                    self.session, "engine", side_effect=[None, None, "engine"]
+                ) as engine,
+            ):
+                self.session.start()
+                self.assertEqual(engine.call_count, 3)
+                self.assertIsNone(self.session.owner)
+                self.session.finish()
+                desktop.assert_not_called()
+
+    def test_windows_start_race_waits_for_engine(self):
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(self.session, "desktop_state", return_value="stopped"),
+            mock.patch.object(self.session, "desktop", return_value="Already starting") as desktop,
+            mock.patch.object(self.session, "engine", side_effect=[None, None, "engine"]) as engine,
+        ):
+            self.session.start()
+            self.assertEqual(engine.call_count, 3)
+            self.assertIsNone(self.session.owner)
+            self.session.finish()
+            desktop.assert_called_once_with("start", "--detach")
+
     def test_leave_active_or_uncertain_sessions_alone(self):
         for case in ("existing", "client", "container", "unknown", "restarted"):
             with self.subTest(case=case):

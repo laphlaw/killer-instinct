@@ -155,13 +155,18 @@ class DockerSession:
                 if managed and self.command("open", "-gj", str(MAC_APP)) is None:
                     raise RuntimeError("Could not open Docker Desktop.")
             else:
-                state = self.desktop_state()
-                if processes()[0] != set():
+                backends, _ = processes()
+                state = self.desktop_state() if not backends else ""
+                if backends or state in ("starting", "running"):
+                    # Desktop may have launched before its engine accepts requests.
+                    managed = False
+                elif backends is None:
                     return
-                if state == "stopped":
+                elif state == "stopped":
                     result = self.desktop("start", "--detach")
-                    if result is None or "already" in result.lower():
+                    if result is None:
                         return
+                    managed = "already" not in result.lower()
                 elif not state:
                     # First launch can precede installation of the Desktop CLI plugin.
                     # Leave this session open because we couldn't confirm prior state.
