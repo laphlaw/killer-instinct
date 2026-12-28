@@ -305,7 +305,10 @@ static const char *displayChoice(unsigned setting) {
     if (!strcmp(value, "flat-16:9-poc")) {
         return "Wide 16:9";
     }
-    if (!strcmp(value, "ki-enhanced") || !strcmp(value, "remastered")) {
+    if (!strcmp(value, "ki-enhanced")) {
+        return setting == Voices ? "KI 2013" : "Remastered";
+    }
+    if (!strcmp(value, "remastered")) {
         return "Remastered";
     }
     if (!strcmp(value, "original")) {
@@ -816,7 +819,7 @@ static unsigned rowsForPage(Row rows[MaxRows]) {
         ROW("Preset", displayChoice(Preset), ChangePresentation, Preset);
         ROW("Music", displayChoice(Music), ChangePresentation, Music);
         ROW("Sound Effects", "Original", ReadOnly, 0);
-        ROW("Voices", displayChoice(Voices), ChangePresentation, Voices);
+        ROW("Announcer", displayChoice(Voices), ChangePresentation, Voices);
         ROW("Graphics", displayChoice(Graphics), ChangePresentation, Graphics);
         ROW("Viewport", displayChoice(Viewport), ChangePresentation, Viewport);
         ROW("Stages", displayChoice(Stages), ChangePresentation, Stages);
