@@ -671,7 +671,7 @@ def install_prompt(root):
                 package,
                 ROOT / "build/installers",
                 cancel,
-                lambda size: events.put(("progress", size)),
+                lambda sizes: events.put(("progress", sizes)),
             )
             if path and not cancel.is_set():
                 events.put(("downloaded", path))
@@ -700,8 +700,21 @@ def install_prompt(root):
         while not events.empty():
             kind, value = events.get_nowait()
             if kind == "progress":
-                description.configure(text=f"Downloading Docker Desktop… {value} MiB")
+                received, total = value
+                size = f"{received / 1_000_000:,.1f} MB"
+                if total:
+                    if str(meter["mode"]) != "determinate":
+                        meter.stop()
+                        meter.configure(mode="determinate")
+                    meter.configure(value=100 * received / total)
+                    size += f" of {total / 1_000_000:,.1f} MB  ({100 * received // total}%)"
+                elif str(meter["mode"]) == "determinate":
+                    meter.configure(mode="indeterminate")
+                    meter.start()
+                description.configure(text=f"Downloading Docker Desktop…\n{size}")
                 continue
+            meter.stop()
+            meter.pack_forget()
             if kind == "downloaded":
                 quit_button.configure(state="disabled")
                 description.configure(
@@ -731,6 +744,9 @@ def install_prompt(root):
             return
         guide.configure(state="disabled", text="Downloading…")
         description.configure(text="Getting the official Docker Desktop installer…")
+        meter.configure(mode="indeterminate", value=0)
+        meter.pack(before=actions, fill="x", pady=(0, 18))
+        meter.start()
         Thread(target=fetch, daemon=True).start()
         root.after(150, poll)
 
@@ -749,37 +765,14 @@ def install_prompt(root):
     ttk.Label(panel, text="Killer Instinct Builder", font=("TkDefaultFont", 20, "bold")).pack(
         anchor="w", pady=(0, 8)
     )
-    info = ttk.Frame(panel)
-    info.pack(anchor="w", pady=(0, 22))
     description = ttk.Label(
-        info,
+        panel,
         style="Hint.TLabel",
         wraplength=300,
-        text="Install Docker Desktop to build your ROM."
-        if package
-        else "Install Docker and Compose to build your ROM.",
+        text="Docker is needed for the compilation process. This is a one time setup.",
     )
-    description.pack(side="left")
-    tip = tk.Label(
-        panel,
-        bg=PANEL,
-        fg=TEXT,
-        font=("TkDefaultFont", 10),
-        justify="left",
-        padx=8,
-        pady=5,
-        highlightbackground=MUTED,
-        highlightthickness=1,
-        text="Your ROM is built locally in an isolated Docker environment. "
-        "You only need to install Docker once.",
-    )
-
-    def show_info(event):
-        tip.configure(wraplength=panel.winfo_width() - 40)
-        tip.place(x=panel.winfo_width() // 2, y=info.winfo_y() - 4, anchor="s", bordermode="ignore")
-        tip.lift()
-
-    help_icon(info, "i", tip, show_info)
+    description.pack(anchor="w", pady=(0, 14))
+    meter = ttk.Progressbar(panel, length=300, maximum=100)
     actions = ttk.Frame(panel)
     actions.pack(fill="x")
     guide = ttk.Button(
@@ -794,13 +787,7 @@ def install_prompt(root):
     guide.bind("<Return>", lambda _: guide.invoke())
     guide.focus_set()
 
-    def escape(event):
-        if tip.winfo_ismapped():
-            tip.place_forget()
-        else:
-            quit_setup()
-
-    root.bind("<Escape>", escape)
+    root.bind("<Escape>", lambda _: quit_setup())
     root.tk.call("tk::PlaceWindow", root, "center")
 
 

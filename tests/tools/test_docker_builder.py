@@ -252,8 +252,25 @@ class ProgressTest(unittest.TestCase):
         progress.observe("#5 [1/2] FROM ghcr.io/laphlaw/ki-builder-tools@sha256:abcd")
         progress.observe("Checking /roms")
         self.assertEqual(
-            events, [(5, "Loading prebuilt N64 tools…"), (6, "Checking the arcade files…")]
+            events,
+            [(5, "Checking the Docker image for N64 tools…"), (6, "Checking the arcade files…")],
         )
+
+    def test_image_download_reports_layer_sizes_only_for_the_tools_image(self):
+        send = mock.Mock()
+        progress = builder.BuildProgress(send)
+        progress.observe("#5 [1/2] FROM ghcr.io/laphlaw/ki-builder-tools@sha256:abcd")
+        progress.observe("#4 sha256:abcd 9MB / 20MB")
+        progress.observe("#5 sha256:abcd 59.77MB / 335.53MB 39.2s")
+        self.assertEqual(send.call_count, 2)
+        send.assert_called_with(
+            "status", "Downloading Docker image… Current layer 59.77MB of 335.53MB"
+        )
+        progress.observe("#5 extracting sha256:abcd")
+        send.assert_called_with("status", "Unpacking the Docker image…")
+        progress.observe("#5 DONE 42.0s")
+        progress.observe("Checking /roms")
+        send.assert_called_with("progress", (6, "Checking the arcade files…"))
 
     def test_program_image_step(self):
         events = []
@@ -347,6 +364,12 @@ class SetupTest(unittest.TestCase):
                 self.assertFalse(Path(mount).exists())
                 self.assertFalse(image.exists())
                 self.assertEqual(any(c[0] == "osascript" for c in calls), failure != "codesign")
+                if failure != "codesign":
+                    script = next(c for c in calls if c[0] == "osascript")
+                    self.assertIn(
+                        'with prompt "KI Builder wants to install Docker Desktop." with administrator privileges',
+                        script[4],
+                    )
                 self.assertNotIn("--accept-license", str(calls))
 
     def test_verified_installer_only(self):
@@ -355,19 +378,33 @@ class SetupTest(unittest.TestCase):
         def fetch(url, **kwargs):
             if url.endswith("checksums.txt"):
                 return io.BytesIO(f"{digest} *Docker.dmg\n".encode())
-            return io.BytesIO(data)
+            response = io.BytesIO(data)
+            response.headers = headers
+            return response
 
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(docker_setup, "urlopen", fetch),
         ):
             args = (("mac/main/arm64", "Docker.dmg"), Path(tmp), Event(), mock.Mock())
+            headers = {}
             data = b"corrupt"
             with self.assertRaisesRegex(RuntimeError, "verification failed"):
                 docker_setup.download(*args)
             self.assertFalse(list(Path(tmp).iterdir()))
             data = b"installer"
-            self.assertEqual(docker_setup.download(*args).read_bytes(), data)
+            for headers, total in [
+                ({}, None),
+                ({"Content-Length": "bad"}, None),
+                ({"Content-Length": "9"}, 9),
+            ]:
+                with self.subTest(headers=headers):
+                    args[-1].reset_mock()
+                    self.assertEqual(docker_setup.download(*args).read_bytes(), data)
+                    self.assertEqual(
+                        args[-1].call_args_list,
+                        [mock.call((0, total)), mock.call((len(data), total))],
+                    )
 
 
 class SessionTest(unittest.TestCase):

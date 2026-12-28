@@ -1,5 +1,8 @@
 """Estimate build completion from Docker and asset-tool output."""
 
+import re
+
+LAYER_DOWNLOAD = re.compile(r"^#\d+\s+sha256:[0-9a-f]+\s+([\d.]+[kKMGT]?B)\s*/\s*([\d.]+[kKMGT]?B)")
 MOVIE_GROUPS = {"selection", "victory", "attract", "ending"}
 FMV_STATUS = "Preparing FMVs…"
 
@@ -33,6 +36,7 @@ class BuildProgress:
     def __init__(self, send):
         self.send = send
         self.percent = 0
+        self.image_step = None
         self.compiler = False
         self.movies = set()
         self.compiler_objects = set()
@@ -48,7 +52,18 @@ class BuildProgress:
     def observe(self, line):
         if line.startswith("#"):
             if "ghcr.io/laphlaw/ki-builder-tools" in line:
-                self.advance(5, "Loading prebuilt N64 tools…")
+                self.advance(5, "Checking the Docker image for N64 tools…")
+                if " FROM " in line:
+                    self.image_step = line.split()[0]
+            elif self.percent == 5 and self.image_step == line.split()[0]:
+                if match := LAYER_DOWNLOAD.match(line):
+                    size = f"{match[1]} of {match[2]}"
+                    self.send("status", f"Downloading Docker image… Current layer {size}")
+                elif " extracting " in line:
+                    self.send("status", "Unpacking the Docker image…")
+                elif line.split()[1:2] in (["DONE"], ["CACHED"]):
+                    self.send("status", "Preparing the build environment…")
+                    self.image_step = None
             elif "Downloading gcc-" in line:
                 self.advance(6, "Downloading the N64 compiler source…")
             elif "Building the N64 cross-compiler" in line:
