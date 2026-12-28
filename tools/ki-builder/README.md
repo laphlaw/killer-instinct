@@ -45,4 +45,4 @@ package and verify the Mac app locally, and publish the ZIP and checksum.
 - [docker_setup.py](docker_setup.py) and [docker_session.py](docker_session.py) handle Docker installation and startup.
 - [announcer.py](announcer.py) checks optional voice clips.
 - [build_progress.py](build_progress.py) translates build logs into progress updates.
-- [package_builder.py](package_builder.py) packages the Mac app.
+- [package_builder.py](package_builder.py) packages the macOS and Windows apps.

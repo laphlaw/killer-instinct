@@ -1,3 +1,2 @@
 tools/docker/*.sh text eol=lf
-tools/ki-builder/*.sh text eol=lf
 *.patch text eol=lf

@@ -133,8 +133,8 @@ class SetupTest(unittest.TestCase):
         for system, distro, suffix in [
             ("darwin", "", ".dmg"),
             ("win32", "", ".exe"),
-            ("linux", "ubuntu", ".deb"),
-            ("linux", "fedora", ".rpm"),
+            ("linux", "ubuntu", None),
+            ("linux", "fedora", None),
             ("linux", "steamos", None),
         ]:
             with (
@@ -212,6 +212,7 @@ class SessionTest(unittest.TestCase):
         self.token = "first"
         self.host = "unix:///var/run/docker.sock"
         for patch in (
+            mock.patch.object(sys, "platform", "win32"),
             mock.patch.object(docker_session.time, "sleep"),
             mock.patch.object(
                 docker_session,
@@ -234,32 +235,29 @@ class SessionTest(unittest.TestCase):
             return self.containers
         if args[2] == "status":
             return '{"Status":"stopped"}'
-        if args[2] == "show":
-            return {
-                "--property=InvocationID": self.token,
-                "--property=ActiveState": "inactive",
-                "--property=LoadState": "loaded",
-            }[args[4]]
         if args[2] in ("start", "stop"):
             self.running = args[2] == "start"
             return ""
         self.fail(args)
 
     def test_start_and_close_only_on_demand(self):
-        for system in ("darwin", "win32", "linux"):
+        for system in ("darwin", "win32"):
             with mock.patch.object(sys, "platform", system):
-                self.session.unit = None
                 self.session.start()
                 self.assertTrue(self.running)
                 self.session.start()
                 self.session.finish()
                 self.assertFalse(self.running)
+        self.session.command.assert_any_call("docker", "desktop", "start", "--detach")
         self.session.command.assert_any_call(
-            "systemctl", "--user", "start", "--no-block", "docker-desktop.service"
+            "docker", "desktop", "stop", "--timeout", "25", timeout=30
         )
-        self.session.command.assert_any_call(
-            "systemctl", "--user", "stop", "docker-desktop.service"
-        )
+
+    def test_linux_host_services_are_untouched(self):
+        with mock.patch.object(sys, "platform", "linux"):
+            self.session.start()
+            self.session.finish(requested=True)
+        self.session.command.assert_not_called()
 
     def test_mac_first_launch_uses_bundled_plugin(self):
         with (
@@ -341,6 +339,22 @@ class SessionTest(unittest.TestCase):
             self.assertIsNone(self.session.owner)
             self.session.finish()
             desktop.assert_called_once_with("start", "--detach")
+
+    def test_windows_first_launch_without_plugin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "Docker Desktop.exe"
+            app.touch()
+            with (
+                mock.patch.object(self.session, "desktop_state", return_value=""),
+                mock.patch.object(self.session, "engine", side_effect=[None, "engine"]),
+                mock.patch.object(docker_session, "windows_folders", return_value=[app.parent]),
+                mock.patch.object(subprocess, "Popen") as launch,
+            ):
+                self.session.start()
+                launch.assert_called_once_with(
+                    [str(app)], env=self.session.env, **docker_setup.FLAGS
+                )
+                self.assertIsNone(self.session.owner)
 
     def test_leave_active_or_uncertain_sessions_alone(self):
         for case in ("existing", "client", "container", "unknown", "restarted"):

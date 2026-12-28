@@ -61,19 +61,6 @@ def installer():
         return f"mac/main/{arch}", "Docker.dmg"
     if sys.platform == "win32":
         return f"win/main/{arch}", "Docker Desktop Installer.exe"
-    if sys.platform == "linux" and arch == "amd64":
-        try:
-            distro = platform.freedesktop_os_release()["ID"]
-        except (OSError, AttributeError, KeyError):
-            return None
-        package = {
-            "debian": "docker-desktop-amd64.deb",
-            "ubuntu": "docker-desktop-amd64.deb",
-            "fedora": "docker-desktop-x86_64.rpm",
-            "rhel": "docker-desktop-x86_64-rhel.rpm",
-        }.get(distro)
-        if package:
-            return "linux/main/amd64", package
     return None
 
 
@@ -172,5 +159,3 @@ def launch_installer(path):
         install_mac(path)
     elif sys.platform == "win32":
         subprocess.Popen([str(path), "install", "--user"], env=external_env())
-    else:
-        subprocess.Popen(["xdg-open", str(path)], env=external_env())

@@ -493,10 +493,8 @@ class Window:
         folder = str(rom.parent if rom else ROOT / "output")
         if sys.platform == "win32":
             command = ["explorer.exe", "/select,", str(rom)] if rom else ["explorer.exe", folder]
-        elif sys.platform == "darwin":
-            command = ["open", "-R", str(rom)] if rom else ["open", folder]
         else:
-            command = ["xdg-open", folder]
+            command = ["open", "-R", str(rom)] if rom else ["open", folder]
         try:
             subprocess.Popen(command, env=docker_setup.external_env())
         except OSError as exc:

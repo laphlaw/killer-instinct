@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from docker_setup import FLAGS, external_env
+from docker_setup import FLAGS, external_env, windows_folders
 
 
 MAC_APP = Path("/Applications/Docker.app")
@@ -54,7 +54,6 @@ class DockerSession:
         if docker:
             self.env["PATH"] = str(Path(docker).parent) + os.pathsep + self.env.get("PATH", "")
         self.owner = None
-        self.unit = None
         self.lock = threading.Lock()
 
     def command(self, *args, timeout=10):
@@ -83,8 +82,10 @@ class DockerSession:
             return False
 
     def context(self):
+        if sys.platform not in ("darwin", "win32"):
+            return None
         name = self.cli("context", "show")
-        if name not in ("default", "desktop-linux", "rootless"):
+        if name not in ("default", "desktop-linux"):
             return None
         host = self.cli("context", "inspect", name, "--format", "{{.Endpoints.docker.Host}}")
         if host and host.startswith(("unix:///", "npipe:////./pipe/")):
@@ -103,19 +104,11 @@ class DockerSession:
             return ""
         return str(data.get("Status", data.get("status", ""))).lower()
 
-    def service(self, *args):
-        return self.command("systemctl", "--user", *args, self.unit)
-
     def identity(self):
         context = self.context()
         if not context:
             return None
-        if self.unit:
-            token = self.service("show", "--value", "--property=InvocationID")
-            if not token or not token.strip("0"):
-                return None
-        else:
-            token, _ = processes()
+        token, _ = processes()
         engine = self.engine()
         if token and engine and engine != "<no value>":
             return context, token, engine
@@ -133,22 +126,11 @@ class DockerSession:
                 return
             if self.env.get("DOCKER_HOST") or self.env.get("DOCKER_CONTEXT"):
                 return
-            context = self.context()
-            if not context or self.engine_ready():
+            if not self.context() or self.engine_ready():
                 return
             self.owner = None
-            managed = True
             self.send("status", "Starting Docker in the background…")
-            if sys.platform == "linux":
-                # Never enable a service or take control of the system-wide engine.
-                self.unit = "docker.service" if context == "rootless" else "docker-desktop.service"
-                if self.service("show", "--value", "--property=ActiveState") != "inactive":
-                    return
-                if self.service("show", "--value", "--property=LoadState") != "loaded":
-                    return
-                if self.service("start", "--no-block") is None:
-                    return
-            elif sys.platform == "darwin" and MAC_APP.is_dir():
+            if sys.platform == "darwin" and MAC_APP.is_dir():
                 # Desktop status can hang while the app is closed. Launch through
                 # macOS and wait for the engine, including an in-progress startup.
                 managed = processes()[0] == set()
@@ -167,24 +149,15 @@ class DockerSession:
                     if result is None:
                         return
                     managed = "already" not in result.lower()
-                elif not state:
+                elif not state and sys.platform == "win32":
                     # First launch can precede installation of the Desktop CLI plugin.
                     # Leave this session open because we couldn't confirm prior state.
                     managed = False
-                    if sys.platform == "win32":
-                        from docker_setup import windows_folders
-
-                        app = next(
-                            (
-                                folder / "Docker Desktop.exe"
-                                for folder in windows_folders()
-                                if (folder / "Docker Desktop.exe").is_file()
-                            ),
-                            None,
-                        )
-                        if not app:
-                            return
-                        subprocess.Popen([str(app)], env=self.env, **FLAGS)
+                    for folder in windows_folders():
+                        app = folder / "Docker Desktop.exe"
+                        if app.is_file():
+                            subprocess.Popen([str(app)], env=self.env, **FLAGS)
+                            break
                     else:
                         return
                 else:
@@ -212,10 +185,10 @@ class DockerSession:
         with self.lock:
             try:
                 # Only an explicit quit choice can include an existing Desktop session.
-                if not self.owner and requested and not self.unit and self.docker:
+                if not self.owner and requested and self.docker:
                     if self.env.get("DOCKER_HOST") or self.env.get("DOCKER_CONTEXT"):
                         return
-                    if self.context() not in ("desktop-linux", "default"):
+                    if not self.context():
                         return
                     if self.desktop_state() == "running":
                         self.owner = self.identity()
@@ -224,10 +197,7 @@ class DockerSession:
                 if self.idle():
                     time.sleep(1)
                     if self.idle():
-                        if self.unit:
-                            stopped = self.service("stop")
-                        else:
-                            stopped = self.desktop("stop", "--timeout", "25", timeout=30)
+                        stopped = self.desktop("stop", "--timeout", "25", timeout=30)
                         if stopped is not None:
                             self.send("log", "Closed Docker.\n")
                             return
