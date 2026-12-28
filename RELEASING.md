@@ -10,6 +10,19 @@ Use a clean checkout of `laphlaw/killer-instinct` with `origin` pointing to that
 repository. Run each block from the repository root in the same Terminal window.
 Stop if a command fails.
 
+## Version the Builder separately
+
+Set the app version in [builder_version.py](tools/ki-builder/builder_version.py).
+Increase `BUILD` for every published package. With `BETA = True`, build 4 of
+1.0.1 displays **KI Builder 1.0.1 Beta 4** and uses the GitHub prerelease tag
+`ki-builder-v1.0.1-beta.4`. Set `BETA = False` for a stable Builder.
+Keep `version.mk` for the game. A Builder-only fix can ship without changing it.
+
+Build both apps from the same commit. Verify the version in the app header
+and the game source commit in `build/builder/release.json`. Publish both
+packages with their checksums under the Builder tag and verify public
+downloads before updating the README links.
+
 ## 1. Choose the release commit
 
 1. Set `KI_VERSION` in [version.mk](version.mk) in the release PR. Use the

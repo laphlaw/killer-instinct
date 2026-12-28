@@ -1,0 +1,8 @@
+"""KI Builder's release identity, independent of the game in version.mk."""
+
+VERSION = "1.0.1"
+BUILD = 4  # Increase for every published package.
+BETA = True
+
+LABEL = f"{VERSION} Beta {BUILD}" if BETA else VERSION
+TAG = f"ki-builder-v{VERSION}" + (f"-beta.{BUILD}" if BETA else "")

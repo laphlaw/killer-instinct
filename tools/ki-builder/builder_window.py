@@ -13,7 +13,8 @@ import webbrowser
 
 import announcer
 from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path
-from builder_source import VERSION
+from builder_source import VERSION as GAME_VERSION
+from builder_version import LABEL as BUILDER_VERSION
 import docker_setup
 from docker_session import DockerSession
 
@@ -293,9 +294,11 @@ class Window:
         ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
-        ttk.Label(view, text=f"KI BUILDER   /   v{VERSION}", style="Section.TLabel").grid(
-            row=0, column=1, columnspan=3, sticky="e"
-        )
+        ttk.Label(
+            view,
+            text=f"KI Builder {BUILDER_VERSION}   /   Game v{GAME_VERSION}",
+            style="Section.TLabel",
+        ).grid(row=0, column=1, columnspan=3, sticky="e")
         ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=14)
         self.target = ttk.Combobox(view, values=list(TARGETS), state="readonly", width=38)
         self.target.current(0)
