@@ -15,7 +15,7 @@ Screenshots from the macOS build.
 
 ## Quick start
 
-**Download KI Builder 1.0.1 Beta 3** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.3)
+**Download KI Builder 1.0.1 Beta 4** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.4/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.4/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.4)
 
 Use KI Builder to create an N64 ROM from your own Killer Instinct v1.5d
 arcade files with Docker Desktop. Select SummerCart64 or EverDrive 64 v2.5,
