@@ -6,7 +6,7 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ### Build an N64 ROM with KI Builder
 
-**Download KI Builder 1.0.1 Beta 2** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.2/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.2/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.2)
+**Download KI Builder 1.0.1 Beta 3** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.3/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.3)
 
 1. On Mac, unzip the download and open **KI-Builder.app**. On Windows, run **KI-Builder.exe**.
    - **Mac** — If Apple can’t verify KI-Builder and you trust the download, click **Done**.
@@ -35,7 +35,7 @@ version number.
 
 If your game already launches, keep your current menu. If it hangs with stock
 v0.4.0, you can build the patched menu alongside the ROM. This option is
-available in both [Beta 2 downloads](#build-an-n64-rom-with-ki-builder) and
+available in both [Beta 3 downloads](#build-an-n64-rom-with-ki-builder) and
 the [source version of KI Builder](#ki-builder-window).
 
 1. Save a copy of your original `sc64menu.n64` outside the output folder.
