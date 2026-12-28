@@ -24,6 +24,9 @@ jobs:
           - suite: linux
             label: Linux
             runner: ubuntu-latest
+          - suite: macos
+            label: macOS
+            runner: macos-latest
           - suite: windows
             label: Windows
             runner: windows-latest
@@ -39,6 +42,11 @@ jobs:
       - name: Run ${{ matrix.label }} unit tests
         if: runner.os == 'Linux'
         run: make -j2 test-unit-${{ matrix.suite }} CC=clang WERROR=1
+      - name: Run macOS unit tests
+        if: matrix.suite == 'macos'
+        run: |
+          command -v gmake || brew install make
+          gmake -j2 test-unit-macos CC=clang WERROR=1
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         if: matrix.suite == 'windows'
         with:

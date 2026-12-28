@@ -44,6 +44,11 @@ endif
 verify-identical:
 	$(PYTHON) tools/verify/identical.py $(if $(BASE),--base "$(BASE)") $(if $(HEAD),--head "$(HEAD)") $(VERIFY_ARGS)
 
+.PHONY: verify-release
+verify-release: export RELEASE_MAKE := $(MAKE)
+verify-release:
+	$(PYTHON) tools/ki-builder/verify_release.py
+
 verify-common: verify-common-unit verify-common-integration
 
 verify-common-unit: test-unit-core

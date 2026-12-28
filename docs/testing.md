@@ -40,9 +40,9 @@ versions in
 applies the formatting. The [README](../README.md#quick-start) shows how to
 install the tools.
 
-CI runs T0 on Linux and Windows, but not the macOS suite. For macOS
-changes, start with the affected cases on a Mac. Use `gmake test-unit` there
-when the change calls for broader coverage.
+CI runs shared core, N64, Linux, macOS and Windows unit tests on pull
+requests and pushes to main. Run `gmake test-unit-macos` locally on a Mac.
+For the full private release checks, follow [RELEASING.md](../RELEASING.md#verify-the-release).
 
 ## T1 Identical
 
@@ -166,10 +166,17 @@ The container's dependency files name `/src` paths, so remove
 ## T3 Ares and T5 Console
 
 `gmake verify-n64-e2e` builds the game and plays controls, the arcade ladder and
-practice mode in an Ares build that takes scripted input.
+practice mode in an Ares build that takes scripted input. It then runs
+`verify-n64-ending` on a diagnostic ROM to check the Eyedol knockout, both
+ending sequences, credits skip and return to title.
 `gmake verify-n64-startup` reads the locked startup values from the running
 game. `gmake verify-n64-frames` compares every presented frame with a baseline.
 See [Test in Ares](../platform/n64/testing.md#test-in-ares).
+
+For T4, `gmake verify-macos-e2e` checks presentation settings, app resources
+and a 90-tick muted lab session through the native window. It checks frame
+output, error counters and PNG capture. Ladder and ending transitions are
+outside this smoke test.
 
 T5 runs the same scripted replay on a physical N64, with a ROM that already
 passed in Ares. Follow

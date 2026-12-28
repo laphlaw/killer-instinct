@@ -30,28 +30,42 @@ Both `git status --short` and `git tag --list "$tag"` should be empty for a
 new release. If resuming an existing tag, check it out with
 `git switch --detach "$tag"` and skip step 2. Never move a published tag.
 
-## Verify the Docker ROMs
+## Verify the release
 
-Before tagging a game or Builder release, run this on the clean release commit.
-Start Docker with Compose and install the [Ares QA build](platform/n64/testing.md).
-Point the command at a private folder with `kinst.zip`, `kinst.chd`,
+Use a clean Mac checkout before tagging either the game or Builder.
+Prepare game assets and toolchains per [BUILD.md](BUILD.md), start Docker
+with Compose and install the [Ares QA build](platform/n64/testing.md).
+Point the command at a private folder containing `kinst.zip`, `kinst.chd`,
 `ANN_ComboUltra_1.wav` and `ANN_ComboBreaker.wav`.
 
 ```sh
-python3 tools/ki-builder/check_release_rom.py --inputs "/path/to/inputs"
+RELEASE_INPUTS="/path/to/inputs" python3 tools/local_config.py -- gmake verify-release
 ```
 
-Stop on failure. The check uses Builder’s Compose command with the 2025 intro
-and both voices for SummerCart64 and EverDrive. It checks ROM size and free
-heap at boot, plays all 47 VS frames with two different fighters, checks audio
-gaps and waits for active combat. It uses temporary inputs, saves and ROMs.
-Keep `build/builder/rom-check.json` locally for tagged packaging on this commit.
-Public CI checks the release guard and builds untagged test packages without arcade data.
+The command runs shared unit and integration tests,
+macOS unit and packaged app tests, and the full N64 suite. This includes
+controls, ladder, practice, the scripted Eyedol ending through credits skip
+and title, startup settings, size and Ares performance. It also builds
+SummerCart64 and EverDrive ROMs through Builder’s Docker path with both
+voices and the 2025 intro. Both must meet ROM and boot heap limits and play
+all 47 VS frames without audio gaps through to active combat.
+
+macOS is the required desktop build. Run `make verify-linux` or
+`make verify-windows` separately for additional coverage. Ordinary builds
+and public CI skip the full release run. CI runs asset-free unit tests on
+Linux, macOS and Windows.
+
+Keep `build/verification/release.json` and `build/builder/rom-check.json` on
+the Mac. The tag commands below and tagged Builder packaging check these
+local results against HEAD. A new commit requires fresh results on the
+Mac. These checks rely on trusted local files. Creating tags or publishing
+directly on GitHub bypasses them. Hardware testing remains separate.
 
 ## 2. Tag the merged commit
 
 ```sh
-git tag -a "$tag" -m "Killer Instinct $tag" HEAD
+python3 tools/ki-builder/verify_release.py --check &&
+git tag -a "$tag" -m "Killer Instinct $tag" HEAD &&
 git push origin "refs/tags/$tag"
 ```
 
@@ -84,12 +98,13 @@ packages with their checksums under the Builder tag and verify public
 downloads before updating the README links.
 
 Use the commit tested by the Windows packaging workflow.
-[Verify both Docker ROMs](#verify-the-docker-roms) on that commit before tagging. From a clean checkout
+[Verify the release](#verify-the-release) on that commit. From a clean checkout
 of that commit, create the Builder tag once. Never move an existing tag.
 
 ```sh
 tag="$(PYTHONPATH=tools/ki-builder python3 -c 'import builder_version; print(builder_version.TAG)')"
-git tag -a "$tag" -m "$tag" HEAD
+python3 tools/ki-builder/verify_release.py --check &&
+git tag -a "$tag" -m "$tag" HEAD &&
 git push origin "refs/tags/$tag"
 ```
 

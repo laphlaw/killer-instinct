@@ -21,10 +21,67 @@ import builder  # noqa: E402
 import builder_source  # noqa: E402
 import check_release_rom as release_check  # noqa: E402
 import game_releases  # noqa: E402
+import verify_release as gate  # noqa: E402
 
 
 import docker_session  # noqa: E402
 import docker_setup  # noqa: E402
+
+
+class ReleaseGateTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name)
+        self.patch(gate, "RECEIPT", self.out / "release.json")
+        self.patch(sys, "platform", "darwin")
+        self.patch(release_check, "RECEIPT", self.out / "rom-check.json")
+        self.head = self.patch(gate, "clean_head", mock.Mock(return_value="abc"))
+        self.make = self.patch(subprocess, "run", mock.Mock())
+        self.docker = self.patch(release_check, "check", mock.Mock())
+        env = mock.patch.dict(
+            "os.environ", RELEASE_MAKE="make", RELEASE_INPUTS=temp.name, N64_SIZE_ACCEPT="skip"
+        )
+        env.start()
+        self.addCleanup(env.stop)
+
+    def patch(self, obj, name, value):
+        patch = mock.patch.object(obj, name, value)
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def write_rom_results(self):
+        carts = {name: {"passed": True} for name in ("summercart", "everdrive")}
+        release_check.RECEIPT.write_text(json.dumps(dict(commit="abc", cartridges=carts)))
+
+    def test_required_suites_and_failed_rerun(self):
+        self.write_rom_results()
+        gate.run()
+        gate.require_release("abc")
+        self.assertEqual(
+            [c.args[0][1] for c in self.make.call_args_list],
+            ["verify-common", "verify-macos", "verify-n64", "verify-n64-size", "verify-n64-perf"],
+        )
+        self.assertNotIn("N64_SIZE_ACCEPT", self.make.call_args.kwargs["env"])
+        self.docker.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError, "verify-release"):
+            gate.require_release("next")
+        self.make.side_effect = [None, subprocess.CalledProcessError(1, "make")]
+        with self.assertRaises(subprocess.CalledProcessError):
+            gate.run()
+        self.docker.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError, "verify-release"):
+            gate.require_release("abc")
+
+    def test_missing_rom_results_or_changed_commit(self):
+        with self.assertRaisesRegex(RuntimeError, "check_release_rom"):
+            gate.run()
+        self.assertFalse(gate.RECEIPT.exists())
+        self.write_rom_results()
+        self.head.side_effect = ["abc", "next"]
+        with self.assertRaisesRegex(RuntimeError, "changed"):
+            gate.run()
+        self.assertFalse(gate.RECEIPT.exists())
 
 
 class ReleaseCheckTest(unittest.TestCase):
