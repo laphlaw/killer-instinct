@@ -79,7 +79,11 @@ The cartridge packs `assets/generated/audio/ultra-combo.wav` and
 `sources/ki2013/` independently. Either call works without the full desktop
 pack. See [Content packs](../../docs/content-packs.md).
 
-To require both recordings across worktrees, keep the two WAVs in a permanent
+With [`ASSET_DIR`](../../BUILD.md#make-the-assets), setup searches that folder
+for the recordings. Normal builds use those staged calls even if an older
+Git setting exists. An explicit `N64_ANNOUNCER_DIR` still takes priority.
+
+Without `ASSET_DIR`, to require both recordings across worktrees, keep the two WAVs in a permanent
 directory outside the checkout and run this once in the repository:
 
 ```sh

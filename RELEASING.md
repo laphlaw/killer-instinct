@@ -42,7 +42,7 @@ Point the command at a private folder containing `kinst.zip`, `kinst.chd`,
 `ANN_ComboUltra_1.wav` and `ANN_ComboBreaker.wav`.
 
 ```sh
-RELEASE_INPUTS="/path/to/inputs" python3 tools/local_config.py -- gmake verify-release
+RELEASE_INPUTS="/path/to/inputs" gmake verify-release
 ```
 
 The command runs shared unit and integration tests,

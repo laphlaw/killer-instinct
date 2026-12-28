@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Make the game assets from a folder of your own Killer Instinct arcade files.
 
+    gmake setup  # with ASSET_DIR in local.toml
     python3 tools/assets/setup.py --rom-dir /path/to/kinst
 
 The folder is a MAME "kinst" set: the v1.5d boot ROM ki-l15d.u98, the eight
@@ -519,7 +520,14 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--rom-dir", type=Path, required=True, help="your MAME kinst folder")
+    assets = os.environ.get("ASSET_DIR")
+    root = Path(assets).expanduser().resolve() if assets else None
+    parser.add_argument(
+        "--rom-dir",
+        type=Path,
+        default=root or os.environ.get("ARCADE_ROM_DIR"),
+        help="your MAME kinst folder (defaults to ASSET_DIR or ARCADE_ROM_DIR)",
+    )
     parser.add_argument(
         "--ki2-rom-dir",
         type=Path,
@@ -546,17 +554,28 @@ def main():
         parser.add_argument(
             f"--{name}-dir",
             type=Path,
-            default=folder,
-            help=f"recordings for the optional packs (default: {folder.relative_to(ROOT)})",
+            default=root or folder,
+            help=f"recordings for the optional packs (default: ASSET_DIR or {folder.relative_to(ROOT)})",
         )
     args = parser.parse_args()
     n64_only = args.target == "n64"
+    if not args.rom_dir:
+        parser.error("Set ASSET_DIR in ~/.config/ki-port/local.toml or pass --rom-dir DIR")
+    if (
+        root
+        and not n64_only
+        and not args.ki2_rom_dir
+        and (root / "ki2").is_dir()
+        and any(p.is_file() and not p.name.startswith(".") for p in (root / "ki2").rglob("*"))
+    ):
+        args.ki2_rom_dir = root / "ki2"
     pack_folders = []
     for name, default in build_packs.SOURCE_FOLDERS.items():
         if n64_only and name == "soundtrack":
             continue
         folder = getattr(args, f"{name}_dir").expanduser().resolve()
-        pack_folders.append(folder)
+        if folder not in pack_folders:
+            pack_folders.append(folder)
         if folder != default and not folder.is_dir():
             parser.error(f"not a folder: {folder}")
     if not args.year_clip.is_file():

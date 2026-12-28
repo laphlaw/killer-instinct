@@ -92,6 +92,11 @@ The source version builds the local checkout and saves ROMs in its `output/` fol
 
 ### Optional audio
 
+For [native builds](BUILD.md#make-the-assets), set `ASSET_DIR` in
+`~/.config/ki-port/local.toml` to the folder containing your arcade files
+and optional recordings. Run `gmake setup` once, then `gmake macos` or
+`gmake n64`. For Docker builds, use the folders below.
+
 N64 builds use arcade music and skip `sources/soundtrack/`. Desktop builds
 can use the optional soundtrack. Both setups search subfolders and ZIP archives.
 Docker includes all the audio tools. Keep your filenames and use the usual

@@ -39,6 +39,35 @@ def chd_header(data_sha1, chd_sha1):
     return bytes(header)
 
 
+class AssetDirectoryTest(unittest.TestCase):
+    def test_one_folder_for_arcade_and_optional_packs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "KI Assets"
+            (root / "ki2").mkdir(parents=True)
+            with (
+                mock.patch.dict(setup.os.environ, {"ASSET_DIR": str(root)}),
+                mock.patch.object(sys, "argv", ["setup.py", "--check"]),
+                mock.patch.object(setup, "identify", return_value=({}, ("chd", None))) as arcade,
+                mock.patch.object(setup, "identify_ki2", return_value=({}, ("chd", None))) as ki2,
+                mock.patch.object(setup, "check_tools", return_value=[]),
+                mock.patch.object(setup, "gaps", return_value=[]),
+                mock.patch.object(setup, "make_packs") as packs,
+                redirect_stdout(io.StringIO()),
+            ):
+                setup.main()
+                arcade.assert_called_once_with(root)
+                packs.assert_called_once_with([root], check=True, n64_only=False)
+                ki2.assert_not_called()
+                (root / "ki2/kinst2.zip").touch()
+                setup.main()
+                ki2.assert_called_once_with(root / "ki2")
+                sys.argv.extend(["--target", "n64", "--rom-dir", tmp, "--ki2013-dir", tmp])
+                setup.main()
+                arcade.assert_called_with(Path(tmp).resolve())
+                packs.assert_called_with([Path(tmp).resolve()], check=True, n64_only=True)
+                self.assertEqual(ki2.call_count, 1)
+
+
 class AudioSummaryTest(unittest.TestCase):
     def summary(self, results, targets):
         output = io.StringIO()

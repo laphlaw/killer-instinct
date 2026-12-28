@@ -21,7 +21,32 @@ check](README.md#quick-start) run without game assets.
 
 ## Make the assets
 
-Point the setup command at your MAME `kinst` folder. Choose `--target desktop`
+For native builds, keep your files together outside the checkout. Only the
+arcade ROMs and disk are required. Setup searches subfolders and ZIP files,
+so the optional recordings can keep their original names.
+
+```text
+KI Assets/
+  kinst.zip
+  kinst.chd
+  soundtrack/   (optional desktop music)
+  ki2013/       (optional announcer recordings)
+  ki2/          (optional KI2 arcade set for desktop stages)
+```
+
+Set one path in [your local settings](#local-machine-settings).
+
+```toml
+ASSET_DIR = "~/Documents/KI Assets"
+```
+
+Run `gmake setup` once per checkout and again after adding inputs.
+Use `gmake setup TARGET=desktop` or `gmake setup TARGET=n64` to prepare only
+one platform. Use `gmake check-assets` with the same optional `TARGET` to
+check inputs without generating assets. Then build with `gmake macos` or
+`gmake n64`. Regular builds reuse prepared files.
+
+For a one-off setup without TOML, point the setup command at your MAME `kinst` folder. Choose `--target desktop`
 for macOS, Linux or Windows, or `--target n64` for Nintendo 64. By default
 the command prepares both.
 
@@ -71,13 +96,13 @@ mkdir -p "$config_dir"
 cp -n local.example.toml "$config_dir/local.toml"
 ```
 
-The guarded SummerCart uploader reads its connection settings directly.
+The root build commands, `gmake setup`, `gmake check-assets` and
+`gmake verify-release` read this file automatically. The guarded SummerCart
+uploader reads its connection settings directly.
 Pass the exact ROM and matching Ares receipt for each upload. Use the
-wrapper below to load SDK, Ares, or arcade input paths into a build or
-test command that already accepts those environment variables.
+wrapper for other commands that accept these environment variables.
 
 ```sh
-python3 tools/local_config.py -- gmake -j8 n64
 python3 tools/local_config.py -- gmake test-reference
 ```
 

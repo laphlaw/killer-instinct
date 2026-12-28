@@ -12,6 +12,7 @@ PATH_KEYS = (
     "SC64_AUX_PORT",
     "N64_SDK_ROOT",
     "ARES_QA",
+    "ASSET_DIR",
     "ARCADE_ROM_DIR",
     "ARCADE_REFERENCE_DIR",
     "N64_PLAYABLE_ASSETS",
@@ -149,7 +150,14 @@ def main():
     if not command:
         parser.error("Supply a command after --")
     try:
-        return subprocess.call(command, env={**os.environ, **settings()})
+        env = {**os.environ, **settings()}
+        if env.get("ASSET_DIR"):
+            # Prefer the announcer calls staged by setup over legacy Git defaults.
+            env.setdefault("N64_ANNOUNCER_DIR", "")
+        if os.name == "posix":
+            # Preserve GNU Make's jobserver descriptors and signal handling.
+            os.execvpe(command[0], command, env)
+        return subprocess.call(command, env=env)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 
