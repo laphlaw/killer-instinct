@@ -42,7 +42,8 @@ cart64_movies.o arcade_opening.o main.o frontend.o combat.o cpu_ai_data.o \
     cpu_ai_engine.o cpu_ai_entry.o cpu_ai_initial.o cpu_ai_interrupt.o cpu_ai_lifecycle.o \
     cpu_ai_native.o cpu_ai_objects.o cpu_ai_policy.o cpu_ai_selector.o cpu_ai_timed.o cpu_ai_vm.o \
     player_menu.o practice.o menu_selection.o menu_records_ui.o menu_cabinet_ui.o state.o \
-    menu_session.o menu_attract.o menu_ending.o: OBJECT_OPT := -Os
+    menu_session.o menu_attract.o menu_ending.o ultra64_voice.o cold_assets.o assets.o \
+    cart64_stage.o usb.o sc64_reload.o records_frontend.o menu_records.o: OBJECT_OPT := -Os
 
 # Options that do not select a code path.
 arena_renderer.o: LOCAL_FLAGS += -I$(CURDIR)

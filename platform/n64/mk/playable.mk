@@ -340,8 +340,10 @@ mpeg1/pl_mpeg/pl_mpeg.h: $(SDK_VIDEO)/pl_mpeg/pl_mpeg.h $(N64)/third_party/libdr
 mpeg1/mpeg1.c: $(SDK_VIDEO)/mpeg1.c
 	@mkdir -p $(@D)
 	cp "$<" "$@"
+# Two VS decoders share the heap with libdragon's 19,200-byte chroma plane.
+# Save 64 KiB across their input buffers while keeping both picture queues.
 mpeg1.o: mpeg1/mpeg1.c mpeg1/pl_mpeg/pl_mpeg.h
-	$(N64_CC) $(N64_CFLAGS) -D__LIBDRAGON_INTERNAL_BUILD -I$(LIBDRAGON_SRC)/src -I$(SDK_VIDEO) -MMD -MP -c $< -o $@
+	$(N64_CC) $(N64_CFLAGS) -DPLM_BUFFER_DEFAULT_SIZE=98304 -D__LIBDRAGON_INTERNAL_BUILD -I$(LIBDRAGON_SRC)/src -I$(SDK_VIDEO) -MMD -MP -c $< -o $@
 
 C_OBJECTS := $(filter-out rsp_% $(CPP_OBJECTS) cpu-panorama.o mpeg1.o,$(OBJECTS))
 compile_c = $(N64_CC) $(N64_CFLAGS) $(KI_N64_C_WARNINGS) $(addprefix -D,$(OBJECT_DEFINES)) $(OBJECT_OPT) $(LOCAL_FLAGS) -MMD -MP -c $< -o $@
