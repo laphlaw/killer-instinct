@@ -269,7 +269,7 @@ class Window:
         self.starting = start_docker
         self.closing = False
         self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
-        self.files = [[] for _ in FIELDS]
+        self.files = [None] * len(FIELDS)
         self.narration_2025 = tk.BooleanVar(value=True)
         self.voices = {}
         self.controls = []
@@ -405,7 +405,7 @@ class Window:
             for name in candidates:
                 path = ROOT / "roms" / name
                 if path.is_file():
-                    self.files[i] = [path]
+                    self.files[i] = path
                     break
         self.refresh()
         root.after(100, self.poll)
@@ -456,7 +456,7 @@ class Window:
                         return
                 self.voices[slot] = (path, digest)
                 self.voice_enabled[slot].set(True)
-            self.files[index] = [path]
+            self.files[index] = path
             self.refresh()
 
     def clear(self, index):
@@ -464,19 +464,19 @@ class Window:
             slot = VOICE_SLOTS[index - 2]
             self.voices.pop(slot, None)
             self.voice_enabled[slot].set(False)
-        self.files[index] = []
+        self.files[index] = None
         self.refresh()
 
     def refresh(self):
-        for i, files in enumerate(self.files):
-            label = files[0].name if files else FIELDS[i][1]
+        for i, path in enumerate(self.files):
+            label = path.name if path else FIELDS[i][1]
             included = i < 2 or self.voice_enabled[VOICE_SLOTS[i - 2]].get()
             side = 16
             self.labels[i].configure(
                 text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
-                foreground=TEXT if files and included else MUTED,
+                foreground=TEXT if path and included else MUTED,
             )
-            self.controls[i * 2 + 1].configure(state="normal" if files else "disabled")
+            self.controls[i * 2 + 1].configure(state="normal" if path else "disabled")
         self.open.configure(state="normal" if (ROOT / "output").is_dir() else "disabled")
         ready = all(self.files[:2]) and not self.starting
         self.start.configure(state="normal" if ready else "disabled")

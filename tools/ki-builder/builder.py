@@ -20,65 +20,32 @@ TARGETS = {
     "Nintendo 64  /  SummerCart64 v2.20.2": ("summercart", "Killer-Instinct.z64"),
     "Nintendo 64  /  EverDrive 64 v2.5": ("everdrive", "Killer-Instinct-ED-v2.5.z64"),
 }
-INPUTS = ("roms", "roms", "sources/ki2013", "sources/soundtrack")
 
 
-def supports_soundtrack(target):
-    return TARGETS[target][0] not in ("summercart", "everdrive")
-
-
-def announcer_files(paths, staging):
-    """Only expose supported recordings and ZIPs from a selected folder to Docker."""
-    for path in paths:
-        if not path.is_dir():
-            yield path
-            continue
-        for root, dirs, files in os.walk(path):
-            parent = Path(root)
-            dirs[:] = [
-                name
-                for name in dirs
-                if not name.startswith(".") and (parent / name).resolve() != staging
-            ]
-            for name in files:
-                item = parent / name
-                if name.startswith(".") or item.suffix.lower() not in {
-                    ".wav",
-                    ".flac",
-                    ".aif",
-                    ".aiff",
-                    ".zip",
-                }:
-                    continue
-                if not item.is_symlink() and item.is_file():
-                    yield item
-
-
-def prepare(folder, selections):
-    """Keep user data outside the Docker build context and the tracked source tree."""
-    for name in set(INPUTS[: len(selections)]):
-        (folder / name).mkdir(parents=True)
-    (folder / "sources").mkdir(exist_ok=True)
-    for index, files in enumerate(selections):
-        if index == 2:
-            files = announcer_files(files, folder.resolve())
-        for number, path in enumerate(files):
-            if not path.is_file():
-                raise FileNotFoundError(f"Cannot find {path}")
-            # Separate folders preserve duplicate names from different sources.
-            target = folder / INPUTS[index] / f"{index}-{number}" / path.name
-            target.parent.mkdir()
-            try:
-                os.link(path.resolve(), target)
-            except OSError:
-                shutil.copyfile(path, target)
+def prepare(folder, arcade_files):
+    """Stage the two selected arcade files separately from any enabled voice clips."""
+    if len(arcade_files) != 2:
+        raise ValueError("Select the boot and sound ROMs and the hard disk.")
+    (folder / "sources").mkdir(parents=True)
+    for index, path in enumerate(arcade_files):
+        if not path.is_file():
+            raise FileNotFoundError(f"Cannot find {path}")
+        # Separate folders preserve duplicate names from different sources.
+        target = folder / "roms" / str(index) / path.name
+        target.parent.mkdir(parents=True)
+        try:
+            os.link(path.resolve(), target)
+        except OSError:
+            shutil.copyfile(path, target)
 
 
 class Build:
-    def __init__(self, target, selections, send, session=None, *, voices=None, narration_2025=True):
+    def __init__(
+        self, target, arcade_files, send, session=None, *, voices=None, narration_2025=True
+    ):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
-        self.selections = selections if supports_soundtrack(target) else selections[:3]
+        self.arcade_files = tuple(arcade_files)
         self.voices = dict(voices or {})
         if "year" in self.voices:
             raise ValueError("Custom release year clips are not supported.")
@@ -129,7 +96,7 @@ class Build:
                 if not self.cancel.is_set():
                     self.progress.advance(3, "Preparing selected files…")
                     folder = source / "build/inputs" if builder_source.FROZEN else work
-                    prepare(folder, self.selections)
+                    prepare(folder, self.arcade_files)
                     announcer.stage(folder / "sources/selected-voices", self.voices)
                     if not self.cancel.is_set():
                         self.compose(source, folder)

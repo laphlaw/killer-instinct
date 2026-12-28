@@ -435,11 +435,9 @@ class BuilderTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.events = []
-        self.files = [[], [], [], []]
-        for i, name in enumerate(["a game.zip", "disk.raw", "clip.wav", "album.zip"]):
-            path = self.root / name
-            path.write_text(name)
-            self.files[i].append(path)
+        self.files = [self.root / "a game.zip", self.root / "disk.raw"]
+        for path in self.files:
+            path.write_text(path.name)
 
     def job(self, target, **kwargs):
         return builder.Build(target, self.files, lambda *event: self.events.append(event), **kwargs)
@@ -477,12 +475,21 @@ class BuilderTest(unittest.TestCase):
             nested / "album.mp3",
         ):
             path.write_text(path.name)
-        self.files[2] = [folder]
         stage = self.root / "staged"
-        builder.prepare(stage, self.files[:3])
+        with self.assertRaises(ValueError):
+            builder.prepare(stage, [*self.files, folder])
+        self.assertFalse(stage.exists())
+        builder.prepare(stage, self.files)
+        announcer.stage(
+            stage / "sources/selected-voices",
+            {
+                "ultra-combo": (folder / "clip.wav", announcer.digest(folder / "clip.wav")),
+                "combo-breaker": (nested / "clip.wav", announcer.digest(nested / "clip.wav")),
+            },
+        )
         self.assertCountEqual(
-            [p.name for p in (stage / "sources/ki2013").rglob("*") if p.is_file()],
-            ["clip.wav", "clip.wav", "pack.ZIP"],
+            [p.name for p in (stage / "sources").rglob("*") if p.is_file()],
+            ["ultra-combo", "combo-breaker"],
         )
 
     def test_reject_custom_year(self):
@@ -497,31 +504,48 @@ class BuilderTest(unittest.TestCase):
                 )
 
     def test_both_targets_and_audio(self):
-        for target, narration in product(builder.TARGETS, ("2025", "original")):
-            with self.subTest(target=target, narration=narration):
-                job = self.job(target, narration_2025=narration == "2025")
+        clips = {}
+        for slot in announcer.SLOTS:
+            path = self.root / f"{slot}.wav"
+            path.write_text(slot)
+            clips[slot] = (path, announcer.digest(path))
+        choices = [(), ("ultra-combo",), ("combo-breaker",), tuple(clips)]
+        for target, narration, enabled in product(builder.TARGETS, ("2025", "original"), choices):
+            with self.subTest(target=target, narration=narration, enabled=enabled):
+                self.events.clear()
+                voices = {slot: clips[slot] for slot in enabled}
+                job = self.job(target, narration_2025=narration == "2025", voices=voices)
 
                 def compose(command, cwd, env, **kwargs):
                     flag = "KI_BUILDER_YEAR=" + narration
-                    self.assertNotIn("KI_BUILDER_VOICES=1", command)
-                    self.assertFalse(
-                        (cwd / env["KI_BUILDER_SOURCES"] / "selected-voices/year").exists()
-                    )
+                    voice_flag = "KI_BUILDER_VOICES=1"
+                    if enabled:
+                        self.assertIn(voice_flag, command)
+                        self.assertEqual(command[command.index(voice_flag) - 1], "-e")
+                    else:
+                        self.assertNotIn(voice_flag, command)
                     self.assertIn(flag, command)
                     self.assertEqual(command[command.index(flag) - 1], "-e")
                     self.assertEqual(command[-1], job.service)
                     self.assertIn("--build", command)
                     self.assertEqual(cwd, self.root)
-                    for key, files in [
-                        ("KI_BUILDER_ROMS", self.files[:2]),
-                        ("KI_BUILDER_SOURCES", self.files[2:3]),
-                    ]:
-                        staged = [p for p in (cwd / env[key]).rglob("*") if p.is_file()]
-                        self.assertCountEqual(
-                            [p.read_text() for p in staged],
-                            [p.name for group in files for p in group],
-                        )
-                    self.assertFalse((cwd / env["KI_BUILDER_SOURCES"] / "soundtrack").exists())
+                    roms = cwd / env["KI_BUILDER_ROMS"]
+                    sources = cwd / env["KI_BUILDER_SOURCES"]
+                    self.assertCountEqual(
+                        [p.read_text() for p in roms.rglob("*") if p.is_file()],
+                        [p.name for p in self.files],
+                    )
+                    self.assertTrue(sources.is_dir())
+                    self.assertFalse((sources / "soundtrack").exists())
+                    self.assertFalse((sources / "selected-voices/year").exists())
+                    self.assertEqual(
+                        {
+                            p.relative_to(sources).as_posix(): p.read_text()
+                            for p in sources.rglob("*")
+                            if p.is_file()
+                        },
+                        {f"selected-voices/{slot}": slot for slot in enabled},
+                    )
                     job.output.parent.mkdir(exist_ok=True)
                     job.output.write_bytes(b"fixture")
                     proc = mock.MagicMock()
