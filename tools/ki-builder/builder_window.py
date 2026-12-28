@@ -12,7 +12,7 @@ from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
 import announcer
-from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path, menu_filesystem
+from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path
 from builder_source import VERSION
 import docker_setup
 from docker_session import DockerSession
@@ -364,7 +364,6 @@ class Window:
         # Keep the file columns aligned and the window width stable when folded.
         view.columnconfigure(0, minsize=caption_width)
         self.feature_widgets = [widget for row in (6, 7, 8) for widget in view.grid_slaves(row=row)]
-        self.stock_menu = None
         self.include_menu = tk.BooleanVar(value=False)
         self.menu_row = ttk.Frame(view)
         self.menu_row.grid(row=9, column=0, columnspan=4, sticky="w", pady=(7, 0))
@@ -372,14 +371,19 @@ class Window:
             self.menu_row,
             text="Include patched SummerCart64 menu (v0.4.0)",
             variable=self.include_menu,
-            command=self.toggle_menu,
         )
         menu_check.pack(side="left")
         self.controls.append(menu_check)
         audio_help(
             self.menu_row,
-            "Choose the original v0.4.0 sc64menu.n64. Builder creates an unofficial copy "
-            "with the launch fix in the output folder. Back up your SD card menu first.",
+            (
+                "Fixes a compatibility issue that can prevent Killer Instinct from launching "
+                "on SummerCart64. KI Builder downloads and patches menu v0.4.0 for you.",
+                "If your current menu works, you can skip this option.",
+                "Power off the N64 and back up the SD card’s sc64menu.n64. From the output "
+                "folder, copy Killer-Instinct.z64 and sc64menu.n64 to the top level of the "
+                "card, replacing the old menu.",
+            ),
             tip,
         )
         self.set_features_visible(False)
@@ -453,34 +457,10 @@ class Window:
         summer = TARGETS[self.target.get()][0] == "summercart"
         if not summer:
             self.include_menu.set(False)
-            self.stock_menu = None
         if self.features_visible and summer:
             self.menu_row.grid()
         else:
             self.menu_row.grid_remove()
-
-    def toggle_menu(self):
-        self.stock_menu = None
-        if not self.include_menu.get():
-            return
-        self.include_menu.set(False)
-        chosen = filedialog.askopenfilename(
-            parent=self.root,
-            title="Choose the original v0.4.0 sc64menu.n64",
-            filetypes=[("SummerCart64 menu", "*.n64"), ("All files", "*")],
-        )
-        if not chosen:
-            return
-        path = Path(chosen)
-        try:
-            if path.resolve() == (ROOT / "output" / MENU_NAME).resolve():
-                raise ValueError("Choose a copy outside the output folder to keep the original.")
-            menu_filesystem(path)
-        except (OSError, ValueError) as exc:
-            messagebox.showerror("Invalid SummerCart64 menu", str(exc), parent=self.root)
-            return
-        self.stock_menu = path
-        self.include_menu.set(True)
 
     def start_session(self):
         self.session.start()
@@ -571,7 +551,7 @@ class Window:
                 slot: clip for slot, clip in self.voices.items() if self.voice_enabled[slot].get()
             },
             narration_2025=self.narration_2025.get(),
-            stock_menu=self.stock_menu,
+            include_menu=self.include_menu.get(),
         )
         existing = [p.name for p in (job.output, job.menu_output) if p and p.exists()]
         if existing and not messagebox.askyesno(

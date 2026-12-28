@@ -1,6 +1,5 @@
 """Run the cartridge build with only the files selected in the desktop window."""
 
-import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -22,16 +21,6 @@ TARGETS = {
     "Nintendo 64  /  EverDrive 64 v2.5": ("everdrive", "Killer-Instinct-ED-v2.5.z64"),
 }
 MENU_NAME = "sc64menu.n64"
-STOCK_MENU_SHA256 = "0dd57d9ec20198d8ebdd39c2cf6ce99139027904434d1267cd098084dcc6e6f5"
-
-
-def menu_filesystem(path):
-    # These offsets are specific to the verified stock V0.4.0 release.
-    with path.open("rb") as stream:
-        stock = stream.read(3_309_568 + 1)
-    if hashlib.sha256(stock).hexdigest() != STOCK_MENU_SHA256:
-        raise ValueError("Choose the original sc64menu.n64 from N64FlashcartMenu v0.4.0.")
-    return stock[759_392 : 759_392 + 2_518_410]
 
 
 def prepare(folder, arcade_files):
@@ -61,14 +50,13 @@ class Build:
         *,
         voices=None,
         narration_2025=True,
-        stock_menu=None,
+        include_menu=False,
     ):
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
-        if stock_menu is not None and self.service != "summercart":
+        if include_menu and self.service != "summercart":
             raise ValueError("The patched menu is only available for SummerCart64.")
-        self.stock_menu = stock_menu
-        self.menu_output = self.output.with_name(MENU_NAME) if stock_menu is not None else None
+        self.menu_output = self.output.with_name(MENU_NAME) if include_menu else None
         self.arcade_files = tuple(arcade_files)
         self.voices = dict(voices or {})
         if "year" in self.voices:
@@ -150,10 +138,13 @@ class Build:
         self.send(*result)
 
     def build_menu(self, source, work):
+        self.send("status", "Downloading and verifying SummerCart64 menu v0.4.0…")
+        filesystem = builder_source.menu_filesystem(self.cancel)
+        if self.cancel.is_set():
+            return
         self.send("status", "Building the patched SummerCart64 menu…")
         context = work / "menu"
         context.mkdir()
-        filesystem = menu_filesystem(self.stock_menu)
         (context / "N64FlashcartMenu.dfs").write_bytes(filesystem)
         command = [
             self.docker,

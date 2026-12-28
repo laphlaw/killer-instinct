@@ -34,24 +34,22 @@ version number.
   launched the same ROM successfully from the SD card.
 
 If your game already launches, keep your current menu. If it hangs with stock
-v0.4.0, you can build the patched menu alongside the ROM. This option is
-available in both [Beta 3 downloads](#build-an-n64-rom-with-ki-builder) and
-the [source version of KI Builder](#ki-builder-window).
+v0.4.0, you can build the patched menu alongside the ROM.
 
-1. Save a copy of your original `sc64menu.n64` outside the output folder.
-   You can also use the `sc64menu.n64` asset from the
-   [official v0.4.0 release](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0).
-2. Choose **SummerCart64** in KI Builder. Expand **Optional Features**, check
-   **Include patched SummerCart64 menu (v0.4.0)** and select that original file.
-   Builder checks the file's SHA-256 and uses its menu assets. The first
-   build needs internet access to fetch the [patched source](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c)
-   and dependencies.
-3. Click **Build**. Wait for the confirmation naming both `Killer-Instinct.z64`
-   and `sc64menu.n64`. The checkbox starts off. Unchecked builds leave any
-   previous menu in the output folder untouched.
-4. Power off the console and back up the SD card's existing `sc64menu.n64`
-   to your computer. Copy both output files to the root of the card.
-   To undo the menu change, restore your backup.
+1. Choose **SummerCart64** in KI Builder. Expand **Optional Features** and
+   check **Include patched SummerCart64 menu (v0.4.0)**.
+2. The [source version](#ki-builder-window) automatically downloads the
+   [official v0.4.0 menu](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0)
+   when you click **Build**. The Beta 3 apps still prompt you to select
+   `sc64menu.n64` from that release. Builder verifies the file's SHA-256
+   and uses its assets to compile the [patched menu](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c).
+3. Wait for the confirmation naming both `Killer-Instinct.z64` and
+   `sc64menu.n64`. Unchecked builds leave any previous menu in the output
+   folder untouched.
+4. Power off the N64, remove the SD card and back up its existing
+   `sc64menu.n64` to your computer. Copy both output files to the top level
+   of the card, replacing the old menu. Eject the card before putting it
+   back in the cartridge. To undo the menu change, restore your backup.
 
 KI Builder never installs the menu on the SD card or changes cartridge firmware.
 

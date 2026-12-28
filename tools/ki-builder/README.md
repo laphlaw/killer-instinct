@@ -17,7 +17,8 @@ python3 tools/ki-builder/main.py
 The source version uses your checkout and writes ROMs to `output/`.
 
 For SummerCart64 only, **Optional Features → Include patched SummerCart64 menu
-(v0.4.0)** lets you select an original v0.4.0 `sc64menu.n64`. A separate
+(v0.4.0)** downloads the official `sc64menu.n64` when you click **Build**.
+Builder checks the file size and SHA-256 before using it. A separate
 Docker build compiles the [menu fix](https://github.com/n64brew/N64FlashcartMenu/pull/526)
 using the verified file's assets. Its build context contains only the menu
 filesystem. The patched `sc64menu.n64` appears beside the game after a successful

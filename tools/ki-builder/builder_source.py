@@ -50,12 +50,43 @@ def extract(path, release, target):
     return source
 
 
-def download(commit, stream, cancel):
+MENU_URL = "https://github.com/n64brew/N64FlashcartMenu/releases/download/V0.4.0/sc64menu.n64"
+MENU_SHA256 = "0dd57d9ec20198d8ebdd39c2cf6ce99139027904434d1267cd098084dcc6e6f5"
+MENU_SIZE = 3_309_568
+
+
+def open_download(url):
     import certifi
 
-    url = f"https://codeload.github.com/laphlaw/killer-instinct/zip/{commit}"
     context = ssl.create_default_context(cafile=certifi.where())
-    with urllib.request.urlopen(url, timeout=45, context=context) as response:
+    return urllib.request.urlopen(url, timeout=45, context=context)
+
+
+def menu_filesystem(cancel):
+    """Use only the filesystem of the verified official v0.4.0 release."""
+    stock = bytearray()
+    try:
+        with open_download(MENU_URL) as response:
+            while len(stock) <= MENU_SIZE:
+                if cancel.is_set():
+                    return None
+                chunk = response.read(min(256 * 1024, MENU_SIZE + 1 - len(stock)))
+                if not chunk:
+                    break
+                stock.extend(chunk)
+    except (HTTPException, OSError) as exc:
+        raise RuntimeError(
+            "SummerCart64 menu download failed. Check your connection and retry."
+        ) from exc
+    if len(stock) != MENU_SIZE or hashlib.sha256(stock).hexdigest() != MENU_SHA256:
+        raise ValueError("SummerCart64 menu v0.4.0 failed verification. Build stopped.")
+    # The pinned release stores N64FlashcartMenu.dfs at this exact offset.
+    return stock[759_392 : 759_392 + 2_518_410]
+
+
+def download(commit, stream, cancel):
+    url = f"https://codeload.github.com/laphlaw/killer-instinct/zip/{commit}"
+    with open_download(url) as response:
         while chunk := response.read(256 * 1024):
             if cancel.is_set():
                 return

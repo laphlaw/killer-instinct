@@ -503,17 +503,46 @@ class BuilderTest(unittest.TestCase):
                     voices={"year": (year, announcer.digest(year))},
                 )
 
-    def test_menu_requires_summercart_and_stock_file(self):
+    def test_menu_requires_summercart_and_verified_download(self):
         summer, everdrive = builder.TARGETS
         with self.assertRaisesRegex(ValueError, "SummerCart64"):
-            self.job(everdrive, stock_menu=self.files[0])
-        job = self.job(summer, stock_menu=self.files[0])
-        with mock.patch.object(job, "check"), mock.patch.object(job, "run_docker") as docker:
+            self.job(everdrive, include_menu=True)
+        job = self.job(summer, include_menu=True)
+        with (
+            mock.patch.object(job, "check"),
+            mock.patch.object(
+                builder_source, "open_download", return_value=io.BytesIO(b"bad")
+            ) as download,
+            mock.patch.object(job, "run_docker") as docker,
+        ):
             job.run()
+        download.assert_called_once_with(builder_source.MENU_URL)
         docker.assert_not_called()
         self.assertEqual(self.events[-1][0], "error")
         self.assertIn("v0.4.0", self.events[-1][1])
         self.assertFalse(job.menu_output.exists())
+
+    def test_menu_download_checks_digest_size_and_cancellation(self):
+        stock = bytearray(builder_source.MENU_SIZE)
+        stock[759392:759398] = b"assets"
+        with (
+            mock.patch.object(builder_source, "MENU_SHA256", hashlib.sha256(stock).hexdigest()),
+            mock.patch.object(builder_source, "open_download", return_value=io.BytesIO(stock)),
+        ):
+            filesystem = builder_source.menu_filesystem(Event())
+            self.assertEqual(len(filesystem), 2518410)
+            self.assertEqual(filesystem[:6], b"assets")
+        for data in (stock, stock + b"extra"):
+            with mock.patch.object(builder_source, "open_download", return_value=io.BytesIO(data)):
+                with self.assertRaisesRegex(ValueError, "verification"):
+                    builder_source.menu_filesystem(Event())
+        with mock.patch.object(builder_source, "open_download", side_effect=IncompleteRead(b"")):
+            with self.assertRaisesRegex(RuntimeError, "download failed"):
+                builder_source.menu_filesystem(Event())
+        cancel = Event()
+        cancel.set()
+        with mock.patch.object(builder_source, "open_download", return_value=io.BytesIO(stock)):
+            self.assertIsNone(builder_source.menu_filesystem(cancel))
 
     def test_menu_isolated_and_published_only_after_rom_success(self):
         summer = next(iter(builder.TARGETS))
@@ -537,7 +566,7 @@ class BuilderTest(unittest.TestCase):
 
         for frozen, fail in product((False, True), repeat=2):
             with self.subTest(frozen=frozen, fail=fail):
-                job = self.job(summer, stock_menu=stock)
+                job = self.job(summer, include_menu=True)
                 job.output.parent.mkdir(exist_ok=True)
                 job.menu_output.write_bytes(b"previous")
                 with (
@@ -547,7 +576,7 @@ class BuilderTest(unittest.TestCase):
                     mock.patch.object(
                         builder_source, "checkout", side_effect=lambda root, work, *_: work / "src"
                     ),
-                    mock.patch.object(builder, "menu_filesystem", return_value=b"assets"),
+                    mock.patch.object(builder_source, "menu_filesystem", return_value=b"assets"),
                     mock.patch.object(job, "run_docker", side_effect=build),
                     mock.patch.object(
                         job, "compose", side_effect=RuntimeError("failed") if fail else compose
