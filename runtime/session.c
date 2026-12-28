@@ -675,6 +675,7 @@ static bool step_fight(KiSession *session, const KiGame *game, const unsigned he
         session->winner = ki_session_fight_side(session, fight_winner(session, game));
         session->timed_out = !defeated && !result_claimed;
         session->draw_rematch = false;
+        session->ultimate_voice_ticks = 0;
         enter_phase(session, KI_SESSION_RESULT);
         return false;
     }
@@ -755,8 +756,23 @@ static bool step_result(KiSession *session, const KiGame *game, bool confirm) {
     if (versus && session->winner == 2 && confirm) {
         session->draw_rematch = true;
     }
+    /* Command 5524 starts on the preceding combat tick at timer 88. Allow
+     * 347 DCS frames plus two buffer frames at 240 samples/frame, 31250 Hz.
+     * Only the session clock continues once combat reaches the handoff. */
+    const KiAnnouncerState *announcer = &game->combat.announcer;
+    for (unsigned side = 0; side < 2; ++side) {
+        if (announcer->count[side] >= 100 && announcer->timer[side] == 88) {
+            session->ultimate_voice_ticks = 159;
+        }
+    }
+    if (session->ultimate_voice_ticks) {
+        --session->ultimate_voice_ticks;
+    }
     if (ki_session_result_updates_pending(game)) {
         return true;
+    }
+    if (session->ultimate_voice_ticks) {
+        return false;
     }
     if (session->draw_rematch) {
         session->score[0] = session->score[1] = 0;

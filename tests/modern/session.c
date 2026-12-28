@@ -1045,6 +1045,30 @@ int main(void) {
     assert(!step(false, false) && session.phase == KI_SESSION_VICTORY_MOVIE && session.bout == 0);
     assert(!step(true, false) && session.phase == KI_SESSION_LADDER && session.bout == 1);
     assert(!game.combat.vitals[1].defeated);
+    /* Ultimate starts at timer 88. Even with confirm held, the victory cue
+     * must wait for all 347 DCS frames plus two frames of decoder latency. */
+    for (unsigned side = 0; side < 2; ++side) {
+        clear();
+        start();
+        session.mode = KI_SESSION_VERSUS;
+        game.combat.finishing.result_owner = 9 - side;
+        game.combat.finishing.display = 1;
+        game.combat.finishing.result_ticks = 123;
+        assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+        game.combat.announcer.count[side] = 103;
+        unsigned elapsed = 0;
+        while (session.phase == KI_SESSION_RESULT) {
+            game.combat.announcer.timer[side] = game.combat.finishing.result_ticks - 35;
+            bool advance = step(true, false);
+            assert(advance == (game.combat.finishing.result_ticks > 60));
+            if (advance) {
+                --game.combat.finishing.result_ticks;
+            }
+            assert(++elapsed <= 160);
+        }
+        assert(session.phase == KI_SESSION_VICTORY_MOVIE && session.winner == side);
+        assert(elapsed * 31250 >= 349 * 240 * KI_ARCADE_HZ);
+    }
     /* An early Start cannot bypass scoring or spend a continue before the
      * countdown appears. On the countdown, only the losing port can reselect. */
     for (unsigned player = 0; player < 2; ++player) {
