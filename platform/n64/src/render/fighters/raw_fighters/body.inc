@@ -283,8 +283,9 @@ void ki_fighters_draw_player(KiSurface *frame, const KiSimulation *sim, unsigned
                       ? (unsigned)ki_projected_fall_parameters(sim->stage)->body_mode
                       : 240;
     unsigned character = sim->fighters[p].character;
-    if (character != KI_CHARACTER_CINDER && KI_RENDER_FX_ALLOW(KI_RENDER_FX_FIGHTER_GLOW) &&
-        visual_glow[p] && !(visual_render_flags[p] & 4) && visual_glow_phase[p] != 0x5f) {
+    /* Cinder's Mirage and Heatsink still draw the glow as the body disappears. */
+    if (KI_RENDER_FX_ALLOW(KI_RENDER_FX_FIGHTER_GLOW) && visual_glow[p] &&
+        !(visual_render_flags[p] & 4) && visual_glow_phase[p] != 0x5f) {
         uint64_t extra_start = KI_RENDER_FX_BEGIN(KI_RENDER_FX_FIGHTER_GLOW, character);
         unsigned id = visual_glow[p];
         assert(id < 200);
