@@ -715,6 +715,13 @@ static void finish_result(KiSession *session, const KiGame *game) {
     }
 }
 
+static void set_ladder_player(KiSession *session, unsigned player) {
+    if (player != session->input_player) {
+        session->ladder_initials[0] = 0;
+        session->input_player = player;
+    }
+}
+
 static void step_versus_continue(KiSession *session, const unsigned held[2], unsigned starts) {
     unsigned loser = session->winner ^ 1;
     if (starts & (1u << loser)) {
@@ -729,11 +736,7 @@ static void step_versus_continue(KiSession *session, const unsigned held[2], uns
     session->phase_ticks += (held[loser] & INPUT_ATTACKS) ? 5 : 1;
     if (session->phase_ticks >= KI_SESSION_CABINET_CONTINUE_TICKS) {
         unsigned winner = session->winner;
-        /* A challenger can take over the ladder, but not the previous player's initials. */
-        if (winner != session->input_player) {
-            session->ladder_initials[0] = 0;
-        }
-        session->input_player = winner;
+        set_ladder_player(session, winner);
         session->characters[0] = session->characters[winner];
         session->palettes[0] = session->palettes[winner];
         session->palettes[1] = session->palettes[loser];
@@ -1082,7 +1085,9 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
          session->phase == KI_SESSION_GAME_OVER || session->phase == KI_SESSION_CONTINUE)) {
         bool retry = session->phase == KI_SESSION_CONTINUE;
         session->mode = KI_SESSION_ARCADE;
-        session->input_player = (starts & 1) ? 0 : (starts & 2) ? 1 : session->input_player;
+        if (starts) {
+            set_ladder_player(session, (starts & 1) ? 0 : 1);
+        }
         if (!session->cabinet_freeplay) {
             --session->credits;
         }

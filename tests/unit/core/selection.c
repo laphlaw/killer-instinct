@@ -1,6 +1,7 @@
 #include "runtime/session.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 static void tick(KiSession *session, unsigned p1, unsigned p2, unsigned attacks) {
     static KiGame game;
@@ -36,7 +37,27 @@ static unsigned spin(unsigned seed, unsigned previous) {
     return session.characters[0];
 }
 
+static void cabinet_continue(unsigned owner, unsigned player) {
+    KiSession session;
+    ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
+    session.cabinet = true;
+    session.cabinet_freeplay = true;
+    session.input_player = owner;
+    session.phase = KI_SESSION_CONTINUE;
+    session.bout = 4;
+    memcpy(session.ladder_initials, "ABC", 4);
+    ki_session_cabinet_input(&session, 0, 1u << player);
+    tick(&session, 0, 0, 0);
+    assert(session.phase == KI_SESSION_SELECT && session.continuing && session.bout == 4);
+    assert(session.input_player == player);
+    assert(!strcmp(session.ladder_initials, owner == player ? "ABC" : ""));
+}
+
 int main(void) {
+    for (unsigned owner = 0; owner < 2; ++owner) {
+        cabinet_continue(owner, owner);
+        cabinet_continue(owner, owner ^ 1);
+    }
     unsigned seen = 0;
     for (unsigned seed = 1; seed <= 32; ++seed) {
         unsigned fighter = spin(seed, 0);
