@@ -19,10 +19,10 @@ required during a breaker window.
 ## Arcade bug fixes
 
 From the title menu, open **Options → Gameplay → Arcade Bug Fixes**.
-Each fix starts off. Press **A** to toggle a fix, or select **Details**
-to see what changes. Enable **Eyedol vs Fulgore** to let Eyedol's Headbutt
+All fixes start on unless you have saved settings. Press **A** to toggle a fix, or select **Details**
+to see what changes. **Eyedol vs Fulgore** lets Eyedol's Headbutt
 (Back, Forward + Light Punch) connect with a standing Fulgore.
-Enable **Demo Fight Sounds** to hear fighter voices and impacts during
+**Demo Fight Sounds** plays fighter voices and impacts during
 the CPU matches in attract mode. The arcade game mutes these sounds.
 
 ## HUD position

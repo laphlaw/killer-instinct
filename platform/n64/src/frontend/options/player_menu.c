@@ -96,7 +96,7 @@ static const uint8_t defaults[BINDINGS] = DEFAULT_BINDINGS;
 static uint8_t bindings[BINDINGS] = DEFAULT_BINDINGS;
 static bool bindings_dirty;
 static bool easy_combo_breakers, breaker_difficulty_dirty;
-static uint8_t bug_fixes;
+static uint8_t bug_fixes = KI_BUG_FIX_MASK;
 static bool bug_fixes_dirty;
 static uint8_t cpu_difficulty = KI_ARCADE_DIFFICULTY_MEDIUM;
 static uint8_t cpu_breaker_frequency;

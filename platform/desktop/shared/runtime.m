@@ -796,6 +796,7 @@ static unsigned comboBest(unsigned fighter, KiComboKind kind, unsigned hits) {
 }
 
 static void loadBugFixes(void) {
+    ki_desktop.bugFixes = KI_BUG_FIX_MASK;
 #ifdef KI_SDL_HOST
     uint8_t value = 0;
     size_t size;
@@ -804,8 +805,10 @@ static void loadBugFixes(void) {
         ki_desktop.bugFixes = value & KI_BUG_FIX_MASK;
     }
 #else
-    ki_desktop.bugFixes =
-        [NSUserDefaults.standardUserDefaults integerForKey:@"BugFixes"] & KI_BUG_FIX_MASK;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if ([defaults objectForKey:@"BugFixes"]) {
+        ki_desktop.bugFixes = [defaults integerForKey:@"BugFixes"] & KI_BUG_FIX_MASK;
+    }
 #endif
 }
 
