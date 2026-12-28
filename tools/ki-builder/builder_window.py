@@ -12,6 +12,7 @@ from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
 import announcer
+import asset_folder
 from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path
 import builder_source
 import game_releases
@@ -19,12 +20,6 @@ from builder_version import LABEL as BUILDER_VERSION
 import docker_setup
 from docker_session import DockerSession
 
-VOICE_SLOTS = tuple(announcer.SLOTS)
-FIELDS = (
-    ("Boot and sound ROMs", "Choose kinst.zip", "*.zip"),
-    ("Hard disk", "Choose kinst.chd or kinst.raw", "*.chd *.raw"),
-    *((name, "", "*.wav *.flac *.aif *.aiff *.mp3 *.ogg") for name in announcer.SLOTS.values()),
-)
 BG, PANEL, TEXT, MUTED, ACCENT = "#101722", "#1c2839", "#f3f6fb", "#afbed2", "#64e5c1"
 
 
@@ -123,14 +118,11 @@ def apply_theme(root):
 
 
 def announcer_help(slot):
-    reference = announcer.REFERENCES[slot]
     return (
-        f"Unlocks the N64 menu option to change the {announcer.SLOTS[slot]} announcer.",
-        "You must provide your own copy of the KI 2013 WAV files.",
-        f"Tested KI (2013) recording\n{reference['source']['name']}\n\n"
-        "Custom clips are welcome. Use them at your own risk. "
-        f"Keep this clip within {reference['frames'] / announcer.RATE:.2f} seconds "
-        "and 32 KiB after encoding.",
+        f"Include the KI 2013 {announcer.SLOTS[slot]} recording as an in-game announcer option.",
+        f"The file it’s looking for is {announcer.REFERENCES[slot]['source']['name']}",
+        "This box is checked automatically when the recording is found. "
+        "If it’s disabled, add the recording to your asset folder and select the folder again.",
     )
 
 
@@ -188,51 +180,44 @@ def audio_help(parent, text, tip):
         tip.configure(width=width, height=bottom + 10)
         x = icon.winfo_rootx() - root.winfo_rootx()
         y = icon.winfo_rooty() - root.winfo_rooty()
-        x = min(x, root.winfo_width() - width - 10)
-        tip.place(x=max(8, x), y=max(bottom + 12, y - 5), anchor="sw")
+        # Covering the icon triggers Leave and Enter repeatedly on macOS.
+        right = x + icon.winfo_width() + 6
+        height = bottom + 12
+        if y < height + 5 and right + width + 10 <= root.winfo_width():
+            top = min(y - height // 2, root.winfo_height() - height - 6)
+            tip.place(x=right, y=max(6, top), anchor="nw")
+        else:
+            left = min(x, root.winfo_width() - width - 10)
+            tip.place(x=max(8, left), y=y - 5, anchor="sw")
         # Canvas.lift raises drawing items rather than the widget.
         tk.Misc.lift(tip)
 
     help_icon(parent, "?", tip, show)
 
 
-def confirm_custom(root, slot, path):
-    dialog = tk.Toplevel(root)
-    dialog.withdraw()
-    dialog.title("Unverified audio file")
-    dialog.transient(root)
-    dialog.resizable(False, False)
-    panel = ttk.Frame(dialog, padding=20)
-    panel.pack()
-    name = announcer.SLOTS[slot]
-    ttk.Label(panel, text=f"Use a custom {name} clip?", style="Section.TLabel").pack(anchor="w")
+def show_shutdown(root):
+    overlay = ttk.Frame(root, takefocus=True)
+    overlay.place(x=0, y=0, relwidth=1, relheight=1)
+    overlay.lift()
+    overlay.focus_set()
+    overlay.grab_set()
+    overlay.bind("<KeyPress>", lambda _: "break")
+
+    center = ttk.Frame(overlay)
+    center.place(relx=0.5, rely=0.5, anchor="center")
+    spinner = tk.Canvas(center, width=40, height=40, bg=BG, highlightthickness=0)
+    spinner.pack()
+    spinner.create_oval(4, 4, 36, 36, outline=PANEL, width=4)
+    arc = spinner.create_arc(4, 4, 36, 36, style="arc", extent=100, outline=ACCENT, width=4)
     ttk.Label(
-        panel,
-        wraplength=340,
-        justify="left",
-        text=(
-            f"{path.name} doesn’t match the SHA-256 of the tested recording. "
-            "Timing and volume may differ. KI Builder will still check the duration and size."
-        ),
-    ).pack(anchor="w", pady=(9, 18))
-    approved = False
+        center, text="Closing Docker and KI Builder…", font=("TkDefaultFont", 13, "bold")
+    ).pack(pady=(12, 0))
 
-    def accept():
-        nonlocal approved
-        approved = True
-        dialog.destroy()
+    def rotate():
+        spinner.itemconfigure(arc, start=-(monotonic() * 360 % 360))
+        spinner.after(33, rotate)
 
-    ttk.Button(panel, text="Use anyway", command=accept).pack(side="right")
-    cancel = ttk.Button(panel, text="Cancel", command=dialog.destroy)
-    cancel.pack(side="right", padx=8)
-    dialog.bind("<Escape>", lambda _: dialog.destroy())
-    dialog.tk.call("tk::PlaceWindow", dialog, "widget", root)
-    dialog.deiconify()
-    dialog.wait_visibility()
-    dialog.grab_set()
-    cancel.focus_set()
-    root.wait_window(dialog)
-    return approved
+    rotate()
 
 
 def confirm_quit(root):
@@ -268,22 +253,20 @@ def confirm_quit(root):
 
 
 class Window:
-    def __init__(self, root, start_docker=True):
+    def __init__(self, root, check_releases=True):
         self.root = root
         self.events = Queue()
         self.job = None
         self.started_at = None
-        self.starting = start_docker
-        self.checking_release = start_docker and builder_source.FROZEN
+        self.checking_release = check_releases and builder_source.FROZEN
         self.release = None
         self.closing = False
-        self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
-        self.files = [None] * len(FIELDS)
+        self.session = None
+        self.selection = None
+        self.scanning = False
         self.narration_2025 = tk.BooleanVar(value=True)
-        self.voices = {}
         self.controls = []
-        self.labels = []
-        root.title("KI Builder")
+        root.title(f"KI Builder {BUILDER_VERSION}")
         root.protocol("WM_DELETE_WINDOW", self.close)
         if sys.platform == "darwin":
             root.createcommand("tk::mac::Quit", self.close)
@@ -294,66 +277,58 @@ class Window:
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
         view.rowconfigure(11, weight=1)
-        ttk.Label(view, text="Killer Instinct", font=("TkDefaultFont", 23, "bold")).grid(
-            row=0, column=0, columnspan=3, sticky="w"
-        )
-        ttk.Label(
-            view,
-            text=f"KI Builder {BUILDER_VERSION}",
-            style="Section.TLabel",
-        ).grid(row=0, column=1, columnspan=3, sticky="e")
-        ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=14)
+        ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=(7, 14))
         self.target = ttk.Combobox(view, values=list(TARGETS), state="readonly", width=38)
         self.target.current(0)
         self.target.grid(row=1, column=1, columnspan=3, sticky="ew", padx=(10, 0))
         self.target.bind("<<ComboboxSelected>>", lambda _: self.refresh())
         tip = audio_tooltip(root)
-        ttk.Label(view, text="ARCADE FILES    /    v1.5d", style="Section.TLabel").grid(
-            row=2, column=0, columnspan=4, sticky="w", pady=(9, 4)
+        assets = ttk.Frame(view)
+        assets.grid(row=2, column=0, sticky="w")
+        ttk.Label(assets, text="Asset folder").pack(side="left")
+        audio_help(
+            assets,
+            (
+                "Choose one folder containing your arcade files, soundtracks and announcer "
+                "recordings. Subfolders and ZIP files are scanned automatically.",
+                "Required for N64: KI v1.5d ROMs and hard disk.",
+                "KI 2013 announcer recordings are optional. KI2 stages and remastered "
+                "soundtracks are exclusive to desktop builds.",
+            ),
+            tip,
         )
+        self.folder_label = ttk.Label(view, style="Hint.TLabel", width=33)
+        self.folder_label.bind(
+            "<Configure>",
+            lambda event: self.folder_label.configure(wraplength=max(1, event.width - 4)),
+        )
+        self.folder_label.grid(row=2, column=1, sticky="ew", padx=10)
+        self.folder_button = ttk.Button(view, text="Choose folder…", command=self.pick_folder)
+        self.folder_button.grid(row=2, column=2, columnspan=2, sticky="ew", padx=(5, 0), pady=3)
         self.features = ttk.Button(
             view, style="Section.TButton", command=self.toggle_features, cursor="hand2"
         )
         self.features.grid(row=5, column=0, columnspan=4, sticky="w", pady=(9, 4))
-        self.voice_enabled = {slot: tk.BooleanVar(value=False) for slot in VOICE_SLOTS}
-        voice_checks = []
+        self.controls.append(self.folder_button)
+        self.voice_enabled = {}
+        self.voice_checks = {}
         caption_width = 0
-        for i, (name, hint, _) in enumerate(FIELDS):
-            row = (3, 4, 6, 7)[i]
+        for row, (slot, name) in enumerate(announcer.SLOTS.items(), 6):
             caption = ttk.Frame(view)
-            caption.grid(row=row, column=0, sticky="w")
-            if i < 2:
-                ttk.Label(caption, text=name).pack(side="left")
-            else:
-                slot = VOICE_SLOTS[i - 2]
-                check = ttk.Checkbutton(
-                    caption,
-                    text=f"Include Alt. {name} Announcer",
-                    variable=self.voice_enabled[slot],
-                    command=lambda i=i: self.toggle_voice(i),
-                )
-                check.pack(side="left")
-                voice_checks.append(check)
-                audio_help(caption, announcer_help(slot), tip)
-                caption_width = max(
-                    caption_width, sum(w.winfo_reqwidth() for w in caption.winfo_children()) + 6
-                )
-            label = ttk.Label(view, text=hint, style="Hint.TLabel", width=33)
-            label.grid(row=row, column=1, sticky="ew", padx=10)
-            self.labels.append(label)
-            for col, title, action in [
-                (2, "Choose…", self.pick),
-                (3, "Clear", self.clear),
-            ]:
-                button = ttk.Button(
-                    view,
-                    text=title,
-                    width=10 if col == 2 else 5,
-                    command=lambda i=i, action=action: action(i),
-                )
-                button.grid(row=row, column=col, pady=3, padx=(5, 0), sticky="ew")
-                self.controls.append(button)
-        self.controls.extend(voice_checks)
+            caption.grid(row=row, column=0, sticky="w", pady=(7, 0))
+            self.voice_enabled[slot] = tk.BooleanVar(value=False)
+            check = ttk.Checkbutton(
+                caption,
+                text=f"Include Alt. {name} Announcer",
+                variable=self.voice_enabled[slot],
+            )
+            check.pack(side="left")
+            self.voice_checks[slot] = check
+            self.controls.append(check)
+            audio_help(caption, announcer_help(slot), tip)
+            caption_width = max(
+                caption_width, sum(w.winfo_reqwidth() for w in caption.winfo_children()) + 6
+            )
         narration = ttk.Frame(view)
         narration.grid(row=8, column=0, columnspan=4, sticky="w", pady=(7, 0))
         self.year_checkbox = ttk.Checkbutton(
@@ -363,8 +338,8 @@ class Window:
         self.controls.append(self.year_checkbox)
         audio_help(
             narration,
-            "Changes the spoken year in the Ultra 64 announcement to 2025. "
-            "Uncheck to keep the original 1995 recording.",
+            "Use 2025 for the spoken year in the Ultra 64 intro. "
+            "Uncheck this box to keep the original 1995 recording.",
             tip,
         )
         # Keep the file columns aligned and the window width stable when folded.
@@ -383,12 +358,11 @@ class Window:
         audio_help(
             self.menu_row,
             (
-                "Fixes a compatibility issue that can prevent Killer Instinct from launching "
-                "on SummerCart64. KI Builder downloads and patches menu v0.4.0 for you.",
-                "If your current menu works, you can skip this option.",
-                "Power off the N64 and back up the SD card’s sc64menu.n64. From the output "
-                "folder, copy Killer-Instinct.z64 and sc64menu.n64 to the top level of the "
-                "card, replacing the old menu.",
+                "If Killer Instinct won’t launch on SummerCart64, select this option to "
+                "download menu v0.4.0 and apply the launch fix automatically.",
+                "Power off the N64 and back up sc64menu.n64 on your SD card.",
+                "Copy Killer-Instinct.z64 and sc64menu.n64 from the output folder to the "
+                "top level of the SD card. Replace the old menu file when prompted.",
             ),
             tip,
         )
@@ -435,18 +409,10 @@ class Window:
         scroll = ttk.Scrollbar(self.build_details, command=self.log.yview)
         scroll.grid(row=3, column=1, sticky="nse")
         self.log.configure(yscrollcommand=scroll.set)
-        for i, candidates in enumerate([["kinst.zip"], ["kinst.chd", "kinst.raw"]]):
-            for name in candidates:
-                path = ROOT / "roms" / name
-                if path.is_file():
-                    self.files[i] = path
-                    break
         self.refresh()
         root.after(100, self.poll)
         if self.checking_release:
             Thread(target=self.check_release, daemon=True).start()
-        if start_docker:
-            Thread(target=self.start_session, daemon=True).start()
 
     def toggle_features(self):
         self.set_features_visible(not self.features_visible)
@@ -477,63 +443,53 @@ class Window:
         )
         self.events.put(("release", selection))
 
-    def start_session(self):
-        self.session.start()
-        self.events.put(("initialized", ""))
+    def pick_folder(self):
+        chosen = filedialog.askdirectory(parent=self.root, title="Choose KI assets", mustexist=True)
+        if not chosen:
+            return
+        self.scanning = True
+        self.refresh()
+        Thread(target=self.scan_folder, args=(Path(chosen),), daemon=True).start()
 
-    def toggle_voice(self, index):
-        slot = VOICE_SLOTS[index - 2]
-        if self.voice_enabled[slot].get() and slot not in self.voices:
-            self.voice_enabled[slot].set(False)
-            self.pick(index)
+    def scan_folder(self, folder):
+        try:
+            selection = asset_folder.Selection(folder)
+        except Exception as exc:
+            # Always release the UI after a worker failure, including ZIP decoder errors.
+            self.events.put(("folder-error", str(exc)))
         else:
-            self.refresh()
+            self.events.put(("folder", selection))
 
-    def pick(self, index):
-        name, _, patterns = FIELDS[index]
-        types = [(name, patterns)]
-        if index < 2:
-            types.append(("All files", "*"))
-        chosen = filedialog.askopenfilename(parent=self.root, title=name, filetypes=types)
-        if chosen:
-            path = Path(chosen)
-            if index >= 2:
-                slot = VOICE_SLOTS[index - 2]
-                try:
-                    digest = announcer.inspect_clip(slot, path)
-                except (OSError, ValueError) as exc:
-                    messagebox.showerror("Invalid announcer clip", str(exc), parent=self.root)
-                    return
-                if digest != announcer.REFERENCES[slot]["source"]["sha256"]:
-                    if not confirm_custom(self.root, slot, path):
-                        return
-                self.voices[slot] = (path, digest)
-                self.voice_enabled[slot].set(True)
-            self.files[index] = path
-            self.refresh()
-
-    def clear(self, index):
-        if index >= 2:
-            slot = VOICE_SLOTS[index - 2]
-            self.voices.pop(slot, None)
-            self.voice_enabled[slot].set(False)
-        self.files[index] = None
+    def finish_scan(self, selection):
+        self.scanning = False
+        if self.selection:
+            self.selection.close()
+        self.selection = selection
+        for slot, enabled in self.voice_enabled.items():
+            enabled.set(selection is not None and slot in selection.voices)
+        if selection:
+            self.set_features_visible(True)
+        for control in self.controls:
+            control.configure(state="normal")
         self.refresh()
 
     def refresh(self):
         self.refresh_menu()
-        for i, path in enumerate(self.files):
-            label = path.name if path else FIELDS[i][1]
-            included = i < 2 or self.voice_enabled[VOICE_SLOTS[i - 2]].get()
-            side = 16
-            self.labels[i].configure(
-                text=label if len(label) <= 2 * side + 1 else label[:side] + "…" + label[-side:],
-                foreground=TEXT if path and included else MUTED,
-            )
-            self.controls[i * 2 + 1].configure(state="normal" if path else "disabled")
+        for slot, check in self.voice_checks.items():
+            available = self.selection is not None and slot in self.selection.voices
+            check.configure(state="normal" if available else "disabled")
+        self.folder_label.configure(
+            text=str(self.selection.folder) if self.selection else "No folder selected",
+            foreground=TEXT if self.selection else MUTED,
+        )
+        if self.scanning:
+            self.folder_label.configure(text="Searching for KI files…")
+            for control in self.controls + [self.start]:
+                control.configure(state="disabled")
+            return
         self.open.configure(state="normal" if (ROOT / "output").is_dir() else "disabled")
         version = self.release["version"] if self.release else builder_source.VERSION
-        ready = all(self.files[:2]) and not self.starting and not self.checking_release
+        ready = self.selection is not None and not self.checking_release
         self.start.configure(
             text="Checking releases…"
             if self.checking_release
@@ -543,10 +499,8 @@ class Window:
         message = (
             "Ready to build. The first build can take several minutes."
             if ready
-            else "Choose both arcade files to continue."
+            else "Choose an asset folder to continue."
         )
-        if self.starting:
-            message = "Checking Docker in the background…"
         self.status.configure(text=message, foreground=TEXT)
 
     def open_output(self, rom=None):
@@ -563,23 +517,26 @@ class Window:
             )
 
     def build(self):
+        if self.scanning or self.selection is None:
+            return
+        session = self.session or DockerSession(
+            docker_path(), lambda *event: self.events.put(event)
+        )
         job = Build(
             self.target.get(),
-            self.files[:2],
-            self.session.send,
-            self.session,
+            self.selection.arcade,
+            session.send,
+            session,
             voices={
-                slot: clip for slot, clip in self.voices.items() if self.voice_enabled[slot].get()
+                slot: clip
+                for slot, clip in self.selection.voices.items()
+                if self.voice_enabled[slot].get()
             },
             narration_2025=self.narration_2025.get(),
             include_menu=self.include_menu.get(),
             release=self.release,
         )
-        existing = [p.name for p in (job.output, job.menu_output) if p and p.exists()]
-        if existing and not messagebox.askyesno(
-            "Replace output?", f"Replace {' and '.join(existing)} after a successful build?"
-        ):
-            return
+        self.session = session
         self.job = job
         self.open.grid_remove()
         self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
@@ -617,20 +574,24 @@ class Window:
                 "Cancel the build? The window will stay open until cleanup finishes.",
             ):
                 self.cancel()
+        elif self.session is None:
+            self.root.destroy()
         elif not self.closing:
             self.closing = True
             stop = confirm_quit(self.root)
             if stop is None:
                 self.closing = False
             elif stop:
-                self.root.withdraw()
+                show_shutdown(self.root)
                 Thread(target=self.finish_session, daemon=True).start()
             else:
                 self.root.destroy()
 
     def finish_session(self):
-        self.session.finish(requested=True)
-        self.events.put(("closed", ""))
+        try:
+            self.session.finish(requested=True)
+        finally:
+            self.events.put(("closed", ""))
 
     def poll(self):
         lines = []
@@ -642,9 +603,14 @@ class Window:
             if kind == "closed":
                 self.root.destroy()
                 return
-            if kind == "initialized":
-                self.starting = False
-                self.refresh()
+            if kind in ("folder", "folder-error"):
+                self.finish_scan(value if kind == "folder" else None)
+                if kind == "folder-error":
+                    messagebox.showerror("Cannot load asset folder", value, parent=self.root)
+            elif kind == "docker-focus":
+                if self.job and not self.job.cancel.is_set() and self.root.state() == "normal":
+                    self.root.lift()
+                    self.root.focus_force()
             elif kind == "release":
                 self.release, note = value
                 self.checking_release = False
@@ -746,7 +712,7 @@ def install_prompt(root):
             quit_button.configure(state="normal")
             if kind == "launched":
                 description.configure(
-                    text="Complete any Docker Desktop setup prompts. KI Builder will continue automatically."
+                    text="Complete any Docker Desktop setup prompts. Setup will resume automatically."
                 )
                 guide.configure(text="Waiting…")
                 check()
@@ -775,7 +741,7 @@ def install_prompt(root):
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", quit_setup)
-    root.title("KI Builder")
+    root.title(f"KI Builder {BUILDER_VERSION}")
     root.resizable(False, False)
     apply_theme(root)
     panel = ttk.Frame(root, padding=(28, 24))
@@ -789,9 +755,9 @@ def install_prompt(root):
         info,
         style="Hint.TLabel",
         wraplength=300,
-        text="Before we start, KI Builder requires Docker Desktop."
+        text="Install Docker Desktop to build your ROM."
         if package
-        else "Before we start, KI Builder requires Docker and Compose.",
+        else "Install Docker and Compose to build your ROM.",
     )
     description.pack(side="left")
     tip = tk.Label(
@@ -804,8 +770,8 @@ def install_prompt(root):
         pady=5,
         highlightbackground=MUTED,
         highlightthickness=1,
-        text="Docker runs the tools needed to build your ROM in an isolated environment on your computer. "
-        "This one-time setup makes future Killer Instinct updates much easier.",
+        text="Your ROM is built locally in an isolated Docker environment. "
+        "You only need to install Docker once.",
     )
 
     def show_info(event):
@@ -848,7 +814,7 @@ def main():
         root.mainloop()
         return
 
-    window = Window(root, start_docker=not check_package)
+    window = Window(root, check_releases=not check_package)
     if check_package:
         import tempfile
         from builder_source import RELEASE, checkout

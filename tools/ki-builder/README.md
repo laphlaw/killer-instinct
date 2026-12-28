@@ -3,6 +3,19 @@
 KI Builder uses Docker Desktop to build an N64 ROM from your arcade files
 on macOS and Windows x64 (beta). See the [setup and usage guide](../../README.md#ki-builder-window).
 
+## Choose an asset folder
+
+Use **Choose folder…** to point Builder at the same [asset folder](../../BUILD.md#make-the-assets)
+as native builds. The scan recognizes KI v1.5d ROMs in ZIPs or loose files,
+a separate CHD or raw disk, and the exact KI 2013 Ultra Combo and Combo Breaker
+recordings, even when renamed or zipped. Each recognized call is enabled
+independently. Uncheck either to omit it. Missing or unrecognized recordings
+leave the corresponding checkbox disabled. Select the folder again after adding files.
+Choosing another folder replaces the previous scan.
+
+Only the nine KI ROMs, the disk and enabled clips are staged for Docker.
+The N64 targets skip KI2 stages and desktop music.
+
 ## Which game does it build?
 
 Starting with Beta 5, packaged apps check GitHub on startup for the highest

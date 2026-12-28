@@ -104,6 +104,21 @@ class DockerSession:
             return ""
         return str(data.get("Status", data.get("status", ""))).lower()
 
+    def docker_frontmost(self):
+        # Read the active app through AppKit without requiring Accessibility access.
+        try:
+            bundle = self.command(
+                "/usr/bin/osascript",
+                "-l",
+                "JavaScript",
+                "-e",
+                "ObjC.import('AppKit'); $.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.js",
+                timeout=2,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return bundle in ("com.docker.docker", "com.electron.dockerdesktop")
+
     def identity(self):
         context = self.context()
         if not context:
@@ -166,6 +181,8 @@ class DockerSession:
             while time.monotonic() < deadline:
                 if self.engine_ready():
                     if managed:
+                        if sys.platform == "darwin" and self.docker_frontmost():
+                            self.send("docker-focus", None)
                         self.owner = self.identity()
                     return
                 time.sleep(1)

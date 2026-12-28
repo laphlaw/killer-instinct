@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder"))
 import announcer  # noqa: E402
+import asset_folder  # noqa: E402
 import builder  # noqa: E402
 import builder_source  # noqa: E402
 import check_release_rom as release_check  # noqa: E402
@@ -26,6 +27,77 @@ import verify_release as gate  # noqa: E402
 
 import docker_session  # noqa: E402
 import docker_setup  # noqa: E402
+
+
+class AssetFolderTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.folder = self.root / "KI Assets"
+        nested = self.folder / "roms" / "arcade"
+        nested.mkdir(parents=True)
+        self.disk = nested / "disk.bin"
+        self.disk.write_bytes(b"raw-disk")
+        (nested / "boot").write_bytes(b"boot")
+        with zipfile.ZipFile(nested / "bundle.zip", "w") as archive:
+            archive.writestr("loose/other", b"chip")
+            archive.writestr("unrelated", b"omit")
+        setup = asset_folder.setup
+        for patch in (
+            mock.patch.object(setup.build_program_image, "ROM_SIZE", 4),
+            mock.patch.object(setup, "DISK_BYTES", 8),
+            mock.patch.object(setup, "DISK_SHA1", hashlib.sha1(b"raw-disk").hexdigest()),
+            mock.patch.object(
+                setup,
+                "ROMS",
+                {
+                    "boot": hashlib.sha1(b"boot").hexdigest(),
+                    "sound": hashlib.sha1(b"chip").hexdigest(),
+                },
+            ),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        for slot in announcer.SLOTS:
+            data = slot.encode()
+            patch = mock.patch.dict(
+                announcer.REFERENCES[slot]["source"],
+                sha256=hashlib.sha256(data).hexdigest(),
+                bytes=len(data),
+            )
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_nested_mixed_folder_stages_only_matched_inputs(self):
+        (self.folder / "renamed").write_bytes(b"ultra-combo")
+        with zipfile.ZipFile(self.folder / "voices.zip", "w") as archive:
+            archive.writestr("clips/renamed", b"combo-breaker")
+        selection = asset_folder.Selection(self.folder)
+        self.addCleanup(selection.close)
+        self.assertEqual(selection.arcade[1], self.disk)
+        with zipfile.ZipFile(selection.arcade[0]) as archive:
+            self.assertCountEqual(archive.namelist(), ["boot", "sound"])
+            self.assertEqual(archive.read("sound"), b"chip")
+        staged = self.root / "inputs"
+        builder.prepare(staged, selection.arcade)
+        announcer.stage(staged / "sources/selected-voices", selection.voices)
+        for slot in announcer.SLOTS:
+            self.assertEqual(
+                (staged / "sources/selected-voices" / slot).read_bytes(), slot.encode()
+            )
+        self.assertEqual(len([p for p in staged.rglob("*") if p.is_file()]), 4)
+
+    def test_unknown_clips_are_never_auto_approved(self):
+        (self.folder / "ANN_ComboBreaker.wav").write_bytes(b"other-breaker")
+        selection = asset_folder.Selection(self.folder)
+        self.addCleanup(selection.close)
+        self.assertEqual(selection.voices, {})
+
+    def test_missing_disk_stops_selection(self):
+        self.disk.unlink()
+        with self.assertRaisesRegex(ValueError, "hard disk"):
+            asset_folder.Selection(self.folder)
 
 
 class ReleaseGateTest(unittest.TestCase):
@@ -321,6 +393,8 @@ class SessionTest(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def command(self, *args, **kwargs):
+        if args[0] == "/usr/bin/osascript":
+            return "com.apple.finder"
         if args[0] == "open":
             self.running = True
             return ""
@@ -372,6 +446,30 @@ class SessionTest(unittest.TestCase):
             self.session.command.assert_any_call(
                 str(plugin), "desktop", "stop", "--timeout", "25", timeout=30
             )
+
+    def test_mac_returns_focus_only_after_launch_when_docker_is_frontmost(self):
+        for bundle in ("com.docker.docker", "com.electron.dockerdesktop", "com.apple.finder", None):
+            with (
+                self.subTest(bundle=bundle),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(docker_session, "MAC_APP"),
+            ):
+                self.running = False
+                self.session.send.reset_mock()
+
+                def command(*args, **kwargs):
+                    if args[0] == "/usr/bin/osascript":
+                        return bundle
+                    return self.command(*args, **kwargs)
+
+                self.session.command.side_effect = command
+                self.session.start()
+                self.session.start()
+                expected = int(bundle in ("com.docker.docker", "com.electron.dockerdesktop"))
+                self.assertEqual(
+                    self.session.send.call_args_list.count(mock.call("docker-focus", None)),
+                    expected,
+                )
 
     def test_mac_waits_for_engine_without_desktop_status(self):
         for starting in (False, True):
