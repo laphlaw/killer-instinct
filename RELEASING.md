@@ -1,27 +1,12 @@
 # Releasing Killer Instinct and KI Builder
 
-A stable release pairs a game source tag such as `v1.0.1` with a Mac builder
-that downloads that exact commit. GitHub Actions checks Compose and runs the
-builder tests. The [Windows beta](tools/ki-builder/README.md#windows-x64-beta)
-is a separate Actions artifact. **Package the app on a Mac and publish the release manually.**
-Pushing a tag does neither.
+Game and Builder releases are independent. Starting with Beta 5, packaged
+Builders automatically select the highest published stable game version.
+A game release needs no new Builder package when the build interface is unchanged.
 
 Use a clean checkout of `laphlaw/killer-instinct` with `origin` pointing to that
 repository. Run each block from the repository root in the same Terminal window.
 Stop if a command fails.
-
-## Version the Builder separately
-
-Set the app version in [builder_version.py](tools/ki-builder/builder_version.py).
-Increase `BUILD` for every published package. With `BETA = True`, build 4 of
-1.0.1 displays **KI Builder 1.0.1 Beta 4** and uses the GitHub prerelease tag
-`ki-builder-v1.0.1-beta.4`. Set `BETA = False` for a stable Builder.
-Keep `version.mk` for the game. A Builder-only fix can ship without changing it.
-
-Build both apps from the same commit. Verify the version in the app header
-and the game source commit in `build/builder/release.json`. Publish both
-packages with their checksums under the Builder tag and verify public
-downloads before updating the README links.
 
 ## 1. Choose the release commit
 
@@ -52,7 +37,44 @@ git tag -a "$tag" -m "Killer Instinct $tag" HEAD
 git push origin "refs/tags/$tag"
 ```
 
-## 3. Build and verify the Mac app
+## 3. Publish the game
+
+In [GitHub Releases](https://github.com/laphlaw/killer-instinct/releases),
+publish a stable release for the exact `vX.Y.Z` tag. Summarize changes, tests
+and known issues. GitHub provides the source archives. Keep game data private.
+
+Builder ignores bare tags, drafts, prereleases and Builder tags. Reopen Builder
+and check that the button shows the new game version. A build verifies the
+source ZIP against the tag’s commit and checks `version.mk`.
+
+If a game changes the Docker interface in a way that breaks older Builders,
+ship a compatible Builder first. In the game commit, put its integer `BUILD`
+in `tools/ki-builder/minimum-build.txt`. Beta 5 and later will stop before
+running Docker and tell the user to update if the requirement is unmet.
+
+## Publishing a Builder update
+
+Set the app version in [builder_version.py](tools/ki-builder/builder_version.py).
+Increase `BUILD` for every published package. With `BETA = True`, build 5 of
+1.0.1 displays **KI Builder 1.0.1 Beta 5** and uses the GitHub prerelease tag
+`ki-builder-v1.0.1-beta.5`. Set `BETA = False` for a stable Builder.
+Keep `version.mk` for the game. A Builder-only fix can ship without changing it.
+
+Build both apps from the same commit. Verify the version in the app header
+and the game source commit in `build/builder/release.json`. Publish both
+packages with their checksums under the Builder tag and verify public
+downloads before updating the README links.
+
+Use the commit tested by the Windows packaging workflow. From a clean checkout
+of that commit, create the Builder tag once. Never move an existing tag.
+
+```sh
+tag="$(PYTHONPATH=tools/ki-builder python3 -c 'import builder_version; print(builder_version.TAG)')"
+git tag -a "$tag" -m "$tag" HEAD
+git push origin "refs/tags/$tag"
+```
+
+### Build and verify the Mac app
 
 Use a universal2 Python 3.13 installation with Tk. The packager reads the
 working tree for the app and Git HEAD for the source archive. Keep the
@@ -86,30 +108,29 @@ For an end-to-end check, open the extracted app and follow the
 [Mac quick start](README.md#quick-start) with your own arcade files.
 Back up any ROM you want to keep before accepting a replacement. Record which cartridges and Macs were tested.
 
-## 4. Publish on GitHub
+### Publish both apps
 
-1. Open [Releases](https://github.com/laphlaw/killer-instinct/releases)
-   and choose **Draft a new release**. Select the existing tag from step 2.
-2. Title it **Killer Instinct vX.Y.Z** using the actual version. Summarize
-   changes, known issues and what was tested. Identify the ZIP as the Mac
-   builder and mention that players supply their own arcade files.
-3. Attach only `KI-Builder-macOS.zip` and `SHA256SUMS` from
-   `build/builder/dist/`. Keep ROMs, recordings, generated game assets and
-   machine-specific files private. GitHub supplies the source archives.
-4. Review the draft and publish it as a stable release. Leave the earlier
-   builder beta and its tag intact.
+Download the Windows artifact from the KI Builder workflow for the same commit.
+Verify its checksum and place `KI-Builder.exe` in `build/builder/dist/` beside
+the Mac ZIP. Generate a combined checksums file before uploading.
 
-## 5. Verify the public download
+```sh
+(cd build/builder/dist && shasum -a 256 KI-Builder-macOS.zip KI-Builder.exe > SHA256SUMS)
+```
 
-Download both files without GitHub credentials and compare the public ZIP
-with the local build.
+Attach both packages and `SHA256SUMS` to the Builder release. Mark beta
+releases as prereleases. Leave earlier versions intact.
+
+### Verify public downloads
+
+Download all three files without GitHub credentials and compare them with the local build.
 
 ```sh
 (
   set -e
   url="https://github.com/laphlaw/killer-instinct/releases/download/$tag"
   check=$(mktemp -d)
-  for file in KI-Builder-macOS.zip SHA256SUMS; do
+  for file in KI-Builder-macOS.zip KI-Builder.exe SHA256SUMS; do
     curl -q -fsSL "$url/$file" -o "$check/$file"
     cmp "build/builder/dist/$file" "$check/$file"
   done
@@ -118,6 +139,6 @@ with the local build.
 )
 ```
 
-Switch back to your working branch. In a follow-up PR against `main`, point the [quick start](README.md#quick-start) at the verified ZIP
-URL and remove the beta label for a stable release. Keep the filename
+Switch back to your working branch. In a follow-up PR against `main`, point the [quick start](README.md#quick-start) at the verified download
+URLs and remove the beta label for a stable release. Keep the filename
 `KI-Builder-macOS.zip` consistent across releases.

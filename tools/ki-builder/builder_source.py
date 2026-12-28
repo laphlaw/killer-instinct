@@ -1,4 +1,4 @@
-"""A packaged builder fetches the public source tree used to build it."""
+"""Download and verify the selected game source and optional cartridge menu."""
 
 import hashlib
 from http.client import HTTPException
@@ -11,6 +11,8 @@ import urllib.request
 import zipfile
 import zlib
 
+from builder_version import BUILD
+
 FROZEN = getattr(sys, "frozen", False)
 if FROZEN:
     RELEASE = json.loads((Path(sys._MEIPASS) / "release.json").read_text())
@@ -21,17 +23,33 @@ else:
     VERSION = (ROOT / "version.mk").read_text().split(":=")[1].strip()
 
 
-def digest(archive, prefix=""):
+def file_digest(files):
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+
+
+def digest(archive, prefix="", *, git_blobs=False):
     """Hash the names and file contents, independent of ZIP headers and timestamps."""
     files = {}
     for entry in archive.infolist():
         if entry.is_dir():
             continue
         name = entry.filename.removeprefix(prefix)
-        if not entry.filename.startswith(prefix) or name in files:
+        if (
+            not entry.filename.startswith(prefix)
+            or name in files
+            or not name
+            or "\\" in name
+            or any(part in ("", ".", "..") for part in name.split("/"))
+        ):
             raise ValueError("Unexpected source archive layout")
-        files[name] = hashlib.sha256(archive.read(entry)).hexdigest()
-    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+        data = archive.read(entry)
+        if git_blobs:
+            # Match GitHub's blob IDs for published commits, including symlink contents.
+            data = f"blob {len(data)}\0".encode() + data
+            files[name] = hashlib.sha1(data, usedforsecurity=False).hexdigest()
+        else:
+            files[name] = hashlib.sha256(data).hexdigest()
+    return file_digest(files)
 
 
 def extract(path, release, target):
@@ -39,15 +57,24 @@ def extract(path, release, target):
     with zipfile.ZipFile(path) as archive:
         if sum(entry.file_size for entry in archive.infolist()) > 128 << 20:
             raise ValueError("Oversized source archive")
-        if digest(archive, prefix) != release["digest"]:
-            raise ValueError("Source files do not match this builder")
+        stable = "tree_digest" in release
+        expected = release["tree_digest"] if stable else release["digest"]
+        if digest(archive, prefix, git_blobs=stable) != expected:
+            raise ValueError("Source files do not match the selected game release")
+        version_path = prefix + "version.mk"
+        if version_path not in archive.namelist() or (
+            archive.read(version_path).decode().strip() != "KI_VERSION := " + release["version"]
+        ):
+            raise ValueError("Unexpected source version")
+        minimum = prefix + "tools/ki-builder/minimum-build.txt"
+        if minimum in archive.namelist() and int(archive.read(minimum)) > BUILD:
+            raise RuntimeError(
+                "This game requires a newer KI Builder. Download the latest Builder from GitHub."
+            )
         for entry in archive.infolist():
             if not entry.is_dir():
                 archive.extract(entry, target)
-    source = target / prefix
-    if (source / "version.mk").read_text().strip() != "KI_VERSION := " + release["version"]:
-        raise ValueError("Unexpected source version")
-    return source
+    return target / prefix
 
 
 MENU_URL = "https://github.com/n64brew/N64FlashcartMenu/releases/download/V0.4.0/sc64menu.n64"
@@ -55,11 +82,11 @@ MENU_SHA256 = "0dd57d9ec20198d8ebdd39c2cf6ce99139027904434d1267cd098084dcc6e6f5"
 MENU_SIZE = 3_309_568
 
 
-def open_download(url):
+def open_download(url, *, timeout=45):
     import certifi
 
     context = ssl.create_default_context(cafile=certifi.where())
-    return urllib.request.urlopen(url, timeout=45, context=context)
+    return urllib.request.urlopen(url, timeout=timeout, context=context)
 
 
 def menu_filesystem(cancel):

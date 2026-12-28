@@ -13,7 +13,8 @@ import webbrowser
 
 import announcer
 from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path
-from builder_source import VERSION as GAME_VERSION
+import builder_source
+import game_releases
 from builder_version import LABEL as BUILDER_VERSION
 import docker_setup
 from docker_session import DockerSession
@@ -273,6 +274,8 @@ class Window:
         self.job = None
         self.started_at = None
         self.starting = start_docker
+        self.checking_release = start_docker and builder_source.FROZEN
+        self.release = None
         self.closing = False
         self.session = DockerSession(docker_path(), lambda *event: self.events.put(event))
         self.files = [None] * len(FIELDS)
@@ -296,7 +299,7 @@ class Window:
         )
         ttk.Label(
             view,
-            text=f"KI Builder {BUILDER_VERSION}   /   Game v{GAME_VERSION}",
+            text=f"KI Builder {BUILDER_VERSION}",
             style="Section.TLabel",
         ).grid(row=0, column=1, columnspan=3, sticky="e")
         ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=14)
@@ -392,7 +395,8 @@ class Window:
         self.set_features_visible(False)
         actions = ttk.Frame(view)
         actions.grid(row=10, column=0, columnspan=4, pady=(12, 0))
-        self.start = ttk.Button(actions, text="Build", style="Build.TButton", command=self.build)
+        self.start = ttk.Button(actions, style="Build.TButton", command=self.build)
+        self.release_note = ttk.Label(actions, style="Hint.TLabel")
         self.start.grid(row=0, column=0, padx=(0, 8))
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
         self.stop.grid(row=0, column=1)
@@ -439,6 +443,8 @@ class Window:
                     break
         self.refresh()
         root.after(100, self.poll)
+        if self.checking_release:
+            Thread(target=self.check_release, daemon=True).start()
         if start_docker:
             Thread(target=self.start_session, daemon=True).start()
 
@@ -464,6 +470,12 @@ class Window:
             self.menu_row.grid()
         else:
             self.menu_row.grid_remove()
+
+    def check_release(self):
+        selection = game_releases.select(
+            ROOT, builder_source.RELEASE, pinned="--pinned" in sys.argv[1:]
+        )
+        self.events.put(("release", selection))
 
     def start_session(self):
         self.session.start()
@@ -520,8 +532,14 @@ class Window:
             )
             self.controls[i * 2 + 1].configure(state="normal" if path else "disabled")
         self.open.configure(state="normal" if (ROOT / "output").is_dir() else "disabled")
-        ready = all(self.files[:2]) and not self.starting
-        self.start.configure(state="normal" if ready else "disabled")
+        version = self.release["version"] if self.release else builder_source.VERSION
+        ready = all(self.files[:2]) and not self.starting and not self.checking_release
+        self.start.configure(
+            text="Checking releases…"
+            if self.checking_release
+            else f"Build Killer Instinct v{version}",
+            state="normal" if ready else "disabled",
+        )
         message = (
             "Ready to build. The first build can take several minutes."
             if ready
@@ -555,6 +573,7 @@ class Window:
             },
             narration_2025=self.narration_2025.get(),
             include_menu=self.include_menu.get(),
+            release=self.release,
         )
         existing = [p.name for p in (job.output, job.menu_output) if p and p.exists()]
         if existing and not messagebox.askyesno(
@@ -625,6 +644,13 @@ class Window:
                 return
             if kind == "initialized":
                 self.starting = False
+                self.refresh()
+            elif kind == "release":
+                self.release, note = value
+                self.checking_release = False
+                if note:
+                    self.release_note.configure(text=note)
+                    self.release_note.grid(row=2, column=0, columnspan=2, pady=(6, 0))
                 self.refresh()
             elif kind == "log":
                 lines.append(value)

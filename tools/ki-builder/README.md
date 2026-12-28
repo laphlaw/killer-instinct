@@ -3,6 +3,21 @@
 KI Builder uses Docker Desktop to build an N64 ROM from your arcade files
 on macOS and Windows x64 (beta). See the [setup and usage guide](../../README.md#ki-builder-window).
 
+## Which game does it build?
+
+Starting with Beta 5, packaged apps check GitHub on startup for the highest
+stable game version tagged `vX.Y.Z`. The header shows the Builder version.
+The Build button shows the game version selected for this session. Restart
+Builder to check again.
+
+On Build, the app checks the source against the selected commit’s Git file list
+and checks the game version before running Docker. If GitHub is unreachable,
+Builder can reuse the last verified stable source in `~/KI-Builder/cache`.
+Docker may still need internet access for tools, and the optional SummerCart64
+menu needs a download. Before the first stable game release, Builder labels its
+packaging commit as a preview. For testing, launch the packaged executable
+with `--pinned` to use that exact commit.
+
 ## Run from source
 
 From the repository root, use Python 3.13 with Tk installed.
@@ -42,13 +57,14 @@ The executable is written to `build/builder/dist/KI-Builder.exe`.
 
 ## Package for macOS
 
-Follow the [release guide](../../RELEASING.md) to tag the game source,
+Follow the [release guide](../../RELEASING.md) to tag the Builder,
 package and verify the Mac app locally, and publish the ZIP and checksum.
 
 ## Source guide
 
 - [main.py](main.py) launches the [window](builder_window.py).
 - [builder.py](builder.py) stages inputs and runs the [Docker build script](../docker/build-n64.sh).
+- [game_releases.py](game_releases.py) selects stable game releases and offline fallbacks.
 - [builder_source.py](builder_source.py) downloads and verifies the source.
 - [docker_setup.py](docker_setup.py) and [docker_session.py](docker_session.py) handle Docker installation and startup.
 - [announcer.py](announcer.py) checks optional voice clips.

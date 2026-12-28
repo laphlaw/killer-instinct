@@ -11,6 +11,7 @@ import zipfile
 
 import announcer
 import builder_source
+import game_releases
 from build_progress import BuildProgress
 from docker_session import DockerSession
 from docker_setup import FLAGS as PROCESS_FLAGS, docker_path
@@ -51,7 +52,9 @@ class Build:
         voices=None,
         narration_2025=True,
         include_menu=False,
+        release=None,
     ):
+        self.release = release
         self.service, filename = TARGETS[target]
         self.output = ROOT / "output" / filename
         if include_menu and self.service != "summercart":
@@ -102,9 +105,10 @@ class Build:
                 work = Path(tmp)
                 source = ROOT
                 if builder_source.FROZEN:
-                    source = builder_source.checkout(
-                        ROOT, work, builder_source.RELEASE, self.send, self.cancel
-                    )
+                    release = self.release or builder_source.RELEASE
+                    source = builder_source.checkout(ROOT, work, release, self.send, self.cancel)
+                    if not self.cancel.is_set() and "tree_digest" in release:
+                        game_releases.remember(ROOT / "cache", release)
                 if not self.cancel.is_set():
                     self.progress.advance(3, "Preparing selected files…")
                     folder = source / "build/inputs" if builder_source.FROZEN else work

@@ -1,6 +1,7 @@
 """Exercise the desktop build handoff without Docker or arcade data."""
 
 import hashlib
+import json
 from http.client import IncompleteRead
 import subprocess
 import io
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder")
 import announcer  # noqa: E402
 import builder  # noqa: E402
 import builder_source  # noqa: E402
+import game_releases  # noqa: E402
 
 
 import docker_session  # noqa: E402
@@ -421,6 +423,127 @@ class DownloadTest(unittest.TestCase):
                     root / "cache/abc.zip", dict(release, digest="bad"), root / "bad"
                 )
             self.assertFalse((root / "bad").exists())
+
+
+class GameReleaseTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.preview = {"version": "1.0.1", "commit": "a" * 40}
+        self.commit = "b" * 40
+        self.files = {
+            "version.mk": b"KI_VERSION := 1.10.0",
+            "compose.yaml": b"test",
+            "Dockerfile": b"test",
+        }
+
+    def release(self):
+        tree = [
+            dict(
+                path=name,
+                type="blob",
+                sha=hashlib.sha1(
+                    b"blob %d\0" % len(data) + data, usedforsecurity=False
+                ).hexdigest(),
+            )
+            for name, data in self.files.items()
+        ]
+        with mock.patch.object(
+            game_releases,
+            "fetch",
+            side_effect=[self.commit.encode(), json.dumps(dict(tree=tree, truncated=False))],
+        ):
+            return game_releases.resolve("v1.10.0")
+
+    def archive(self):
+        cache = self.root / "cache"
+        cache.mkdir(exist_ok=True)
+        path = cache / (self.commit + ".zip")
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in self.files.items():
+                archive.writestr(f"killer-instinct-{self.commit}/{name}", data)
+        return path
+
+    def test_latest_stable_game_across_pages(self):
+        def entry(tag, draft=False, prerelease=False):
+            return dict(tag_name=tag, draft=draft, prerelease=prerelease)
+
+        page = [entry("ki-builder-v9.0.0")] * 95 + [
+            entry("v1.9.0"),
+            entry("v3.0.0", draft=True),
+            entry("v2.0.0", prerelease=True),
+            entry("v4.0.0-beta.1"),
+            entry("v5.0.0/../main"),
+        ]
+        with mock.patch.object(
+            game_releases, "fetch", side_effect=[json.dumps(page), json.dumps([entry("v1.10.0")])]
+        ):
+            self.assertEqual(game_releases.latest_tag(), "v1.10.0")
+
+    def test_preview_and_pin(self):
+        with mock.patch.object(game_releases, "fetch", return_value=b"[]") as fetch:
+            self.assertEqual(
+                game_releases.select(self.root, self.preview, pinned=True)[0], self.preview
+            )
+            fetch.assert_not_called()
+            selected, note = game_releases.select(self.root, self.preview)
+            self.assertEqual(selected, self.preview)
+            self.assertIn("Preview", note)
+
+    def test_offline_cache_is_verified_before_extraction(self):
+        release = self.release()
+        path = self.archive()
+        game_releases.remember(path.parent, release)
+        with (
+            mock.patch.object(game_releases, "fetch", side_effect=OSError),
+            mock.patch.object(
+                builder_source, "download", side_effect=AssertionError("Unexpected network request")
+            ),
+        ):
+            choice, note = game_releases.select(self.root, self.preview)
+            self.assertEqual(choice, release)
+            self.assertIn("cached", note)
+            source = builder_source.checkout(
+                self.root, self.root / "good", choice, lambda *_: None, Event()
+            )
+            self.assertTrue((source / "compose.yaml").is_file())
+            self.files["Dockerfile"] = b"changed"
+            with self.assertRaisesRegex(ValueError, "do not match"):
+                builder_source.extract(self.archive(), choice, self.root / "bad")
+            self.assertFalse((self.root / "bad").exists())
+            path.unlink()
+            self.assertEqual(game_releases.select(self.root, self.preview)[0], self.preview)
+
+    def test_wrong_game_version_and_future_builder(self):
+        with self.assertRaisesRegex(ValueError, "Unexpected source version"):
+            builder_source.extract(
+                self.archive(), dict(self.release(), version="1.0.0"), self.root / "bad"
+            )
+        self.files["tools/ki-builder/minimum-build.txt"] = b"99999"
+        with self.assertRaisesRegex(RuntimeError, "newer KI Builder"):
+            builder_source.extract(self.archive(), self.release(), self.root / "bad")
+        self.assertFalse((self.root / "bad").exists())
+
+    def test_build_uses_displayed_release(self):
+        release = self.release()
+        self.archive()
+        with (
+            mock.patch.object(builder, "ROOT", self.root),
+            mock.patch.object(builder_source, "FROZEN", True),
+        ):
+            job = builder.Build(
+                next(iter(builder.TARGETS)), [], mock.Mock(), session=mock.Mock(), release=release
+            )
+            with (
+                mock.patch.object(job, "check"),
+                mock.patch.object(
+                    builder, "prepare", side_effect=RuntimeError("stop after checkout")
+                ) as prepare,
+            ):
+                job.run()
+                prepare.assert_called_once()
+            self.assertEqual(game_releases.cached(self.root / "cache"), release)
 
 
 class BuilderTest(unittest.TestCase):
