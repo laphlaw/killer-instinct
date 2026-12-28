@@ -134,13 +134,9 @@ def announcer_help(slot):
 
 def audio_tooltip(root):
     # Keep help inside the builder so it cannot leave a separate window behind.
-    tip = tk.Frame(
-        root, bg=PANEL, padx=12, pady=10, highlightbackground=MUTED, highlightthickness=1
-    )
+    tip = tk.Canvas(root, bg=PANEL, borderwidth=0, highlightbackground=MUTED, highlightthickness=1)
     tip.bold = font.nametofont("TkDefaultFont").copy()
     tip.bold.configure(weight="bold")
-    for face in ("TkDefaultFont", tip.bold, "TkDefaultFont"):
-        tk.Label(tip, bg=PANEL, fg=TEXT, font=face, justify="left", wraplength=360, padx=0, pady=0)
 
     def dismiss(event):
         if event.widget is root or event.type != tk.EventType.Configure:
@@ -172,19 +168,28 @@ def audio_help(parent, text, tip):
     def show(event):
         icon = event.widget
         root = icon.winfo_toplevel()
-        labels = tip.winfo_children()
+        tip.delete("all")
         paragraphs = (text,) if isinstance(text, str) else text
-        for label in labels:
-            label.pack_forget()
-        for i, (label, paragraph) in enumerate(zip(labels, paragraphs)):
-            label.configure(text=paragraph)
-            label.pack(anchor="w", pady=(8 if i else 0, 0))
+        bottom = 10
+        for i, paragraph in enumerate(paragraphs):
+            item = tip.create_text(
+                13,
+                bottom + (8 if i else 0),
+                anchor="nw",
+                text=paragraph,
+                fill=TEXT,
+                font=tip.bold if i == 1 else "TkDefaultFont",
+                width=360,
+            )
+            bottom = tip.bbox(item)[3]
+        width = tip.bbox("all")[2] + 12
+        tip.configure(width=width, height=bottom + 10)
         x = icon.winfo_rootx() - root.winfo_rootx()
         y = icon.winfo_rooty() - root.winfo_rooty()
-        width = max(label.winfo_reqwidth() for label in labels[: len(paragraphs)]) + 26
-        x = min(x, root.winfo_width() - width - 8)
-        tip.place(x=max(8, x), y=y - 5, anchor="sw")
-        tip.lift()
+        x = min(x, root.winfo_width() - width - 10)
+        tip.place(x=max(8, x), y=max(bottom + 12, y - 5), anchor="sw")
+        # Canvas.lift raises drawing items rather than the widget.
+        tk.Misc.lift(tip)
 
     help_icon(parent, "?", tip, show)
 
