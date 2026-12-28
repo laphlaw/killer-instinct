@@ -18,6 +18,8 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
    Killer Instinct v1.5d arcade files, `kinst.zip` and either `kinst.chd` or `kinst.raw`.
 4. Click **Build**. The folder containing your ROM opens automatically.
 
+**Upgrading from a previous version?** [Back up your high scores](#keep-your-high-scores-when-upgrading) before replacing the ROM on your SD card.
+
 **Using Linux or prefer the command line?** Follow the [Docker build guide](DOCKER.md).
 
 ### KI Builder window
@@ -124,6 +126,46 @@ prerequisites for each target.
 The N64 ROM includes the FMVs and requires an 8 MiB Expansion Pak. Desktop
 builds offer optional [music and announcer packs](docs/content-packs.md) and
 [Killer Instinct 2 stages](BUILD.md#optional-killer-instinct-2-stages).
+
+## Keep your high scores when upgrading
+
+Version 1.0.1 can read your 1.0.0 save. Your high scores, initials and
+settings share one save file on the SD card. Keep a copy on your computer
+until you've checked your scores in the new version.
+
+### SummerCart64
+
+1. After saving your initials, wait 10 seconds and let any SD card activity
+   finish. Turn off the N64 before removing the card.
+2. On your computer, copy `Killer-Instinct.sav` from the card to a backup
+   folder. Look beside the ROM or in the `saves/` subfolder. If you renamed
+   the ROM, look for the same filename with `.sav` in place of `.z64`.
+3. Replace only `Killer-Instinct.z64` with the new SummerCart64 build.
+   Keep the old ROM's filename and folder so the menu finds the same save.
+
+### EverDrive 64 v2.5
+
+1. Wait 10 seconds after entering your initials. **Hold Reset for 2–3
+   seconds, then release it and wait for the EverDrive menu to return.**
+   This copies your save to the SD card. Turn off the N64 and remove the card.
+2. Copy the card's `ED64/SAVE/` folder to your computer. Keep the original
+   filenames so you can restore just the Killer Instinct save.
+3. Replace only `Killer-Instinct-ED-v2.5.z64` with the new EverDrive build,
+   keeping the old ROM's filename and folder. Keep `Q7=2` in
+   `ED64/save_db.txt` and check **ROM Info** for **Q7** and **EEP16K**
+   before launching. See the [EverDrive setup guide](platform/n64/cartridges.md#set-up-eeprom-16k-once).
+
+### Verify or restore your scores
+
+Eject the card, put it back in the powered-off N64 and launch the new ROM.
+Check **High Scores** before playing. If your records appear, you're done.
+
+If your scores are missing, follow your cartridge's shutdown steps above.
+Check that the ROM still has its original name and location. Copy just the
+Killer Instinct save from your backup to its original folder on the card,
+keeping its exact filename and extension. Restoring it also rolls back
+settings and scores saved since the backup. Eject the card and check
+**High Scores** again.
 
 ## Random fighter select
 
