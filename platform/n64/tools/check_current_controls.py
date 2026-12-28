@@ -16,7 +16,7 @@ SPECIAL_LEADS = (11, 14, 17, 20)
 GLACIUS, THUNDER, CANYON = 6, 5, 5
 
 
-def play(qa, report, only_specials):
+def play(qa, report, only_specials, *, versus_only=False):
     def hold(button):
         qa.command(f"input hold {button} 600000")
 
@@ -196,6 +196,8 @@ def play(qa, report, only_specials):
     release()
     ui(0, lambda row: row["tick"] >= title["tick"] + 8)
     report["match"], state = enter_match()
+    if versus_only:
+        return
 
     if not only_specials:
         for player, direction, sign in ((1, "left", -1), (2, "right", 1)):

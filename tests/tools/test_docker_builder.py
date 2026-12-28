@@ -19,11 +19,49 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder")
 import announcer  # noqa: E402
 import builder  # noqa: E402
 import builder_source  # noqa: E402
+import check_release_rom as release_check  # noqa: E402
 import game_releases  # noqa: E402
 
 
 import docker_session  # noqa: E402
 import docker_setup  # noqa: E402
+
+
+class ReleaseCheckTest(unittest.TestCase):
+    def test_require_both_cartridges_at_packaged_commit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = Path(tmp) / "rom-check.json"
+            with mock.patch.object(release_check, "RECEIPT", receipt):
+                with self.assertRaises(RuntimeError):
+                    release_check.require_receipt("new")
+                carts = {"summercart": {"passed": True}}
+                for status in (None, False, True):
+                    if status is not None:
+                        carts["everdrive"] = {"passed": status}
+                    receipt.write_text(json.dumps(dict(commit="new", cartridges=carts)))
+                    with self.assertRaises(RuntimeError):
+                        release_check.require_receipt("old")
+                    if status:
+                        release_check.require_receipt("new")
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            release_check.require_receipt("new")
+
+    def test_fight_alone_cannot_override_low_boot_heap(self):
+        def play(qa, report, only_specials, *, versus_only):
+            self.assertTrue(versus_only)
+            report["ready"] = {"heap_free": 26872}
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(release_check, "Ares") as ares,
+            mock.patch.object(release_check, "play", play),
+        ):
+            rom = Path(tmp) / "test.z64"
+            rom.write_bytes(b"mock")
+            with self.assertRaisesRegex(RuntimeError, "below"):
+                release_check.verify(rom, "ares")
+            ares.return_value.close.assert_called_once()
 
 
 class AnnouncerTest(unittest.TestCase):

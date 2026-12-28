@@ -30,6 +30,24 @@ Both `git status --short` and `git tag --list "$tag"` should be empty for a
 new release. If resuming an existing tag, check it out with
 `git switch --detach "$tag"` and skip step 2. Never move a published tag.
 
+## Verify the Docker ROMs
+
+Before tagging a game or Builder release, run this on the clean release commit.
+Start Docker with Compose and install the [Ares QA build](platform/n64/testing.md).
+Point the command at a private folder with `kinst.zip`, `kinst.chd`,
+`ANN_ComboUltra_1.wav` and `ANN_ComboBreaker.wav`.
+
+```sh
+python3 tools/ki-builder/check_release_rom.py --inputs "/path/to/inputs"
+```
+
+Stop on failure. The check uses Builder’s Compose command with the 2025 intro
+and both voices for SummerCart64 and EverDrive. It checks ROM size and free
+heap at boot, plays all 47 VS frames with two different fighters, checks audio
+gaps and waits for active combat. It uses temporary inputs, saves and ROMs.
+Keep `build/builder/rom-check.json` locally for tagged packaging on this commit.
+Public CI checks the release guard and builds untagged test packages without arcade data.
+
 ## 2. Tag the merged commit
 
 ```sh
@@ -65,7 +83,8 @@ and the game source commit in `build/builder/release.json`. Publish both
 packages with their checksums under the Builder tag and verify public
 downloads before updating the README links.
 
-Use the commit tested by the Windows packaging workflow. From a clean checkout
+Use the commit tested by the Windows packaging workflow.
+[Verify both Docker ROMs](#verify-the-docker-roms) on that commit before tagging. From a clean checkout
 of that commit, create the Builder tag once. Never move an existing tag.
 
 ```sh

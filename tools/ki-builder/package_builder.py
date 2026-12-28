@@ -56,6 +56,10 @@ def main():
         f"refs/tags/{app.TAG}",
     ):
         sys.exit("Release tag does not match the game or Builder version")
+    if tag.startswith("refs/tags/"):
+        from check_release_rom import require_receipt
+
+        require_receipt(commit)
     tree = subprocess.check_output(
         ["git", "-c", "core.autocrlf=false", "archive", "--format=zip", commit], cwd=ROOT
     )
