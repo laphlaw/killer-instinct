@@ -1,6 +1,7 @@
 """Exercise the desktop build handoff without Docker or arcade data."""
 
 import hashlib
+from http.client import IncompleteRead
 import subprocess
 import io
 from itertools import product
@@ -397,6 +398,27 @@ class BuilderTest(unittest.TestCase):
 
     def job(self, target, **kwargs):
         return builder.Build(target, self.files, lambda *event: self.events.append(event), **kwargs)
+
+    def test_interrupted_source_download_finishes_job(self):
+        session = mock.Mock()
+        job = self.job(next(iter(builder.TARGETS)), session=session)
+        with (
+            mock.patch.object(job, "check"),
+            mock.patch.object(builder_source, "FROZEN", True),
+            mock.patch.object(
+                builder_source, "RELEASE", dict(commit="abc", version="1.0"), create=True
+            ),
+            mock.patch.object(builder_source, "download", side_effect=IncompleteRead(b"partial")),
+            mock.patch.object(job, "compose") as compose,
+        ):
+            job.run()
+        compose.assert_not_called()
+        session.finish.assert_not_called()
+        terminal = [kind for kind, _ in self.events if kind in {"ready", "error", "cancelled"}]
+        self.assertEqual(terminal, ["error"])
+        self.assertIn("download", self.events[-1][1].lower())
+        self.assertFalse(list((self.root / "build").iterdir()))
+        self.assertFalse(list((self.root / "cache").iterdir()))
 
     def test_announcer_folder(self):
         folder = self.root / "Announcer"

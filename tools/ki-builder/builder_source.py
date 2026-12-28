@@ -1,6 +1,7 @@
 """A packaged builder fetches the public source tree used to build it."""
 
 import hashlib
+from http.client import HTTPException
 import json
 from pathlib import Path
 import ssl
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+import zlib
 
 FROZEN = getattr(sys, "frozen", False)
 if FROZEN:
@@ -72,15 +74,18 @@ def checkout(root, target, release, send, cancel):
         send("status", "Checking cached source…")
         try:
             return extract(path, release, target)
-        except (ValueError, zipfile.BadZipFile):
+        except (ValueError, zipfile.BadZipFile, EOFError, zlib.error):
             send("log", "Cached source failed verification. Downloading again.\n")
     send("status", f"Downloading v{release['version']} source from GitHub…")
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         archive = Path(tmp) / "source.zip"
-        with archive.open("wb") as stream:
-            download(commit, stream, cancel)
-        if cancel.is_set():
-            return None
-        source = extract(archive, release, target)
+        try:
+            with archive.open("wb") as stream:
+                download(commit, stream, cancel)
+            if cancel.is_set():
+                return None
+            source = extract(archive, release, target)
+        except (HTTPException, zipfile.BadZipFile, EOFError, zlib.error) as exc:
+            raise RuntimeError("Source download interrupted or damaged. Please try again.") from exc
         archive.replace(path)
         return source
