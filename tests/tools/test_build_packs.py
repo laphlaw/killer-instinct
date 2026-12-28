@@ -19,8 +19,10 @@ import wave
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/assets"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/presentation"))
 
 import build_packs  # noqa: E402
+from content import pack_installed  # noqa: E402
 
 
 def wav(samples):
@@ -364,6 +366,9 @@ class CartridgeVoiceTest(unittest.TestCase):
         self.sources.mkdir()
         self.pack = self.root / "content/packs/voices/ki-enhanced"
         self.pack.mkdir(parents=True)
+        shutil.copyfile(
+            build_packs.CONTENT / "packs/voices/ki-enhanced/pack.json", self.pack / "pack.json"
+        )
         manifest = json.loads(
             (build_packs.CONTENT / "packs/voices/ki-enhanced/sources.json").read_text()
         )
@@ -387,6 +392,27 @@ class CartridgeVoiceTest(unittest.TestCase):
             build_packs.wav_samples(self.ultra.read_bytes()), build_packs.wav_samples(ONE)
         )
         self.assertFalse(self.breaker.exists())
+        self.assertFalse(pack_installed(self.root / "content", "voices", "ki-enhanced"))
+
+    def test_cartridge_calls_stay_separate_until_desktop_pack_is_complete(self):
+        content = self.root / "content"
+        (self.sources / "one.wav").write_bytes(ONE)
+        (self.sources / "two.wav").write_bytes(TWO)
+        (result,) = build_packs.build([self.sources], content, n64_only=True)
+        self.assertEqual(result.status, "made")
+        self.assertTrue(self.ultra.is_file() and self.breaker.is_file())
+        self.assertFalse(pack_installed(content, "voices", "ki-enhanced"))
+
+        (self.sources / "one.wav").unlink()
+        (self.sources / "two.wav").unlink()
+        self.build()
+        self.assertFalse(pack_installed(content, "voices", "ki-enhanced"))
+        (self.sources / "desktop.wav").write_bytes(wav(b"\x03\x00" * 8))
+        (result,) = build_packs.build([self.sources], content)
+        self.assertEqual(result.status, "made")
+        self.assertTrue(pack_installed(content, "voices", "ki-enhanced"))
+        (result,) = build_packs.build([self.sources], content)
+        self.assertEqual(result.status, "present")
 
     def test_rewrapped_breaker_in_zip_then_add_ultra(self):
         archive = self.sources / "voices.zip"

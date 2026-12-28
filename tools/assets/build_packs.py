@@ -477,37 +477,50 @@ class Result:
         self.by_sound = set()
 
 
-def build_pack(folder, manifest, found, ffmpeg, check=False):
+def build_pack(folder, manifest, found, ffmpeg, check=False, *, cache, n64_only):
     """Make one pack's recordings. Returns a Result."""
     result = Result(manifest, found)
     needed = [entry for entry in manifest["files"] if not installed(folder, entry)]
+    copied = {copy["file"] for copy in manifest.get("copies", ())}
+    cached = {
+        entry["file"] for entry in needed if entry["file"] in copied and installed(cache, entry)
+    }
+    if n64_only:
+        needed = [entry for entry in needed if entry["file"] not in cached]
     if not needed:
         result.status, result.missing = "present", []
         return result
     # A recording whose files are all in place is not missing.
-    still = {entry["source"]["sha256"] for entry in needed}
+    still = {entry["source"]["sha256"] for entry in needed if entry["file"] not in cached}
     result.missing = [source for source in result.missing if source["sha256"] in still]
     result.partial = bool(manifest.get("partial")) and len(result.missing) < result.total
     result.status = "made" if not result.missing else "partial" if result.partial else "missing"
-    if result.status == "missing":
-        # The desktop pack must be complete, but cartridge calls stand alone.
-        copied = {copy["file"] for copy in manifest.get("copies", ())}
-        needed = [entry for entry in needed if entry["file"] in copied]
-    needed = [entry for entry in needed if entry["source"]["sha256"] in found]
+    if n64_only or result.status == "missing":
+        # Even one declared file makes the desktop pack count as installed.
+        folder = cache
+        needed = [entry for entry in needed if entry["file"] in copied - cached]
+    needed = [
+        entry for entry in needed if entry["file"] in cached or entry["source"]["sha256"] in found
+    ]
     if check and needed and result.status != "missing":
         result.status = "ready"
     if check or not needed:
         return result
     verified_outputs = {}
+    folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".pack-", dir=folder) as temporary:
         staging = Path(temporary)
         for number, entry in enumerate(needed):
+            output = staging / f"output-{number}.wav"
+            if entry["file"] in cached:
+                shutil.copyfile(cache / entry["file"], output)
+                verified_outputs[entry["file"]] = sha256_file(output)
+                continue
             source = found[entry["source"]["sha256"]]
             input_path = source.path
             if source.member is not None:
                 input_path = staging / f"source-{number}{Path(source.member).suffix}"
                 input_path.write_bytes(source.read())
-            output = staging / f"output-{number}.wav"
             by_sound = source.offset is not None
             if by_sound and source.gain is None:
                 source.gain = source.lufs - loudness(
@@ -583,12 +596,15 @@ def build(folders, content_root=CONTENT, check=False, *, n64_only=False):
         if ffmpeg and candidates:
             match_voices(manifests, candidates, found, ffmpeg)
         for folder, manifest in manifests:
-            result = build_pack(folder, manifest, found, ffmpeg, check)
+            cache = content_root.parent / "build/cartridge" / folder.relative_to(content_root)
+            result = build_pack(
+                folder, manifest, found, ffmpeg, check, cache=cache, n64_only=n64_only
+            )
             result.by_sound = {
                 d for d in fingerprints if d in {s["sha256"] for s in result.missing}
             }
             if manifest.get("copies"):
-                copy_outputs(folder, manifest, content_root.parent, result, found, check)
+                copy_outputs(folder, cache, manifest, content_root.parent, result, found, check)
             results.append(result)
     return results
 
@@ -601,7 +617,7 @@ def needs(folder, manifest, digest):
     )
 
 
-def copy_outputs(folder, manifest, root, result, found, check):
+def copy_outputs(folder, cache, manifest, root, result, found, check):
     """Copy pack files that another build reads from its own folder.
 
     The N64 build may not read content/packs, so it takes its two announcer
@@ -610,7 +626,8 @@ def copy_outputs(folder, manifest, root, result, found, check):
     entries = {entry["file"]: entry for entry in manifest["files"]}
     for copy in manifest["copies"]:
         entry = entries[copy["file"]]
-        if not installed(folder, entry):
+        source = next((path for path in (folder, cache) if installed(path, entry)), None)
+        if source is None:
             if check and entry["source"]["sha256"] in found:
                 result.notes.append(f"can make {copy['to']}")
             else:
@@ -619,7 +636,7 @@ def copy_outputs(folder, manifest, root, result, found, check):
         if check:
             result.notes.append(f"{copy['file']} in place")
             continue
-        data = (folder / copy["file"]).read_bytes()
+        data = (source / copy["file"]).read_bytes()
         target = root / copy["to"]
         if target.is_file() and target.read_bytes() == data:
             continue
