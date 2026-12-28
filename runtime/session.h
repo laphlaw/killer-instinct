@@ -61,7 +61,7 @@ typedef struct {
     unsigned winner;           /* Player slot 0/1; 2 means no winner/draw. */
     unsigned ticks, phase_ticks, fight_ticks, clock_ticks;
     uint8_t ultimate_voice_ticks; /* Remaining session ticks before channel 3 is free. */
-    unsigned score[2]; /* Score carried between bouts in the versus flow. */
+    unsigned score[2];            /* Score carried between bouts in the versus flow. */
     unsigned opponents[KI_SESSION_LADDER_BOUTS], arena; /* Original stage ID, not menu index. */
     const char *arena_key; /* Enhanced automatic bout stage; NULL uses original arena. */
     uint32_t stage_rng;    /* Independent Enhanced stage draws; host seeds live play. */
