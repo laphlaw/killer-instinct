@@ -4,6 +4,11 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 To build a playable game, you need your own Killer Instinct v1.5d arcade files (MAME's `kinst` set).
 
+## Quick start
+
+- **Nintendo 64:** Use the **[KI Builder UI](tools/ki-builder/README.md)** to compile an N64 ROM on macOS or Windows (on Linux or CLI, use [Docker](DOCKER.md)).
+- **Desktop (macOS, Linux, Windows):** Build natively with [BUILD.md](BUILD.md). Support for desktop ports in the KI Builder UI is coming later.
+
 ## Guides
 
 ### Building and playing
