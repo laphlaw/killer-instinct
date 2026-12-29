@@ -1,0 +1,52 @@
+{
+  "source_commit": "1ccaee2",
+  "rom_sha256": "04f6f014c30c4e80e72475ba803a21402ea956f5eb902344e4fecadbc09e4e96",
+  "fighter": 0,
+  "frames": 47,
+  "opponents": {
+    "0": {
+      "elapsed_us": 1591386,
+      "max_interval_us": 35785
+    },
+    "1": {
+      "elapsed_us": 1591530,
+      "max_interval_us": 35251
+    },
+    "2": {
+      "elapsed_us": 1590119,
+      "max_interval_us": 34852
+    },
+    "3": {
+      "elapsed_us": 1591360,
+      "max_interval_us": 34863
+    },
+    "4": {
+      "elapsed_us": 1591469,
+      "max_interval_us": 35285
+    },
+    "5": {
+      "elapsed_us": 1591430,
+      "max_interval_us": 34849
+    },
+    "6": {
+      "elapsed_us": 1591434,
+      "max_interval_us": 35413
+    },
+    "7": {
+      "elapsed_us": 1591783,
+      "max_interval_us": 35652
+    },
+    "8": {
+      "elapsed_us": 1591306,
+      "max_interval_us": 34903
+    },
+    "9": {
+      "elapsed_us": 1590574,
+      "max_interval_us": 34899
+    },
+    "10": {
+      "elapsed_us": 1581183,
+      "max_interval_us": 34828
+    }
+  }
+}
