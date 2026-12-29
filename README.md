@@ -6,7 +6,9 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ### Build an N64 ROM with KI Builder
 
-**Download KI Builder 1.0.1 Beta 5** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.5/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.5/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.5)
+**Download KI Builder 1.0.1 Beta 6** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.6/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.6/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.6)
+
+**Upgrading from Beta 5?** Rebuild your ROM with Beta 6 to get the Arcade VS crash fix. Back up your save before replacing the ROM.
 
 1. On Mac, unzip the download and open **KI-Builder.app**. On Windows, run **KI-Builder.exe**.
    - **Mac** — If Apple can’t verify KI-Builder and you trust the download, click **Done**.
@@ -14,8 +16,8 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
    - **Windows** — If SmartScreen says the app is unrecognized and you trust the download,
      choose **More info → Run anyway** if available.
 2. If prompted, click **Install Docker** and finish setup.
-3. Choose **SummerCart64** or **EverDrive 64 v2.5** and select your
-   Killer Instinct v1.5d arcade files, `kinst.zip` and either `kinst.chd` or `kinst.raw`.
+3. Choose **SummerCart64** or **EverDrive 64 v2.5**. Click **Choose folder…** and select
+   a folder containing `kinst.zip` and either `kinst.chd` or `kinst.raw`. Subfolders are included.
 4. Click **Build Killer Instinct**. The button shows the game version.
    The folder containing your ROM opens automatically.
 
