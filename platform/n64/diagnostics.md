@@ -4,54 +4,35 @@
 
 ## Build profiles
 
-[mk/profiles/game.mk](mk/profiles/game.mk) lists every definition the game
-passes to its compilers, with features apart from sizes and periods. A component ROM can enable individual features such as `KI_EFFECT_OPTIONS`.
-[mk/profiles/diagnostics.mk](mk/profiles/diagnostics.mk) holds opt-in settings
-for the same game. Give each a separate output directory.
+- Base game flags: [mk/profiles/game.mk](mk/profiles/game.mk) (component ROMs can enable individual features like `KI_EFFECT_OPTIONS`).
+- Opt-in diagnostic flags: [mk/profiles/diagnostics.mk](mk/profiles/diagnostics.mk). Always use a separate `N64_GAME_OUT`:
 
 ```sh
 gmake -j8 n64 N64_BOOT_DIAGNOSTICS=1 N64_GAME_OUT="$PWD/build/n64-boot"
 ```
 
-| Setting | Effect |
+| Flag | Effect |
 | --- | --- |
-| `N64_BOOT_DIAGNOSTICS=1` | Shows each startup step and stops on an audio failure. Uses a different startup order. |
-| `N64_AUDIO_HANDOFF_TRACE=1` | Records audio device timing across match handoffs. |
-| `N64_STAGE_PROFILE=1`, `N64_EFFECT_PROFILE=1` | Log stage or effect costs. |
-| `N64_CART_USB_TRACE=1` | Sends log text over SummerCart USB. |
-| `N64_FINISHER_REPLAYS=<directory>` | Packs and replays finishers in an emulator. |
-| `N64_AI_TRACE=1` | Logs recovered CPU decisions. |
+| `N64_BOOT_DIAGNOSTICS=1` | Shows startup steps; halts on audio failure (alters startup order) |
+| `N64_AUDIO_HANDOFF_TRACE=1` | Logs audio device timing across match handoffs |
+| `N64_STAGE_PROFILE=1`, `N64_EFFECT_PROFILE=1` | Logs stage / effect timing |
+| `N64_CART_USB_TRACE=1` | Streams logs over SummerCart USB |
+| `N64_FINISHER_REPLAYS=<dir>` | Packs and replays finishers in Ares |
+| `N64_AI_TRACE=1` | Logs CPU AI decisions |
 
-Each build records its effective settings in `build-config.txt`. Changing a
-setting rebuilds the affected objects, and a diagnostic that borrows objects
-from another build must match its file. Component ROMs use
-[Makefile](Makefile) and [diagnostics.mk](diagnostics.mk), and keep their own
-flags.
+Effective settings are recorded in `build-config.txt` (changes rebuild affected objects; borrowed objects must match). Component ROMs use [Makefile](Makefile) and [diagnostics.mk](diagnostics.mk).
 
 ## Add a diagnostic
 
-- Put the code under `src/diagnostics/` and give callers a header whose
-  disabled form compiles out. Use macros where arguments must not be
-  evaluated, and run wrapped game work exactly once. A hook that can leave a
-  loop takes the statement as its last argument, because even a dead branch
-  changes how GCC lays out the function.
-- To drive the main loop, add a directory with `session_hooks.h` and
-  `session_driver.h`, and build with `SESSION_HOOKS=<directory>`. See
-  [session_hooks.h](src/diagnostics/session/session_hooks.h) and the
-  [fight explorer](tests/runtime/fight-explorer/session_hooks.h). Do not copy
-  or edit game sources.
-- For a different implementation, select a header directory or source file in
-  the build, as `BOOT_POLICY` does.
-- `tools/audit_conditionals.py --check` runs with the N64 unit tests and
-  rejects a build flag in a source file unless
-  [conditional_policy.json](tools/conditional_policy.json) gives a reason.
+- Put code in `src/diagnostics/` with a header that compiles out when disabled. Use macros so disabled arguments aren't evaluated; run wrapped game work once. Hooks that can break/continue take the jump statement as their last argument (even dead branches affect GCC layout).
+- To drive the main loop without editing game sources, create a directory with `session_hooks.h` + `session_driver.h` and build with `SESSION_HOOKS=<dir>` (see [session_hooks.h](src/diagnostics/session/session_hooks.h) and [fight explorer](tests/runtime/fight-explorer/session_hooks.h)).
+- For alternate implementations, swap a header dir or source file in Make (like `BOOT_POLICY`).
+- `tools/audit_conditionals.py --check` (run by N64 unit tests) rejects new source `#ifdef` flags unless documented in [conditional_policy.json](tools/conditional_policy.json).
 
 ## Verify leaderboard saves
 
-This check exercises the [split leaderboard format](settings.md#split-leaderboard-saves).
+Tests the [split leaderboard format](settings.md#split-leaderboard-saves) without playing matches:
 
-To exercise the save code without playing matches, build the component ROM
-with `gmake -f platform/n64/Makefile records-split-check`. Start it in Ares
-with a separate blank EEPROM, press A once and wait for five verified saves.
-Restart with the same EEPROM and check for `Recovered save 5/5`. The test
-writes synthetic entries to all 75 ranks.
+1. Build `gmake -f platform/n64/Makefile records-split-check`.
+2. Boot in Ares with a blank EEPROM, press A once, wait for 5 verified saves (writes synthetic entries to all 75 ranks).
+3. Restart with the same EEPROM and verify `Recovered save 5/5`.

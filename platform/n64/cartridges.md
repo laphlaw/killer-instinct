@@ -4,58 +4,36 @@
 
 ## Save on an EverDrive 64 v2.5
 
-**Reset before powering off.** The EverDrive copies saves to the SD card
-when you return to its menu. Switching the power off directly can lose
-records and settings even if KI showed no warning. A combo high score
-survived a power cycle on firmware 2.54 and OS 2.13 with the steps below.
+**Always reset to the EverDrive menu before powering off** — EverDrive flushes EEPROM saves to SD on menu return, not on power loss. (Verified on firmware 2.54 / OS 2.13.)
 
-### Set up EEPROM 16K once
+### One-time EEPROM 16K setup
 
-1. Run `gmake -j8 n64 N64_EVERDRIVE_V25=1` from the repository root.
-   Copy `build/n64-game/Killer-Instinct-ED-v2.5.z64` to the SD card.
-2. Add `Q7=2` on its own line in `ED64/save_db.txt` on the SD card.
-   Keep the other entries. This selects EEPROM 16K for ROM ID `Q7`.
-3. Check **ROM Info** for `Q7` and **EEP16K** before launching the game.
-   If the ID is `ED`, you have the default build. Renaming a file leaves
-   its internal ID unchanged.
+1. Build `gmake -j8 n64 N64_EVERDRIVE_V25=1` and copy `build/n64-game/Killer-Instinct-ED-v2.5.z64` to the SD card.
+2. Add `Q7=2` on its own line in `ED64/save_db.txt` (maps ROM ID `Q7` to EEPROM 16K).
+3. In the EverDrive menu, confirm **ROM Info** shows `Q7` and `EEP16K` (`ED` means the SummerCart build — renaming does not change the internal ID).
 
-### Finish each session
+### Ending a session
 
-1. After entering your initials or changing settings, wait 10 seconds
-   for KI to finish writing.
-2. Hold the N64 **Reset** button for 2–3 seconds, then release it.
-3. Wait for the EverDrive menu to return before turning off the console.
-4. To confirm the save, relaunch the same Q7 ROM and check your record.
+1. Wait 10 seconds after entering initials or changing settings.
+2. Hold **Reset** for 2–3 seconds, then release.
+3. Wait for the EverDrive menu before powering off.
 
 ## Install on a SummerCart64
 
-Install N64FlashcartMenu on the SD card and power off the N64 before removing
-or reinserting the card. The
-[SummerCart startup guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md)
-covers card formatting and installing `sc64menu.n64`. Copy the verified
-`Killer-Instinct.z64` to the root of the card. Its movies are inside the ROM.
+Set up `sc64menu.n64` per the [SummerCart startup guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md). Power off the N64 before removing/inserting the SD card. Copy the verified `Killer-Instinct.z64` (FMVs embedded) to the SD root.
 
 ### Copy a selectable ROM to the SD card
 
-Start with the game ROM and matching Ares receipt from the
-[build and verification steps](../../BUILD.md#n64).
+Start from a ROM and matching Ares receipt ([BUILD.md](../../BUILD.md#n64)).
 
-**With an SD reader:** Power off the N64 and mount the card on your computer.
-Copy the ROM to a staging file on the card and compare it with the build using `cmp` or SHA-256.
-Replace the root `Killer-Instinct.z64` with the verified copy. Eject the volume
-before reinserting the card and powering on.
-
-**With the SummerCart USB cable:** Leave the card in the cartridge and the
-cartridge connected by USB. Power off the console before copying.
-Use `sc64deployer list` to identify the cartridge if the port has changed.
-From the repository root, start a shell that holds the cartridge and
-has your local connection settings.
+- **SD reader:** Power off N64, mount card, copy ROM to a staging file, verify with `cmp` or SHA-256, rename to `/Killer-Instinct.z64`, eject, and reinsert.
+- **SummerCart USB cable (console powered off):** Find port with `sc64deployer list` if needed, then hold the console lock:
 
 ```sh
 python3 platform/n64/tools/hardware/console.py hold -- /bin/sh
 ```
 
-In that shell, set `rom` to the exact build artifact that passed preflight.
+Inside that shell:
 
 ```sh
 rom="$PWD/build/n64-game/Killer-Instinct.z64"
@@ -73,10 +51,7 @@ cart sd download /menu/config.ini "$verify_dir/config.ini"
 grep -E '^(autoload_rom_enabled|reboot_rom_enabled)' "$verify_dir/config.ini"
 ```
 
-For manual selection, both settings should be `false`. If a setting is on,
-disable it in N64FlashcartMenu and power off again before copying. Confirm
-the staging and backup names are free in the directory listing, then verify
-the upload.
+Both settings must be `false` for manual selection (if not, disable in N64FlashcartMenu and power off). Stage and verify:
 
 ```sh
 cart sd upload "$rom" "$staged" &&
@@ -84,8 +59,7 @@ cart sd download "$staged" "$verify_dir/readback.z64" &&
 cmp "$rom" "$verify_dir/readback.z64"
 ```
 
-If the verification passes and `dest` exists, move it aside with
-`cart sd mv "$dest" "$previous"`. Then publish and verify the new file.
+If `$dest` exists, back it up with `cart sd mv "$dest" "$previous"`, then publish and verify:
 
 ```sh
 cart sd mv "$staged" "$dest" &&
@@ -93,17 +67,11 @@ cart sd download "$dest" "$verify_dir/published.z64" &&
 cmp "$rom" "$verify_dir/published.z64"
 ```
 
-After verification, remove the backup from this copy if one was made. If
-publishing or verification fails, inspect the directory and restore the
-backup before retrying. After a successful copy, power on and select
-`Killer-Instinct.z64` in N64FlashcartMenu. Leave existing saves and comparison
-ROMs in place.
+Remove `$previous` after verification (or restore it on failure). Leave saves and comparison ROMs untouched.
 
 ### Guarded USB reload for development
 
-Use the guarded uploader for a live reload on a responsive game with
-SummerCart reload support. Pass the exact game ROM and its matching Ares
-receipt. Use a fresh output directory.
+Live reload on a running game with SummerCart reload support (needs matching Ares receipt and a fresh `--output` dir):
 
 ```sh
 rom="$PWD/build/n64-game/Killer-Instinct.z64"
@@ -114,27 +82,25 @@ python3 platform/n64/tools/hardware/upload_summercart.py \
   --output /absolute/path/to/fresh-upload-receipt
 ```
 
-Set the connection in the [local machine config](../../BUILD.md#local-machine-settings)
-or pass `--deployer`, `--port`, and `--aux-port` as needed. Use `--dry-run`
-to check the files and matching hash without touching USB. The uploader
-requires N64 ping and halt acknowledgements before writing. It writes once
-and checks up to three fresh boot pings. If an acknowledgement fails, inspect
-the saved receipt. If the console is unresponsive, restart it and select
-a known-good ROM before retrying. Keep the original receipt if a later ping
-succeeds after a reported failure.
-
-Use the [SD copy procedure](#copy-a-selectable-rom-to-the-sd-card) to add
-a persistent menu entry.
-
-Run the uploader and console regression tests without hardware.
+- Connection settings come from [local.toml](../../BUILD.md#local-machine-settings) or `--deployer`/`--port`/`--aux-port`.
+- `--dry-run` verifies files and SHA-256 without touching USB.
+- Requires N64 ping + halt ack before writing, then checks up to 3 boot pings. On failure, inspect the receipt; if unresponsive, restart into a known-good ROM.
+- Uploader/console unit tests (no hardware):
 
 ```sh
 python3 -m unittest discover -s platform/n64/tests/hardware -p test_upload_summercart.py
 python3 platform/n64/tests/hardware/test_consoles.py
 ```
 
+## Keep your high scores when upgrading
+
+v1.0.1 reads v1.0.0 saves. Back up your save before replacing the ROM:
+
+- **SummerCart64:** Wait 10 s after saving, power off N64, copy `Killer-Instinct.sav` (beside the ROM or in `saves/`, matching your ROM filename) to your computer. Replace only `Killer-Instinct.z64` with the same filename/folder.
+- **EverDrive 64 v2.5:** Wait 10 s after saving, **hold Reset 2–3 s and wait for the EverDrive menu**, power off, and back up `ED64/SAVE/`. Replace only `Killer-Instinct-ED-v2.5.z64` with the same filename/folder, keep `Q7=2` in `ED64/save_db.txt`, and verify **ROM Info** shows `Q7` and `EEP16K`.
+- **Verify/restore:** Boot the new ROM and check **High Scores**. If missing, confirm ROM filename/path and restore your backed-up save file to its original folder.
+
 ## SD card folders
 
-SummerCart keeps menu files and saves in `/menu/` and `/saves/`. KI's
-performance logging stores captures under
-`/Killer-Instinct-64-assets/diagnostics/`.
+- `/menu/`, `/saves/`: SummerCart menu and saves.
+- `/Killer-Instinct-64-assets/diagnostics/`: KI performance logs.

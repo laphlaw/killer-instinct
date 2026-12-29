@@ -1,39 +1,34 @@
 # Killer Instinct on N64
 
-The N64 port requires an 8 MiB Expansion Pak on console. The ROM includes
-the game, music and movies. Builds use the original arcade files.
+Self-contained 64 MiB ROM with embedded FMVs and arcade audio. Console play requires an 8 MiB Expansion Pak.
 
 ## Build and play
 
-- **[KI Builder](../../README.md#build-an-n64-rom-with-ki-builder)** for macOS and Windows x64 opens the ROM folder automatically when the build finishes.
-- **Manual builds** follow the [Windows](../../N64-Windows.md) or [Mac](../../N64.md) guide and write ROMs to `build/n64-game/`.
+- **GUI:** [KI Builder](../../tools/ki-builder/README.md) (macOS, Windows x64)
+- **Docker CLI:** [DOCKER.md](../../DOCKER.md) (macOS, Windows, Linux)
+- **Native builds:** [Mac](../../N64.md) · [Windows (WSL)](../../N64-Windows.md) · [BUILD.md](../../BUILD.md#n64)
 
-| Platform | ROM | Instructions |
+| Target | ROM | Setup |
 | --- | --- | --- |
-| Ares | `Killer-Instinct.z64` | Open the ROM in the emulator. |
-| SummerCart64 | `Killer-Instinct.z64` | [Install on the SD card](cartridges.md#install-on-a-summercart64) |
-| EverDrive 64 v2.5 | `Killer-Instinct-ED-v2.5.z64` | [Configure EEPROM saves](cartridges.md#save-on-an-everdrive-64-v25) |
+| Ares | `Killer-Instinct.z64` | Open directly in Ares |
+| SummerCart64 | `Killer-Instinct.z64` | [SD card install](cartridges.md#install-on-a-summercart64) |
+| EverDrive 64 v2.5 | `Killer-Instinct-ED-v2.5.z64` | [EEPROM 16K setup](cartridges.md#save-on-an-everdrive-64-v25) (**reset to menu before powering off**) |
 
-**EverDrive 64 v2.5 owners must reset to the cartridge menu before powering
-off** to preserve saves.
+See [settings.md](settings.md) for Practice controls, CPU difficulty, debug menu, and saves.
 
-[Game settings and saves](settings.md) covers Practice controls, CPU
-difficulty, visual options and leaderboards.
+## Architecture and assets
 
-## Rendering and assets
-
-- [Rendering architecture](renderer.md) covers all 17 stages, fighter sprites, effects and Tiny3D.
-- [Optimizations](optimizations.md) explains the tradeoffs between speed, memory and image quality.
-- [Game assets and cartridge media](media.md) covers animation data, movies, logos and announcer recordings.
+- [renderer.md](renderer.md) — 17 stages, fighter sprites, effects, Tiny3D
+- [optimizations.md](optimizations.md) — Speed, memory, and quality tradeoffs
+- [media.md](media.md) — Asset bundles, movies, 3D logos, announcer clips
 
 ## Development and testing
 
-Start with [SDK setup](setup.md) and the [N64 build instructions](../../BUILD.md#n64).
-Verify the ROM in Ares before testing on a console.
+Start with [setup.md](setup.md) and [BUILD.md](../../BUILD.md#n64). Verify in Ares before testing on hardware.
 
-| Guide | Topics |
+| Guide | Covers |
 | --- | --- |
-| [Ares testing](testing.md) | Emulator setup, gameplay checks, performance, ROM size and frame comparisons |
-| [Hardware testing](hardware.md) | Console verification, capture and profiling |
-| [Fight replays](replays.md) | Scripted matchups, finishers and full fights |
-| [Diagnostics](diagnostics.md) | Build profiles, session hooks and EEPROM tests |
+| [testing.md](testing.md) | Ares QA setup, E2E, perf, ROM size, frame hashes |
+| [hardware.md](hardware.md) | Physical N64 checks, cold-boot capture, CPU sampling |
+| [replays.md](replays.md) | Scripted matchups, finishers, full fights |
+| [diagnostics.md](diagnostics.md) | Build profiles, session hooks, EEPROM tests |

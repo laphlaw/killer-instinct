@@ -1,120 +1,52 @@
 # Content packs
 
-The Enhanced preset can play music and announcer calls that are not in the
-arcade game. They come in packs under [content/packs](../content/packs).
-The repository holds each pack's settings (`pack.json`), a list of the
-recordings it is made from (`sources.json`) and, for some album tracks, a
-description of how they sound (`fingerprints.json`), but no recordings. You supply the
-recordings and the setup command makes the packs from them.
+Optional music, announcer, and KI2 stage packs live under [content/packs](../content/packs). The repo stores pack metadata (`pack.json`), source manifests (`sources.json`), and audio fingerprints (`fingerprints.json`), but no recordings — you supply the files and `setup.py` builds the packs.
 
-| Pack | Plays | Made from |
+| Pack | Plays | Source |
 | --- | --- | --- |
-| `voices/ki-enhanced` | Enhanced combo calls and Combo Breaker, desktop; Ultra Combo and Combo Breaker on the N64 | Announcer voice files from Killer Instinct (2013), plus a Super Combo call made for this port and committed in the repository |
-| `music/ki-enhanced` | Enhanced character select, credits, humiliation and stage music | Recordings cut from the albums *Killer Instinct: The Complete Soundtrack*, *Killer Instinct - Remastered, Remixed, Rare*, *Killer Instinct: Season One Soundtrack + Original Arcade Soundtrack* and *Killer Instinct Gold - Killer Cuts* |
-| `graphics/ki-enhanced` | Enhanced "Crazy" and "Godlike" combo labels | The arcade game; the setup command always makes it |
-| `stages/ki2` | KI2 stages | The Killer Instinct 2 arcade game, version 1.4. The setup command makes it when you give `--ki2-rom-dir`; see below |
-
-Find the files listed below yourself. This project does not provide them or say
-where to get them.
+| `voices/ki-enhanced` | Enhanced combo calls + Combo Breaker (desktop); Ultra Combo + Combo Breaker (N64) | KI (2013) announcer files + repo's `super-combo.mp3` |
+| `music/ki-enhanced` | Enhanced character select, credits, humiliation, stage music | *The Complete Soundtrack*, *Remastered, Remixed, Rare*, *Season One + Original Arcade*, *Killer Cuts* |
+| `graphics/ki-enhanced` | "Crazy" and "Godlike" combo labels | KI1 arcade ROM (always built) |
+| `stages/ki2` | 13 KI2 stages (desktop) | Killer Instinct 2 v1.4 arcade ROM (`--ki2-rom-dir`) |
 
 ## Make the packs
 
-Put the files in these folders of your checkout. Git ignores them.
+Drop your files into these gitignored folders (or set `ASSET_DIR` per [BUILD.md](../BUILD.md#make-the-assets)). Subfolders, arbitrary filenames, and `.zip` archives all work; Docker mounts `sources/` read-only:
 
-| Folder | Put here |
+| Folder | Contents |
 | --- | --- |
-| `sources/ki2013/` | The Killer Instinct (2013) voice and sound-effect files |
-| `sources/soundtrack/` | The music recordings |
-
-N64-only setup searches `sources/ki2013/` for the two announcer calls and skips
-the soundtrack. Desktop setup searches both folders. Any subfolders, file
-names and `.zip` files work. Docker mounts `sources/` read-only and runs
-the same setup as a native build. Setup first checks each file by SHA-256.
-
-- **Announcer calls** also match when a WAV, FLAC or AIFF file up to 8 MiB
-  produces exactly the expected samples after conversion to mono 31,250 Hz
-  PCM. Different tags or headers are fine. A changed sample or an extra
-  frame prevents a match.
-
-- **Whole album tracks marked *any rip*** in the lists below are recognized by
-  how they sound. Any copy of the track works: MP3, AAC, FLAC, Opus or WAV, at
-  any sample rate or volume, bought or ripped from the CD. Setup finds where
-  the music starts in your copy, cuts the parts the game plays there, and
-  brings them to the loudness of the reference. This needs the Python packages
-  the setup command installs.
-- **Cuts made for this port**, marked *any rip of the cut, or the album track
-  holding it*, are also recognized by sound: in any copy of the cut, or
-  anywhere in the longer album track it was cut from, which setup cuts it out
-  of.
-- **Every other file** is recognized by its SHA-256, so only a byte-identical
-  copy works.
-
-Then run the setup command as usual:
+| `sources/ki2013/` | KI (2013) voice / SFX files |
+| `sources/soundtrack/` | Music tracks (skipped by N64-only setup) |
 
 ```sh
 python3 tools/assets/setup.py --rom-dir /path/to/kinst
 ```
 
-To use other folders, add
-`--ki2013-dir DIR` or `--soundtrack-dir DIR`. The soundtrack folder can be your
-whole music library: setup searches every subfolder and ignores what it does
-not need. To make only the packs, run
-`python3 tools/assets/build_packs.py`, or give it folders with `--source DIR`.
-`build_packs.py --list` prints the files each pack needs.
-
-For each pack the command says how many of its files it found, and names the
-ones it did not. The music pack is made from the recordings that are found:
-the game plays the original music wherever a missing one would play, and a
-recording found later is added the next time setup runs. Any other pack is made
-only when all of its files are found, because the game refuses it with files
-missing. Without a pack, the game plays the original sound for everything that
-pack replaces. Files already made are left alone.
-
-Each file is converted with FFmpeg to the mono 31,250 Hz WAV the game plays.
-A file recognized by its SHA-256 is then checked against the sample hash in
-`sources.json`. The reference files were made with FFmpeg 8.0. Another version
-that decodes to the same samples is accepted; one that does not is refused. A
-part cut from a track recognized by sound is checked by its length and
-loudness instead, and refused if either is off, as with a different master or
-edit of the track.
-
-The N64 needs only the calls you want. Setup handles Ultra Combo
-(`ANN_ComboUltra_1.wav`) and Combo Breaker (`ANN_ComboBreaker.wav`)
-independently, even when the desktop pack is incomplete. It copies each
-available file to `assets/generated/audio/` as `ultra-combo.wav` or
-`combo-breaker.wav`. The N64 plays the arcade call for either missing file.
+- Override folders with `--ki2013-dir DIR` / `--soundtrack-dir DIR` (can point at your whole music library).
+- Build packs only: `python3 tools/assets/build_packs.py [--source DIR]`; list required files: `--list`.
+- **Matching rules:**
+  - Checked by SHA-256 first.
+  - **Announcer calls** also match if a WAV/FLAC/AIFF (≤ 8 MiB) decodes to exact expected mono 31,250 Hz PCM samples.
+  - **Album tracks (`any rip`)** match by audio fingerprint (MP3, AAC, FLAC, Opus, WAV; any sample rate/volume). Setup trims and normalizes loudness, verifying length and loudness.
+  - **Port cuts (`any rip of the cut, or the album track holding it`)** match either the cut or inside the full track.
+  - **Other files** require exact SHA-256 (reference hashes used FFmpeg 8.0; any FFmpeg producing identical 31,250 Hz PCM is accepted).
+- **Partial packs:** Music pack builds with whatever tracks are found (missing slots play original music). Other packs require all files.
+- **N64 announcer:** Ultra Combo (`ANN_ComboUltra_1.wav` → `assets/generated/audio/ultra-combo.wav`) and Combo Breaker (`ANN_ComboBreaker.wav` → `combo-breaker.wav`) are independent. Enable via **Options → Gameplay → Announcer → KI (2013)** (hidden if neither is present; missing calls fall back to arcade).
 
 ## Credits music
 
-For the desktop **Enhanced** pack, put both of these recordings from
-[Killer Instinct: The Complete Soundtrack (2017)](https://store.steampowered.com/app/720530/Killer_Instinct_The_Complete_Soundtrack/)
-in `sources/soundtrack/`. You can keep the album's filenames and subfolders
-or use a ZIP. The numbers below follow the Steam listing.
+For desktop Enhanced credits (`audio/credits.wav`), place both tracks from [Killer Instinct: The Complete Soundtrack (2017)](https://store.steampowered.com/app/720530/Killer_Instinct_The_Complete_Soundtrack/) in `sources/soundtrack/` (Steam track numbers):
 
-| Track | Recording | What setup uses |
+| Track | Recording | Used portion |
 | --- | --- | --- |
-| 47 | The Extreme | The ending from 1:54 onward (about 37 seconds) |
-| 34 | The Way U Move | The full original recording (about 3:58). Skip the SeamlessR remix. |
+| 47 | The Extreme | 1:54 onward (~37 s) |
+| 34 | The Way U Move | Full original (~3:58; skip SeamlessR remix) |
 
-Run desktop setup as usual, or run `python3 tools/assets/build_packs.py`
-from the repository root to build just the packs. Setup recognizes the
-recordings by sound and joins the two parts in the order above, keeping
-the quiet ending of the first part. It writes `audio/credits.wav` in the
-pack and leaves your recordings untouched.
-
-If you already have the combined `credits.mp3`, you can use it alone.
-Setup prefers a matching combined edit when both options are available.
-If setup finds neither the edit nor both recordings, the game keeps using
-arcade music for the credits. Already installed tracks stay in place.
+Setup recognizes both by sound and joins them automatically. A combined `credits.mp3` alone also works (preferred if both are present); otherwise credits use arcade music.
 
 ## Add your own tracks
 
-To add tracks of your own to a pack, write a `pack.local.json` beside its
-`pack.json`. It has the same `tracks` object, with `schema_version` 1 and
-nothing else. Its tracks are added to the pack, replacing any for the same cue.
-Put the WAV files it names in the pack folder too. Git ignores both, so they
-stay on your machine. Local tracks also play when none of the pack's own files
-are installed; everything else then plays the original music:
+Add a gitignored `pack.local.json` (`schema_version: 1`, `tracks` only) beside `pack.json` with mono/stereo 16-bit WAVs in the pack folder. Overrides matching cues and works even if no base pack files are installed. Invalid JSON or missing WAVs fail the build.
 
 ```json
 {
@@ -129,30 +61,17 @@ are installed; everything else then plays the original music:
 }
 ```
 
-The files must be mono or stereo 16-bit WAV, as the other pack files are. A
-mistake in the file, or a WAV it names that is missing, stops the build.
-
-A stage cue names a stage from `content/music-cues.json`: one of its
-`stage_quartets`, or one of its `ki2_stages`, such as
-`music.stage.ki2-3.slot0` for the Frozen Crash Site. A KI2 stage without a
-track for a slot plays the KI2 music. `music.humiliation` replaces the music
-that plays while a defeated fighter dances after a humiliation.
+Stage cue names come from `content/music-cues.json` (`stage_quartets`, `ki2_stages` e.g. `music.stage.ki2-3.slot0`, and `music.humiliation`).
 
 ## The files
 
-**From** names the product: KI (2013) Classic or New announcer voice files, or
-the album. For music, **Track** is the album track the recording was cut from.
-A file marked *any rip* is the whole album track, recognized by sound: setup
-cuts the parts it needs at the positions in `sources.json`.
+Add a fingerprint for another album track with:
 
-A file marked *any rip of the cut, or the album track holding it* is a cut made
-for this port. Setup recognizes a copy of the cut, or finds the cut inside the
-longer album track. **Makes** names the files the pack plays.
+```sh
+build/asset-python/bin/python3 tools/assets/audio_match.py fingerprint TRACK [--within]
+```
 
-To let a pack recognize another album track by sound, run
-`build/asset-python/bin/python3 tools/assets/audio_match.py fingerprint TRACK`
-and add what it prints to the pack's `fingerprints.json`, under the track's
-SHA-256. For a cut from a longer track, add `--within`.
+Add the output to the pack's `fingerprints.json` under the track's SHA-256 (`--within` for a cut from a longer track).
 
 ### `voices/ki-enhanced`
 
@@ -249,29 +168,14 @@ SHA-256. For a cut from a longer track, add `--within`.
 
 ### `stages/ki2`
 
-Made from your own Killer Instinct 2 v1.4 files, as MAME's `kinst2` set: the
-boot ROM `ki2-l14.u98`, the sound ROMs `ki2_l1.u10` to `ki2_l1.u36`, and the hard
-disk as `kinst2.chd` or an extracted `kinst2.raw`. Files are recognized by their
-contents. Give the folder to the setup command:
+Requires your Killer Instinct 2 v1.4 MAME `kinst2` set (`ki2-l14.u98`, sound ROMs `ki2_l1.u10`–`ki2_l1.u36`, `kinst2.chd` or `kinst2.raw`; matched by content):
 
 ```sh
 python3 tools/assets/setup.py --rom-dir /path/to/kinst --ki2-rom-dir /path/to/kinst2
 ```
 
-[build_ki2_stage_pack.py](../tools/assets/build_ki2_stage_pack.py) rebuilds the
-game's RAM after start-up from the boot ROM and disk, extracts the 13 stages and
-their scenery, sound and palette data, and checks each of the 20 files against
-the SHA-256 in [pack.json](../content/packs/stages/ki2/pack.json).
+[build_ki2_stage_pack.py](../tools/assets/build_ki2_stage_pack.py) extracts 13 stages (20 files) and checks SHA-256 against [pack.json](../content/packs/stages/ki2/pack.json).
 
-The **Stages** presentation setting, or `--stages`, chooses where arcade bouts
-are fought. **KI1**, the Original default, uses the arcade game's stage for
-each opponent. **KI2** picks one of the opponent's KI2 stages, and **Random**,
-the Remastered default, picks any of the opponent's stages, KI1 or KI2. Each
-opponent's stages are listed in
-[enhanced-stage-assignments.json](../content/enhanced-stage-assignments.json).
-
-Every presentation row can be set on its own. The **Preset** row is a shortcut
-that sets all of them at once, and shows Custom when they match neither preset.
-The **Gameplay** row, or `--gameplay`, chooses Original or Enhanced gameplay.
-Enhanced, the Remastered default, adds Endurance between bouts and the enhanced
-attract music.
+- **Stages** (`--stages`): `KI1` (Original default), `KI2`, or `Random` (Remastered default; see [enhanced-stage-assignments.json](../content/enhanced-stage-assignments.json)).
+- **Gameplay** (`--gameplay`): `Original` or `Enhanced` (Remastered default; adds Endurance between bouts and enhanced attract music).
+- **Preset** sets all presentation rows at once (shows `Custom` if mixed).

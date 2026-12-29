@@ -1,33 +1,19 @@
 # Glossary
 
-This page explains the words, tick order, number formats and actor fields
-used in [`core/`](../core). Each entry names the code that shows it.
+Terms, tick order, fixed-point formats, and arcade offsets used in [`core/`](../core).
 
 ## Arcade addresses
 
-The code keeps the arcade game's memory layout where it matters. Comments
-use the following forms.
-
-| Form | Meaning | Example |
+| Comment | Meaning | Example |
 | --- | --- | --- |
-| `/* a814–a83c */` | The low digits of addresses in the KI arcade v1.5d MIPS disassembly. | `0x8800A814–0x8800A83C` in [the projectile clash check](../core/game/game.c) |
-| `/* arcade +0xNN */` | Byte offset in an arcade actor record. Fighter records start at `0x8808BC00 + slot * 0x100`. | `queued_action /* arcade +0xBF */` in `core/combat/combat.h` |
-| `/* arcade 0xNNNN */` | Low 16 bits of a shared RAM address. Most are `0x8808NNNN`; check the full address in the code that reads it. | `stage_word /* arcade 0x6238 */` is read at `0x88086238` |
-| `/* meaning unknown */` | A field still named by its offset because its meaning is not known. | `group_34` in `core/ai/cpu_ai_interrupt.h` |
+| `/* a814–a83c */` | Low hex digits of KI v1.5d MIPS disassembly addresses | `0x8800A814–0x8800A83C` in [game.c](../core/game/game.c) |
+| `/* arcade +0xNN */` | Byte offset in fighter record (`0x8808BC00 + slot * 0x100`) | `queued_action /* arcade +0xBF */` (`combat.h`) |
+| `/* arcade 0xNNNN */` | Low 16 bits of shared RAM (usually `0x8808NNNN`; exception: `0x4F3A` = `0x88034F3A`) | `stage_word /* arcade 0x6238 */` |
+| `/* meaning unknown */` | Offset-named field with unknown purpose | `group_34` (`cpu_ai_interrupt.h`) |
 
-`0x4F3A` is an exception to the `0x8808` rule. `palette_commands.c` writes it
-at `0x88034F3A`. `vm_finisher_target` in `core/combat/script_vm.inc` builds
-the fighter record address.
+When adding references, describe behavior first, use the full address, and label it **arcade MIPS**, **arcade script**, or **arcade data** ([Arcade program and RAM](../BUILD.md#arcade-program-and-ram)).
 
-When adding or editing a reference, describe the behavior first. Use the
-full address and label it as **arcade MIPS**, **arcade script**, or **arcade
-data** as appropriate. For example, the bat's return cursor `0x8806D53C`
-points to the arcade orbit script. Check ambiguous shorthand against the
-disassembly or extraction code before expanding it. [Arcade program and RAM](../BUILD.md#arcade-program-and-ram)
-
-Slot 0 is player 1 and slot 1 is player 2. Arcade character IDs differ from
-the native `KI_CHARACTER_*` values; `ki_character_original` and
-`ki_character_native` convert them.
+Slot 0 = P1, slot 1 = P2. Convert arcade vs. native `KI_CHARACTER_*` IDs with `ki_character_original` / `ki_character_native`.
 
 ## Terms
 
