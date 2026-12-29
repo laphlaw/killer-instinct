@@ -11,7 +11,7 @@ To build a playable game, you need your own Killer Instinct v1.5d arcade files (
 
 ## Guides
 
-### Building and playing
+### Building
 
 | Guide | Covers |
 | --- | --- |
