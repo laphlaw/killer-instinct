@@ -94,6 +94,30 @@ class AssetFolderTest(unittest.TestCase):
         self.addCleanup(selection.close)
         self.assertEqual(selection.voices, {})
 
+    def test_damaged_zip_and_bad_member_do_not_hide_other_inputs(self):
+        broken = self.folder / "broken.zip"
+        with zipfile.ZipFile(broken, "w") as archive:
+            archive.writestr("notes", b"omit")
+            archive.writestr("other", b"more")
+        # Retain the first signature so is_zipfile still recognizes the ZIP.
+        data = bytearray(broken.read_bytes())
+        data[data.rindex(b"PK\x01\x02")] = 0
+        broken.write_bytes(data)
+        bundle = self.disk.with_name("bundle.zip")
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("bad-crc", b"junk")
+            archive.writestr("sound", b"chip")
+            archive.writestr("voice", b"ultra-combo")
+        bundle.write_bytes(bundle.read_bytes().replace(b"junk", b"oops"))
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as warnings:
+            selection = asset_folder.Selection(self.folder)
+        self.addCleanup(selection.close)
+        self.assertIn("broken.zip", warnings.getvalue())
+        self.assertIn("bad-crc", warnings.getvalue())
+        self.assertIn("ultra-combo", selection.voices)
+        with zipfile.ZipFile(selection.arcade[0]) as archive:
+            self.assertEqual(archive.read("sound"), b"chip")
+
     def test_missing_disk_stops_selection(self):
         self.disk.unlink()
         with self.assertRaisesRegex(ValueError, "hard disk"):

@@ -214,6 +214,20 @@ class IdentifyTest(unittest.TestCase):
         _, disk = setup.identify(self.dir)
         self.assertEqual(disk, ("chd", self.dir / "kinst.chd"))
 
+    def test_unreadable_required_member_is_still_reported_missing(self):
+        path = self.dir / "kinst.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("u10-l1", SOUND)
+            archive.writestr(setup.BOOT_ROM, BOOT)
+        path.write_bytes(path.read_bytes().replace(SOUND, b"x" * len(SOUND)))
+        self.write("disk.img", DISK)
+        with (
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as warnings,
+            self.assertRaisesRegex(setup.SetupError, "Missing u10-l1"),
+        ):
+            setup.identify(self.dir)
+        self.assertIn("kinst.zip:u10-l1", warnings.getvalue())
+
     def test_problems_name_the_file_and_the_version(self):
         self.write("ki-l14.u98", OLDER)
         self.write("u10-l1", b"damaged")

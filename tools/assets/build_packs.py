@@ -143,8 +143,20 @@ class JoinedSource:
         self.label = " + ".join(part.label for part in parts)
 
 
+def zip_members(path):
+    """Skip damaged ZIP directories during discovery, keeping other folders usable."""
+    try:
+        archive = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, UnicodeDecodeError, NotImplementedError) as exc:
+        print(f"Skipping {path}: {exc}", file=sys.stderr)
+        return
+    with archive:
+        for info in archive.infolist():
+            yield archive, info
+
+
 def read_candidate(archive, member):
-    """One damaged, encrypted or unsupported member need not hide other recordings."""
+    """One damaged, encrypted or unsupported member need not hide other assets."""
     try:
         return archive.read(member)
     except (zipfile.BadZipFile, EOFError, RuntimeError, OSError, zlib.error, lzma.LZMAError) as exc:
@@ -178,15 +190,14 @@ def scan(folders, wanted, candidates):
         for path in sorted(p for p in folder.rglob("*") if p.is_file()):
             label = str(path.relative_to(folder))
             if zipfile.is_zipfile(path):
-                with zipfile.ZipFile(path) as archive:
-                    for info in archive.infolist():
-                        if info.is_dir() or info.file_size > LARGEST_SOURCE:
-                            continue
-                        consider(
-                            info.file_size,
-                            lambda: read_candidate(archive, info),
-                            Source(f"{label}:{info.filename}", path, info.filename),
-                        )
+                for archive, info in zip_members(path):
+                    if info.is_dir() or info.file_size > LARGEST_SOURCE:
+                        continue
+                    consider(
+                        info.file_size,
+                        lambda: read_candidate(archive, info),
+                        Source(f"{label}:{info.filename}", path, info.filename),
+                    )
                 continue
             consider(path.stat().st_size, path.read_bytes, Source(label, path))
     return found
@@ -261,19 +272,18 @@ def audio_files(folders, extract_to):
     for folder in folders:
         for path in sorted(p for p in folder.rglob("*") if p.is_file()):
             if zipfile.is_zipfile(path):
-                with zipfile.ZipFile(path) as archive:
-                    for number, info in enumerate(archive.infolist()):
-                        suffix = Path(info.filename).suffix.lower()
-                        if info.is_dir() or suffix not in AUDIO_SUFFIXES:
-                            continue
-                        if info.file_size > LARGEST_SOURCE:
-                            continue
-                        data = read_candidate(archive, info)
-                        if data is None:
-                            continue
-                        target = extract_to / f"{len(files)}-{number}{suffix}"
-                        target.write_bytes(data)
-                        files.append((f"{path.name}:{info.filename}", target))
+                for number, (archive, info) in enumerate(zip_members(path)):
+                    suffix = Path(info.filename).suffix.lower()
+                    if info.is_dir() or suffix not in AUDIO_SUFFIXES:
+                        continue
+                    if info.file_size > LARGEST_SOURCE:
+                        continue
+                    data = read_candidate(archive, info)
+                    if data is None:
+                        continue
+                    target = extract_to / f"{len(files)}-{number}{suffix}"
+                    target.write_bytes(data)
+                    files.append((f"{path.name}:{info.filename}", target))
             elif path.suffix.lower() in AUDIO_SUFFIXES:
                 files.append((str(path.relative_to(folder)), path))
     return files

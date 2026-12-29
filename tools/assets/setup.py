@@ -211,16 +211,17 @@ def scan(rom_dir, *, sizes=None):
             chds.append((path, *hashes))
             continue
         if zipfile.is_zipfile(path):
-            with zipfile.ZipFile(path) as archive:
-                for info in archive.infolist():
-                    if info.is_dir() or info.file_size > 1 << 26:
-                        continue
-                    if sizes is not None and info.file_size not in sizes:
-                        continue
-                    data = archive.read(info)
-                    name = Path(info.filename).name
-                    source = Source(f"{label}:{info.filename}", path, info.filename)
-                    add(source, name, hashlib.sha1(data).hexdigest())
+            for archive, info in build_packs.zip_members(path):
+                if info.is_dir() or info.file_size > 1 << 26:
+                    continue
+                if sizes is not None and info.file_size not in sizes:
+                    continue
+                data = build_packs.read_candidate(archive, info)
+                if data is None:
+                    continue
+                name = Path(info.filename).name
+                source = Source(f"{label}:{info.filename}", path, info.filename)
+                add(source, name, hashlib.sha1(data).hexdigest())
             continue
         size = path.stat().st_size
         if sizes is not None and size not in sizes:
