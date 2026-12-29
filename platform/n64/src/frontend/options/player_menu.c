@@ -43,6 +43,7 @@ enum {
     OPTIONS_TV_OVERSCAN,
     OPTIONS_CRT_HUD_OFFSET,
     OPTIONS_BUG_FIXES,
+    OPTIONS_AUDIO,
     OPTIONS_ANNOUNCER,
     OPTIONS_BLOOD_LEVEL,
     OPTIONS_ROWS
@@ -572,10 +573,9 @@ static unsigned option_rows(const KiN64PlayerMenu *m, unsigned rows[OPTIONS_ROWS
         if (m->home) {
             rows[count++] = OPTIONS_BUG_FIXES;
         }
-        if (announcer_available) {
-            rows[count++] = OPTIONS_ANNOUNCER;
-        }
         rows[count++] = OPTIONS_BLOOD_LEVEL;
+    } else if (m->page == KI_PLAYER_AUDIO) {
+        rows[count++] = OPTIONS_ANNOUNCER;
     } else {
         rows[count++] = OPTIONS_CONTROLS;
         if (m->home) {
@@ -586,6 +586,9 @@ static unsigned option_rows(const KiN64PlayerMenu *m, unsigned rows[OPTIONS_ROWS
             rows[count++] = OPTIONS_TV_OVERSCAN;
         }
         rows[count++] = OPTIONS_CRT_HUD_OFFSET;
+        if (announcer_available) {
+            rows[count++] = OPTIONS_AUDIO;
+        }
     }
     return count;
 }
@@ -624,6 +627,9 @@ static void back_from_page(KiN64PlayerMenu *m) {
     case KI_PLAYER_CONTROLS:
     case KI_PLAYER_RESET_SCORES:
         show_page(m, KI_PLAYER_OPTIONS);
+        break;
+    case KI_PLAYER_AUDIO:
+        return_to_option(m, KI_PLAYER_OPTIONS, OPTIONS_AUDIO);
         break;
     case KI_PLAYER_GAMEPLAY:
         return_to_option(m, KI_PLAYER_OPTIONS, OPTIONS_GAMEPLAY);
@@ -793,6 +799,8 @@ static void update_options(KiN64PlayerMenu *m, joypad_buttons_t pad, int horizon
         show_page(m, KI_PLAYER_RESET_SCORES);
     } else if (open && option == OPTIONS_GAMEPLAY) {
         show_page(m, KI_PLAYER_GAMEPLAY);
+    } else if (open && option == OPTIONS_AUDIO) {
+        show_page(m, KI_PLAYER_AUDIO);
     } else if (open && option == OPTIONS_BUG_FIXES) {
         show_page(m, KI_PLAYER_BUG_FIXES);
     }
@@ -932,6 +940,7 @@ KiN64PlayerIntent ki_n64_player_menu_update(KiN64PlayerMenu *m, joypad_buttons_t
         update_shortcuts(m, pad, horizontal, vertical);
         break;
     case KI_PLAYER_OPTIONS:
+    case KI_PLAYER_AUDIO:
     case KI_PLAYER_GAMEPLAY:
         update_options(m, pad, horizontal, vertical);
         break;
@@ -1134,6 +1143,7 @@ static const char *const option_labels[] = {
     [OPTIONS_TV_OVERSCAN] = "TV overscan",
     [OPTIONS_CRT_HUD_OFFSET] = "HUD offset",
     [OPTIONS_BUG_FIXES] = "Arcade Bug Fixes",
+    [OPTIONS_AUDIO] = "Audio",
     [OPTIONS_ANNOUNCER] = "Announcer",
     [OPTIONS_BLOOD_LEVEL] = "Blood level",
 };
@@ -1145,7 +1155,7 @@ static const char submenu_mark[] = ">";
 
 static bool option_opens_submenu(unsigned option) {
     return option == OPTIONS_CONTROLS || option == OPTIONS_RESET_SCORES ||
-           option == OPTIONS_GAMEPLAY || option == OPTIONS_BUG_FIXES;
+           option == OPTIONS_GAMEPLAY || option == OPTIONS_AUDIO || option == OPTIONS_BUG_FIXES;
 }
 
 static const char *option_value(unsigned row) {
@@ -1220,15 +1230,17 @@ static void draw_bug_fix_details(KiSelection *selection, uint16_t *pixels, unsig
     ki_n64_arcade_menu_text(selection, pixels, "Close", 143, 175, 2, false, rgba);
 }
 
+static const char *const option_titles[] = {
+    [KI_PLAYER_OPTIONS] = "Options",
+    [KI_PLAYER_GAMEPLAY] = "Gameplay",
+    [KI_PLAYER_AUDIO] = "Audio",
+    [KI_PLAYER_CONTROLS] = "Configure controller",
+    [KI_PLAYER_RESET_SCORES] = "Reset high scores",
+    [KI_PLAYER_BUG_FIXES] = "Arcade Bug Fixes",
+};
+
 void ki_n64_player_menu_draw_home(const KiN64PlayerMenu *m, KiSelection *selection,
                                   uint16_t *pixels, bool rgba) {
-    static const char *const titles[] = {
-        [KI_PLAYER_OPTIONS] = "Options",
-        [KI_PLAYER_GAMEPLAY] = "Gameplay",
-        [KI_PLAYER_CONTROLS] = "Configure controller",
-        [KI_PLAYER_RESET_SCORES] = "Reset high scores",
-        [KI_PLAYER_BUG_FIXES] = "Arcade Bug Fixes",
-    };
     const bool controls = m->page == KI_PLAYER_CONTROLS;
     const bool reset = m->page == KI_PLAYER_RESET_SCORES;
     const bool details = m->page == KI_PLAYER_BUG_FIX_DETAILS;
@@ -1243,8 +1255,8 @@ void ki_n64_player_menu_draw_home(const KiN64PlayerMenu *m, KiSelection *selecti
         ki_selection_art_background(&selection->art, pixels);
     }
     surface_t fb = ki_n64_menu_pixels(pixels);
-    ki_n64_arcade_menu_text(selection, pixels, titles[fixes ? KI_PLAYER_BUG_FIXES : m->page], 160,
-                            32, 1, true, rgba);
+    ki_n64_arcade_menu_text(selection, pixels, option_titles[fixes ? KI_PLAYER_BUG_FIXES : m->page],
+                            160, 32, 1, true, rgba);
     for (unsigned i = 0; i < count; ++i) {
         const bool details_row = fixes && i % 2;
         const unsigned y = controls ? 55 + i * 17
@@ -1387,6 +1399,7 @@ void ki_n64_player_menu_draw(const KiN64PlayerMenu *m, surface_t *fb) {
         break;
     }
     case KI_PLAYER_OPTIONS:
+    case KI_PLAYER_AUDIO:
     case KI_PLAYER_GAMEPLAY: {
         unsigned rows[OPTIONS_ROWS];
         const unsigned count = option_rows(m, rows);
@@ -1394,8 +1407,8 @@ void ki_n64_player_menu_draw(const KiN64PlayerMenu *m, surface_t *fb) {
                              : ki_n64_settings_notice() ? "Settings save failed"
                                                         : NULL;
         const int height = 39 + 17 * count + (notice ? 17 : 0);
-        const char *title = m->page == KI_PLAYER_GAMEPLAY ? "Gameplay" : "Options";
-        const MenuPanel p = panel(fb, 264, height, title, true, MENU_HINTS_SELECT_BACK);
+        const MenuPanel p =
+            panel(fb, 264, height, option_titles[m->page], true, MENU_HINTS_SELECT_BACK);
         for (unsigned i = 0; i < count; ++i) {
             const unsigned option = rows[i];
             row(fb, p, 32 + 17 * i, m->row == i, option_labels[option],
