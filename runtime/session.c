@@ -1362,7 +1362,8 @@ static bool session_step(KiSession *session, const KiGame *game, const unsigned 
         step_credits(session, pressed[0] || pressed[1] || confirm || back || starts);
         return false;
     }
-    if (start_attract_if_idle(session, input_activity)) {
+    if (start_attract_if_idle(session,
+                              input_activity || (session->phase == KI_SESSION_SELECT && starts))) {
         return false;
     }
 
