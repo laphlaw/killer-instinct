@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder"))
 import announcer  # noqa: E402
+import asset_folder  # noqa: E402
 import builder  # noqa: E402
 import builder_source  # noqa: E402
 import check_release_rom as release_check  # noqa: E402
@@ -26,6 +27,119 @@ import verify_release as gate  # noqa: E402
 
 import docker_session  # noqa: E402
 import docker_setup  # noqa: E402
+
+
+class AssetFolderTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.folder = self.root / "KI Assets"
+        nested = self.folder / "roms" / "arcade"
+        nested.mkdir(parents=True)
+        self.disk = nested / "disk.bin"
+        self.disk.write_bytes(b"raw-disk")
+        (nested / "boot").write_bytes(b"boot")
+        with zipfile.ZipFile(nested / "bundle.zip", "w") as archive:
+            archive.writestr("loose/other", b"chip")
+            archive.writestr("unrelated", b"omit")
+        setup = asset_folder.setup
+        for patch in (
+            mock.patch.object(setup.build_program_image, "ROM_SIZE", 4),
+            mock.patch.object(setup, "DISK_BYTES", 8),
+            mock.patch.object(setup, "DISK_SHA1", hashlib.sha1(b"raw-disk").hexdigest()),
+            mock.patch.object(
+                setup,
+                "ROMS",
+                {
+                    "boot": hashlib.sha1(b"boot").hexdigest(),
+                    "sound": hashlib.sha1(b"chip").hexdigest(),
+                },
+            ),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        for slot in announcer.SLOTS:
+            data = slot.encode()
+            patch = mock.patch.dict(
+                announcer.REFERENCES[slot]["source"],
+                sha256=hashlib.sha256(data).hexdigest(),
+                bytes=len(data),
+            )
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_nested_mixed_folder_stages_only_matched_inputs(self):
+        (self.folder / "renamed").write_bytes(b"ultra-combo")
+        with zipfile.ZipFile(self.folder / "voices.zip", "w") as archive:
+            archive.writestr("clips/renamed", b"combo-breaker")
+        selection = asset_folder.Selection(self.folder)
+        self.addCleanup(selection.close)
+        self.assertEqual(selection.arcade[1], self.disk)
+        with zipfile.ZipFile(selection.arcade[0]) as archive:
+            self.assertCountEqual(archive.namelist(), ["boot", "sound"])
+            self.assertEqual(archive.read("sound"), b"chip")
+        staged = self.root / "inputs"
+        builder.prepare(staged, selection.arcade)
+        announcer.stage(staged / "sources/selected-voices", selection.voices)
+        for slot in announcer.SLOTS:
+            self.assertEqual(
+                (staged / "sources/selected-voices" / slot).read_bytes(), slot.encode()
+            )
+        self.assertEqual(len([p for p in staged.rglob("*") if p.is_file()]), 4)
+
+    def test_unknown_clips_are_never_auto_approved(self):
+        (self.folder / "ANN_ComboBreaker.wav").write_bytes(b"other-breaker")
+        selection = asset_folder.Selection(self.folder)
+        self.addCleanup(selection.close)
+        self.assertEqual(selection.voices, {})
+
+    def test_release_requires_both_recognized_calls(self):
+        for slot in announcer.SLOTS:
+            self.disk.with_name(slot).write_bytes(slot.encode())
+        for slot, reference in announcer.REFERENCES.items():
+            with self.subTest(slot=slot):
+                valid = self.disk.with_name(slot)
+                valid.unlink()
+                path = self.folder / reference["source"]["name"]
+                path.write_bytes(b"x" * len(slot))
+                with self.assertRaisesRegex(ValueError, path.name):
+                    with release_check.release_inputs(self.folder):
+                        self.fail("Release accepted an unrecognized recording")
+                valid.write_bytes(slot.encode())
+        with release_check.release_inputs(self.folder) as selection:
+            self.assertCountEqual(selection.voices, announcer.SLOTS)
+            self.assertTrue(selection.arcade[0].is_file())
+        self.assertFalse(selection.arcade[0].exists())
+
+    def test_damaged_zip_and_bad_member_do_not_hide_other_inputs(self):
+        broken = self.folder / "broken.zip"
+        with zipfile.ZipFile(broken, "w") as archive:
+            archive.writestr("notes", b"omit")
+            archive.writestr("other", b"more")
+        # Retain the first signature so is_zipfile still recognizes the ZIP.
+        data = bytearray(broken.read_bytes())
+        data[data.rindex(b"PK\x01\x02")] = 0
+        broken.write_bytes(data)
+        bundle = self.disk.with_name("bundle.zip")
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("bad-crc", b"junk")
+            archive.writestr("sound", b"chip")
+            archive.writestr("voice", b"ultra-combo")
+        bundle.write_bytes(bundle.read_bytes().replace(b"junk", b"oops"))
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as warnings:
+            selection = asset_folder.Selection(self.folder)
+        self.addCleanup(selection.close)
+        self.assertIn("broken.zip", warnings.getvalue())
+        self.assertIn("bad-crc", warnings.getvalue())
+        self.assertIn("ultra-combo", selection.voices)
+        with zipfile.ZipFile(selection.arcade[0]) as archive:
+            self.assertEqual(archive.read("sound"), b"chip")
+
+    def test_missing_disk_stops_selection(self):
+        self.disk.unlink()
+        with self.assertRaisesRegex(ValueError, "hard disk"):
+            asset_folder.Selection(self.folder)
 
 
 class ReleaseGateTest(unittest.TestCase):
@@ -180,8 +294,25 @@ class ProgressTest(unittest.TestCase):
         progress.observe("#5 [1/2] FROM ghcr.io/laphlaw/ki-builder-tools@sha256:abcd")
         progress.observe("Checking /roms")
         self.assertEqual(
-            events, [(5, "Loading prebuilt N64 tools…"), (6, "Checking the arcade files…")]
+            events,
+            [(5, "Checking the Docker image for N64 tools…"), (6, "Checking the arcade files…")],
         )
+
+    def test_image_download_reports_layer_sizes_only_for_the_tools_image(self):
+        send = mock.Mock()
+        progress = builder.BuildProgress(send)
+        progress.observe("#5 [1/2] FROM ghcr.io/laphlaw/ki-builder-tools@sha256:abcd")
+        progress.observe("#4 sha256:abcd 9MB / 20MB")
+        progress.observe("#5 sha256:abcd 59.77MB / 335.53MB 39.2s")
+        self.assertEqual(send.call_count, 2)
+        send.assert_called_with(
+            "status", "Downloading Docker image… Current layer 59.77MB of 335.53MB"
+        )
+        progress.observe("#5 extracting sha256:abcd")
+        send.assert_called_with("status", "Unpacking the Docker image…")
+        progress.observe("#5 DONE 42.0s")
+        progress.observe("Checking /roms")
+        send.assert_called_with("progress", (6, "Checking the arcade files…"))
 
     def test_program_image_step(self):
         events = []
@@ -275,6 +406,12 @@ class SetupTest(unittest.TestCase):
                 self.assertFalse(Path(mount).exists())
                 self.assertFalse(image.exists())
                 self.assertEqual(any(c[0] == "osascript" for c in calls), failure != "codesign")
+                if failure != "codesign":
+                    script = next(c for c in calls if c[0] == "osascript")
+                    self.assertIn(
+                        'with prompt "KI Builder wants to install Docker Desktop." with administrator privileges',
+                        script[4],
+                    )
                 self.assertNotIn("--accept-license", str(calls))
 
     def test_verified_installer_only(self):
@@ -283,19 +420,33 @@ class SetupTest(unittest.TestCase):
         def fetch(url, **kwargs):
             if url.endswith("checksums.txt"):
                 return io.BytesIO(f"{digest} *Docker.dmg\n".encode())
-            return io.BytesIO(data)
+            response = io.BytesIO(data)
+            response.headers = headers
+            return response
 
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(docker_setup, "urlopen", fetch),
         ):
             args = (("mac/main/arm64", "Docker.dmg"), Path(tmp), Event(), mock.Mock())
+            headers = {}
             data = b"corrupt"
             with self.assertRaisesRegex(RuntimeError, "verification failed"):
                 docker_setup.download(*args)
             self.assertFalse(list(Path(tmp).iterdir()))
             data = b"installer"
-            self.assertEqual(docker_setup.download(*args).read_bytes(), data)
+            for headers, total in [
+                ({}, None),
+                ({"Content-Length": "bad"}, None),
+                ({"Content-Length": "9"}, 9),
+            ]:
+                with self.subTest(headers=headers):
+                    args[-1].reset_mock()
+                    self.assertEqual(docker_setup.download(*args).read_bytes(), data)
+                    self.assertEqual(
+                        args[-1].call_args_list,
+                        [mock.call((0, total)), mock.call((len(data), total))],
+                    )
 
 
 class SessionTest(unittest.TestCase):
@@ -321,6 +472,8 @@ class SessionTest(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def command(self, *args, **kwargs):
+        if args[0] == "/usr/bin/osascript":
+            return "com.apple.finder"
         if args[0] == "open":
             self.running = True
             return ""
@@ -372,6 +525,30 @@ class SessionTest(unittest.TestCase):
             self.session.command.assert_any_call(
                 str(plugin), "desktop", "stop", "--timeout", "25", timeout=30
             )
+
+    def test_mac_returns_focus_only_after_launch_when_docker_is_frontmost(self):
+        for bundle in ("com.docker.docker", "com.electron.dockerdesktop", "com.apple.finder", None):
+            with (
+                self.subTest(bundle=bundle),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(docker_session, "MAC_APP"),
+            ):
+                self.running = False
+                self.session.send.reset_mock()
+
+                def command(*args, **kwargs):
+                    if args[0] == "/usr/bin/osascript":
+                        return bundle
+                    return self.command(*args, **kwargs)
+
+                self.session.command.side_effect = command
+                self.session.start()
+                self.session.start()
+                expected = int(bundle in ("com.docker.docker", "com.electron.dockerdesktop"))
+                self.assertEqual(
+                    self.session.send.call_args_list.count(mock.call("docker-focus", None)),
+                    expected,
+                )
 
     def test_mac_waits_for_engine_without_desktop_status(self):
         for starting in (False, True):
@@ -768,7 +945,18 @@ class BuilderTest(unittest.TestCase):
         stock.write_bytes(b"original")
         menu = b"\x80\x37\x12\x40patched-assets"
 
-        def build(command, work, env, observe):
+        def build(command, work, env, observe, *, container=None):
+            if command[1] == "compose":
+                self.assertEqual(container, job.name)
+                self.assertEqual(job.menu_output.read_bytes(), b"previous")
+                staged = work / env["KI_BUILDER_OUTPUT"] / job.output.name
+                self.assertNotEqual(staged, job.output)
+                if frozen:
+                    self.assertEqual(staged.parent, work / "output")
+                staged.write_bytes(b"rom")
+                self.assertEqual(job.output.read_bytes(), b"previous rom")
+                observe(f"Ready: output/{job.output.name}\n")
+                return 1 if fail else 0
             self.assertEqual(command[1], "build")
             context = work / command[-1]
             self.assertEqual([p.name for p in context.iterdir()], ["N64FlashcartMenu.dfs"])
@@ -777,15 +965,11 @@ class BuilderTest(unittest.TestCase):
             (work / "patched" / builder.MENU_NAME).write_bytes(menu)
             return 0
 
-        def compose(source, folder):
-            self.assertEqual(job.menu_output.read_bytes(), b"previous")
-            (source / "output").mkdir(exist_ok=True)
-            (source / "output" / job.output.name).write_bytes(b"rom")
-
         for frozen, fail in product((False, True), repeat=2):
             with self.subTest(frozen=frozen, fail=fail):
                 job = self.job(summer, include_menu=True)
                 job.output.parent.mkdir(exist_ok=True)
+                job.output.write_bytes(b"previous rom")
                 job.menu_output.write_bytes(b"previous")
                 with (
                     mock.patch.object(job, "check"),
@@ -796,16 +980,68 @@ class BuilderTest(unittest.TestCase):
                     ),
                     mock.patch.object(builder_source, "menu_filesystem", return_value=b"assets"),
                     mock.patch.object(job, "run_docker", side_effect=build),
-                    mock.patch.object(
-                        job, "compose", side_effect=RuntimeError("failed") if fail else compose
-                    ),
                 ):
                     job.run()
                 self.assertEqual(self.events[-1][0], "error" if fail else "ready")
                 self.assertEqual(job.menu_output.read_bytes(), b"previous" if fail else menu)
                 self.assertEqual(stock.read_bytes(), b"original")
-                if not fail:
-                    self.assertEqual(job.output.read_bytes(), b"rom")
+                self.assertEqual(job.output.read_bytes(), b"previous rom" if fail else b"rom")
+
+    def test_publish_failure_restores_the_pair_and_late_cancel_finishes_it(self):
+        replace = Path.replace
+
+        def move(path, target):
+            if path.parent.name == "patched":
+                if action == "menu locked":
+                    raise PermissionError("menu locked")
+                if action == "late cancel":
+                    job.cancel.set()
+            if target == job.output and action == "rom locked":
+                raise PermissionError("rom locked")
+            return replace(path, target)
+
+        def menu(source, work):
+            (work / "patched").mkdir()
+            (work / "patched" / builder.MENU_NAME).write_bytes(b"new menu")
+
+        def compose(source, folder):
+            rom = folder / job.output.name
+            rom.write_bytes(b"new rom")
+            if action == "cancel":
+                job.cancel.set()
+            return rom
+
+        outcomes = {
+            "menu locked": "error",
+            "rom locked": "error",
+            "cancel": "cancelled",
+            "late cancel": "ready",
+        }
+        for action, existing in product(outcomes, (False, True)):
+            with self.subTest(action=action, existing=existing):
+                job = self.job(next(iter(builder.TARGETS)), include_menu=True)
+                job.output.parent.mkdir(exist_ok=True)
+                job.output.write_bytes(b"old rom")
+                job.menu_output.unlink(missing_ok=True)
+                if existing:
+                    job.menu_output.write_bytes(b"old menu")
+                with (
+                    mock.patch.object(job, "check"),
+                    mock.patch.object(job, "build_menu", side_effect=menu),
+                    mock.patch.object(job, "compose", side_effect=compose),
+                    mock.patch.object(Path, "replace", move),
+                ):
+                    job.run()
+                self.assertEqual(self.events[-1][0], outcomes[action])
+                ready = outcomes[action] == "ready"
+                self.assertEqual(job.output.read_bytes(), b"new rom" if ready else b"old rom")
+                if ready or existing:
+                    self.assertEqual(
+                        job.menu_output.read_bytes(), b"new menu" if ready else b"old menu"
+                    )
+                else:
+                    self.assertFalse(job.menu_output.exists())
+                self.assertFalse(list(job.output.parent.glob("*.bak")))
 
     def test_both_targets_and_audio(self):
         clips = {}
@@ -852,8 +1088,9 @@ class BuilderTest(unittest.TestCase):
                         },
                         {f"selected-voices/{slot}": slot for slot in enabled},
                     )
-                    job.output.parent.mkdir(exist_ok=True)
-                    job.output.write_bytes(b"fixture")
+                    staged = cwd / env["KI_BUILDER_OUTPUT"] / job.output.name
+                    self.assertNotEqual(staged, job.output)
+                    staged.write_bytes(b"fixture")
                     proc = mock.MagicMock()
                     proc.__enter__.return_value = proc
                     proc.poll.return_value = proc.returncode = 0
@@ -868,6 +1105,7 @@ class BuilderTest(unittest.TestCase):
                 ):
                     job.run()
                 self.assertEqual(self.events[-1], ("ready", str(job.output)))
+                self.assertEqual(job.output.read_bytes(), b"fixture")
                 self.assertIn(("log", "  N64 KI (2013) Ultra: found\n"), self.events)
                 self.assertFalse(any(kind == "audio" for kind, _ in self.events))
                 self.assertIn(("progress", (99, "Finishing the build…")), self.events)

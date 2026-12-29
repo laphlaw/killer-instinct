@@ -73,20 +73,22 @@ python3 tools/ki-builder/main.py
 The source version builds the local checkout and saves ROMs in its `output/` folder.
 
 1. Choose **SummerCart64** or **EverDrive 64 v2.5** under **Build for**.
-2. Choose `kinst.zip` and either `kinst.chd` or `kinst.raw` from your computer.
-3. Expand **Optional Features** to [build the patched SummerCart64 menu](#tested-summercart64-compatibility) or customize the audio. For the optional
-   [KI (2013) announcer](#optional-audio), check **Include Alt. Ultra Combo Announcer**
-   or **Include Alt. Combo Breaker Announcer** to choose a clip. Uncheck it
-   to skip the clip without clearing the selection.
-   You can use either clip, both, or neither. KI Builder checks the SHA-256
-   for each slot. Choose **Use anyway** to try a custom WAV, FLAC, AIFF, MP3
-   or Ogg recording. Timing and volume may differ. The limits are 123,492
-   samples for Ultra Combo (about 3.95 seconds) and 88,073 for Combo Breaker
-   (about 2.82 seconds) at 31,250 Hz. Each encoded clip must fit in 32 KiB.
+2. Click **Choose folder…** and select your [asset folder](BUILD.md#make-the-assets).
+   Keep arcade files, soundtracks and announcer recordings together. Builder
+   searches subfolders and ZIPs for KI v1.5d ROMs, checks the separate disk
+   (`kinst.chd` or `kinst.raw`) and enables each matching KI 2013 call.
+   KI2 stages and soundtrack files are for desktop builds only.
+3. Expand **Optional Features** to [build the patched SummerCart64 menu](#tested-summercart64-compatibility)
+   or review the [KI 2013 announcer](#optional-audio) options. Uncheck either
+   call to leave it out. A disabled checkbox means Builder hasn't found the
+   matching recording. Add it to your asset folder and click **Choose folder…**
+   again. Builder verifies the recording by its contents.
 4. **Change Ultra 64 Release Year** is checked by default and uses the included 2025
    recording.
    Uncheck the box to keep the original 1995 announcement.
-5. Click **Build**. When the ROM is ready, its folder opens automatically.
+5. Click **Build**. Docker Desktop starts at this point if needed.
+   A successful build replaces files with the same names in the output folder
+   without prompting, then opens the folder.
    Follow the SD card instructions for [SummerCart64](DOCKER.md#summercart64)
    or [EverDrive 64 v2.5](DOCKER.md#everdrive-64-v25).
 

@@ -55,15 +55,15 @@ class AssetDirectoryTest(unittest.TestCase):
                 redirect_stdout(io.StringIO()),
             ):
                 setup.main()
-                arcade.assert_called_once_with(root)
+                arcade.assert_called_once_with(root, inventory=({}, {}, []))
                 packs.assert_called_once_with([root], check=True, n64_only=False)
                 ki2.assert_not_called()
                 (root / "ki2/kinst2.zip").touch()
                 setup.main()
-                ki2.assert_called_once_with(root / "ki2")
+                ki2.assert_called_once_with(root / "ki2", inventory=None)
                 sys.argv.extend(["--target", "n64", "--rom-dir", tmp, "--ki2013-dir", tmp])
                 setup.main()
-                arcade.assert_called_with(Path(tmp).resolve())
+                arcade.assert_called_with(Path(tmp).resolve(), inventory=mock.ANY)
                 packs.assert_called_with([Path(tmp).resolve()], check=True, n64_only=True)
                 self.assertEqual(ki2.call_count, 1)
 
@@ -214,6 +214,20 @@ class IdentifyTest(unittest.TestCase):
         _, disk = setup.identify(self.dir)
         self.assertEqual(disk, ("chd", self.dir / "kinst.chd"))
 
+    def test_unreadable_required_member_is_still_reported_missing(self):
+        path = self.dir / "kinst.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("u10-l1", SOUND)
+            archive.writestr(setup.BOOT_ROM, BOOT)
+        path.write_bytes(path.read_bytes().replace(SOUND, b"x" * len(SOUND)))
+        self.write("disk.img", DISK)
+        with (
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as warnings,
+            self.assertRaisesRegex(setup.SetupError, "Missing u10-l1"),
+        ):
+            setup.identify(self.dir)
+        self.assertIn("kinst.zip:u10-l1", warnings.getvalue())
+
     def test_problems_name_the_file_and_the_version(self):
         self.write("ki-l14.u98", OLDER)
         self.write("u10-l1", b"damaged")
@@ -261,6 +275,26 @@ class IdentifyKi2Test(unittest.TestCase):
 
     def write(self, name, data):
         (self.dir / name).write_bytes(data)
+
+    def test_shared_folder_finds_nested_ki2_set_without_folder_names(self):
+        (self.dir / "other").mkdir()
+        with zipfile.ZipFile(self.dir / "other/set.zip", "w") as archive:
+            archive.writestr("boot", KI2_BOOT)
+            archive.writestr("sound", KI2_SOUND)
+        self.write("disk", chd_header(sha1(KI2_DISK), "44" * 20))
+        with (
+            mock.patch.dict(setup.os.environ, {"ASSET_DIR": str(self.dir)}),
+            mock.patch.object(sys, "argv", ["setup.py", "--check", "--target", "desktop"]),
+            mock.patch.object(setup, "identify", return_value=({}, ("chd", None))),
+            mock.patch.object(setup, "scan", wraps=setup.scan) as scan,
+            mock.patch.object(setup, "check_tools", return_value=[]),
+            mock.patch.object(setup, "gaps", return_value=[]),
+            mock.patch.object(setup, "make_packs"),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            setup.main()
+        scan.assert_called_once_with(self.dir.resolve())
+        self.assertIn("found all 2 KI2 ROMs and the disk (chd)", output.getvalue())
 
     def test_ki2_files_are_found_by_contents(self):
         self.write("boot", KI2_BOOT)

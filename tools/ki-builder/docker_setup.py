@@ -86,6 +86,14 @@ def download(package, folder, cancel, progress):
             urlopen(base + quote(name), timeout=45, context=context) as response,
             path.open("wb") as out,
         ):
+            try:
+                length = int(response.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            if length > 2 << 30:
+                raise RuntimeError("Unexpected installer size.")
+            total = length if length > 0 else None
+            progress((0, total))
             while block := response.read(1024 * 1024):
                 if cancel.is_set():
                     return None
@@ -93,7 +101,9 @@ def download(package, folder, cancel, progress):
                     raise RuntimeError("Unexpected installer size.")
                 digest.update(block)
                 out.write(block)
-                progress(out.tell() // (1024 * 1024))
+                if total and out.tell() > total:
+                    total = None
+                progress((out.tell(), total))
         if digest.hexdigest() != match[1]:
             raise RuntimeError("Docker installer verification failed. Please retry.")
         target = folder / name
@@ -139,7 +149,9 @@ def install_mac(path):
                 "-e",
                 "on run argv",
                 "-e",
-                "do shell script (quoted form of (item 1 of argv)) with administrator privileges",
+                "do shell script (quoted form of (item 1 of argv)) "
+                'with prompt "KI Builder wants to install Docker Desktop." '
+                "with administrator privileges",
                 "-e",
                 "end run",
                 str(installer),

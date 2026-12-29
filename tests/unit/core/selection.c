@@ -37,6 +37,22 @@ static unsigned spin(unsigned seed, unsigned previous) {
     return session.characters[0];
 }
 
+static void start_at_idle_timeout(void) {
+    KiSession session;
+    ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
+    session.home_attract = true;
+    session.attract_media_available = true;
+    session.idle_ticks = KI_SESSION_ATTRACT_IDLE_TICKS - 1;
+    KiSession idle = session;
+    tick(&idle, 0, 0, 0);
+    assert(ki_session_attract(&idle));
+
+    ki_session_cabinet_input(&session, 0, 1);
+    tick(&session, 0, 0, 0);
+    assert(session.phase == KI_SESSION_CONFIRM && session.confirmed[0]);
+    assert(session.idle_ticks == 0);
+}
+
 static void cabinet_continue(unsigned owner, unsigned player) {
     KiSession session;
     ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
@@ -54,6 +70,7 @@ static void cabinet_continue(unsigned owner, unsigned player) {
 }
 
 int main(void) {
+    start_at_idle_timeout();
     for (unsigned owner = 0; owner < 2; ++owner) {
         cabinet_continue(owner, owner);
         cabinet_continue(owner, owner ^ 1);

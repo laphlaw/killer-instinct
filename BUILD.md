@@ -31,16 +31,34 @@ KI Assets/
   kinst.chd
   soundtrack/   (optional desktop music)
   ki2013/       (optional announcer recordings)
-  ki2/          (optional KI2 arcade set for desktop stages)
+  kinst2/       (optional KI2 arcade set for desktop stages)
 ```
 
-Set one path in [your local settings](#local-machine-settings).
+On Mac, prepare the assets and build the app in one command.
+
+```sh
+gmake -j4 macos-from-assets ASSET_DIR="$HOME/Documents/KI Assets"
+```
+
+Folder names are examples. Setup recognizes both arcade sets by their
+contents, cuts the [supported soundtrack recordings](sources/README.md)
+into game cues and combines the credits tracks. For the full KI 2013
+announcer, include both the Classic (CS) and New (MW) recordings. The
+project supplies the Super Combo clip. Check the setup summary for missing
+optional packs. The app is in `build/macos/Killer-Instinct.app`.
+
+To omit the path on future runs, set it in
+[your local settings](#local-machine-settings).
 
 ```toml
 ASSET_DIR = "~/Documents/KI Assets"
 ```
 
-Run `gmake setup` once per checkout and again after adding inputs.
+Run `gmake macos-from-assets` after adding files or `gmake macos` to
+reuse prepared assets. To check a folder in isolation, start in a fresh
+checkout. Setup can reuse previously installed packs in an existing checkout.
+
+For separate preparation, run `gmake setup` once per checkout and again after adding inputs.
 Use `gmake setup TARGET=desktop` or `gmake setup TARGET=n64` to prepare only
 one platform. Use `gmake check-assets` with the same optional `TARGET` to
 check inputs without generating assets. Then build with `gmake macos` or
@@ -78,8 +96,9 @@ file is absent. Use `--year-clip FILE` to render a candidate to
 
 ### Optional Killer Instinct 2 stages
 
-For desktop builds, pass `--ki2-rom-dir /path/to/kinst2` to include the KI2
-stage pack. The MAME `kinst2` set needs the v1.4 boot ROM `ki2-l14.u98`,
+Desktop setup automatically detects KI2 anywhere under `ASSET_DIR` by its
+boot ROM or disk. To use a separate location, pass
+`--ki2-rom-dir /path/to/kinst2` to `tools/assets/setup.py`. The MAME `kinst2` set needs the v1.4 boot ROM `ki2-l14.u98`,
 eight sound ROMs and `kinst2.chd` or an extracted `kinst2.raw`.
 
 ## Local machine settings
