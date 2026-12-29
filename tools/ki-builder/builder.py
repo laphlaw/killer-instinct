@@ -97,6 +97,7 @@ class Build:
                 raise RuntimeError("Switch Docker to Linux containers and try again.")
 
     def run(self):
+        result = ("cancelled", "Build cancelled.")
         try:
             self.progress.advance(1, "Checking Docker and Compose…")
             self.check()
@@ -117,17 +118,11 @@ class Build:
                     if self.menu_output and not self.cancel.is_set():
                         self.build_menu(source, work)
                     if not self.cancel.is_set():
-                        self.compose(source, folder)
-                        if builder_source.FROZEN and not self.cancel.is_set():
-                            self.output.parent.mkdir(exist_ok=True)
-                            (source / "output" / self.output.name).replace(self.output)
-                        if self.menu_output and not self.cancel.is_set():
-                            (work / "patched" / MENU_NAME).replace(self.menu_output)
-            result = (
-                ("cancelled", "Build cancelled.")
-                if self.cancel.is_set()
-                else ("ready", str(self.output))
-            )
+                        rom = self.compose(source, folder)
+                        # Once publication starts, finish the pair even if Cancel arrives.
+                        if not self.cancel.is_set():
+                            self.publish(rom, work)
+                            result = ("ready", str(self.output))
         except (
             OSError,
             RuntimeError,
@@ -135,11 +130,43 @@ class Build:
             zipfile.BadZipFile,
             subprocess.SubprocessError,
         ) as exc:
-            result = ("error", str(exc))
+            if result[0] == "ready":
+                self.send("log", f"Build succeeded, but temporary file cleanup failed: {exc}\n")
+            else:
+                result = ("error", str(exc))
         finally:
             if self.owns_session:
                 self.session.finish()
         self.send(*result)
+
+    def publish(self, rom, work):
+        """Install the ROM last so a failed menu update cannot replace a working game."""
+        self.output.parent.mkdir(exist_ok=True)
+        menu = self.menu_output
+        if not menu:
+            rom.replace(self.output)
+            return
+
+        # Keep the previous menu outside temporary storage until both moves succeed.
+        backup = None
+        if menu.is_file() or menu.is_symlink():
+            backup = menu.replace(menu.with_name(f".{menu.name}.{self.name}.bak"))
+        installed = False
+        try:
+            (work / "patched" / MENU_NAME).replace(menu)
+            installed = True
+            rom.replace(self.output)
+        except OSError:
+            if backup:
+                backup.replace(menu)
+            elif installed:
+                menu.unlink()
+            raise
+        if backup:
+            try:
+                backup.unlink()
+            except OSError as exc:
+                self.send("log", f"Could not remove the previous menu at {backup}: {exc}\n")
 
     def build_menu(self, source, work):
         self.send("status", "Downloading and verifying SummerCart64 menu v0.4.0…")
@@ -169,13 +196,18 @@ class Build:
             raise RuntimeError("SummerCart64 menu build failed. Check the log below for details.")
 
     def compose(self, source, folder):
-        output = source / "output" / self.output.name
+        # Downloaded sources already have a private output folder, including older
+        # releases whose Compose files do not support KI_BUILDER_OUTPUT.
+        staged = folder if source == ROOT else source
+        output = staged / "output" / self.output.name
+        output.parent.mkdir(exist_ok=True)
         # Compose resolves relative paths against compose.yaml on every platform.
         inputs = "./" + folder.relative_to(source).as_posix()
         env = dict(
             self.env,
             KI_BUILDER_ROMS=inputs + "/roms",
             KI_BUILDER_SOURCES=inputs + "/sources",
+            KI_BUILDER_OUTPUT="./" + output.parent.relative_to(source).as_posix(),
             BUILDKIT_PROGRESS="plain",
         )
         command = [
@@ -212,6 +244,7 @@ class Build:
             code or not ready or not output.is_file() or not output.stat().st_size
         ):
             raise RuntimeError(audio_error or "Build failed. Check the log below for details.")
+        return output
 
     def run_docker(self, command, source, env, observe, *, container=None):
         with subprocess.Popen(

@@ -4,7 +4,7 @@ x-builder: &builder
   volumes:
     - ${KI_BUILDER_ROMS:-./roms}:/roms:ro
     - ${KI_BUILDER_SOURCES:-./sources}:/ki/sources:ro
-    - ./output:/output
+    - ${KI_BUILDER_OUTPUT:-./output}:/output
 
 services:
   summercart:

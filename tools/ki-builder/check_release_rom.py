@@ -114,8 +114,8 @@ def check(inputs, executable):
             )
             if not job.docker:
                 raise RuntimeError("Docker with Compose is required")
-            job.compose(source, folder)
-            results[job.service] = verify(source / "output" / job.output.name, executable)
+            rom = job.compose(source, folder)
+            results[job.service] = verify(rom, executable)
     RECEIPT.write_text(json.dumps(dict(commit=commit, cartridges=results), indent=2) + "\n")
     require_receipt(commit)
     print(f"Release check passed for {commit}. Receipt at {RECEIPT}")

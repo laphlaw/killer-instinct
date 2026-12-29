@@ -945,7 +945,18 @@ class BuilderTest(unittest.TestCase):
         stock.write_bytes(b"original")
         menu = b"\x80\x37\x12\x40patched-assets"
 
-        def build(command, work, env, observe):
+        def build(command, work, env, observe, *, container=None):
+            if command[1] == "compose":
+                self.assertEqual(container, job.name)
+                self.assertEqual(job.menu_output.read_bytes(), b"previous")
+                staged = work / env["KI_BUILDER_OUTPUT"] / job.output.name
+                self.assertNotEqual(staged, job.output)
+                if frozen:
+                    self.assertEqual(staged.parent, work / "output")
+                staged.write_bytes(b"rom")
+                self.assertEqual(job.output.read_bytes(), b"previous rom")
+                observe(f"Ready: output/{job.output.name}\n")
+                return 1 if fail else 0
             self.assertEqual(command[1], "build")
             context = work / command[-1]
             self.assertEqual([p.name for p in context.iterdir()], ["N64FlashcartMenu.dfs"])
@@ -954,15 +965,11 @@ class BuilderTest(unittest.TestCase):
             (work / "patched" / builder.MENU_NAME).write_bytes(menu)
             return 0
 
-        def compose(source, folder):
-            self.assertEqual(job.menu_output.read_bytes(), b"previous")
-            (source / "output").mkdir(exist_ok=True)
-            (source / "output" / job.output.name).write_bytes(b"rom")
-
         for frozen, fail in product((False, True), repeat=2):
             with self.subTest(frozen=frozen, fail=fail):
                 job = self.job(summer, include_menu=True)
                 job.output.parent.mkdir(exist_ok=True)
+                job.output.write_bytes(b"previous rom")
                 job.menu_output.write_bytes(b"previous")
                 with (
                     mock.patch.object(job, "check"),
@@ -973,16 +980,68 @@ class BuilderTest(unittest.TestCase):
                     ),
                     mock.patch.object(builder_source, "menu_filesystem", return_value=b"assets"),
                     mock.patch.object(job, "run_docker", side_effect=build),
-                    mock.patch.object(
-                        job, "compose", side_effect=RuntimeError("failed") if fail else compose
-                    ),
                 ):
                     job.run()
                 self.assertEqual(self.events[-1][0], "error" if fail else "ready")
                 self.assertEqual(job.menu_output.read_bytes(), b"previous" if fail else menu)
                 self.assertEqual(stock.read_bytes(), b"original")
-                if not fail:
-                    self.assertEqual(job.output.read_bytes(), b"rom")
+                self.assertEqual(job.output.read_bytes(), b"previous rom" if fail else b"rom")
+
+    def test_publish_failure_restores_the_pair_and_late_cancel_finishes_it(self):
+        replace = Path.replace
+
+        def move(path, target):
+            if path.parent.name == "patched":
+                if action == "menu locked":
+                    raise PermissionError("menu locked")
+                if action == "late cancel":
+                    job.cancel.set()
+            if target == job.output and action == "rom locked":
+                raise PermissionError("rom locked")
+            return replace(path, target)
+
+        def menu(source, work):
+            (work / "patched").mkdir()
+            (work / "patched" / builder.MENU_NAME).write_bytes(b"new menu")
+
+        def compose(source, folder):
+            rom = folder / job.output.name
+            rom.write_bytes(b"new rom")
+            if action == "cancel":
+                job.cancel.set()
+            return rom
+
+        outcomes = {
+            "menu locked": "error",
+            "rom locked": "error",
+            "cancel": "cancelled",
+            "late cancel": "ready",
+        }
+        for action, existing in product(outcomes, (False, True)):
+            with self.subTest(action=action, existing=existing):
+                job = self.job(next(iter(builder.TARGETS)), include_menu=True)
+                job.output.parent.mkdir(exist_ok=True)
+                job.output.write_bytes(b"old rom")
+                job.menu_output.unlink(missing_ok=True)
+                if existing:
+                    job.menu_output.write_bytes(b"old menu")
+                with (
+                    mock.patch.object(job, "check"),
+                    mock.patch.object(job, "build_menu", side_effect=menu),
+                    mock.patch.object(job, "compose", side_effect=compose),
+                    mock.patch.object(Path, "replace", move),
+                ):
+                    job.run()
+                self.assertEqual(self.events[-1][0], outcomes[action])
+                ready = outcomes[action] == "ready"
+                self.assertEqual(job.output.read_bytes(), b"new rom" if ready else b"old rom")
+                if ready or existing:
+                    self.assertEqual(
+                        job.menu_output.read_bytes(), b"new menu" if ready else b"old menu"
+                    )
+                else:
+                    self.assertFalse(job.menu_output.exists())
+                self.assertFalse(list(job.output.parent.glob("*.bak")))
 
     def test_both_targets_and_audio(self):
         clips = {}
@@ -1029,8 +1088,9 @@ class BuilderTest(unittest.TestCase):
                         },
                         {f"selected-voices/{slot}": slot for slot in enabled},
                     )
-                    job.output.parent.mkdir(exist_ok=True)
-                    job.output.write_bytes(b"fixture")
+                    staged = cwd / env["KI_BUILDER_OUTPUT"] / job.output.name
+                    self.assertNotEqual(staged, job.output)
+                    staged.write_bytes(b"fixture")
                     proc = mock.MagicMock()
                     proc.__enter__.return_value = proc
                     proc.poll.return_value = proc.returncode = 0
@@ -1045,6 +1105,7 @@ class BuilderTest(unittest.TestCase):
                 ):
                     job.run()
                 self.assertEqual(self.events[-1], ("ready", str(job.output)))
+                self.assertEqual(job.output.read_bytes(), b"fixture")
                 self.assertIn(("log", "  N64 KI (2013) Ultra: found\n"), self.events)
                 self.assertFalse(any(kind == "audio" for kind, _ in self.events))
                 self.assertIn(("progress", (99, "Finishing the build…")), self.events)
