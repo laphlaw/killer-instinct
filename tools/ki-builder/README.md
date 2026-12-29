@@ -6,8 +6,6 @@ GUI wrapper around Docker Desktop for building N64 ROMs on macOS and Windows x64
 
 **KI Builder 1.0.1 Beta 6** · [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.6/KI-Builder-macOS.zip) · [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.6/KI-Builder.exe) · [Release notes and checksums](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.6)
 
-> **Upgrading from Beta 5?** Rebuild with Beta 6 for the Arcade VS crash fix. [Back up your save](../../platform/n64/cartridges.md#keep-your-high-scores-when-upgrading) before replacing the ROM.
-
 1. Unzip and open **KI-Builder.app** (macOS) or run **KI-Builder.exe** (Windows).
    - **macOS Gatekeeper:** click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
    - **Windows SmartScreen:** click **More info → Run anyway**.
