@@ -1,25 +1,9 @@
 /* The record screens' dimmed backdrop and the record save notice. */
 
 static void records_notice(surface_t *fb) {
-    static uint64_t eeprom_notice_until;
-    const char *notice;
-    if (frontend.records_initialized &&
-        frontend.records_store.state == KI_N64_RECORDS_UNAVAILABLE && frontend.records.dirty) {
-        const uint64_t now = get_ticks();
-        if (!eeprom_notice_until) {
-            eeprom_notice_until = now + 3 * TICKS_PER_SECOND;
-        }
-        if (now >= eeprom_notice_until) {
-            return;
-        }
-        notice = "RECORDS NEED EEPROM 16K";
-    } else {
-        eeprom_notice_until = 0;
-        if (!frontend.records_initialized ||
-            frontend.records_store.state != KI_N64_RECORDS_IO_ERROR) {
-            return;
-        }
-        notice = "RECORDS SAVE FAILED";
+    const char *notice = ki_n64_records_notice(&frontend.records_store);
+    if (!notice) {
+        return;
     }
     data_cache_hit_writeback_invalidate(CachedAddr(fb->buffer), 153600);
     graphics_set_color(graphics_make_color(255, 255, 255, 255), 0);

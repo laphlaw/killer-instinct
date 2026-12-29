@@ -51,7 +51,9 @@ def check_qa_build(executable):
 
 
 class Ares:
-    def __init__(self, rom, label="ki", extra_args=(), executable=None, run_for_ms=600000):
+    def __init__(
+        self, rom, label="ki", extra_args=(), executable=None, run_for_ms=600000, *, save_dir=None
+    ):
         rom = (ROOT / "build/n64" / rom).resolve(strict=True)
         if not rom.is_file():
             raise FileNotFoundError(f"N64 ROM is not a file: {rom}")
@@ -68,7 +70,7 @@ class Ares:
         self.settings_file.write_bytes(
             (ROOT / "platform/n64/tools/ares-stage-check.bml").read_bytes()
         )
-        saves = os.environ.get("ARES_SAVE_DIR")
+        saves = save_dir or os.environ.get("ARES_SAVE_DIR")
         save_args = ("--setting", f"Paths/Saves={Path(saves).resolve()}/") if saves else ()
         executable = str(Path(executable or DEFAULT_ARES).expanduser())
         if not Path(executable).is_file():

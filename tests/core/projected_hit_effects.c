@@ -10,6 +10,23 @@ int main(int argc, char **argv) {
     assert(file && fread(bank, 1, sizeof bank, file) == sizeof bank);
     fclose(file);
     for (unsigned victim = 0; victim < 2; ++victim) {
+        KiSimulation fight = {0};
+        KiEffectsState effects;
+        uint8_t hit[32] = {[9] = 1, [11] = 1};
+        fight.fighters[victim].character = KI_CHARACTER_SPINAL;
+        fight.fighters[1 - victim].character = KI_CHARACTER_RIPTOR;
+        ki_effects_reset(&effects);
+        ki_effects_spawn(&effects, bank, &fight, 1 - victim, victim, 1, hit, false);
+        assert(effects.actors[2].type == 16);
+        ki_effects_tick(&effects, bank, &fight);
+        assert(!effects.actors[2].type && !effects.actors[3].type);
+        assert(effects.random_clock == 3u * 0x9e3779b9u);
+
+        ki_effects_spawn(&effects, bank, &fight, victim, 1 - victim, 1, hit, false);
+        ki_effects_tick(&effects, bank, &fight);
+        assert(effects.actors[3].type == 17 && effects.actors[3].palette == 72);
+    }
+    for (unsigned victim = 0; victim < 2; ++victim) {
         KiSimulation s = {.stage = 7, .axis_x = 154, .axis_z = -205};
         s.fighters[0] = (KiFighter){.character = KI_CHARACTER_COMBO,
                                     .x_q8 = -30000,

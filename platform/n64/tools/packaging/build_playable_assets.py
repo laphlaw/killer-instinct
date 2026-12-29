@@ -250,7 +250,7 @@ def stage(args, romfs, work):
     glow = work / "thunder_glow_data.h"
     pack_thunder_glow(args.mkasset, romfs, glow)
     tables["thunder_glow_data.h"] = glow.read_text()
-    if args.voice.is_file():
+    if os.environ.get("KI_BUILDER_YEAR") != "original" and args.voice.is_file():
         from pack_ultra64_voice import pack_ultra64_voice
 
         pack_ultra64_voice(ROOT, romfs, args.voice)

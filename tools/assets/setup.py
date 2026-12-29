@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Make the game assets from a folder of your own Killer Instinct arcade files.
 
+    gmake setup  # with ASSET_DIR in local.toml
     python3 tools/assets/setup.py --rom-dir /path/to/kinst
 
 The folder is a MAME "kinst" set: the v1.5d boot ROM ki-l15d.u98, the eight
@@ -14,7 +15,7 @@ kinst.raw. Files are recognized by their contents, so their names and any
    build/arcade/kinst.raw, where the build finds them;
 3. installs the Python packages in tools/assets/requirements.txt in
    build/asset-python, leaving the system Python alone;
-4. runs the asset rules and encodes the N64 movies, then lists any build
+4. runs the asset rules and encodes the N64 FMVs, then lists any build
    input that has no tool yet.
 
 With --ki2-rom-dir naming your MAME kinst2 folder (Killer Instinct 2 v1.4:
@@ -28,8 +29,9 @@ not in the arcade game, if you put them in sources/ki2013 (Killer Instinct
 other folders with --ki2013-dir and --soundtrack-dir. Files are matched by
 contents. It prints, for each pack, how many files it found and which are
 missing. The music pack is made from what is found, and the original music
-plays for the rest; any other pack with files missing is not made, and the
-original sound plays.
+plays for the rest. The desktop announcer pack requires all its recordings.
+N64-only setup skips the soundtrack folder and music pack.
+The N64 uses either available call and plays the arcade voice for the other.
 See docs/content-packs.md.
 
 It also makes the Enhanced "2025" narration, which Enhanced and the N64 play,
@@ -189,8 +191,8 @@ class Source:
             return archive.read(self.member)
 
 
-def scan(rom_dir):
-    """Hash every file in rom_dir and in any .zip there.
+def scan(rom_dir, *, sizes=None):
+    """Hash files in rom_dir and ZIPs, optionally filtering by size. Always check CHD headers.
 
     Returns ({sha1: Source}, {lowercase name: [(Source, sha1)]}, [CHD files]).
     """
@@ -209,28 +211,33 @@ def scan(rom_dir):
             chds.append((path, *hashes))
             continue
         if zipfile.is_zipfile(path):
-            with zipfile.ZipFile(path) as archive:
-                for info in archive.infolist():
-                    if info.is_dir() or info.file_size > 1 << 26:
-                        continue
-                    data = archive.read(info)
-                    name = Path(info.filename).name
-                    source = Source(f"{label}:{info.filename}", path, info.filename)
-                    add(source, name, hashlib.sha1(data).hexdigest())
+            for archive, info in build_packs.zip_members(path):
+                if info.is_dir() or info.file_size > 1 << 26:
+                    continue
+                if sizes is not None and info.file_size not in sizes:
+                    continue
+                data = build_packs.read_candidate(archive, info)
+                if data is None:
+                    continue
+                name = Path(info.filename).name
+                source = Source(f"{label}:{info.filename}", path, info.filename)
+                add(source, name, hashlib.sha1(data).hexdigest())
             continue
         size = path.stat().st_size
+        if sizes is not None and size not in sizes:
+            continue
         if size in (DISK_BYTES, build_ki2_stage_pack.DISK_BYTES) or size <= 1 << 26:
             add(Source(label, path), path.name, sha1_file(path))
     return by_hash, by_name, chds
 
 
-def identify(rom_dir):
+def identify(rom_dir, *, inventory=None):
     """Match the folder against the files the game needs.
 
     Returns ({name: Source}, disk) where disk is ("raw", Source) or ("chd", path).
     Raises SetupError naming every problem.
     """
-    by_hash, by_name, chds = scan(rom_dir)
+    by_hash, by_name, chds = inventory or scan(rom_dir)
     found, problems = {}, []
     for name, expected in ROMS.items():
         if expected in by_hash:
@@ -277,13 +284,24 @@ def identify(rom_dir):
     return found, disk
 
 
-def identify_ki2(rom_dir):
+def contains_ki2(inventory):
+    """Recognize a KI2 set even when its ROMs and disk are in different folders."""
+    by_hash, _, chds = inventory
+    ki2 = build_ki2_stage_pack
+    return (
+        ki2.ROMS[ki2.BOOT_ROM] in by_hash
+        or ki2.DISK_SHA1 in by_hash
+        or any(data == ki2.DISK_SHA1 for _, data, _ in chds)
+    )
+
+
+def identify_ki2(rom_dir, *, inventory=None):
     """Match a kinst2 folder against the files the KI2 stage pack needs.
 
     Returns ({name: Source}, disk) like identify. Raises SetupError naming every problem.
     """
     ki2 = build_ki2_stage_pack
-    by_hash, by_name, chds = scan(rom_dir)
+    by_hash, by_name, chds = inventory or scan(rom_dir)
     found, problems = {}, []
     for name, expected in ki2.ROMS.items():
         if expected in by_hash:
@@ -412,13 +430,13 @@ def check_tools(targets):
         problems.append("A C and C++ compiler is required.")
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
-        problems.append(f"FFmpeg {FFMPEG_VERSION} with libx264 is required for the movies.")
+        problems.append(f"FFmpeg {FFMPEG_VERSION} with libx264 is required for the FMVs.")
     else:
         version = subprocess.run([ffmpeg, "-version"], capture_output=True, text=True).stdout
         if not version.startswith(f"ffmpeg version {FFMPEG_VERSION}"):
             first = version.splitlines()[0] if version else "an unknown version"
             print(
-                f"note: the reference movies were encoded with FFmpeg {FFMPEG_VERSION}; "
+                f"note: the reference FMVs were encoded with FFmpeg {FFMPEG_VERSION}; "
                 f"found {first}. The movie hash checks will say if the output differs."
             )
         encoders = subprocess.run(
@@ -433,7 +451,7 @@ def check_tools(targets):
         if not (inst / "include/n64.mk").is_file():
             problems.append(
                 f"The N64 SDK is missing at {inst}. Run python3 tools/setup_n64.py or set "
-                "N64_SDK_ROOT. See platform/n64/README.md#local-prerequisites."
+                "N64_SDK_ROOT. See platform/n64/setup.md#local-prerequisites."
             )
     return problems
 
@@ -459,18 +477,73 @@ def gaps(targets):
     return missing
 
 
-def make_packs(folders, check=False):
+def make_packs(folders, check=False, *, n64_only=False):
     """Make the optional packs whose recordings are in folders, and say what is missing."""
     shown = [str(f.relative_to(ROOT)) + "/" if f.is_relative_to(ROOT) else str(f) for f in folders]
     print("Optional packs, from " + ", ".join(shown))
-    build_packs.report(build_packs.build(folders, check=check), ", ".join(shown))
+    results = build_packs.build(folders, check=check, n64_only=n64_only)
+    build_packs.report(results, ", ".join(shown), out=sys.stdout)
+    return results
+
+
+def n64_announcer_dir():
+    """Follow the recording override in platform/n64/mk/playable.mk."""
+    override = os.environ.get("N64_ANNOUNCER_DIR")
+    if override is None and shutil.which("git"):
+        override = subprocess.run(
+            ["git", "-C", str(ROOT), "config", "--path", "--get", "kiport.n64AnnouncerDir"],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    return Path(override) if override else None
+
+
+def audio_summary(results, targets):
+    """Show the installed audio after the asset build's longer output."""
+    print("\nOptional audio")
+    for result in results:
+        if "desktop" not in targets:
+            continue
+        label = {
+            "music/ki-enhanced": "Enhanced music",
+            "voices/ki-enhanced": "Desktop announcer",
+        }.get(result.pack, result.pack)
+        if result.status == "missing":
+            status = (
+                "complete pack not found" if result.total > len(result.missing) else "not found"
+            )
+            status += " (using arcade audio)"
+        elif result.missing:
+            count = result.total - len(result.missing)
+            status = f"found {count} of {result.total} recordings (arcade audio for the rest)"
+        else:
+            status = "found"
+        print(f"  {label}: {status}")
+    if "n64" in targets:
+        override = n64_announcer_dir()
+        folder = override or ROOT / "assets/generated/audio"
+        for label, name in [("Ultra", "ultra-combo.wav"), ("Combo Breaker", "combo-breaker.wav")]:
+            if (folder / name).is_file():
+                status = "found"
+            elif override:
+                status = f"not found (required in {folder})"
+            else:
+                status = "not found (using arcade audio)"
+            print(f"  N64 KI (2013) {label}: {status}")
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--rom-dir", type=Path, required=True, help="your MAME kinst folder")
+    assets = os.environ.get("ASSET_DIR")
+    root = Path(assets).expanduser().resolve() if assets else None
+    parser.add_argument(
+        "--rom-dir",
+        type=Path,
+        default=root or os.environ.get("ARCADE_ROM_DIR"),
+        help="your MAME kinst folder (defaults to ASSET_DIR or ARCADE_ROM_DIR)",
+    )
     parser.add_argument(
         "--ki2-rom-dir",
         type=Path,
@@ -497,14 +570,20 @@ def main():
         parser.add_argument(
             f"--{name}-dir",
             type=Path,
-            default=folder,
-            help=f"recordings for the optional packs (default: {folder.relative_to(ROOT)})",
+            default=root or folder,
+            help=f"recordings for the optional packs (default: ASSET_DIR or {folder.relative_to(ROOT)})",
         )
     args = parser.parse_args()
-    pack_folders = [
-        getattr(args, f"{name}_dir").expanduser().resolve() for name in build_packs.SOURCE_FOLDERS
-    ]
-    for folder, default in zip(pack_folders, build_packs.SOURCE_FOLDERS.values()):
+    n64_only = args.target == "n64"
+    if not args.rom_dir:
+        parser.error("Set ASSET_DIR in ~/.config/ki-port/local.toml or pass --rom-dir DIR")
+    pack_folders = []
+    for name, default in build_packs.SOURCE_FOLDERS.items():
+        if n64_only and name == "soundtrack":
+            continue
+        folder = getattr(args, f"{name}_dir").expanduser().resolve()
+        if folder not in pack_folders:
+            pack_folders.append(folder)
         if folder != default and not folder.is_dir():
             parser.error(f"not a folder: {folder}")
     if not args.year_clip.is_file():
@@ -518,17 +597,28 @@ def main():
         parser.error(f"--ki2-rom-dir must be a folder: {ki2_dir}")
     try:
         print(f"Checking {rom_dir}")
-        found, disk = identify(rom_dir)
+        inventory = scan(rom_dir)
+        found, disk = identify(rom_dir, inventory=inventory)
         print(f"  found all {len(found)} ROMs and the disk ({disk[0]})")
+        ki2_inventory = None
+        if root and not n64_only and not ki2_dir:
+            sources = inventory if root == rom_dir else scan(root)
+            if contains_ki2(sources):
+                ki2_dir = root
+                ki2_inventory = sources
+            elif (root / "ki2").is_dir() and any(
+                p.is_file() and not p.name.startswith(".") for p in (root / "ki2").rglob("*")
+            ):
+                ki2_dir = root / "ki2"
         if ki2_dir:
-            print(f"Checking {ki2_dir}")
-            ki2_found, ki2_disk = identify_ki2(ki2_dir)
+            print(f"Checking KI2 inputs in {ki2_dir}")
+            ki2_found, ki2_disk = identify_ki2(ki2_dir, inventory=ki2_inventory)
             print(f"  found all {len(ki2_found)} KI2 ROMs and the disk ({ki2_disk[0]})")
         problems = check_tools(targets)
         if problems:
             raise SetupError("\n".join(problems))
         if args.check:
-            make_packs(pack_folders, check=True)
+            make_packs(pack_folders, check=True, n64_only=n64_only)
             for target, what, path, why in gaps(targets):
                 print(f"not yet buildable ({target}): {what}, {path}: {why}")
             return
@@ -541,25 +631,49 @@ def main():
         sys.exit(f"setup: {error}")
     unbuilt = []
     try:
-        make_packs(pack_folders)
+        # Explicit Builder selections are already decoded into the chosen slots.
+        # Do not rediscover or overwrite them by matching the other slot's audio.
+        if n64_only and os.environ.get("KI_BUILDER_VOICES") == "1":
+            audio_packs = []
+        else:
+            audio_packs = make_packs(pack_folders, n64_only=n64_only)
     except build_packs.PackError as error:
+        audio_packs = None
         unbuilt.append(f"optional packs: {error}")
     env = dict(os.environ)
     env["PATH"] = f"{python.parent}{os.pathsep}{env['PATH']}"
     env["ARCADE_ROM_DIR"] = str(STAGED)
     disk_arg = f"ARCADE_DISK={DISK}"
     run_make([f"-j{args.jobs}", "arcade-program", "arcade-ram", disk_arg], env)
-    approved = json.loads(PROVENANCE.read_text())["runtime_sha256"]
-    if ULTRA64_2025.exists() and hashlib.sha256(ULTRA64_2025.read_bytes()).hexdigest() != approved:
-        print(f"Replacing {ULTRA64_2025.relative_to(ROOT)}, which is not the approved narration.")
-        ULTRA64_2025.unlink()
-    try:
-        run_make(["-f", "platform/desktop/shared/assets.mk", "ultra64-2025", disk_arg], env)
-    except subprocess.CalledProcessError:
-        unbuilt.append(
-            f"Enhanced 2025 narration, {ULTRA64_2025.relative_to(ROOT)}: make_ultra64_2025.py "
-            "failed; see its message above. Enhanced and the N64 play the original narration"
+    if n64_only and os.environ.get("KI_BUILDER_YEAR") == "original":
+        # The narration rule normally extracts all eight sound ROMs as a prerequisite.
+        print("Keeping the original 1995 Ultra 64 narration.")
+        run_make(
+            [
+                "-f",
+                "platform/desktop/shared/assets.mk",
+                str(ROOT / "assets/generated/audio/u10-l1"),
+                disk_arg,
+            ],
+            env,
         )
+    else:
+        approved = json.loads(PROVENANCE.read_text())["runtime_sha256"]
+        if (
+            ULTRA64_2025.exists()
+            and hashlib.sha256(ULTRA64_2025.read_bytes()).hexdigest() != approved
+        ):
+            print(
+                f"Replacing {ULTRA64_2025.relative_to(ROOT)}, which is not the approved narration."
+            )
+            ULTRA64_2025.unlink()
+        try:
+            run_make(["-f", "platform/desktop/shared/assets.mk", "ultra64-2025", disk_arg], env)
+        except subprocess.CalledProcessError:
+            unbuilt.append(
+                f"Enhanced 2025 narration, {ULTRA64_2025.relative_to(ROOT)}: make_ultra64_2025.py "
+                "failed; see its message above. Enhanced and the N64 play the original narration"
+            )
     if "desktop" in targets:
         run_make([f"-j{args.jobs}", "desktop-assets", disk_arg], env)
         if ki2_dir and not build_ki2_stage_pack.installed():
@@ -611,6 +725,8 @@ def main():
             env,
         )
         print(f"Wrote {YEAR_CANDIDATE.relative_to(ROOT)} to listen to; the build does not use it.")
+    if audio_packs is not None:
+        audio_summary(audio_packs, targets)
     missing = gaps(targets)
     if missing:
         print("\nThese build inputs have no tool yet and are missing:")

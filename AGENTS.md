@@ -19,10 +19,14 @@ Instructions for AI coding agents. People should read
   repetitions. A ROM rebuild alone does not call for the full controls,
   end-to-end, unit, formatting, performance or frame comparison suites.
 - Preserve assertions and tests. Never weaken one to make a change pass.
+- For game and Builder releases, follow [RELEASING.md](RELEASING.md#verify-the-release).
+  Run CI locally on the Mac, including `gmake verify-release` on the exact
+  release commit. Do not dispatch or wait for GitHub Actions for release
+  verification. Leave automatic PR checks enabled.
 - Report what you ran, what failed and what you could not run, with the reason.
   Many levels need game assets made from the arcade ROM. If they are missing,
   say so; do not substitute other files or guess at results.
-- A change that claims no new behavior must pass `gmake verify-identical` where
+- A change that claims no new behavior must pass `gmake verify-refactor` where
   it can run. If it reports `DIFFERENT`, test it as a behavior change.
 - To build, follow [BUILD.md](BUILD.md) from the checkout that contains the
   change.
@@ -33,14 +37,14 @@ Instructions for AI coding agents. People should read
   hardware checks still pending. Run hardware tests only with a ROM that
   passed in Ares, and only when asked.
 - To test N64 code, use the first of these that fits: the
-  [session hooks](platform/n64/README.md#add-a-diagnostic) to drive the whole
-  game, an existing [diagnostic setting](platform/n64/README.md#build-profiles),
+  [session hooks](platform/n64/diagnostics.md#add-a-diagnostic) to drive the whole
+  game, an existing [diagnostic setting](platform/n64/diagnostics.md#build-profiles),
   or a component ROM that compiles only the files under test. Add a build flag
   only if none fits, and name it after the feature it enables, not the build.
 - For physical N64 work, follow
-  [Verify on physical N64](platform/n64/README.md#verify-on-physical-n64).
+  [Verify on physical N64](platform/n64/hardware.md#verify-on-physical-n64).
   For SummerCart installs, use the
-  [N64 guide](platform/n64/README.md#install-on-a-summercart64) and verify the
+  [N64 guide](platform/n64/cartridges.md#install-on-a-summercart64) and verify the
   exact ROM against its matching Ares receipt. After a temporary hardware test, restore the previous boot settings and
   verify the installed game ROM.
 - If a maintainer-provided local runbook exists under

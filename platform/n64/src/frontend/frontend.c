@@ -285,7 +285,7 @@ static void load_ui(KiN64Frontend *f) {
     memcpy(f->source_palettes, f->selection.palettes, sizeof f->source_palettes);
     ki_fighters_source_palettes(f->source_palettes, 67);
     ki_selection_feedback(&f->selection, f->session.palettes, f->session.confirmed);
-    ki_selection_step(&f->selection, f->session.characters);
+    ki_selection_step(&f->selection, &f->session);
 }
 
 static KiN64TitleStorm *title_storm(KiN64Frontend *f) {
@@ -964,6 +964,12 @@ static void draw_home_title_overlay(KiN64Frontend *f, uint16_t *pixels, bool rgb
                       FONT_HEIGHT * zoom / (2 * FONT_SCALE_ONE);
         ki_selection_text_scaled(&f->selection, pixels, rows[i], 160, y, 0, zoom, fade, rgba);
     }
+    if (f->title_version) {
+        surface_t fb = ki_n64_menu_pixels(pixels);
+        const int x = 304 - (int)strlen(f->title_version) * KI_N64_MENU_GLYPH_WIDTH;
+        ki_n64_menu_text(&fb, f->title_version, x + 1, 217, rgba ? 1 : 0);
+        ki_n64_menu_text(&fb, f->title_version, x, 216, rgba ? 0xffff : 0x7fff);
+    }
 }
 
 static void extras_draw_hint(KiSelection *selection, uint16_t *pixels, KiFmvMenuHint hint,
@@ -1251,6 +1257,7 @@ static void frontend_begin(KiN64Frontend *f, const unsigned characters[2], unsig
     f->extras_open = f->extras_playing = false;
     f->title_scores_open = false;
     f->title_break_ticks = 0;
+    f->title_version = NULL;
     f->title_row = KI_N64_TITLE_ARCADE;
     f->title_scroll_from = 0;
     f->practice_selecting = practice;
@@ -1266,6 +1273,9 @@ static void frontend_begin(KiN64Frontend *f, const unsigned characters[2], unsig
     ki_session_init(&f->session, characters[0], characters[1]);
     f->session.eyedol_victory_available = has_eyedol_victory();
     f->session.mode = mode;
+    if (mode == KI_SESSION_VERSUS) {
+        f->session.rng = (uint32_t)get_ticks() | 1u;
+    }
     f->session.phase = phase;
     f->active = true;
     f->selection_lightning = (KiSelectionBackdrop){.rng = 0x4b494d56};
@@ -1517,7 +1527,7 @@ static void frontend_selection_step(KiN64Frontend *f, KiSessionPhase old, const 
         if (f->session.phase == KI_SESSION_LADDER) {
             ki_selection_ladder_step(&f->selection, f->session.characters);
         } else {
-            ki_selection_step(&f->selection, f->session.characters);
+            ki_selection_step(&f->selection, &f->session);
         }
     }
     if (old == KI_SESSION_SELECT) {
@@ -1533,8 +1543,15 @@ static void frontend_selection_step(KiN64Frontend *f, KiSessionPhase old, const 
     if (f->session.mode == KI_SESSION_ARCADE && f->session.phase == KI_SESSION_LADDER &&
         prior_scroll > 0 && f->session.ladder_scroll == 0) {
         unsigned side = ki_session_fight_side(&f->session, 1);
-        cue(f->session.ticks, 0x880242f8, ki_selection_name_cue(f->session.characters[1], side),
-            f->session.characters[1], side);
+        unsigned command = ki_selection_name_cue(f->session.characters[1], side);
+        cue(f->session.ticks, 0x880242f8, command, f->session.characters[1], side);
+        if (f->ui_audio_allowed) {
+            unsigned ticks = ki_n64_audio_name_ticks(command, side);
+            if (ticks > f->session.ladder_hold) {
+                f->session.ladder_hold = ticks;
+            }
+            debugf("LADDER_NAME tick=%u command=%u ticks=%u\n", f->session.ticks, command, ticks);
+        }
     }
 }
 
@@ -1605,6 +1622,7 @@ static void frontend_phase_changed(KiN64Frontend *f, const KiGame *g, KiSessionP
         ki_n64_ultra64_stop();
     }
     if (f->session.phase == KI_SESSION_TITLE && f->session.home_attract) {
+        f->title_version = NULL;
         f->title_row = KI_N64_TITLE_ARCADE;
         f->title_scroll_from = 0;
         release_media(f);
@@ -1647,6 +1665,7 @@ bool ki_n64_frontend_step(KiN64Frontend *f, KiGame *g, const unsigned held[2],
         /* One controller owns one unlocked slot. Compute the slot before
          * stepping so the first confirmation cannot lock the dummy too. */
         unsigned side = f->session.confirmed[0] ? 1 : 0;
+        f->session.start_edges = (f->session.start_edges & 1u) << side;
         practice_held[side] = held[0];
         practice_pressed[side] = pressed[0];
         held = practice_held;

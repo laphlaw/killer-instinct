@@ -170,6 +170,16 @@ static inline void ki_shadow_body(uint16_t *pixels, const KiFighter *fighter, co
     }
 }
 
+/* 01950..019a4. During a roof fall the floor is 65536 units below the
+ * deck. Keep the anchor wide until the offscreen position is in Q8. */
+static inline int ki_shadow_ground_y_q8(const KiFighter *fighter, unsigned scale,
+                                        unsigned coefficient) {
+    int32_t y =
+        fighter->projection_scale ? fighter->screen_y_q16 : (int32_t)(fighter->screen_y * 65536.0f);
+    int64_t offset = (int64_t)fighter->shadow_height_q8 * ((coefficient * scale) >> 8);
+    return (int)((y + (offset >> 4)) >> 8);
+}
+
 /* Original grounded shadow: quarter-height source row sampler,
  * stage-specific direction/anchor, moving shear, and packed BGR555 darkening.
  * See tools/verify/verify_fighters.py for the shadow verification check. */
@@ -197,13 +207,7 @@ static inline void ki_shadow_draw_stage(uint16_t *pixels, const KiFighter *fight
         }
         coefficient = 196 + (unsigned)extra;
     }
-    /* 01950..019a4 applies actor98 * (coefficient*scale >>8), then >>4,
-     * to the projected Q16 anchor. */
-    int screen_y_q8 =
-        ((fighter->projection_scale ? fighter->screen_y_q16
-                                    : (int32_t)(fighter->screen_y * 65536.0f)) +
-         (int32_t)(((int64_t)fighter->shadow_height_q8 * ((coefficient * scale) >> 8)) >> 4)) >>
-        8;
+    int screen_y_q8 = ki_shadow_ground_y_q8(fighter, scale, coefficient);
     int vertical = scale >> 1;
     int origin_y = (((oy - 4) * vertical) >> 12) * vertical;
     int yy = screen_y_q8 * 16 + 2048 + (downward ? -origin_y : origin_y);

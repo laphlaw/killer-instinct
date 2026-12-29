@@ -14,10 +14,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/verify"))
-import builds
-import compare
-import identical
-import neutral_cc
+import builds  # noqa: E402
+import compare  # noqa: E402
+import neutral_cc  # noqa: E402
+import refactor  # noqa: E402
 
 COMPILER = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
 
@@ -79,6 +79,25 @@ class Report(unittest.TestCase):
             compare.compare(results, results)
 
 
+class StageCatalog(unittest.TestCase):
+    def test_macos_generates_catalog_without_ki2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            builder = mock.Mock(source=Path(tmp))
+            packager = builder.source / "tools/build/package_stage_pack.py"
+            packager.parent.mkdir(parents=True)
+            packager.touch()
+            with mock.patch.object(builds, "find_input", return_value=None):
+                builds.Builder.stage_catalog(builder)
+            builder.run.assert_called_once_with(
+                "macos",
+                sys.executable,
+                "tools/build/package_stage_pack.py",
+                "--catalog",
+                "build/generated/ki2_stage_pack.h",
+            )
+            self.assertFalse((builder.source / builds.STAGE_PACK / "assets").exists())
+
+
 class FakeBuilder:
     def __init__(self, hashes):
         self.hashes, self.built = hashes, []
@@ -108,11 +127,11 @@ class Command(unittest.TestCase):
             ),
             mock.patch.object(builds, "git", git),
             mock.patch.object(builds, "build_settings", dict),
-            mock.patch.object(identical, "tool_versions", lambda settings: []),
+            mock.patch.object(refactor, "tool_versions", lambda settings: []),
             contextlib.redirect_stdout(output),
             contextlib.redirect_stderr(output),
         ):
-            status = identical.main(
+            status = refactor.main(
                 [
                     "--base",
                     "base",

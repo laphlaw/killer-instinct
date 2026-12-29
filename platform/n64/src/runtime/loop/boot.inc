@@ -105,13 +105,9 @@ static void boot_report_ready(const GameLoop *loop) {
 }
 
 static void boot_report_controls(void) {
-    debugf("CONTROLS B=LP CL=MP CU/L=FP A=LK CD=MK CR/R=HK DPAD/STICK=movement UP=jump DOWN=crouch "
-           "START=pause Z+A=hash Z+B=polygons Z+L=rock_RDP_HALF/FULL_on_Canyon_or_profile "
-           "Z+R=deck_CPU/RDP_on_Canyon_or_demo Z+LEFT+R=walkdemo Z+DOWN=next_character "
-           "Z+UP=previous_character_per_port Z+START=debug_menu Z+RIGHT+START=Catwalk "
-           "Z+LEFT+START=cycle_arenas Z+RIGHT+R=current_arena_demo Z+CU=toggle_recovered_P2_CPU "
-           "Z+CD=selection Z+CL=title_arcade Z+CD=selection_back "
-           "UI_Z+A=toggle_periodic_pixel_capture\n");
+    debugf(
+        "CONTROLS B=LP CL=MP CU/L=FP A=LK CD=MK CR/R=HK DPAD/STICK=movement UP=jump DOWN=crouch "
+        "START=pause Z+START=debug_menu PRACTICE_Z=reset PRACTICE_Z+button=configured_shortcut\n");
 }
 
 static void boot_frontend(void) {

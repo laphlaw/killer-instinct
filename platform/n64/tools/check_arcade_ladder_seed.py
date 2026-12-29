@@ -42,9 +42,21 @@ def main():
             assert sorted(opponents) == list(range(11)), opponents
             assert opponents[8:] == [9, 1, 10], opponents
             ares.command("input release all")
+            name = ares.wait("LADDER_NAME ", timeout=90)
+            versus = ares.wait("UI_AV_START ", timeout=90)
+            # Even the shortest name outlasts the old half-second hold.
+            assert versus["tick"] - name["tick"] >= name["ticks"] > 30, (name, versus)
             match = ares.wait("UI_MATCH ", timeout=90)
             assert match["character2"] == opponents[0] and match["cpu_mask"] == 2, match
-            runs.append({"opponents": opponents, "match": match, "log": str(ares.log_path)})
+            runs.append(
+                dict(
+                    opponents=opponents,
+                    name=name,
+                    versus=versus,
+                    match=match,
+                    log=str(ares.log_path),
+                )
+            )
             print(f"N64 launch {attempt + 1}: {opponents}", flush=True)
         finally:
             ares.close()
@@ -56,7 +68,7 @@ def main():
         "Ares_only": True,
         "sha256": digest,
         "rom": str(rom),
-        "scope": "Three controller-driven N64 cold boots, full ladder order and first CPU match",
+        "scope": "Three cold boots, ladder order, opponent name before VS and first CPU match",
         "runs": runs,
     }
     (args.out / "ares-verification.json").write_text(json.dumps(receipt, indent=2) + "\n")

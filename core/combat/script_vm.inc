@@ -9,6 +9,16 @@ static void publish_finishing_clock(const KiCombatHooks *hooks) {
     }
 }
 
+/* 07128 closes the attacker's combo for opcode 23 and the CPU boss landing. */
+static void finish_script_combo(KiCombatRuntime *runtime, unsigned victim) {
+    KiActorCommands *attacker = &runtime->commands[1 - victim];
+    announce_combo(runtime, 1 - victim);
+    if (attacker->hits >= 3) {
+        recover_combo_stun(&runtime->vitals[victim]);
+    }
+    attacker->hits = attacker->state_dc = 0;
+}
+
 /* Script writes to actor fields keep their byte and halfword widths,
  * including resets of the neighbouring byte. */
 static void write_command_byte(KiActorCommands *commands, unsigned off, unsigned value) {
@@ -1414,6 +1424,8 @@ static void advance_fighter_script_run(KiCombatRuntime *runtime, const KiCombatH
                     if (fighter->velocity_y_q8 < -1536) {
                         fighter->velocity_y_q8 = -1536;
                     }
+                    /* 06c58 jumps to 07128 instead of waiting for the usual landing. */
+                    finish_script_combo(runtime, player);
                     (*cursor) -= 2;
                 } else {
                     (*cursor) += 4;
@@ -1503,11 +1515,7 @@ static void advance_fighter_script_run(KiCombatRuntime *runtime, const KiCombatH
             (*cursor) += 8;
             break;
         case 23:
-            announce_combo(runtime, 1 - player);
-            if (runtime->commands[1 - player].hits >= 3) {
-                recover_combo_stun(&runtime->vitals[player]);
-            }
-            runtime->commands[1 - player].hits = runtime->commands[1 - player].state_dc = 0;
+            finish_script_combo(runtime, player);
             (*cursor) += 2;
             break;
         case 47: { /* 07778–0779c: unsigned byte + signed operand, floor0, byte store. */

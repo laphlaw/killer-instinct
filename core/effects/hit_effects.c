@@ -360,6 +360,10 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
         KiHitEffectVisual v = {e->sx, e->sy, sx, sy, e->facing, e->type == 21 || e->type == 26};
         const uint16_t *pal = (e->type == 21 || e->type == 26) ? flash_palette[e->palette % 14]
                                                                : blood_palette[e->palette == 69];
+        if (e->type == 17 && e->palette == 72 && e->victim < 2 &&
+            s->fighters[e->victim].character == KI_CHARACTER_RIPTOR) {
+            pal = ki_riptor_blood_palette;
+        }
         if (!KI_HIT_FX_ACTOR_VISIBLE(e->type, i)) {
             KI_RENDER_FX_END(KI_RENDER_FX_TRANSIENT, 0, extra_start);
             continue;

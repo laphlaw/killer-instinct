@@ -137,7 +137,8 @@ bool ki_n64_records_frontend_draw(KiN64Frontend *f, uint16_t *pixels) {
             return false;
         }
         memcpy(pixels, f->records_backdrop, 320 * 240 * 2);
-        KiRecordEntryVisual visual = {.grid_x = s->initial_draw_x,
+        KiRecordEntryVisual visual = {.qualify_only = ki_session_has_ladder_initials(s),
+                                      .grid_x = s->initial_draw_x,
                                       .grid_y = s->initial_draw_y,
                                       .cursor = s->initial_draw_cursor,
                                       .blink = s->initial_blink,

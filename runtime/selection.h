@@ -1,5 +1,6 @@
 #pragma once
 #include "selection_art.h"
+#include "session.h"
 
 /* Native presentation state, separate from canonical combat/checkpoint state.
  * Source artwork/positions, provisional native menu navigation policy. */
@@ -14,7 +15,7 @@ typedef struct {
 
 int ki_selection_init(KiSelection *, const void *art, size_t art_size, const void *ui,
                       size_t ui_size);
-void ki_selection_step(KiSelection *, const unsigned characters[2]);
+void ki_selection_step(KiSelection *, const KiSession *);
 /* Offset within the UI file of backdrop flashes unused by the ladder. */
 size_t ki_selection_flash_offset(const KiSelection *);
 /* Ladder actors keep turning after selection confirmation. */

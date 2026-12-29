@@ -1,0 +1,14 @@
+{
+  "description": "Orchid and TJ Combo jump apart, then walk back together on Chicago Rooftop. Repeat three times after the opening zoom.",
+  "stage": 7,
+  "p1": 4,
+  "p2": 0,
+  "expected_events": {"hits": 0},
+  "expected_coverage": {"camera_motion_frames": 200, "jump_camera_motion_frames": 60},
+  "pads": [
+    [120, 0, 0],
+    [6, 5, 6], [50, 1, 2], [74, 2, 1], [30, 0, 0],
+    [6, 5, 6], [50, 1, 2], [74, 2, 1], [30, 0, 0],
+    [6, 5, 6], [50, 1, 2], [74, 2, 1], [30, 0, 0]
+  ]
+}

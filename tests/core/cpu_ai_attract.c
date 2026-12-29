@@ -209,6 +209,23 @@ static void failures(Reader template) {
          "mask_physical_domain_guards");
 }
 
+static void demo_sound_option(Reader reader) {
+    KiGame game;
+    KiArcadeAi cpu;
+    init(&game, &cpu, &reader, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, KI1_STAGE_TIGER_SHRINE);
+    game.combat.bug_fixes = KI_BUG_FIX_DEMO_SOUNDS;
+    for (unsigned tick = 0; tick < 600 && !sounds; ++tick) {
+        KiTickInput input = {.tick = game.simulation.tick};
+        assert(ki_arcade_ai_step(&cpu, &game, bank, &input, sound, NULL));
+    }
+    assert(sounds);
+    game.combat.bug_fixes = 0;
+    sounds = 0;
+    for (unsigned tick = 0; tick < 300; ++tick) {
+        advance(&cpu, &game, true);
+    }
+}
+
 static void log_order(void) {
     rewind(trace);
     char line[1024];
@@ -274,6 +291,7 @@ int main(int argc, char **argv) {
     run(r, KI_CHARACTER_ORCHID, KI_CHARACTER_RIPTOR, 7);
     log_order();
     failures(r);
+    demo_sound_option(r);
     fclose(trace);
     free(b);
     puts("ARCADE_AI_ATTRACT_PASS source_five_pairs "

@@ -68,11 +68,9 @@ its video fields with zero missing tags.
 This is one replay per case in one arena and one diagnostic link layout.
 Physical N64 scanout and other arenas are pending.
 
-## Reproduce the capture
+## Reproduce
 
-Build the playable ROM from the checkout under test using
-[BUILD.md](../../../../BUILD.md) and set up the Ares QA executable as described
-in the [N64 verification guide](../../README.md). Run from the repository root.
+Build the ROM ([BUILD.md](../../../../BUILD.md#n64)) and Ares QA ([testing.md](../../testing.md)), then run from repo root with a fresh output dir:
 
 ```sh
 python3 platform/n64/tests/performance/no_mercy.py build build/no-mercy-run
@@ -80,17 +78,7 @@ python3 platform/n64/tests/performance/no_mercy.py capture build/no-mercy-run
 python3 platform/n64/tests/performance/no_mercy.py summarize build/no-mercy-run > build/no-mercy-run/finisher-results.json
 ```
 
-Use a fresh output path for each run. The script copies and patches the
-explorer's session hooks alongside that directory, links against the playable
-objects, and starts Ares QA with a fresh save directory. Use `build --parent`
-for a playable build outside `build/n64-game` or `capture --ares` for a
-different QA executable. The summary records the ROM, input and raw log
-hashes so results can be tied to the exact run.
-
-For a separate diagnostic run, add `--timings` to `build`. The resulting
-report also gives measured frame count, cumulative and peak fighter transfer
-time, transfer bytes, and cumulative actor and world times in microseconds.
-Use the same instrumentation when comparing runs.
+Options: `build --parent DIR` (non-default game build), `capture --ares PATH`, `build --timings` (adds frame count, fighter transfer time/bytes, actor/world µs — use matching instrumentation when comparing).
 
 ## Build and evidence
 

@@ -139,7 +139,10 @@ def main():
                     asset=asset,
                     segments=1 + (flags & 7),
                     frames=frames,
-                    cadence=clock // 430000,
+                    # In v1.5d, the decoder at 0x88031250 advances every four
+                    # refreshes across both boss lists (scenes 32 through 37).
+                    # The clock estimate used for the fighter endings gives six.
+                    cadence=4 if id < 38 else clock // 430000,
                     hold=hold,
                     x=x,
                     y=y,
@@ -248,7 +251,10 @@ def main():
                 lists=lists,
                 scenes=scenes,
                 assets=inventory,
-                scope="Original ending compressed data/scripts and native provisional4/6/8tick decode cadence,3tick hold cadence; exact CPUCount/whole-scenes/audio acceptance open",
+                scope=(
+                    "Original ending data and scripts, measured four-tick boss frames, "
+                    "provisional 4/6/8-tick character frames and three-tick holds"
+                ),
             ),
             indent=2,
         )

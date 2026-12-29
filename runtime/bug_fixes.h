@@ -26,6 +26,18 @@ static const struct {
         {"An early Eye Laser can drop", "the combo after Fulgore's HK.",
          "This fix buffers the input", "for up to six frames."},
     },
+    {
+        "Eyedol vs Fulgore",
+        KI_BUG_FIX_EYEDOL_HEADBUTT,
+        {"Eyedol's Headbutt can miss", "a standing Fulgore.", "This fix extends its reach",
+         "by one unit in this matchup."},
+    },
+    {
+        "Demo Fight Sounds",
+        KI_BUG_FIX_DEMO_SOUNDS,
+        {"The arcade mutes the fighters", "during demo matches.", "Turn this on to hear voices",
+         "and hit sounds in demos."},
+    },
 };
 
 enum { KI_BUG_FIX_COUNT = sizeof ki_bug_fix_entries / sizeof *ki_bug_fix_entries };

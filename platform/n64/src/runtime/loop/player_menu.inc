@@ -61,6 +61,14 @@ static void draw_pause_blur(uint16_t *output) {
     }
 }
 
+/* Remember what the frozen frame displayed so expiry redraws it once. */
+static unsigned pause_save_notices;
+
+static unsigned save_notices(void) {
+    return (ki_n64_records_notice(&frontend.records_store) ? 1u : 0u) |
+           (ki_n64_settings_notice() ? 2u : 0u);
+}
+
 static void draw_player_menu(surface_t *fb, const KiN64PlayerMenu *menu) {
     surface_t ui = *fb;
     ui.buffer = CachedAddr(fb->buffer);
@@ -72,6 +80,7 @@ static void draw_player_menu(surface_t *fb, const KiN64PlayerMenu *menu) {
     } else {
         graphics_fill_screen(&ui, graphics_make_color(8, 12, 19, 255));
     }
+    pause_save_notices = save_notices();
     ki_n64_player_menu_draw(menu, &ui);
     data_cache_hit_writeback_invalidate(ui.buffer, bytes);
     records_notice(fb);
@@ -174,8 +183,7 @@ static bool finish_player_menu(GameLoop *loop, GameFrame *frame) {
     if (menu->page != KI_PLAYER_CLOSED) {
         /* The paused menu is static between inputs. Keep polling at the VI rate. */
         if (frame->paused_at_start && !menu->home && pause_backdrop_active && !frame->edge[0].raw &&
-            !frame->edge[1].raw && !menu->notice && !frontend.records.dirty &&
-            frontend.records_store.state != KI_N64_RECORDS_IO_ERROR) {
+            !frame->edge[1].raw && !menu->notice && pause_save_notices == save_notices()) {
             pause_wait_refresh(&vi_count);
         } else {
             present_player_menu(loop);

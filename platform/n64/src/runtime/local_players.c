@@ -59,13 +59,8 @@ unsigned ki_n64_local_players_input(KiN64LocalPlayers *l, KiSession *s, unsigned
         held[1] = pressed[1] = 0;
     }
     if (starts && s->phase == KI_SESSION_SELECT) {
-        /* Shared bool confirm locks BOTH versus slots: translate fresh Start to the
-         * matching ordinary attack edge instead, retaining independent selection. */
-        for (unsigned p = 0; p < 2; ++p) {
-            if (starts & (1u << p)) {
-                pressed[p] |= 16;
-            }
-        }
+        /* Keep Start distinct from attacks for Up + Start. */
+        ki_session_cabinet_input(s, 0, starts);
         return KI_N64_LOCAL_CONFIRM;
     }
     if (starts) {

@@ -14,7 +14,9 @@ only part of its recording, so one album track can make several files.
 A pack may also have a fingerprints.json that describes how some of its album
 tracks sound. Those tracks are also recognized in any other rip, in any format
 (see audio_match.py): the parts are cut where they fall in that rip, and the
-result is checked by its length and loudness instead of its hash.
+result is checked by its length and loudness instead of its hash. An optional
+ordered list of "parts" also lets the pack join separate recordings when
+the complete edit is unavailable.
 
 Without --source, the tool looks in the drop folders under sources/ (see
 SOURCE_FOLDERS). A pack is made only when every recording it needs is found,
@@ -22,13 +24,15 @@ because the game refuses a pack with files missing, unless its manifest says
 "partial": true, as the music pack does: then it is made from the recordings
 found, and the game plays the original for the rest. Files already in place are
 left alone. A manifest's "copies" are copied where other builds read them,
-such as the N64 announcer calls. --list prints the recordings each pack needs. See
-docs/content-packs.md.
+even if only one N64 announcer call is available. --list prints the recordings
+each pack needs. See docs/content-packs.md.
 """
 
 import argparse
 import hashlib
+from itertools import groupby
 import json
+import lzma
 from pathlib import Path
 import shutil
 import struct
@@ -37,6 +41,7 @@ import sys
 import tempfile
 import wave
 import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "content"
@@ -50,8 +55,9 @@ SOURCE_FOLDERS = {
 COMMITTED_SOURCES = ROOT / "content/audio/announcer"
 # Members larger than this are not recordings; skip them without reading.
 LARGEST_SOURCE = 1 << 28
+MAX_VOICE_BYTES = 8 << 20
 FINGERPRINTS = "fingerprints.json"
-# Which files made from fingerprinted tracks are in place, by their own hash.
+# Verified outputs whose file hashes differ from the reference WAVs.
 RECEIPT = "made-by-sound.json"
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".opus", ".aif", ".aiff", ".wma"}
 MATCHER = ROOT / "tools/assets/audio_match.py"
@@ -90,13 +96,19 @@ def wav_samples(data):
     raise PackError("WAV file has no data chunk")
 
 
-def load_manifests(content_root):
+def load_manifests(content_root, *, n64_only=False):
     """Return [(pack folder, manifest)] for every pack with a sources.json."""
     found = []
-    for path in sorted((content_root / "packs").glob(f"*/*/{MANIFEST}")):
+    category = "voices" if n64_only else "*"
+    for path in sorted((content_root / "packs").glob(f"{category}/*/{MANIFEST}")):
         manifest = json.loads(path.read_text())
         if manifest.get("schema_version") != 1:
             raise PackError(f"{path}: unknown schema_version")
+        if n64_only:
+            copied = {copy["file"] for copy in manifest.get("copies", ())}
+            manifest["files"] = [entry for entry in manifest["files"] if entry["file"] in copied]
+            if not manifest["files"]:
+                continue
         found.append((path.parent, manifest))
     return found
 
@@ -123,10 +135,40 @@ class Source:
             return archive.read(self.member)
 
 
-def scan(folders, wanted):
+class JoinedSource:
+    """An ordered set of sound matches that together make one complete entry."""
+
+    def __init__(self, parts):
+        self.parts = parts
+        self.label = " + ".join(part.label for part in parts)
+
+
+def zip_members(path):
+    """Skip damaged ZIP directories during discovery, keeping other folders usable."""
+    try:
+        archive = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, UnicodeDecodeError, NotImplementedError) as exc:
+        print(f"Skipping {path}: {exc}", file=sys.stderr)
+        return
+    with archive:
+        for info in archive.infolist():
+            yield archive, info
+
+
+def read_candidate(archive, member):
+    """One damaged, encrypted or unsupported member need not hide other assets."""
+    try:
+        return archive.read(member)
+    except (zipfile.BadZipFile, EOFError, RuntimeError, OSError, zlib.error, lzma.LZMAError) as exc:
+        name = member.filename if isinstance(member, zipfile.ZipInfo) else member
+        print(f"Skipping {archive.filename}:{name}: {exc}", file=sys.stderr)
+        return None
+
+
+def scan(folders, wanted, candidates):
     """Find the wanted recordings in folders and in any .zip there.
 
-    wanted maps SHA-256 to size; only files of a wanted size are read.
+    Collect small unmatched files for a second pass unless candidates is None.
     Returns {sha256: Source}.
     """
     sizes = set(wanted.values())
@@ -134,26 +176,81 @@ def scan(folders, wanted):
 
     def consider(size, read, source):
         if size in sizes:
-            digest = sha256_bytes(read())
-            if digest in wanted and digest not in found:
-                found[digest] = source
+            data = read()
+            if data is None:
+                return
+            digest = sha256_bytes(data)
+            if digest in wanted:
+                found.setdefault(digest, source)
+                return
+        if candidates is not None and folder != COMMITTED_SOURCES and size <= MAX_VOICE_BYTES:
+            candidates.append(source)
 
     for folder in folders:
         for path in sorted(p for p in folder.rglob("*") if p.is_file()):
             label = str(path.relative_to(folder))
             if zipfile.is_zipfile(path):
-                with zipfile.ZipFile(path) as archive:
-                    for info in archive.infolist():
-                        if info.is_dir() or info.file_size > LARGEST_SOURCE:
-                            continue
-                        consider(
-                            info.file_size,
-                            lambda: archive.read(info),
-                            Source(f"{label}:{info.filename}", path, info.filename),
-                        )
+                for archive, info in zip_members(path):
+                    if info.is_dir() or info.file_size > LARGEST_SOURCE:
+                        continue
+                    consider(
+                        info.file_size,
+                        lambda: read_candidate(archive, info),
+                        Source(f"{label}:{info.filename}", path, info.filename),
+                    )
                 continue
             consider(path.stat().st_size, path.read_bytes, Source(label, path))
     return found
+
+
+def voice_inputs(candidates):
+    """Scan each ZIP once even when it contains many short clips."""
+    for path, sources in groupby(candidates, key=lambda source: source.path):
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as archive:
+                for source in sources:
+                    data = read_candidate(archive, source.member)
+                    if data is not None:
+                        yield source, data
+        else:
+            for source in sources:
+                yield source, source.read()
+
+
+def match_voices(manifests, candidates, found, ffmpeg):
+    """Accept lossless rewraps only when the entire converted call matches."""
+    for folder, manifest in manifests:
+        if not manifest["pack"].startswith("voices/"):
+            continue
+        wanted = {
+            (entry["frames"], entry["pcm_sha256"]): entry["source"]["sha256"]
+            for entry in manifest["files"]
+            if entry["source"]["sha256"] not in found
+            and not entry.get("trim")
+            and not installed(folder, entry)
+        }
+        if not wanted:
+            continue
+        # Stop after one extra frame so a longer recording cannot match a prefix.
+        limit = 2 * (max(frames for frames, _ in wanted) + 1)
+        for source, data in voice_inputs(candidates):
+            if data[:4] not in (b"RIFF", b"fLaC", b"FORM"):
+                continue
+            decoded = subprocess.run(
+                [ffmpeg, "-v", "error", "-xerror", "-protocol_whitelist", "pipe", "-i", "pipe:0"]
+                + manifest["conversion"]
+                + ["-fs", str(limit), "-f", "s16le", "pipe:1"],
+                input=data,
+                capture_output=True,
+            )
+            if decoded.returncode:
+                continue
+            pcm = decoded.stdout
+            digest = wanted.pop((len(pcm) // 2, sha256_bytes(pcm)), None)
+            if digest:
+                found[digest] = source
+                if not wanted:
+                    break
 
 
 def load_fingerprints(manifests):
@@ -175,16 +272,18 @@ def audio_files(folders, extract_to):
     for folder in folders:
         for path in sorted(p for p in folder.rglob("*") if p.is_file()):
             if zipfile.is_zipfile(path):
-                with zipfile.ZipFile(path) as archive:
-                    for number, info in enumerate(archive.infolist()):
-                        suffix = Path(info.filename).suffix.lower()
-                        if info.is_dir() or suffix not in AUDIO_SUFFIXES:
-                            continue
-                        if info.file_size > LARGEST_SOURCE:
-                            continue
-                        target = extract_to / f"{len(files)}-{number}{suffix}"
-                        target.write_bytes(archive.read(info))
-                        files.append((f"{path.name}:{info.filename}", target))
+                for number, (archive, info) in enumerate(zip_members(path)):
+                    suffix = Path(info.filename).suffix.lower()
+                    if info.is_dir() or suffix not in AUDIO_SUFFIXES:
+                        continue
+                    if info.file_size > LARGEST_SOURCE:
+                        continue
+                    data = read_candidate(archive, info)
+                    if data is None:
+                        continue
+                    target = extract_to / f"{len(files)}-{number}{suffix}"
+                    target.write_bytes(data)
+                    files.append((f"{path.name}:{info.filename}", target))
             elif path.suffix.lower() in AUDIO_SUFFIXES:
                 files.append((str(path.relative_to(folder)), path))
     return files
@@ -198,13 +297,21 @@ def matcher_python():
 def find_by_sound(folders, references, extract_to):
     """Find fingerprinted tracks among the audio files in folders.
 
-    Returns {sha256: Source} for each reference found.
+    Returns a Source or JoinedSource for each matched reference SHA-256.
     """
     files = audio_files(folders, extract_to)
     if not files or not references:
         return {}
+    # Search for complete edits and their individual parts in one pass over the files.
+    tracks = dict(references)
+    joins = {}
+    for digest, reference in references.items():
+        if parts := reference.get("parts"):
+            keys = [f"{digest}:{i}" for i in range(len(parts))]
+            joins[digest] = keys
+            tracks.update(zip(keys, parts))
     table = extract_to / "fingerprints.json"
-    table.write_text(json.dumps({"schema_version": 1, "tracks": references}))
+    table.write_text(json.dumps({"schema_version": 1, "tracks": tracks}))
     result = subprocess.run(
         [str(matcher_python()), str(MATCHER), "locate", str(table)]
         + [str(path) for _, path in files],
@@ -219,17 +326,21 @@ def find_by_sound(folders, references, extract_to):
     if result.returncode:
         raise PackError(f"Matching recordings by sound failed.\n{result.stderr.strip()}")
     labels = {str(path): label for label, path in files}
-    return {
+    matches = {
         digest: Source(
             labels[match["path"]],
             Path(match["path"]),
             offset=match["offset"],
-            rate=references[digest]["rate"],
-            lufs=references[digest]["lufs"],
-            seconds=references[digest]["seconds"] if references[digest].get("within") else None,
+            rate=tracks[digest]["rate"],
+            lufs=tracks[digest]["lufs"],
+            seconds=tracks[digest]["seconds"] if tracks[digest].get("within") else None,
         )
         for digest, match in json.loads(result.stdout).items()
     }
+    for digest, keys in joins.items():
+        if digest not in matches and all(key in matches for key in keys):
+            matches[digest] = JoinedSource([matches[key] for key in keys])
+    return {key: matches[key] for key in references if key in matches}
 
 
 def wanted_sources(manifests):
@@ -309,7 +420,7 @@ def sound_filter(entry, source, rate):
         # reference's leading silence: put the silence back.
         steps.append(f"adelay=delays={-start}S:all=1")
     steps.append(f"volume={source.gain:.2f}dB")
-    return ["-af", ",".join(steps)]
+    return ",".join(steps)
 
 
 def receipt(folder):
@@ -376,6 +487,38 @@ def cut_part(ffmpeg, path, source, staging):
     return part
 
 
+def matched_filter(ffmpeg, source, entry, staging):
+    if source.gain is None:
+        path = source.path
+        if source.seconds is not None:
+            path = cut_part(ffmpeg, path, source, staging)
+        source.gain = source.lufs - loudness(path)
+    return sound_filter(entry, source, sample_rate(source.path))
+
+
+def conversion_args(ffmpeg, source, entry, staging, number):
+    """Select and align the inputs before the pack's usual output conversion."""
+    if isinstance(source, JoinedSource):
+        if entry.get("trim"):
+            raise PackError(f"{entry['file']}: joined sources must describe the complete output")
+        inputs, filters, pads = [], [], []
+        for i, part in enumerate(source.parts):
+            inputs.extend(["-i", str(part.path)])
+            chain = matched_filter(ffmpeg, part, entry, staging)
+            filters.append(f"[{i}:a:0]{chain}[part{i}]")
+            pads.append(f"[part{i}]")
+        filters.append("".join(pads) + f"concat=n={len(pads)}:v=0:a=1[out]")
+        return [*inputs, "-filter_complex", ";".join(filters), "-map", "[out]"]
+
+    if source.offset is not None:
+        return ["-i", str(source.path), "-af", matched_filter(ffmpeg, source, entry, staging)]
+    path = source.path
+    if source.member is not None:
+        path = staging / f"source-{number}{Path(source.member).suffix}"
+        path.write_bytes(source.read())
+    return ["-i", str(path), *trim_filter(entry)]
+
+
 def check_by_sound(manifest, entry, source, output):
     """Check a file made from a rip found by sound, and return a note about it."""
     had = fit_length(output, entry["frames"])
@@ -418,56 +561,63 @@ class Result:
         self.by_sound = set()
 
 
-def build_pack(folder, manifest, found, ffmpeg, check=False):
+def build_pack(folder, manifest, found, ffmpeg, check=False, *, cache, n64_only):
     """Make one pack's recordings. Returns a Result."""
     result = Result(manifest, found)
     needed = [entry for entry in manifest["files"] if not installed(folder, entry)]
+    copied = {copy["file"] for copy in manifest.get("copies", ())}
+    cached = {
+        entry["file"] for entry in needed if entry["file"] in copied and installed(cache, entry)
+    }
+    if n64_only:
+        needed = [entry for entry in needed if entry["file"] not in cached]
     if not needed:
         result.status, result.missing = "present", []
         return result
     # A recording whose files are all in place is not missing.
-    still = {entry["source"]["sha256"] for entry in needed}
+    still = {entry["source"]["sha256"] for entry in needed if entry["file"] not in cached}
     result.missing = [source for source in result.missing if source["sha256"] in still]
     result.partial = bool(manifest.get("partial")) and len(result.missing) < result.total
     result.status = "made" if not result.missing else "partial" if result.partial else "missing"
-    if result.missing and not result.partial:
-        return result
-    needed = [entry for entry in needed if entry["source"]["sha256"] in found]
-    if check and needed:
+    if n64_only or result.status == "missing":
+        # Even one declared file makes the desktop pack count as installed.
+        folder = cache
+        needed = [entry for entry in needed if entry["file"] in copied - cached]
+    needed = [
+        entry for entry in needed if entry["file"] in cached or entry["source"]["sha256"] in found
+    ]
+    if check and needed and result.status != "missing":
         result.status = "ready"
     if check or not needed:
         return result
-    made_by_sound = {}
+    verified_outputs = {}
+    folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".pack-", dir=folder) as temporary:
         staging = Path(temporary)
         for number, entry in enumerate(needed):
-            source = found[entry["source"]["sha256"]]
-            input_path = source.path
-            if source.member is not None:
-                input_path = staging / f"source-{number}{Path(source.member).suffix}"
-                input_path.write_bytes(source.read())
             output = staging / f"output-{number}.wav"
-            by_sound = source.offset is not None
-            if by_sound and source.gain is None:
-                source.gain = source.lufs - loudness(
-                    input_path
-                    if source.seconds is None
-                    else cut_part(ffmpeg, input_path, source, staging)
-                )
+            if entry["file"] in cached:
+                shutil.copyfile(cache / entry["file"], output)
+                verified_outputs[entry["file"]] = sha256_file(output)
+                continue
+            source = found[entry["source"]["sha256"]]
+            args = conversion_args(ffmpeg, source, entry, staging, number)
             subprocess.run(
-                [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(input_path)]
-                + (
-                    sound_filter(entry, source, sample_rate(input_path))
-                    if by_sound
-                    else trim_filter(entry)
-                )
-                + [*manifest["conversion"], str(output)],
+                [
+                    ffmpeg,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    *args,
+                    *manifest["conversion"],
+                    str(output),
+                ],
                 check=True,
                 capture_output=True,
             )
-            if by_sound:
+            if isinstance(source, JoinedSource) or source.offset is not None:
                 result.notes.append(check_by_sound(manifest, entry, source, output))
-                made_by_sound[entry["file"]] = sha256_file(output)
+                verified_outputs[entry["file"]] = sha256_file(output)
                 continue
             data = output.read_bytes()
             samples = wav_samples(data)
@@ -476,7 +626,9 @@ def build_pack(folder, manifest, found, ffmpeg, check=False):
                     f"{manifest['pack']}: {entry['file']} made from {source.label} does not "
                     "have the expected samples. The reference files were made with FFmpeg 8.0."
                 )
-            if sha256_bytes(data) != entry["sha256"]:
+            digest = sha256_bytes(data)
+            if digest != entry["sha256"]:
+                verified_outputs[entry["file"]] = digest
                 result.notes.append(
                     f"{entry['file']}: same samples, different WAV header "
                     "(another FFmpeg version names itself in the header)"
@@ -490,7 +642,7 @@ def build_pack(folder, manifest, found, ffmpeg, check=False):
         for name, digest in receipt(folder).items()
         if name not in {entry["file"] for entry in needed}
     }
-    kept.update(made_by_sound)
+    kept.update(verified_outputs)
     if kept:
         (folder / RECEIPT).write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
     elif (folder / RECEIPT).exists():
@@ -498,11 +650,12 @@ def build_pack(folder, manifest, found, ffmpeg, check=False):
     return result
 
 
-def build(folders, content_root=CONTENT, check=False):
+def build(folders, content_root=CONTENT, check=False, *, n64_only=False):
     """Make every pack whose recordings are in folders. Returns [Result]."""
-    manifests = load_manifests(content_root)
+    manifests = load_manifests(content_root, n64_only=n64_only)
     folders = [f for f in [*folders, COMMITTED_SOURCES] if f.is_dir()]
-    found = scan(folders, wanted_sources(manifests))
+    candidates = []
+    found = scan(folders, wanted_sources(manifests), candidates)
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None and not check:
         raise PackError("FFmpeg is required to make the packs.")
@@ -516,13 +669,18 @@ def build(folders, content_root=CONTENT, check=False):
         }
         if unfound and ffmpeg is not None:
             found.update(find_by_sound(folders, unfound, Path(extracted)))
+        if ffmpeg and candidates:
+            match_voices(manifests, candidates, found, ffmpeg)
         for folder, manifest in manifests:
-            result = build_pack(folder, manifest, found, ffmpeg, check)
+            cache = content_root.parent / "build/cartridge" / folder.relative_to(content_root)
+            result = build_pack(
+                folder, manifest, found, ffmpeg, check, cache=cache, n64_only=n64_only
+            )
             result.by_sound = {
                 d for d in fingerprints if d in {s["sha256"] for s in result.missing}
             }
-            if result.status in ("made", "present", "partial") and not check:
-                copy_outputs(folder, manifest, content_root.parent, result)
+            if manifest.get("copies"):
+                copy_outputs(folder, cache, manifest, content_root.parent, result, found, check)
             results.append(result)
     return results
 
@@ -535,16 +693,26 @@ def needs(folder, manifest, digest):
     )
 
 
-def copy_outputs(folder, manifest, root, result):
+def copy_outputs(folder, cache, manifest, root, result, found, check):
     """Copy pack files that another build reads from its own folder.
 
     The N64 build may not read content/packs, so it takes its two announcer
     calls from assets/generated/audio.
     """
-    for copy in manifest.get("copies", ()):
-        if not (folder / copy["file"]).is_file():
+    entries = {entry["file"]: entry for entry in manifest["files"]}
+    for copy in manifest["copies"]:
+        entry = entries[copy["file"]]
+        source = next((path for path in (folder, cache) if installed(path, entry)), None)
+        if source is None:
+            if check and entry["source"]["sha256"] in found:
+                result.notes.append(f"can make {copy['to']}")
+            else:
+                result.notes.append(f"{copy['to']} unavailable from pack")
             continue
-        data = (folder / copy["file"]).read_bytes()
+        if check:
+            result.notes.append(f"{copy['file']} in place")
+            continue
+        data = (source / copy["file"]).read_bytes()
         target = root / copy["to"]
         if target.is_file() and target.read_bytes() == data:
             continue
@@ -557,6 +725,9 @@ def copy_outputs(folder, manifest, root, result):
 
 def describe(source, by_sound=False):
     text = f"{source['name']} ({source['product']}"
+    if "album_tracks" in source:
+        tracks = " + ".join(source["album_tracks"])
+        return f"{text}, combined edit or both original tracks, {tracks})"
     if "album_track" in source:
         text += f", cut from {source['album_track']!r}"
     if by_sound:
@@ -600,7 +771,13 @@ def list_sources(content_root=CONTENT, out=sys.stdout):
         for key, text in manifest["products"].items():
             print(f"  {key}: {text}", file=out)
         for source in unique_sources(manifest):
-            print(f"    {source['sha256']}  {source['product']}  {source['name']}", file=out)
+            alternative = ""
+            if "album_tracks" in source:
+                alternative = " or " + " + ".join(source["album_tracks"])
+            print(
+                f"    {source['sha256']}  {source['product']}  {source['name']}{alternative}",
+                file=out,
+            )
 
 
 def main():

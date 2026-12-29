@@ -185,7 +185,9 @@ chicago_rooftop_ultra64_data.h: $(N64_FMV_ATTRACT_FRAMES_DIR)/attract-frames.bin
 coliseum_adapter.o: $(N64)/src/arenas/coliseum/coliseum_adapter.c
 coliseum_flash.o: $(N64)/src/arenas/coliseum/coliseum_flash.c
 arcade_cpu.o: $(N64)/src/runtime/arcade_cpu.c
-main.o: $(N64)/src/runtime/main.c
+include $(ROOT)/version.mk
+main.o: $(N64)/src/runtime/main.c $(ROOT)/version.mk
+main.o: LOCAL_FLAGS += -DKI_VERSION='"$(KI_VERSION)"'
 # A diagnostic drives the main loop through its own hook directory.
 SESSION_HOOKS ?= $(N64)/src/diagnostics/session
 main.o: LOCAL_FLAGS += -iquote $(SESSION_HOOKS)
@@ -338,8 +340,10 @@ mpeg1/pl_mpeg/pl_mpeg.h: $(SDK_VIDEO)/pl_mpeg/pl_mpeg.h $(N64)/third_party/libdr
 mpeg1/mpeg1.c: $(SDK_VIDEO)/mpeg1.c
 	@mkdir -p $(@D)
 	cp "$<" "$@"
+# Two VS decoders share the heap with libdragon's 19,200-byte chroma plane.
+# Save 64 KiB across their input buffers while keeping both picture queues.
 mpeg1.o: mpeg1/mpeg1.c mpeg1/pl_mpeg/pl_mpeg.h
-	$(N64_CC) $(N64_CFLAGS) -D__LIBDRAGON_INTERNAL_BUILD -I$(LIBDRAGON_SRC)/src -I$(SDK_VIDEO) -MMD -MP -c $< -o $@
+	$(N64_CC) $(N64_CFLAGS) -DPLM_BUFFER_DEFAULT_SIZE=98304 -D__LIBDRAGON_INTERNAL_BUILD -I$(LIBDRAGON_SRC)/src -I$(SDK_VIDEO) -MMD -MP -c $< -o $@
 
 C_OBJECTS := $(filter-out rsp_% $(CPP_OBJECTS) cpu-panorama.o mpeg1.o,$(OBJECTS))
 compile_c = $(N64_CC) $(N64_CFLAGS) $(KI_N64_C_WARNINGS) $(addprefix -D,$(OBJECT_DEFINES)) $(OBJECT_OPT) $(LOCAL_FLAGS) -MMD -MP -c $< -o $@

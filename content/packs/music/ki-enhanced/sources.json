@@ -144,7 +144,7 @@
         "product": "complete-soundtrack",
         "bytes": 10999124,
         "sha256": "b41d6c78617c76ede9297e8e37ca74c97bee76f15d61173c2e133d5bc5ed0480",
-        "album_track": "Credits - Combined"
+        "album_tracks": ["The Extreme", "The Way U Move"]
       },
       "lufs": -12.5
     },

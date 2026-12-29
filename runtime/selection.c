@@ -477,7 +477,7 @@ void ki_selection_text_color_rgba(KiSelection *s, uint16_t *p, const char *t, in
 }
 
 static void selection_step(KiSelection *s, const unsigned characters[2],
-                           unsigned hold_confirmation) {
+                           const KiSelectionSpin *spin) {
     unsigned count = 11; /* Eyedol follows Fulgore in every carousel. */
     int period = (int)count * 46;
     for (unsigned p = 0; p < 2; ++p) {
@@ -488,10 +488,14 @@ static void selection_step(KiSelection *s, const unsigned characters[2],
         }
         if (s->characters[p] != ch) {
             s->animation[p] = 0;
-        } else if (!hold_confirmation || !s->confirmed[p] || s->animation[p] != 10) {
+        } else if (!spin || !s->confirmed[p] || s->animation[p] != 10) {
             s->animation[p] = (s->animation[p] + 1) % 80;
         }
         s->characters[p] = ch;
+        if (spin && spin[p].duration) {
+            s->carousel[p] = (goal + spin[p].offset + period) % period;
+            continue;
+        }
         int delta = (goal - s->carousel[p] + period * 3 / 2) % period - period / 2;
         s->carousel[p] = (s->carousel[p] +
                           (delta > 4    ? 4
@@ -502,8 +506,8 @@ static void selection_step(KiSelection *s, const unsigned characters[2],
     }
 }
 
-void ki_selection_step(KiSelection *s, const unsigned characters[2]) {
-    selection_step(s, characters, 1);
+void ki_selection_step(KiSelection *s, const KiSession *session) {
+    selection_step(s, session->characters, session->spin);
 }
 
 size_t ki_selection_flash_offset(const KiSelection *s) {
@@ -513,7 +517,7 @@ size_t ki_selection_flash_offset(const KiSelection *s) {
 }
 
 void ki_selection_ladder_step(KiSelection *s, const unsigned characters[2]) {
-    selection_step(s, characters, 0);
+    selection_step(s, characters, NULL);
 }
 
 void ki_selection_feedback(KiSelection *s, const unsigned variants[2],

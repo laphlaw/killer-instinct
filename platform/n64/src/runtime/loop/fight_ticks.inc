@@ -72,9 +72,9 @@ static bool movie_picture_due(LoopClock *clock, const OpeningPicture *shown) {
         return false;
     }
     const OpeningPicture next = opening_picture(&frontend);
-    /* Start the cue alongside the first picture. Once it is
-     * playing, retain debt and service every due audio tick. */
-    const bool follow_versus_clock = next.versus && shown->versus;
+    /* Present each VS picture before advancing past it. Leave overdue
+     * ticks queued so the next pass still services their audio. */
+    const bool follow_versus_clock = frontend.extras_playing && next.versus && shown->versus;
     /* Present the first credits picture at the transition. After
      * that, process the due cues and PCM before drawing the latest
      * scroll position. Discarding tick debt starves the DAC. */
@@ -203,9 +203,10 @@ static inline __attribute__((always_inline)) void run_due_ticks(GameLoop *loop, 
             ki_n64_chicago_rooftop_tick_begin(&loop->stage, &game);
         }
         const unsigned prior_combo_timer = game.combat.announcer.timer[0];
+        const unsigned prior_round_ticks = game.combat.round_ticks;
         if (challenge) {
             combo_step(loop, record, false);
-        } else if (advance && game.combat.cpu_mask) {
+        } else if (advance && KI_SESSION_CPU_ENABLED(game.combat.cpu_mask)) {
             const bool ok = step_original_cpu(&record);
             KI_SESSION_CPU_STEP(ok, &original_cpu, break);
             if (!ok) {
@@ -237,6 +238,19 @@ static inline __attribute__((always_inline)) void run_due_ticks(GameLoop *loop, 
         if (advance && !challenge && ki_practice_missed_finisher(practice, &game)) {
             const PracticeRequest retry = {.refresh_round = true, .reset_practice = true};
             apply_practice_request(loop, &retry);
+        }
+        /* C33C plays a distinct READY after a first-bar refill. Trigger on the
+         * countdown edge so a held frame cannot repeat the announcement. */
+        if (advance && !challenge && prior_round_ticks > 80 && game.combat.round_ticks == 80 &&
+            !(frontend.active && frontend.session.cabinet &&
+              frontend.session.phase == KI_SESSION_ATTRACT_DEMO)) {
+            const KiSoundEvent cue = {
+                .tick = frontend.active ? frontend.session.ticks : simulation->tick,
+                .source = 0x8800c38c,
+                .value = arena == KI1_STAGE_SKY_PLATFORM ? 1360 : 1386,
+                .direct = 1,
+            };
+            optional_audio_event(NULL, &cue);
         }
         KI_SESSION_TICK_DONE(advance, &record, break);
         if (advance) {

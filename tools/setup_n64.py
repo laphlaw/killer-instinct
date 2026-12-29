@@ -161,7 +161,7 @@ def main():
             tools.extend(["brew", "gmake"])
         missing = [tool for tool in tools if not shutil.which(tool)]
         if missing:
-            parser.error(f"install {', '.join(missing)} first. See platform/n64/README.md")
+            parser.error(f"install {', '.join(missing)} first. See platform/n64/setup.md")
     root.mkdir(parents=True, exist_ok=True)
     if prefix.exists() or prefix.is_symlink():
         check_toolchain(prefix)

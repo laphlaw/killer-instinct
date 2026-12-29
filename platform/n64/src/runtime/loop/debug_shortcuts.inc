@@ -1,4 +1,4 @@
-/* Shortcuts held with Z. Outside Practice only Z+Start gets through, see controllers.inc. */
+/* Developer shortcuts. Practice handles its own Z bindings in update_player_menu. */
 
 #define Z_PRESSED(frame, button)                                                                   \
     (((frame)->held[0].z && (frame)->edge[0].button) ||                                            \
@@ -200,6 +200,14 @@ static void run_fight_shortcuts(GameLoop *loop, const GameFrame *frame, bool dem
 }
 
 static void run_debug_shortcuts(GameLoop *loop, GameFrame *frame) {
+    /* Z+Start has already been handled. Never interpret unbound Practice chords
+     * on either controller as developer commands. */
+    if (frame->audio_toggle) {
+        toggle_audio(loop);
+    }
+    if (loop->player_menu.practice.active) {
+        return;
+    }
     const bool title = Z_PRESSED(frame, c_left);
     if (title || Z_PRESSED(frame, c_down)) {
         go_to_frontend(loop, title);
@@ -213,8 +221,6 @@ static void run_debug_shortcuts(GameLoop *loop, GameFrame *frame) {
     }
     if (Z_PRESSED(frame, c_right)) {
         toggle_extras(loop);
-    }
-    if (frame->audio_toggle || Z_PRESSED(frame, c_right)) {
         toggle_audio(loop);
     }
     run_fight_shortcuts(loop, frame, demo);

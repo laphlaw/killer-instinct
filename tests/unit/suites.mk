@@ -48,12 +48,15 @@ test-unit-core: synthetic-headers | $(UNIT_DIR)
 		tests/unit/core/practice.c runtime/practice.c runtime/session.c runtime/records.c $(UNIT_CORE_SOURCES) -lm \
 		-o "$$out/practice$(UNIT_EXE)"; \
 	"$$out/practice$(UNIT_EXE)"; \
+	$(CC) $(UNIT_CFLAGS) $(UNIT_SANITIZERS) -iquote "$$out" $(UNIT_CORE_TABLES) -I. \
+		tests/unit/core/selection.c runtime/session.c runtime/records.c -lm -o "$$out/selection$(UNIT_EXE)"; \
+	"$$out/selection$(UNIT_EXE)"; \
 	$(CC) $(UNIT_CFLAGS) $(UNIT_SANITIZERS) -I. tests/unit/core/audio.c -o "$$out/audio$(UNIT_EXE)"; \
 	"$$out/audio$(UNIT_EXE)"
 	$(PYTHON) tools/dev/check_runtime_boundaries.py
 	$(PYTHON) tools/dev/check_local_paths.py
 	$(PYTHON) tools/dev/check_stages.py
-	$(PYTHON) tests/tools/test_verify_identical.py -v
+	$(PYTHON) tests/tools/test_verify_refactor.py -v
 	$(PYTHON) tests/tools/test_verify_python_syntax.py -v
 	$(PYTHON) tests/tools/test_program_image.py -v
 	$(PYTHON) tests/tools/test_ram_snapshots.py -v

@@ -1,5 +1,6 @@
 #include "records_store.h"
 #include "records_split.h"
+#include "records_compact.h"
 #include "core/render/hud_state.h"
 #include <string.h>
 
@@ -13,6 +14,8 @@ enum {
     EEPROM_BLOCK_BYTES = 8,
     EEPROM_WRITE_ATTEMPTS = 3,
     EEPROM_SETTLE_MS = 30,
+    SETTINGS_BYTES = KI_N64_SETTINGS_END - KI_N64_SETTINGS_START,
+    SCAN_BLOCKS_PER_FRAME = 6,
 };
 
 typedef struct {
@@ -26,6 +29,26 @@ typedef struct {
 } KiN64EepromWrite;
 
 static KiN64EepromWrite eeprom_save;
+static uint64_t settings_notice_until, settings_retry_at;
+
+/* Settings callers release their dirty flag when a write is queued. Keep
+ * failed values for one delayed retry. A newer edit supersedes its copy. */
+static struct {
+    uint8_t bytes[SETTINGS_BYTES];
+    uint8_t lengths[SETTINGS_BYTES / EEPROM_BLOCK_BYTES];
+    uint64_t due;
+    bool retrying;
+} deferred;
+
+static void settings_failure(void) {
+    if (!settings_notice_until) {
+        settings_notice_until = get_ticks() + 3 * TICKS_PER_SECOND;
+    }
+}
+
+bool ki_n64_settings_notice(void) {
+    return settings_notice_until && get_ticks() < settings_notice_until;
+}
 
 static struct {
     KiN64RecordsStore *owner;
@@ -72,6 +95,9 @@ bool ki_n64_eeprom_read(void *destination, size_t offset, size_t length) {
     for (size_t i = 0; i < length; i += EEPROM_BLOCK_BYTES) {
         unsigned block = (offset + i) / EEPROM_BLOCK_BYTES;
         if (!read_block((uint8_t)block, bytes + i)) {
+            if (offset >= KI_N64_SETTINGS_START) {
+                settings_retry_at = get_ticks() + 5 * TICKS_PER_SECOND;
+            }
             memset(destination, 0, length);
             return false;
         }
@@ -84,6 +110,10 @@ bool ki_n64_eeprom_write(const void *source, size_t offset, size_t length) {
         length % EEPROM_BLOCK_BYTES || offset % EEPROM_BLOCK_BYTES ||
         offset > KI_N64_SETTINGS_END - length || chip_ready() != 1) {
         return false;
+    }
+    if (offset >= KI_N64_SETTINGS_START) {
+        deferred.lengths[(offset - KI_N64_SETTINGS_START) / EEPROM_BLOCK_BYTES] = 0;
+        deferred.retrying = false;
     }
     split.owner = NULL;
     memcpy(eeprom_save.bytes, source, length);
@@ -111,6 +141,16 @@ static void eeprom_complete(bool success) {
             eeprom_save.settings_errors &= ~flag;
         } else {
             eeprom_save.settings_errors |= flag;
+            settings_failure();
+            if (!deferred.retrying) {
+                size_t start = eeprom_save.offset - KI_N64_SETTINGS_START;
+                memcpy(deferred.bytes + start, eeprom_save.bytes, eeprom_save.length);
+                deferred.lengths[start / EEPROM_BLOCK_BYTES] = (uint8_t)eeprom_save.length;
+                deferred.due = get_ticks() + 5 * TICKS_PER_SECOND;
+            }
+        }
+        if (!eeprom_save.settings_errors && !settings_retry_at) {
+            settings_notice_until = 0;
         }
     }
     debugf("EEPROM_SAVE offset=%u bytes=%u verified=%u\n", (unsigned)eeprom_save.offset,
@@ -132,7 +172,7 @@ static bool split_scan(void) {
         (split.publishing || eeprom_save.cursor + EEPROM_BLOCK_BYTES != eeprom_save.length)) {
         return false;
     }
-    for (unsigned i = 0; i < 6 && split.scanned < KI_SPLIT_SETTINGS; ++i) {
+    for (unsigned i = 0; i < SCAN_BLOCKS_PER_FRAME && split.scanned < KI_SPLIT_SETTINGS; ++i) {
         if (!read_block(split.scanned, split.image + split.scanned * EEPROM_BLOCK_BYTES)) {
             eeprom_complete(false);
             return true;
@@ -151,8 +191,28 @@ static bool split_scan(void) {
     return true;
 }
 
+static void retry_settings(void) {
+    if (!deferred.due || get_ticks() < deferred.due) {
+        return;
+    }
+    for (unsigned i = 0; i < sizeof deferred.lengths; ++i) {
+        if (deferred.lengths[i]) {
+            size_t start = i * EEPROM_BLOCK_BYTES;
+            if (ki_n64_eeprom_write(deferred.bytes + start, KI_N64_SETTINGS_START + start,
+                                    deferred.lengths[i])) {
+                deferred.retrying = true;
+            } else {
+                deferred.due = get_ticks() + 5 * TICKS_PER_SECOND;
+            }
+            return;
+        }
+    }
+    deferred.due = 0;
+}
+
 void ki_n64_eeprom_poll(void) {
     if (!eeprom_save.active) {
+        retry_settings();
         return;
     }
     if (eeprom_save.verifying &&
@@ -212,6 +272,24 @@ void ki_n64_eeprom_drain(void) {
     }
 }
 
+/* A missing or stuck chip must not generate Joybus traffic every frame. */
+bool ki_n64_settings_ready(void) {
+    if (eeprom_save.active) {
+        return false;
+    }
+    if (settings_retry_at && get_ticks() < settings_retry_at) {
+        settings_failure();
+        return false;
+    }
+    if (chip_ready() != 1) {
+        settings_failure();
+        settings_retry_at = get_ticks() + 5 * TICKS_PER_SECOND;
+        return false;
+    }
+    settings_retry_at = 0;
+    return true;
+}
+
 /* The CRT offset occupies the last settings block. */
 enum { CRT_SETTING_OFFSET = KI_N64_SETTINGS_END - 8 };
 
@@ -251,6 +329,26 @@ bool ki_n64_hud_offset_write(unsigned rows) {
     return ki_n64_eeprom_write(wire, CRT_SETTING_OFFSET, sizeof wire);
 }
 
+const char *ki_n64_records_notice(const KiN64RecordsStore *s) {
+    if (!s->notice_until || get_ticks() >= s->notice_until) {
+        return NULL;
+    }
+    if (s->state == KI_N64_RECORDS_UNAVAILABLE) {
+        return "RECORDS NEED EEPROM 16K";
+    }
+    return s->load_failed ? "RECORDS LOAD FAILED" : "RECORDS SAVE FAILED";
+}
+
+static KiN64RecordsSaveState records_failure(KiN64RecordsStore *s, KiN64RecordsSaveState state) {
+    uint64_t now = get_ticks();
+    if (!s->notice_until && state != KI_N64_RECORDS_UNAVAILABLE) {
+        s->notice_until = now + 3 * TICKS_PER_SECOND;
+    }
+    s->retry_at = now + 5 * TICKS_PER_SECOND;
+    s->retry_block = 0;
+    return s->state = state;
+}
+
 KiN64RecordsSaveState ki_n64_records_load(KiN64RecordsStore *s, KiRecords *r) {
     if (!s || !r) {
         return KI_N64_RECORDS_IO_ERROR;
@@ -259,24 +357,31 @@ KiN64RecordsSaveState ki_n64_records_load(KiN64RecordsStore *s, KiRecords *r) {
     s->slot = -1;
     s->pending_slot = -1;
     if (ki_n64_eeprom_ready() != 1) {
-        return s->state = KI_N64_RECORDS_UNAVAILABLE;
+        s->load_failed = true;
+        return records_failure(s, KI_N64_RECORDS_UNAVAILABLE);
     }
     uint8_t bytes[KI_N64_SETTINGS_START];
     if (!ki_n64_eeprom_read(bytes, 0, sizeof bytes)) {
-        return s->state = KI_N64_RECORDS_IO_ERROR;
+        s->load_failed = true;
+        return records_failure(s, KI_N64_RECORDS_IO_ERROR);
     }
-    return s->state = ki_split_load(s, r, bytes);
+    s->state = ki_split_load(s, r, bytes);
+    if (s->state == KI_N64_RECORDS_IO_ERROR) {
+        s->load_failed = true;
+        return records_failure(s, s->state);
+    }
+    return s->state;
 }
 
 bool ki_n64_records_save(KiN64RecordsStore *s, const KiRecords *r) {
     if (!s || !r || (s->state != KI_N64_RECORDS_READY && s->state != KI_N64_RECORDS_EMPTY) ||
-        !r->dirty || eeprom_save.active || chip_ready() != 1) {
+        !r->dirty || eeprom_save.active) {
         return false;
     }
     KiSplitWrites writes;
     if (!ki_split_plan(s, r, &writes) ||
         !ki_n64_eeprom_write(writes.data, 0, writes.count * EEPROM_BLOCK_BYTES)) {
-        s->state = KI_N64_RECORDS_IO_ERROR;
+        records_failure(s, KI_N64_RECORDS_IO_ERROR);
         return false;
     }
     memcpy(split.blocks, writes.blocks, writes.count);
@@ -289,17 +394,74 @@ bool ki_n64_records_save(KiN64RecordsStore *s, const KiRecords *r) {
     return true;
 }
 
+static bool records_changed(const KiN64RecordsStore *s, const KiRecords *r) {
+    uint8_t current[KI_N64_COMPACT_SLOT_BYTES];
+    return r->dirty && ki_n64_compact_records_encode(current, r, (uint16_t)(s->sequence + 1)) &&
+           memcmp(current, s->wire, sizeof current);
+}
+
+static void retry_records(KiN64RecordsStore *s, KiRecords *r) {
+    const uint64_t now = get_ticks();
+    if (!s->notice_until && r->dirty) {
+        s->notice_until = now + 3 * TICKS_PER_SECOND;
+    }
+    if (now < s->retry_at || eeprom_save.active) {
+        return;
+    }
+    /* One delayed attempt per snapshot. A failed cartridge must not spend
+     * the rest of the fight rewriting the same blocks. */
+    if (s->retry_used) {
+        s->retry_at = now + 5 * TICKS_PER_SECOND;
+        if (!records_changed(s, r)) {
+            return;
+        }
+        s->retry_used = false;
+        s->retry_at = 0;
+    }
+    if (!s->retry_block && chip_ready() != 1) {
+        s->retry_at = now + 5 * TICKS_PER_SECOND;
+        return;
+    }
+    for (unsigned i = 0; i < SCAN_BLOCKS_PER_FRAME && s->retry_block < KI_SPLIT_SETTINGS; ++i) {
+        unsigned block = s->retry_block++;
+        if (!read_block(block, split.image + block * EEPROM_BLOCK_BYTES)) {
+            s->retry_block = 0;
+            s->retry_at = now + 5 * TICKS_PER_SECOND;
+            return;
+        }
+    }
+    if (s->retry_block == KI_SPLIT_SETTINGS) {
+        /* Recovery replaces the failed image. Only a retry of that same
+         * image consumes its allowance and keeps its original notice. */
+        bool retry = !s->load_failed && !records_changed(s, r);
+        uint64_t notice = s->notice_until;
+        if (!ki_split_recover(s, r, split.image)) {
+            /* The image is damaged or belongs to a different cabinet. */
+            s->retry_at = UINT64_MAX;
+            return;
+        }
+        s->retry_block = 0;
+        s->retry_used = r->dirty && retry;
+        s->notice_until = s->retry_used ? notice : 0;
+    }
+}
+
 KiN64RecordsSaveState ki_n64_records_poll(KiN64RecordsStore *s, KiRecords *r) {
     if (!s || !r) {
         return KI_N64_RECORDS_IO_ERROR;
+    }
+    if (s->state == KI_N64_RECORDS_IO_ERROR || s->state == KI_N64_RECORDS_UNAVAILABLE) {
+        retry_records(s, r);
+        return s->state;
     }
     if (s->state != KI_N64_RECORDS_SAVING || eeprom_save.active) {
         return s->state;
     }
     if (eeprom_save.failed) {
-        s->pending_slot = -1;
-        return s->state = KI_N64_RECORDS_IO_ERROR;
+        return records_failure(s, KI_N64_RECORDS_IO_ERROR);
     }
+    s->notice_until = 0;
+    s->retry_used = false;
     ki_split_accept(s, r);
     return s->state;
 }

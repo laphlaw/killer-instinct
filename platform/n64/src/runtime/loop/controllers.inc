@@ -15,7 +15,8 @@ static unsigned poll_frame_controllers(joypad_buttons_t held[2], joypad_buttons_
                                  !held[port].d_left && !held[port].d_right;
         if (!practice_shortcuts && !debug_chord) {
             held[port].z = false;
-            if (!frontend.active || frontend.session.phase != KI_SESSION_CREDITS) {
+            if (!frontend.active || (frontend.session.phase != KI_SESSION_CREDITS &&
+                                     frontend.session.phase != KI_SESSION_TITLE)) {
                 edge[port].z = false;
             }
         }
@@ -83,7 +84,9 @@ static void read_controllers(GameLoop *loop, GameFrame *frame) {
 }
 
 static void queue_menu_input(LoopInput *input, const GameFrame *frame) {
+    bool version_pressed = false;
     for (unsigned p = 0; p < 2; ++p) {
+        version_pressed |= (frame->connected_mask & (1u << p)) && frame->edge[p].z;
         if ((frame->connected_mask & (1u << p)) && !frame->held[p].z) {
             input->menu_edges[p] |= controller_word(p, frame->held[p]);
             input->menu_confirm |= frame->edge[p].start;
@@ -91,6 +94,12 @@ static void queue_menu_input(LoopInput *input, const GameFrame *frame) {
             /* Physical ownership is retained through the next session tick. */
             input->menu_starts |= frame->edge[p].start ? (1u << p) : 0;
         }
+    }
+    if (version_pressed && frontend.session.home_attract &&
+        frontend.session.phase == KI_SESSION_TITLE && !frontend.title_scores_open &&
+        !frontend.extras_open && !options_open) {
+        frontend.title_version = frontend.title_version ? NULL : "v" KI_VERSION;
+        frontend.session.idle_ticks = 0;
     }
 }
 

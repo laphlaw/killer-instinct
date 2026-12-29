@@ -1,0 +1,105 @@
+#include "runtime/session.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static void tick(KiSession *session, unsigned p1, unsigned p2, unsigned attacks) {
+    static KiGame game;
+    unsigned held[] = {p1, p2}, pressed[] = {attacks, 0}, output[2];
+    assert(!ki_session_step(session, &game, held, pressed, false, false, output));
+}
+
+static unsigned spin(unsigned seed, unsigned previous) {
+    KiSession session;
+    ki_session_init(&session, KI_CHARACTER_COMBO, KI_CHARACTER_FULGORE);
+    session.mode = KI_SESSION_VERSUS;
+    session.rng = seed;
+    session.previous_pick[0] = previous;
+    ki_session_cabinet_input(&session, 0, 1);
+    tick(&session, 4, 0, 0);
+    unsigned duration = session.spin[0].duration;
+    assert(duration >= 77 && duration <= 115);
+    /* Release Up and try to interrupt the spin. P2 can still pick normally. */
+    ki_session_cabinet_input(&session, 0, 3);
+    tick(&session, 0, 0, 16);
+    assert(!session.confirmed[0] && session.confirmed[1]);
+    unsigned changes = 0;
+    for (unsigned t = 2; t < duration; ++t) {
+        unsigned before = session.characters[0];
+        assert(session.phase == KI_SESSION_SELECT && !session.confirmed[0]);
+        tick(&session, 0, 0, 0);
+        changes += before != session.characters[0];
+    }
+    assert(changes >= 2 * KI_CHARACTER_COUNT);
+    assert(session.phase == KI_SESSION_CONFIRM && session.confirmed[0]);
+    assert(session.palettes[0] == 0 && session.characters[1] == KI_CHARACTER_FULGORE);
+    assert(session.previous_pick[0] == session.characters[0] + 1);
+    return session.characters[0];
+}
+
+static void start_at_idle_timeout(void) {
+    KiSession session;
+    ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
+    session.home_attract = true;
+    session.attract_media_available = true;
+    session.idle_ticks = KI_SESSION_ATTRACT_IDLE_TICKS - 1;
+    KiSession idle = session;
+    tick(&idle, 0, 0, 0);
+    assert(ki_session_attract(&idle));
+
+    ki_session_cabinet_input(&session, 0, 1);
+    tick(&session, 0, 0, 0);
+    assert(session.phase == KI_SESSION_CONFIRM && session.confirmed[0]);
+    assert(session.idle_ticks == 0);
+}
+
+static void cabinet_continue(unsigned owner, unsigned player) {
+    KiSession session;
+    ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
+    session.cabinet = true;
+    session.cabinet_freeplay = true;
+    session.input_player = owner;
+    session.phase = KI_SESSION_CONTINUE;
+    session.bout = 4;
+    memcpy(session.ladder_initials, "ABC", 4);
+    ki_session_cabinet_input(&session, 0, 1u << player);
+    tick(&session, 0, 0, 0);
+    assert(session.phase == KI_SESSION_SELECT && session.continuing && session.bout == 4);
+    assert(session.input_player == player);
+    assert(!strcmp(session.ladder_initials, owner == player ? "ABC" : ""));
+}
+
+int main(void) {
+    start_at_idle_timeout();
+    for (unsigned owner = 0; owner < 2; ++owner) {
+        cabinet_continue(owner, owner);
+        cabinet_continue(owner, owner ^ 1);
+    }
+    unsigned seen = 0;
+    for (unsigned seed = 1; seed <= 32; ++seed) {
+        unsigned fighter = spin(seed, 0);
+        assert(fighter < KI_CHARACTER_COUNT);
+        seen |= 1u << fighter;
+    }
+    assert(seen == (1u << KI_CHARACTER_COUNT) - 1);
+    unsigned first = spin(1, 0);
+    assert(spin(1, first + 1) != first);
+
+    KiSession session;
+    ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
+    session.cabinet = true;
+    session.input_player = 1;
+    ki_session_cabinet_input(&session, 0, 2);
+    tick(&session, 0, 4, 0);
+    assert(session.spin[0].duration && !session.confirmed[0]);
+    for (unsigned i = 0; i < 115 && session.phase == KI_SESSION_SELECT; ++i) {
+        tick(&session, 0, 0, 0);
+    }
+    assert(session.phase == KI_SESSION_CONFIRM);
+    assert(session.previous_pick[1] == session.characters[0] + 1);
+
+    ki_session_init_arcade(&session, KI_CHARACTER_JAGO);
+    tick(&session, 4, 0, 16);
+    assert(session.phase == KI_SESSION_CONFIRM && session.characters[0] == KI_CHARACTER_JAGO);
+    puts("Random selection passed for both sides and all eleven fighters");
+}

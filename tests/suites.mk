@@ -40,9 +40,15 @@ verify:
 endif
 
 # Compare this commit's programs with its base. BASE, HEAD and VERIFY_ARGS are optional.
-.PHONY: verify-identical
-verify-identical:
-	$(PYTHON) tools/verify/identical.py $(if $(BASE),--base "$(BASE)") $(if $(HEAD),--head "$(HEAD)") $(VERIFY_ARGS)
+.PHONY: verify-refactor verify-identical
+verify-identical: verify-refactor
+verify-refactor:
+	$(PYTHON) tools/verify/refactor.py $(if $(BASE),--base "$(BASE)") $(if $(HEAD),--head "$(HEAD)") $(VERIFY_ARGS)
+
+.PHONY: verify-release
+verify-release: export RELEASE_MAKE := $(MAKE)
+verify-release:
+	$(PYTHON) tools/ki-builder/verify_release.py
 
 verify-common: verify-common-unit verify-common-integration
 
@@ -50,7 +56,9 @@ verify-common-unit: test-unit-core
 
 verify-common-integration: $(ARCADE_CORE_HEADERS) | $(VERIFY_DIR)
 	@set -eu; out=$$(mktemp -d "$(VERIFY_DIR)/common.XXXXXX"); \
-	python3 tools/verify/run_core_ai_tests.py --out "$$out/core" --only native_arcade working_input match_clock match_clock_update danger_expiry; \
+	python3 tools/verify/run_core_ai_tests.py --out "$$out/core" --only \
+		native_arcade working_input match_clock match_clock_update danger_expiry \
+		eyedol_boss_moves eyedol_ultra projected_hit_effects attract; \
 	python3 tools/verify/verify_move_coverage.py --output "$$out/moves"; \
 	python3 tools/verify/verify_command_coverage.py --output "$$out/commands"
 
@@ -73,6 +81,17 @@ verify-n64-unit: test-unit-n64
 verify-n64-e2e: n64 | $(VERIFY_DIR)
 	@set -eu; out=$$(mktemp -d "$(VERIFY_DIR)/n64.XXXXXX"); \
 	python3 platform/n64/tests/run_e2e.py --rom "$(N64_GAME_ROM)" --output "$$out/results"
+	+$(MAKE) --no-print-directory verify-n64-ending
+
+# The final fight needs a scripted opponent. Keep this ROM separate from the game.
+N64_ENDING_OUT ?= $(CURDIR)/build/n64-ending
+.PHONY: verify-n64-ending
+verify-n64-ending: | $(VERIFY_DIR)
+	+$(MAKE) --no-print-directory n64 N64_RELEASE= N64_EVERDRIVE_V25=0 \
+		N64_GAME_OUT="$(abspath $(N64_ENDING_OUT))" SESSION_HOOKS="$(CURDIR)/platform/n64/tests/runtime/ending"
+	@set -eu; out=$$(mktemp -d "$(VERIFY_DIR)/n64-ending.XXXXXX"); \
+	python3 platform/n64/tools/check_ending.py \
+		--rom "$(abspath $(N64_ENDING_OUT))/Killer-Instinct.z64" --output "$$out/results"
 
 # Reads the locked startup values from a running game. The game build comes
 # first because both builds share generated media.

@@ -45,15 +45,23 @@ enum {
 };
 
 typedef struct {
+    uint8_t start, steps, duration, elapsed;
+    int8_t offset; /* Pixels from the nearest portrait while spinning. */
+} KiSelectionSpin;
+
+typedef struct {
     KiSessionPhase phase;
     unsigned mode;
     unsigned characters[2], palettes[2];
     unsigned confirmed[2], selection_held[2]; /* Per-slot locks and color release edges. */
     unsigned selection_repeat[2];             /* Ticks until the next held carousel move. */
-    unsigned bout;                            /* Zero-based ladder position. */
-    unsigned winner;                          /* Player slot 0/1; 2 means no winner/draw. */
+    KiSelectionSpin spin[2];
+    unsigned previous_pick[2]; /* Last confirmed fighter plus one, by physical side. */
+    unsigned bout;             /* Zero-based ladder position. */
+    unsigned winner;           /* Player slot 0/1; 2 means no winner/draw. */
     unsigned ticks, phase_ticks, fight_ticks, clock_ticks;
-    unsigned score[2]; /* Score carried between bouts in the versus flow. */
+    uint8_t ultimate_voice_ticks; /* Remaining session ticks before channel 3 is free. */
+    unsigned score[2];            /* Score carried between bouts in the versus flow. */
     unsigned opponents[KI_SESSION_LADDER_BOUTS], arena; /* Original stage ID, not menu index. */
     const char *arena_key; /* Enhanced automatic bout stage; NULL uses original arena. */
     uint32_t stage_rng;    /* Independent Enhanced stage draws; host seeds live play. */
@@ -73,6 +81,7 @@ typedef struct {
     unsigned ladder_hold; /* Native handoff policy until original media owner exists. */
     KiRecords *records;   /* Host-owned local cabinet, separate from gameplay checkpoints. */
     KiRecord pending_record;
+    char ladder_initials[4]; /* NUL means unset. Three spaces is a saved blank entry. */
     unsigned record_flags, initial_cursor, initial_draw_cursor;
     unsigned initial_grid_x, initial_grid_y, initial_blink, initial_completion;
     unsigned initial_draw_x, initial_draw_y, initial_draw_completion;
@@ -94,6 +103,10 @@ typedef struct {
     bool attract_media_available;
     bool eyedol_victory_available; /* Set by hosts with the optional victory clip. */
 } KiSession;
+
+static inline bool ki_session_has_ladder_initials(const KiSession *session) {
+    return session->mode == KI_SESSION_ARCADE && session->ladder_initials[0];
+}
 
 void ki_session_init(KiSession *session, unsigned p1, unsigned p2);
 void ki_session_set_enhanced(KiSession *session, bool enhanced);

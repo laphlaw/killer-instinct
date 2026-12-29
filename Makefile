@@ -1,5 +1,27 @@
 # Native Mac development is the default. Build the N64 game explicitly.
 .DEFAULT_GOAL := macos
+
+# Load machine paths before make resolves prerequisites. Keep settings out of
+# makefile syntax so spaces and special characters in paths survive unchanged.
+BUILD_GOALS := setup check-assets macos-from-assets all macos run linux linux-run windows desktop-assets n64 n64-release-64 verify-release
+goals := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))
+ifeq ($(MAKELEVEL)$(filter-out $(BUILD_GOALS),$(goals)),0)
+.PHONY: $(goals) configured-build
+$(goals): configured-build
+configured-build:
+	+@python3 tools/local_config.py -- "$(MAKE)" --no-print-directory $(goals)
+else
+
+.PHONY: macos-from-assets
+macos-from-assets:
+	@test -n "$$ASSET_DIR" || { echo "Set ASSET_DIR to your asset folder" >&2; exit 1; }
+	python3 tools/assets/setup.py --target desktop
+	$(MAKE) macos ARCADE_ROM_DIR="$(CURDIR)/build/arcade/kinst" ARCADE_DISK="$(CURDIR)/build/arcade/kinst.raw"
+
+.PHONY: setup check-assets
+setup check-assets:
+	python3 tools/assets/setup.py --target "$(or $(TARGET),all)" $(if $(filter check-assets,$@),--check)
+
 .PHONY: all macos linux linux-run windows desktop-assets run n64 n64-clean clean audit-cinematics verify-moves verify-commands verify-controllers arcade-program arcade-ram
 all: macos
 ifeq ($(origin DESKTOP_RESOURCES),undefined)
@@ -114,3 +136,5 @@ arcade-ram: $(ARCADE_RAM)
 
 include tests/suites.mk
 include tools/ci/synthetic.mk
+
+endif

@@ -136,7 +136,7 @@ Two changes reduce work during normal fighting. Commit `40da9d46` uses preweight
 
 The Chicago experiment ran four complete fights in original, optimized, optimized, original order. The fighter test used the same seed on both builds for each bout. All pairs matched the final game state and audio output. Fighter-edge arithmetic matched across 2,459,296 inputs, and 48 comparisons of clipped and mirrored fighter draws matched the reference pictures. The combined playable matched its immediate playable predecessor on all 9,560 fixed-frame hashes and all 31 final states.
 
-Hardware instruction samples helped identify both costs. The [fight explorer](../../README.md#scripted-diagnostics) now accepts a case and tick range for release-matched CPU sampling. Capture a slow and an ordinary window for the same seeded fight. Display windows and instruction samples are captured on separate replays.
+Hardware instruction samples helped identify both costs. The [fight explorer](../../hardware.md#scripted-diagnostics) now accepts a case and tick range for release-matched CPU sampling. Capture a slow and an ordinary window for the same seeded fight. Display windows and instruction samples are captured on separate replays.
 
 ### Eight matched fights on hardware
 

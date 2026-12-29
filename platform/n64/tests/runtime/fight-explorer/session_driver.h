@@ -103,7 +103,7 @@ enum { EXPLORE_VIEW_MASK = 15, EXPLORE_BREAKER_FRAME = 16, EXPLORE_PROJECTILE_FR
 #if EXPLORE_SCRIPT_COVERAGE
 enum { EXPLORE_PROJECTILE_HIT = 8, EXPLORE_JUMP_FRAME = 64, EXPLORE_CAMERA_FRAME = 128 };
 
-static unsigned explore_last_scroll;
+static unsigned explore_last_camera;
 #endif
 #endif
 #if EXPLORE_PROFILE
@@ -303,8 +303,13 @@ __attribute__((unused)) static void explore_frame(uint64_t now, unsigned vi, uns
     explore_last_submit = now;
     explore_last_vi = vi;
 #if EXPLORE_SCRIPT_COVERAGE
-    const bool scrolled = scroll != explore_last_scroll;
-    explore_last_scroll = scroll;
+    /* Projected arenas report zero scroll. Measure their camera distance
+     * in 1/256 world units so rounding at rest does not count as a zoom. */
+    const unsigned camera = ki_arena_is_projected(arena)
+                                ? (unsigned)game.simulation.projected_motion.camera.value[3] >> 8
+                                : scroll;
+    const bool camera_moved = camera != explore_last_camera;
+    explore_last_camera = camera;
 #endif
     if (!prior || tick < EXPLORE_FIRST) {
 #if EXPLORE_PROFILE
@@ -350,7 +355,7 @@ __attribute__((unused)) static void explore_frame(uint64_t now, unsigned vi, uns
     if (players[0].animation == KI_ANIM_JUMP || players[1].animation == KI_ANIM_JUMP) {
         timing->view |= EXPLORE_JUMP_FRAME;
     }
-    if (scrolled) {
+    if (camera_moved) {
         timing->view |= EXPLORE_CAMERA_FRAME;
     }
 #endif

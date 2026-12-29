@@ -116,8 +116,8 @@ static bool chicago_rooftop_mesh_write(ChicagoRooftopMeshBuilder *b, unsigned ke
             if (fabsf(value[k]) > 20) {
                 return false;
             }
-            pos[k] = lrintf(value[k] * 512.f);
-            const float point = pos[k] / 512.f;
+            pos[k] = lrintf(value[k] * CHICAGO_WORLD_SCALE);
+            const float point = pos[k] / (float)CHICAGO_WORLD_SCALE;
             if (point < batch->center[k]) {
                 batch->center[k] = point;
             }

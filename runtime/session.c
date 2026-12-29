@@ -6,6 +6,7 @@
 #include "records_ui.h"
 #include "build/generated/records_ui_data.h"
 #include "core/stages.h"
+#include <math.h>
 #include <string.h>
 
 /* Native session flow: selection -> ladder/versus -> match -> result/media.
@@ -50,6 +51,7 @@ static uint32_t ladder_random(KiSession *session) {
 }
 
 void ki_session_ladder_init(KiSession *session, uint32_t seed) {
+    session->ladder_initials[0] = 0;
     unsigned slots[8];
     for (unsigned i = 0; i < 8; ++i) {
         slots[i] = 8;
@@ -268,13 +270,18 @@ void ki_session_set_enhanced(KiSession *session, bool enhanced) {
 }
 
 /* Every carousel includes Eyedol after Fulgore. */
-static unsigned next_character(unsigned character, int direction) {
+static unsigned selection_cursor(unsigned character) {
     unsigned count = KI_CHARACTER_COUNT;
     unsigned cursor = 0;
     while (cursor < count && CHARACTER_CAROUSEL[cursor] != character) {
         ++cursor;
     }
-    return CHARACTER_CAROUSEL[(cursor + count + direction) % count];
+    return cursor;
+}
+
+static unsigned next_character(unsigned character, int direction) {
+    return CHARACTER_CAROUSEL[(selection_cursor(character) + KI_CHARACTER_COUNT + direction) %
+                              KI_CHARACTER_COUNT];
 }
 
 unsigned ki_session_palette_next(unsigned color, unsigned other, int direction) {
@@ -288,6 +295,7 @@ unsigned ki_session_palette_next(unsigned color, unsigned other, int direction) 
 static void show_selection(KiSession *session) {
     session->confirmed[0] = session->confirmed[1] = 0;
     session->selection_held[0] = session->selection_held[1] = 0;
+    memset(session->spin, 0, sizeof session->spin);
     session->selection_repeat[0] = session->selection_repeat[1] = 0;
     session->welcome_ticks[0] = session->welcome_ticks[1] = 0;
     enter_phase(session, KI_SESSION_SELECT);
@@ -348,6 +356,11 @@ static bool arcade_completed(const KiSession *session) {
            session->bout == KI_SESSION_LADDER_BOUTS;
 }
 
+static void submit_record(KiSession *session) {
+    session->submitted_record_flags = ki_records_submit(session->records, &session->pending_record);
+    session->record_flags = 0;
+}
+
 static void advance_after_result(KiSession *session) {
     /* 276A8/2779C: the final human win runs boss movies and ending/credits
      * before records input. Keep the qualified record pending across them. */
@@ -373,7 +386,14 @@ static void advance_after_result(KiSession *session) {
             session->initial_attacks = 0;
         session->initial_remaining = 900;
         session->initials_armed = false;
-        memcpy(session->pending_record.initials, "   ", 4);
+        if (ki_session_has_ladder_initials(session)) {
+            /* Show the qualification labels without reopening the letter grid. */
+            memcpy(session->pending_record.initials, session->ladder_initials, 4);
+            session->initial_remaining = 0;
+            session->initial_completion = session->initial_draw_completion = 90;
+        } else {
+            memcpy(session->pending_record.initials, "   ", 4);
+        }
         enter_phase(session, KI_SESSION_INITIALS);
         return;
     }
@@ -450,6 +470,44 @@ void ki_session_cabinet_input(KiSession *session, unsigned coins, unsigned start
 }
 
 /* Selection and the pre-fight presentation sequence. */
+/* 2455c..24614: Up held on a Start edge. Draw from the low byte and retry
+ * the previous pick up to ten draws. The port includes Eyedol in the pool. */
+static void start_spin(KiSession *session, unsigned player) {
+    static const uint8_t duration[] = {77, 80, 85, 88, 90, 97, 100, 105, 110, 113, 115};
+    unsigned side = ki_session_fight_side(session, player);
+    unsigned target = 0;
+    for (unsigned i = 0; i < 10; ++i) {
+        target = (ladder_random(session) & 255) % KI_CHARACTER_COUNT;
+        if (CHARACTER_CAROUSEL[target] + 1 != session->previous_pick[side]) {
+            break;
+        }
+    }
+    unsigned start = selection_cursor(session->characters[player]);
+    unsigned distance = (start + KI_CHARACTER_COUNT - target) % KI_CHARACTER_COUNT;
+    session->spin[player] = (KiSelectionSpin){
+        .start = start, .steps = 2 * KI_CHARACTER_COUNT + distance, .duration = duration[distance]};
+    session->selection_repeat[player] = 0;
+}
+
+/* Integrate the arcade's 24a48 cosine speed curve over two turns plus
+ * the remaining portraits, so the eleven-slot carousel lands exactly. */
+static void step_spin(KiSession *session, unsigned player) {
+    KiSelectionSpin *spin = &session->spin[player];
+    float t = (float)++spin->elapsed / spin->duration;
+    const float turn = 6.2831853f;
+    float progress = t - (2.0f / 3.0f) * sinf(turn * t) / turn;
+    int pixels = (int)(progress * spin->steps * 46 + 0.5f);
+    unsigned steps = (pixels + 23) / 46;
+    spin->offset = (int)steps * 46 - pixels;
+    unsigned cursor =
+        (spin->start + KI_CHARACTER_COUNT - steps % KI_CHARACTER_COUNT) % KI_CHARACTER_COUNT;
+    session->characters[player] = CHARACTER_CAROUSEL[cursor];
+    if (spin->elapsed == spin->duration) {
+        spin->duration = 0;
+        session->confirmed[player] = 1;
+    }
+}
+
 static void step_selection(KiSession *session, const unsigned held[2], const unsigned pressed[2],
                            unsigned starts, bool confirm) {
     for (unsigned player = 0; player < (session->mode == KI_SESSION_VERSUS ? 2u : 1u); ++player) {
@@ -458,6 +516,14 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
         session->selection_held[player] = held[player];
         if (session->confirmed[player]) {
             session->selection_repeat[player] = 0;
+            continue;
+        }
+        bool start = (starts & (1u << player)) != 0;
+        if (!session->spin[player].duration && start && (held[player] & INPUT_UP)) {
+            start_spin(session, player);
+        }
+        if (session->spin[player].duration) {
+            step_spin(session, player);
             continue;
         }
         unsigned horizontal = held[player] & INPUT_HORIZONTAL;
@@ -479,15 +545,19 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
                 next_character(session->characters[player], move == INPUT_LEFT ? -1 : 1);
             *repeat = move == horizontal ? SELECTION_REPEAT_TICKS : 0;
         }
-        if (released & INPUT_DOWN) {
-            session->palettes[player] = ki_session_palette_next(session->palettes[player],
-                                                                session->palettes[1 - player], 1);
-        } else if (released & INPUT_UP) {
-            session->palettes[player] = ki_session_palette_next(session->palettes[player],
-                                                                session->palettes[1 - player], -1);
+        if (released & (INPUT_DOWN | INPUT_UP)) {
+            /* Only a second human reserves a color. Keep the CPU distinct for
+             * mirror matches and for a challenger joining during selection. */
+            const bool solo = session->mode == KI_SESSION_ARCADE;
+            const unsigned other = solo ? 6 : session->palettes[1 - player];
+            const int direction = (released & INPUT_DOWN) ? 1 : -1;
+            session->palettes[player] =
+                ki_session_palette_next(session->palettes[player], other, direction);
+            if (solo) {
+                session->palettes[1] = session->palettes[0] == 1 ? 0 : 1;
+            }
         }
-        if (confirm || (pressed[player] & INPUT_ATTACKS) ||
-            (session->mode == KI_SESSION_VERSUS && (starts & (1u << player)))) {
+        if (confirm || start || (pressed[player] & INPUT_ATTACKS)) {
             session->confirmed[player] = 1;
         }
     }
@@ -495,6 +565,9 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
         session->confirmed[1] = 1;
     }
     if (session->confirmed[0] && session->confirmed[1]) {
+        for (unsigned p = 0; p < (session->mode == KI_SESSION_VERSUS ? 2u : 1u); ++p) {
+            session->previous_pick[ki_session_fight_side(session, p)] = session->characters[p] + 1;
+        }
         if (!session->continuing) {
             session->score[0] = session->score[1] = 0;
         }
@@ -602,6 +675,7 @@ static bool step_fight(KiSession *session, const KiGame *game, const unsigned he
         session->winner = ki_session_fight_side(session, fight_winner(session, game));
         session->timed_out = !defeated && !result_claimed;
         session->draw_rematch = false;
+        session->ultimate_voice_ticks = 0;
         enter_phase(session, KI_SESSION_RESULT);
         return false;
     }
@@ -642,6 +716,13 @@ static void finish_result(KiSession *session, const KiGame *game) {
     }
 }
 
+static void set_ladder_player(KiSession *session, unsigned player) {
+    if (player != session->input_player) {
+        session->ladder_initials[0] = 0;
+        session->input_player = player;
+    }
+}
+
 static void step_versus_continue(KiSession *session, const unsigned held[2], unsigned starts) {
     unsigned loser = session->winner ^ 1;
     if (starts & (1u << loser)) {
@@ -656,7 +737,7 @@ static void step_versus_continue(KiSession *session, const unsigned held[2], uns
     session->phase_ticks += (held[loser] & INPUT_ATTACKS) ? 5 : 1;
     if (session->phase_ticks >= KI_SESSION_CABINET_CONTINUE_TICKS) {
         unsigned winner = session->winner;
-        session->input_player = winner;
+        set_ladder_player(session, winner);
         session->characters[0] = session->characters[winner];
         session->palettes[0] = session->palettes[winner];
         session->palettes[1] = session->palettes[loser];
@@ -675,8 +756,23 @@ static bool step_result(KiSession *session, const KiGame *game, bool confirm) {
     if (versus && session->winner == 2 && confirm) {
         session->draw_rematch = true;
     }
+    /* Command 5524 starts on the preceding combat tick at timer 88. Allow
+     * 347 DCS frames plus two buffer frames at 240 samples/frame, 31250 Hz.
+     * Only the session clock continues once combat reaches the handoff. */
+    const KiAnnouncerState *announcer = &game->combat.announcer;
+    for (unsigned side = 0; side < 2; ++side) {
+        if (announcer->count[side] >= 100 && announcer->timer[side] == 88) {
+            session->ultimate_voice_ticks = 159;
+        }
+    }
+    if (session->ultimate_voice_ticks) {
+        --session->ultimate_voice_ticks;
+    }
     if (ki_session_result_updates_pending(game)) {
         return true;
+    }
+    if (session->ultimate_voice_ticks) {
+        return false;
     }
     if (session->draw_rematch) {
         session->score[0] = session->score[1] = 0;
@@ -725,9 +821,10 @@ static bool step_initials(KiSession *session, const unsigned held[2], const unsi
         session->initial_grid_x = 6;
         session->initial_grid_y = 3;
         if (--session->initial_completion == 1) {
-            session->submitted_record_flags =
-                ki_records_submit(session->records, &session->pending_record);
-            session->record_flags = 0;
+            submit_record(session);
+            if (session->mode == KI_SESSION_ARCADE && session->submitted_record_flags) {
+                memcpy(session->ladder_initials, session->pending_record.initials, 4);
+            }
             advance_after_result(session);
         }
         return false;
@@ -1004,7 +1101,9 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
          session->phase == KI_SESSION_GAME_OVER || session->phase == KI_SESSION_CONTINUE)) {
         bool retry = session->phase == KI_SESSION_CONTINUE;
         session->mode = KI_SESSION_ARCADE;
-        session->input_player = (starts & 1) ? 0 : (starts & 2) ? 1 : session->input_player;
+        if (starts) {
+            set_ladder_player(session, (starts & 1) ? 0 : 1);
+        }
         if (!session->cabinet_freeplay) {
             --session->credits;
         }
@@ -1047,7 +1146,7 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
         return true;
     }
     if (session->mode == KI_SESSION_ARCADE) {
-        if (session->phase == KI_SESSION_SELECT || session->phase == KI_SESSION_LADDER) {
+        if (session->phase == KI_SESSION_LADDER) {
             *confirm |= starts != 0;
         }
     } else if (session->phase != KI_SESSION_SELECT &&
@@ -1125,11 +1224,8 @@ static void step_credits(KiSession *session, bool skip) {
         return;
     }
     if (arcade_completed(session)) {
-        if (skip && session->record_flags) {
-            /* Save the record with its blank initials when skipping straight to title. */
-            session->submitted_record_flags =
-                ki_records_submit(session->records, &session->pending_record);
-            session->record_flags = 0;
+        if (skip && session->record_flags && !ki_session_has_ladder_initials(session)) {
+            submit_record(session);
         }
         advance_after_result(session);
     } else {
@@ -1244,6 +1340,7 @@ static bool session_step(KiSession *session, const KiGame *game, const unsigned 
             cabinet_held[p] = held[p ^ 1];
             cabinet_pressed[p] = pressed[p ^ 1];
         }
+        starts = ((starts & 1) << 1) | ((starts & 2) >> 1);
         held = cabinet_held;
         pressed = cabinet_pressed;
     }
@@ -1265,7 +1362,8 @@ static bool session_step(KiSession *session, const KiGame *game, const unsigned 
         step_credits(session, pressed[0] || pressed[1] || confirm || back || starts);
         return false;
     }
-    if (start_attract_if_idle(session, input_activity)) {
+    if (start_attract_if_idle(session,
+                              input_activity || (session->phase == KI_SESSION_SELECT && starts))) {
         return false;
     }
 

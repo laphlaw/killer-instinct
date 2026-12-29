@@ -13,7 +13,8 @@
   "scenes": [
     {"name": "eyedol-ultra-castle-interior", "stage": 1},
     {"name": "eyedol-ultra-coliseum", "stage": 20},
-    {"name": "eyedol-ultra-castle-rooftop", "stage": 6, "ticks": 450, "expect": ["ultra", "blood", "fall"]}
+    {"name": "eyedol-ultra-castle-rooftop", "stage": 6, "ticks": 450, "expect": ["ultra", "blood", "fall"]},
+    {"name": "eyedol-ultra-chicago-rooftop", "stage": 7, "edge_q8": 16384, "ticks": 600, "expect": ["ultra", "blood", "fall"]}
   ],
-  "load_stages": [1, 20, 6]
+  "load_stages": [1, 20, 6, 7]
 }

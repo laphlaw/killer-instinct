@@ -10,6 +10,7 @@ void ki_n64_audio_leave_fight(void);
 void ki_n64_audio_switch_movie(void);
 void ki_n64_audio_discard_pending_pcm(void);
 void ki_n64_audio_restart_practice(const uint8_t stage_music[4]);
+unsigned ki_n64_audio_name_ticks(unsigned command, unsigned side);
 /* Track the final selection cue from command submission through the DAC. */
 void ki_n64_audio_mark_practice_name(unsigned command, unsigned tick);
 bool ki_n64_audio_practice_name_played(unsigned tick);

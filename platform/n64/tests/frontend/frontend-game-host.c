@@ -70,6 +70,11 @@ void ki_n64_audio_event(void *ctx, const KiSoundEvent *e) {
     events[event_count++] = *e;
 }
 
+unsigned ki_n64_audio_name_ticks(unsigned command, unsigned side) {
+    assert(command == ki_selection_name_cue(f.session.characters[1], side));
+    return 98; /* TJ Combo, the longest name. */
+}
+
 int ki_n64_asset_open(const char *name) {
     if (!strcmp(name, "/title-storm.bin")) {
         return -1;
@@ -626,6 +631,7 @@ static void reset_result(unsigned mode, unsigned winner, unsigned bout, unsigned
     f.session.phase_ticks = 177;
     f.session.winner = winner;
     f.session.bout = bout;
+    f.session.ladder_initials[0] = 0; /* Each result fixture starts an independent run. */
     f.session.record_flags = 0;
     f.session.records_checked = false;
     f.session.draw_rematch = false;
@@ -885,12 +891,16 @@ int main(int argc, char **argv) {
     f.stage_preload = &preload;
     draw();
     unsigned wait = 0;
+    const unsigned before_name = event_count;
     while (f.session.phase == KI_SESSION_LADDER) {
         assert(!neutral());
         assert(++wait < 300);
     }
     assert(f.session.phase == KI_SESSION_VERSUS_MOVIE);
+    assert(event_count == before_name + 1 && events[before_name].source == 0x880242f8);
+    assert(f.session.ticks - events[before_name].tick == 98);
     draw();
+    assert(event_count > before_name + 1 && events[before_name + 1].value == 231);
     play(KI_SESSION_VERSUS_MOVIE);
     assert(f.session.phase == KI_SESSION_MATCH_LOAD && !f.session.phase_ticks);
     draw();
@@ -930,6 +940,14 @@ int main(int argc, char **argv) {
     const int speed_y = 55 + 9 * !!(f.session.record_flags & KI_RECORD_SCORE) +
                         9 * !!(f.session.record_flags & KI_RECORD_COMBO);
     const uint32_t speed_qualify = display_region_hash(0, 0, 320, 240);
+    /* A repeat qualification keeps the labels and leaves the grid area untouched. */
+    const uint32_t labels = display_region_hash(0, 0, 320, 85);
+    memcpy(f.session.ladder_initials, "ABC", 4);
+    assert(ki_n64_records_frontend_draw(&f, display.pixels));
+    assert(display_region_hash(0, 0, 320, 85) == labels);
+    assert(!memcmp(display.pixels + 320 * 90, f.records_backdrop + 320 * 90,
+                   320 * 150 * sizeof(uint16_t)));
+    f.session.ladder_initials[0] = 0;
     f.session.record_flags &= ~KI_RECORD_SPEED;
     assert(ki_n64_records_frontend_draw(&f, display.pixels));
     assert(display_region_hash(0, 0, 320, 240) != speed_qualify);

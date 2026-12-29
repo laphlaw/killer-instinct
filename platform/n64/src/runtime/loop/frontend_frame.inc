@@ -90,12 +90,24 @@ static void hold_picture(const LoopClock *clock, const OpeningPicture *opening) 
  * before this picture is ready. */
 static bool prepare_ending_picture(const LoopClock *clock, const OpeningPicture *opening) {
     const unsigned clip = ki_ending_clip_index(opening->scene);
+    uint64_t limit = clock->tick_denominator;
+    if (clip < 6 && !opening->picture) {
+        /* Opening the decoder can consume the last tick of Eyedol's first
+         * picture. Finish it while queued audio covers one more tick. The
+         * next update still runs every elapsed session and audio tick. */
+        unsigned local;
+        const KiEndingSceneInfo *scene = ki_n64_frontend_ending_scene(&frontend, &local);
+        if (scene && local + 1 == scene->cadence &&
+            (!audio_enabled || ki_n64_audio_pending_us() >= 40000)) {
+            limit += clock->tick_denominator;
+        }
+    }
     bool ready;
     do {
         ready = ki_n64_cart64_ending_prepare(frontend.media, clip, opening->picture,
                                              frontend.extras_playing);
         pump_audio();
-    } while (!ready && clock_due(clock) < clock->tick_denominator);
+    } while (!ready && clock_due(clock) < limit);
     return ready;
 }
 

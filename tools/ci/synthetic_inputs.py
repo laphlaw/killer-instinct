@@ -185,6 +185,7 @@ def hit_effects_data():
         f"#define KI_FX_BYTES {len(HIT_EFFECT_TABLES) * HIT_EFFECT_TABLE_BYTES}u",
         "typedef struct { unsigned group, offset, bytes, frames; } KiEffectGroup;",
         "static const KiEffectGroup ki_effect_groups[1] = {0};",
+        "static const unsigned short ki_riptor_blood_palette[128] = {0};",
         "typedef struct { unsigned source, offset, bytes; } KiEffectSourceSpan;",
         "static const unsigned ki_effect_anatomy_sources[12] = {0};",
         "static const KiEffectSourceSpan ki_effect_source_spans[1] = {0};",
@@ -257,7 +258,7 @@ typedef struct {{
     unsigned offset, bytes;
 }} KiComboGlyph;
 #define KI_COMBO_VERSION 1
-#define KI_COMBO_BYTES 1
+#define KI_COMBO_BYTES (KI_COMBO_ADDITIVE_PALETTE_OFFSET + 32 * 2)
 #define KI_COMBO_GLYPHS 46
 #define KI_COMBO_PALETTE_OFFSET 16
 #define KI_COMBO_ADDITIVE_PALETTE_OFFSET 272
@@ -280,6 +281,10 @@ N64_GAME = {
     "shadow_trail_profile.h": "static const uint32_t shadow_index[] = {0};\nstatic const uint8_t shadow_records[] = {0};\n",
     "arcade_join_prompt.h": """
 static const uint8_t ki_hud_press_start[16] = {0};
+""",
+    "gym_audio_blocks.h": """
+#define GYM_PACKED_BYTES 16
+static const GymBlock gym_blocks[] = {{0, 8, 0}};
 """,
     "cartridge_cinematics.h": """
 extern const KiCinematic ki_cinematics[KI_FIGHTER_ASSET_CHARACTERS][25];

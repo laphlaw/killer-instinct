@@ -8,11 +8,16 @@
 #include <inttypes.h>
 #include <string.h>
 
-/* The original silences attract fights. A diagnostic that runs two CPU players
- * in a scored bout keeps their sound. */
+/* The arcade's F5E2 gate at 03e28 silences attract fights. Scored two-CPU
+ * diagnostics keep their sound independently of the player's choice. */
 #ifndef KI_ARCADE_AI_MUTES_ATTRACT
 #define KI_ARCADE_AI_MUTES_ATTRACT 1
 #endif
+
+static bool mute_demo(const KiArcadeAi *s, const KiGame *g) {
+    return KI_ARCADE_AI_MUTES_ATTRACT && s->attract_profile &&
+           !(g->combat.bug_fixes & KI_BUG_FIX_DEMO_SOUNDS);
+}
 
 typedef struct {
     KiArcadeAi *experiment;
@@ -648,10 +653,10 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
-    if (KI_ARCADE_AI_MUTES_ATTRACT && s->attract_profile) {
+    if (mute_demo(s, g)) {
         sound = NULL;
         sound_context = NULL;
-    } /* Original f5e2 gate03e08. */
+    }
     s->called_slots = 0;
     if (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1]) {
         return stop(s, "nonneutral_session_input", 0, 0);
@@ -795,15 +800,11 @@ static bool arcade_ai_decide(KiArcadeAi *s, KiGame *g, const KiTickInput *input,
     return true;
 }
 
-/* Steps the game, feeding opcode 60 hints to an arcade Eyedol. */
+/* Normal Arcade combat publishes action and opcode 60 hints for the next AI call. */
 static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                 const KiTickInput *input, KiSoundSink sound, void *sound_context) {
     bool stepped;
-    if (s->arcade_profile && !s->attract_profile &&
-        s->config.cpu_character == KI_CHARACTER_EYEDOL) {
-        /* Jago's Endokuken announces itself through fighter opcode 60.
-         * Feed the recovered hint producers from combat into Eyedol's next
-         * AI call, using the same random stream as the strategy selector. */
+    if (s->arcade_profile && !s->attract_profile) {
         const KiCombatAiHintHooks hints = {
             .shared = &g->cpu_ai_state.hints,
             .random = experimental_random,
@@ -818,7 +819,8 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
          * The CPU publishes that input now, and the next tick moves him. */
         const unsigned cpu = arcade_cpu_side(s);
         uint16_t held = (uint16_t)word(g->cpu_ai_output + 4 * cpu);
-        if (input->tick == KI_SESSION_EYEDOL_CPU_START && !g->combat.commands[cpu].queued_action &&
+        if (s->config.cpu_character == KI_CHARACTER_EYEDOL &&
+            input->tick == KI_SESSION_EYEDOL_CPU_START && !g->combat.commands[cpu].queued_action &&
             (held == 0x100u || held == 0x200u)) {
             actors.ready_walk_slots = 1u << cpu;
         }
@@ -873,10 +875,10 @@ bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
-    if (KI_ARCADE_AI_MUTES_ATTRACT && s->attract_profile) {
+    if (mute_demo(s, g)) {
         sound = NULL;
         sound_context = NULL;
-    } /* Original f5e2 gate03e08. */
+    }
     if (s->attract_profile &&
         (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1])) {
         return stop(s, "nonneutral_attract_input", 0, 0);

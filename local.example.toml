@@ -1,11 +1,14 @@
 # Copy to ~/.config/ki-port/local.toml and uncomment the settings you use.
 
+# Folder with kinst.zip, kinst.chd and optional audio. Run gmake setup once.
+# ASSET_DIR = "~/Documents/KI Assets"
+
 # SummerCart64 connection. Run sc64deployer list to find your cartridge.
 # SC64_DEPLOYER = "~/.local/bin/sc64deployer"
 # SC64_PORT = "ftdi://s:0x0403:0x6014:YOUR_CARTRIDGE_SERIAL"
 # SC64_AUX_PORT = "/dev/cu.usbserial-YOUR_CARTRIDGE_SERIAL"
 
-# Tool and input overrides used by commands launched through tools/local_config.py.
+# Optional tool and input overrides for local builds.
 # N64_SDK_ROOT = "~/.local/share/libdragon"
 # ARES_QA = "/path/to/ares"
 # ARCADE_ROM_DIR = "/path/to/roms/kinst"

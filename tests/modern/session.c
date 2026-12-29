@@ -699,6 +699,74 @@ static void cabinet_freeplay(void) {
     assert(!session.continuing && !session.credits && session.input_player == 0);
 }
 
+static void qualification_notice(unsigned flags, const char *expected) {
+    assert(!step(true, false) && session.phase == KI_SESSION_INITIALS);
+    assert(session.record_flags == flags && ki_session_has_ladder_initials(&session));
+    assert(!strcmp(session.pending_record.initials, expected));
+    for (unsigned i = 0; i < 90 && session.phase == KI_SESSION_INITIALS; ++i) {
+        assert(!session.initials_armed && !session.initial_remaining);
+        assert(!step(false, false));
+    }
+    assert(session.phase == KI_SESSION_CONTINUE && session.submitted_record_flags == flags);
+}
+
+static void ladder_records(bool blank) {
+    const char *expected = blank ? "   " : "ABC";
+    KiRecords records;
+    clear();
+    ki_records_init(&records);
+    session.records = &records;
+    session.home_attract = true;
+    start();
+
+    defeat(1);
+    game.combat.vitals[0].score = 60000;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    assert(!step(false, false) && session.phase == KI_SESSION_INITIALS);
+    assert(!step(false, false) && session.initials_armed);
+    /* A single button accepts END. Attack chords enter ABC. */
+    for (unsigned i = 0; i < (blank ? 1 : 3); ++i) {
+        unsigned mask = blank ? 1 : (9u << i);
+        held[0] = pressed[0] = mask << 4;
+        assert(!step(false, false));
+        held[0] = pressed[0] = 0;
+        assert(!step(false, false));
+    }
+    for (unsigned i = 0; i < 29; ++i) {
+        assert(!step(false, false));
+    }
+    assert(session.phase == KI_SESSION_LADDER && !strcmp(records.scores[0].initials, expected));
+
+    memset(&game, 0, sizeof game);
+    ready();
+    defeat(0);
+    game.combat.commands[0].best_combo = 12;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    qualification_notice(KI_RECORD_COMBO, expected);
+    assert(!strcmp(records.combos[session.characters[0]][0].initials, expected));
+    assert(!step(true, false) && session.phase == KI_SESSION_SELECT && session.continuing);
+
+    memset(&game, 0, sizeof game);
+    start();
+    defeat(0);
+    game.combat.vitals[0].score = 70000;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    qualification_notice(KI_RECORD_SCORE, expected);
+    assert(records.scores[0].score == 70000 && !strcmp(records.scores[0].initials, expected));
+
+    session.phase_ticks = KI_SESSION_CABINET_CONTINUE_TICKS - 1;
+    assert(!step(false, false) && session.phase == KI_SESSION_GAME_OVER);
+    assert(!step(true, false) && session.phase == KI_SESSION_SELECT && !session.continuing);
+    memset(&game, 0, sizeof game);
+    start();
+    defeat(1);
+    game.combat.vitals[0].score = 80000;
+    assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+    assert(!step(false, false) && session.phase == KI_SESSION_INITIALS);
+    assert(!strcmp(session.pending_record.initials, "   "));
+    printf("LADDER_RECORDS_PASS score combo continue fresh_ladder blank=%d\n", blank);
+}
+
 /* MAME: a versus winner qualifies for records and enters the initials with
  * their own controller. The loser's buttons do not type. */
 static void versus_records(void) {
@@ -737,7 +805,31 @@ static void versus_records(void) {
     puts("VERSUS_RECORDS_PASS winner_initials both_sides loser_ignored scores_reset");
 }
 
+static void solo_colors(void) {
+    clear();
+    for (unsigned reverse = 0; reverse < 2; ++reverse) {
+        for (unsigned i = 1; i <= 6; ++i) {
+            held[0] = reverse ? 4 : 8;
+            step(false, false);
+            held[0] = 0;
+            step(false, false);
+            assert(session.palettes[0] == (reverse ? 6 - i : i % 6));
+            assert(session.palettes[0] != session.palettes[1]);
+        }
+    }
+    held[0] = 8;
+    step(false, false);
+    held[0] = 0;
+    step(false, false);
+    ki_session_join(&session, 0, held);
+    assert(session.mode == KI_SESSION_VERSUS);
+    assert(session.palettes[0] == 1 && session.palettes[1] == 0);
+}
+
 int main(void) {
+    solo_colors();
+    ladder_records(false);
+    ladder_records(true);
     versus_records();
     credits_skip();
     arcade_clock_timeout();
@@ -953,6 +1045,30 @@ int main(void) {
     assert(!step(false, false) && session.phase == KI_SESSION_VICTORY_MOVIE && session.bout == 0);
     assert(!step(true, false) && session.phase == KI_SESSION_LADDER && session.bout == 1);
     assert(!game.combat.vitals[1].defeated);
+    /* Ultimate starts at timer 88. Even with confirm held, the victory cue
+     * must wait for all 347 DCS frames plus two frames of decoder latency. */
+    for (unsigned side = 0; side < 2; ++side) {
+        clear();
+        start();
+        session.mode = KI_SESSION_VERSUS;
+        game.combat.finishing.result_owner = 9 - side;
+        game.combat.finishing.display = 1;
+        game.combat.finishing.result_ticks = 123;
+        assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+        game.combat.announcer.count[side] = 103;
+        unsigned elapsed = 0;
+        while (session.phase == KI_SESSION_RESULT) {
+            game.combat.announcer.timer[side] = game.combat.finishing.result_ticks - 35;
+            bool advance = step(true, false);
+            assert(advance == (game.combat.finishing.result_ticks > 60));
+            if (advance) {
+                --game.combat.finishing.result_ticks;
+            }
+            assert(++elapsed <= 160);
+        }
+        assert(session.phase == KI_SESSION_VICTORY_MOVIE && session.winner == side);
+        assert(elapsed * 31250 >= 349 * 240 * KI_ARCADE_HZ);
+    }
     /* An early Start cannot bypass scoring or spend a continue before the
      * countdown appears. On the countdown, only the losing port can reselect. */
     for (unsigned player = 0; player < 2; ++player) {
@@ -1107,6 +1223,10 @@ int main(void) {
     }
     assert(session.phase == KI_SESSION_TITLE);
     /* Both source-selected boss lists, neutral clocks and skip ownership. */
+    for (unsigned scene = 32; scene < 38; ++scene) {
+        const KiEndingSceneInfo *clip = ki_ending_source_scene(scene);
+        assert(clip && clip->cadence == 4);
+    }
     for (unsigned kind = 0; kind < 2; ++kind) {
         clear();
         session.phase = KI_SESSION_RESULT;
