@@ -19,9 +19,10 @@ int main(int argc, char **argv) {
         ki_effects_spawn(&effects, bank, &fight, 1 - victim, victim, 1, hit, false);
         assert(effects.actors[2].type == 16);
         ki_effects_tick(&effects, bank, &fight);
-        assert(!effects.actors[2].type && !effects.actors[3].type);
+        assert(effects.actors[3].type == 17 && effects.actors[3].victim == victim);
         assert(effects.random_clock == 3u * 0x9e3779b9u);
 
+        ki_effects_reset(&effects);
         ki_effects_spawn(&effects, bank, &fight, victim, 1 - victim, 1, hit, false);
         ki_effects_tick(&effects, bank, &fight);
         assert(effects.actors[3].type == 17 && effects.actors[3].palette == 72);

@@ -1715,11 +1715,6 @@ void ki_effects_tick_actors_sound(KiEffectsState *ctx, const uint8_t *bank, KiSi
         }
         if (e->type == 16) {
             unsigned ry = random_byte(ctx), rs = random_byte(ctx), ra = random_byte(ctx);
-            /* 04288: Spinal consumes the spread draws, then cancels before allocation. */
-            if (s->fighters[e->victim].character == KI_CHARACTER_SPINAL) {
-                memset(e, 0, sizeof(*e));
-                continue;
-            }
             emit_with_random(ctx, bank, i, s, ry, rs, ra);
             continue;
         }
