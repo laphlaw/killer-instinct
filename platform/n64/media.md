@@ -31,7 +31,7 @@ Built by [setup.py](../../BUILD.md#make-the-assets) and verified against [cart64
 
 ## Announcer recordings
 
-Optional KI (2013) Ultra Combo (`assets/generated/audio/ultra-combo.wav`) and Combo Breaker (`combo-breaker.wav`) clips — independent of the full desktop pack ([content-packs.md](../../docs/content-packs.md)). Enable via **Options → Gameplay → Announcer → KI (2013)** (default: Original; menu row hidden if neither is packed).
+Optional KI (2013) Ultra Combo (`assets/generated/audio/ultra-combo.wav`) and Combo Breaker (`combo-breaker.wav`) clips — independent of the full desktop pack ([content-packs.md](../../docs/content-packs.md)). Enable via **Options → Audio → Announcer → KI (2013)** (default: Original; menu row hidden if neither is packed).
 
 - Encoded via FFmpeg as mono IMA ADPCM at 15,625 Hz (≤ 32 KiB each). Missing clips fall back to arcade audio.
 - With [`ASSET_DIR`](../../BUILD.md#make-the-assets), setup stages recordings automatically (takes precedence over `git config`, while `N64_ANNOUNCER_DIR` takes top priority).

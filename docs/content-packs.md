@@ -31,7 +31,7 @@ python3 tools/assets/setup.py --rom-dir /path/to/kinst
   - **Port cuts (`any rip of the cut, or the album track holding it`)** match either the cut or inside the full track.
   - **Other files** require exact SHA-256 (reference hashes used FFmpeg 8.0; any FFmpeg producing identical 31,250 Hz PCM is accepted).
 - **Partial packs:** Music pack builds with whatever tracks are found (missing slots play original music). Other packs require all files.
-- **N64 announcer:** Ultra Combo (`ANN_ComboUltra_1.wav` → `assets/generated/audio/ultra-combo.wav`) and Combo Breaker (`ANN_ComboBreaker.wav` → `combo-breaker.wav`) are independent. Enable via **Options → Gameplay → Announcer → KI (2013)** (hidden if neither is present; missing calls fall back to arcade).
+- **N64 announcer:** Ultra Combo (`ANN_ComboUltra_1.wav` → `assets/generated/audio/ultra-combo.wav`) and Combo Breaker (`ANN_ComboBreaker.wav` → `combo-breaker.wav`) are independent. Enable via **Options → Audio → Announcer → KI (2013)** (hidden if neither is present; missing calls fall back to arcade).
 
 ## Credits music
 

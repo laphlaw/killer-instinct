@@ -4,6 +4,10 @@
 
 Press **Z** at the title menu to toggle the port version in the lower-right corner.
 
+## Audio
+
+From the title or pause menu, open **Options → Audio → Announcer** to switch between **Original** and **KI (2013)**. Your choice is saved automatically. Audio appears only when the ROM includes at least one [optional announcer recording](media.md). Missing calls use the original arcade voice.
+
 ## Gameplay and HUD options
 
 - **Options → Gameplay → CPU Difficulty:** Extra Easy, Easy, Medium (default), Hard, Extra Hard (takes effect next Arcade bout).
