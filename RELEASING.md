@@ -45,8 +45,9 @@ Point the command at a private folder containing `kinst.zip`, `kinst.chd`,
 RELEASE_INPUTS="/path/to/inputs" gmake verify-release
 ```
 
-The command runs shared unit and integration tests,
-macOS unit and packaged app tests, and the full N64 suite. This includes
+The shared integration tests cover Eyedol's boss moves and Ultra finish,
+projected hit effects and attract mode. The command also runs shared unit
+tests, macOS unit and packaged app tests, and the full N64 suite. This includes
 controls, ladder, practice, the scripted Eyedol ending through credits skip
 and title, startup settings, size and Ares performance. It also builds
 SummerCart64 and EverDrive ROMs through Builder’s Docker path with both

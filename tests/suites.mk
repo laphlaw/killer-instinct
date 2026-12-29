@@ -56,7 +56,9 @@ verify-common-unit: test-unit-core
 
 verify-common-integration: $(ARCADE_CORE_HEADERS) | $(VERIFY_DIR)
 	@set -eu; out=$$(mktemp -d "$(VERIFY_DIR)/common.XXXXXX"); \
-	python3 tools/verify/run_core_ai_tests.py --out "$$out/core" --only native_arcade working_input match_clock match_clock_update danger_expiry; \
+	python3 tools/verify/run_core_ai_tests.py --out "$$out/core" --only \
+		native_arcade working_input match_clock match_clock_update danger_expiry \
+		eyedol_boss_moves eyedol_ultra projected_hit_effects attract; \
 	python3 tools/verify/verify_move_coverage.py --output "$$out/moves"; \
 	python3 tools/verify/verify_command_coverage.py --output "$$out/commands"
 
