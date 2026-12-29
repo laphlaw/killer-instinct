@@ -12,7 +12,7 @@ from uuid import uuid4
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
-from ares import DEFAULT_ARES
+from ares import DEFAULT_ARES  # noqa: E402
 
 
 def sha256(path):
@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ares", type=Path, default=DEFAULT_ARES)
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("Run without Python optimization to enable assertions")
     rom, ares = args.rom.resolve(), args.ares.resolve()
     if not rom.is_file() or rom.name != "Killer-Instinct.z64":
         parser.error(f"expected a built Killer-Instinct.z64: {rom}")
@@ -44,6 +46,13 @@ def main():
             "ares-verification.json",
         ),
         ("practice", "check_practice_name.py", [rom], "--output", "ares-verification.json"),
+        (
+            "practice-combos",
+            "check_combo_challenges.py",
+            ["--rom", rom, "--tj-only"],
+            "--output",
+            "acceptance.json",
+        ),
     ]
     results = {}
     report = dict(

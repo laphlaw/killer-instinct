@@ -57,6 +57,7 @@ def play(qa, report, only_specials, *, versus_only=False):
         versus = qa.wait("UI_AV_END ")
         audio_end = qa.wait("AUDIO ")
         assert versus["frames"] == 47, versus
+        assert 0 < versus["max_interval_us"] < 45_000, versus
         assert audio_end["gaps"] == audio_start["gaps"], (audio_start, audio_end)
         report["tests"].append(dict(name="versus-playback", video=versus, audio_gaps=0))
         selected = qa.wait("VERSUS_RANDOM_STAGE ")
@@ -74,6 +75,7 @@ def play(qa, report, only_specials, *, versus_only=False):
         assert start["stage"] == match["stage"] and start["life1"] == start["life2"] == 0x7800, (
             start
         )
+        report["tests"].append(dict(name="local-p1-vs-p2", match=match, tick=start["tick"]))
         return match, start
 
     def quit_to_title(practice=False):

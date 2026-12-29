@@ -20,11 +20,16 @@ python3 platform/n64/tools/build_ares_qa.py
 
 ### Gameplay checks
 
-Full E2E (builds ROM, tests controls, arcade ladder, Practice, and ending regression; writes `acceptance.json` under `build/verification/`):
+Full E2E builds the ROM and writes `acceptance.json` under `build/verification/`.
 
 ```sh
 python3 tools/local_config.py -- gmake verify-n64-e2e
 ```
+
+- Local Versus joins P2 from character select, checks that both fighters are human, exercises both pads, guarding and charge specials, then starts a second match.
+- The Arcade ladder runs from three cold boots. Both Arcade and local Versus require 47 pictures for TJ Combo, no new audio gaps and a longest interval under 45 ms.
+- Practice checks names, shortcuts, resets and stage switching. The Combo Challenges test selects TJ Combo from the list, watches his 55-hit and 27-hit routes, enters Try mode and returns to live Practice.
+- The ending check uses a separate scripted ROM.
 
 Ending regression only (Jago KO on Eyedol → 3 boss scenes → 3 Jago ending scenes → credits skip → title screen, fresh save):
 
@@ -32,7 +37,7 @@ Ending regression only (Jago KO on Eyedol → 3 boss scenes → 3 Jago ending sc
 python3 tools/local_config.py -- gmake -j8 verify-n64-ending
 ```
 
-All 10 Practice Combo Challenges against the game ROM:
+Run the entire Practice Combo Challenges list against the game ROM, or append `--tj-only` for the E2E subset.
 
 ```sh
 python3 tools/local_config.py -- python3 platform/n64/tools/check_combo_challenges.py \
@@ -60,9 +65,16 @@ Run for gameplay timing risks (skip for menu/docs/diagnostic-text-only changes):
 python3 tools/local_config.py -- gmake -j4 verify-n64-perf
 ```
 
-- Runs seeded fights on all arenas + [scenes.json](tests/performance/scenes.json) (roof falls, lightning, Ultras, finishers, heavy blood, Eyedol, arena loads) across 4 link layouts against [ares-baseline.json](tests/performance/ares-baseline.json) ([limits](tools/fight_performance_limits.py)). Any gameplay diff fails.
+- Runs the [ladder VS check](#ladder-vs-playback) first, then seeded fights on all arenas + [scenes.json](tests/performance/scenes.json) (roof falls, lightning, Ultras, finishers, heavy blood, Eyedol, arena loads) across 4 link layouts against [ares-baseline.json](tests/performance/ares-baseline.json) ([limits](tools/fight_performance_limits.py)). Any gameplay diff fails.
 - Also compare against parent commit with `N64_PERF_PARENT=/path/to/parent/results.json`.
 - For single matchups, see [replays.md](replays.md).
+
+### Ladder VS playback
+
+Run just the movie performance check with `python3 tools/local_config.py -- gmake -j8 verify-n64-vs-perf`.
+It builds a separate ROM that selects TJ Combo and forces a timeout win after 30 live fight ticks. It leaves the ladder, movies and arena loads on their normal clocks.
+
+Each of the 11 opponents must appear once. Each movie must present all 47 pictures with no new audio gaps. Compared with that opponent's [Ares baseline](tests/performance/versus-baseline.json), the longest interval may grow by at most 4 ms and total playback time may drift by at most 34 ms (one picture). This catches a stalled frame even if the movie catches up before the fight. The receipt under `build/verification/n64-vs-perf.*/results/` includes each measurement and its reference.
 
 ### ROM size and boot memory
 

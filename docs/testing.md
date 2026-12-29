@@ -66,7 +66,7 @@ Delete `build/synthetic` before switching back to host builds (container depfile
 
 ## T3 Ares, T4 Desktop, and T5 Console
 
-- `gmake verify-n64-e2e`: controls, arcade ladder, Practice, and `verify-n64-ending` (Eyedol KO, endings, credits skip, title return) in scripted Ares.
+- `gmake verify-n64-e2e` covers local P1 vs P2 matches, Arcade ladder, Practice including TJ Combo challenges, and `verify-n64-ending` (Eyedol KO, endings, credits skip, title return) in scripted Ares.
 - `gmake verify-n64-startup`: verifies locked boot values on the running game.
 - `gmake verify-n64-frames`: frame-by-frame baseline comparison.
 - `gmake verify-macos-e2e`: checks presentation settings, app resources, and a 90-tick muted lab session through the native window (excludes ladder/endings).
@@ -82,4 +82,4 @@ Report Ares and console timings separately; compare a console only with itself.
 | P1 Ares | `gmake verify-n64-perf` | Gameplay timing risks (simulation, in-fight input, audio, rendering, loading) |
 | P2 Console | Physical N64 replay (after Ares) | Hardware timing for audio, RSP, RDP, DMA |
 
-`verify-n64-perf` runs seeded fights on every arena against a baseline (any gameplay diff fails). `verify-n64-size` enforces SummerCart ROM ceiling and boot heap floor. See [Check speed and size](../platform/n64/testing.md#check-speed-and-size).
+`verify-n64-perf` checks [VS playback across the full ladder](../platform/n64/testing.md#ladder-vs-playback) and runs seeded fights on every arena against a baseline (any gameplay diff fails). `verify-n64-size` enforces SummerCart ROM ceiling and boot heap floor. See [Check speed and size](../platform/n64/testing.md#check-speed-and-size).
