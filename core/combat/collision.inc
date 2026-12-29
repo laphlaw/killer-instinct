@@ -636,6 +636,12 @@ KI_ALWAYS_INLINE void hit_impact_axis(KiHit *h, bool fall_response) {
     }
     h->victim_fighter->impact_axis_x = ax;
     h->victim_fighter->impact_axis_z = az;
+    /* Eyedol's Ultra reuses fall-capable fireballs and a headbutt.
+     * Keep the victim onstage until the final launcher connects. */
+    if (h->hit_type != EYEDOL_ULTRA_LAUNCH_HIT &&
+        eyedol_ultra_contains(h->runtime->players[h->attacker].script)) {
+        fall_response = false;
+    }
     /* 09534/09544 uses signed response byte17(hex), before fallback tables. */
     simulation->stage_fall_eligible =
         simulation->stage >= KI1_STAGE_CASTLE_ROOFTOP &&

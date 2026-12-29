@@ -6,6 +6,7 @@
 #include "core/stages.h"
 #include <assert.h>
 #include <stdio.h>
+#include "projected_asset.h"
 
 static uint8_t bank[KI_FX_BYTES];
 
@@ -97,14 +98,65 @@ static void defeat_eyedol(unsigned cpu_mask) {
     assert(calls == 1 && combat->finishing.result_owner == 9);
 }
 
-static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage) {
+static void setup_edge(KiGame *game, unsigned seat, unsigned stage, const char *cache) {
+    unsigned p1 = seat ? KI_CHARACTER_FULGORE : KI_CHARACTER_EYEDOL;
+    unsigned p2 = seat ? KI_CHARACTER_EYEDOL : KI_CHARACTER_FULGORE;
+    int limit;
+    switch (stage) {
+    case KI1_STAGE_CASTLE_ROOFTOP: {
+        static KiProjectedScene6 seed;
+        ki_test_castle_rooftop_seed(cache, &seed);
+        assert(ki_game_reset_castle_rooftop_players_from(game, p1, p2, 0, NULL));
+        assert(ki_game_castle_rooftop_scene_init(game, &seed));
+        limit = 560;
+        break;
+    }
+    case KI1_STAGE_CHICAGO_ROOFTOP: {
+        static KiProjectedScene7 seed;
+        ki_test_chicago_rooftop_seed(cache, &seed);
+        assert(ki_game_reset_chicago_rooftop_players_from(game, p1, p2, 0, NULL));
+        assert(ki_game_chicago_rooftop_scene_init(game, &seed));
+        limit = 512;
+        break;
+    }
+    case KI1_STAGE_DESERT_ROOFTOP: {
+        static KiProjectedScene8 seed;
+        ki_test_desert_rooftop_seed(cache, &seed);
+        assert(ki_game_reset_desert_rooftop_players_from(game, p1, p2, 0, NULL));
+        assert(ki_game_desert_rooftop_scene_init(game, &seed));
+        limit = 400;
+        break;
+    }
+    case KI1_STAGE_SKY_PLATFORM: {
+        static float world[KI_SKY_PLATFORM_POINTS][3];
+        static int32_t points[KI_SKY_PLATFORM_POINTS][3];
+        ki_test_sky_platform_seed(cache, world, points);
+        assert(ki_game_reset_sky_platform_players_from(game, p1, p2, 0, NULL));
+        assert(ki_game_sky_platform_scene_init(game, world, points));
+        limit = 272;
+        break;
+    }
+    default:
+        abort();
+    }
+    game->simulation.fighters[0].x_q8 = (seat ? -limit : limit - 64) * 256;
+    game->simulation.fighters[1].x_q8 = game->simulation.fighters[0].x_q8 + 64 * 256;
+    game->simulation.separation_distance_q8 = 64 * 256;
+    ki_simulation_project(&game->simulation);
+}
+
+static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage, const char *cache) {
     KiGame game;
     unsigned victim = 1 - seat;
-    assert(ki_game_reset_characters(&game, seat ? rival : KI_CHARACTER_EYEDOL,
-                                    seat ? KI_CHARACTER_EYEDOL : rival));
-    game.simulation.stage = stage;
-    game.simulation.fighters[0].x_q8 = 232 * 256;
-    game.simulation.fighters[1].x_q8 = 296 * 256;
+    if (cache) {
+        setup_edge(&game, seat, stage, cache);
+    } else {
+        assert(ki_game_reset_characters(&game, seat ? rival : KI_CHARACTER_EYEDOL,
+                                        seat ? KI_CHARACTER_EYEDOL : rival));
+        game.simulation.stage = stage;
+        game.simulation.fighters[0].x_q8 = 232 * 256;
+        game.simulation.fighters[1].x_q8 = 296 * 256;
+    }
     KiCombatRuntime *combat = &game.combat;
     combat->commands[seat].charge_count = charge;
     combat->vitals[victim].second_bar = game.hud.players[victim].second_bar = 1;
@@ -133,6 +185,9 @@ static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage) 
         if (t == 52) {
             assert(combat->announcer.ultra_mode == 1);
         }
+        if (cache && combat->hit_event.serial < 22) {
+            assert(!game.simulation.stage_fall_ticks && !game.simulation.stage_fall_eligible);
+        }
         bool shadow = false;
         for (unsigned i = 2; i < 32; ++i) {
             const KiEffect *effect = &game.effects.actors[i];
@@ -158,7 +213,8 @@ static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage) 
                 assert(game.simulation.fighters[victim].velocity_y_q8 > 0);
             }
         }
-        if (combat->hit_event.serial == 22) {
+        /* The fall camera can rotate the fighters after the final hit. */
+        if (combat->hit_event.serial == 22 && !game.simulation.stage_fall_ticks) {
             const KiFighter *launched = &game.simulation.fighters[victim];
             if (launched->shadow_height_q8 > peak_height) {
                 peak_height = launched->shadow_height_q8;
@@ -176,8 +232,12 @@ static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage) 
         }
     }
     assert(restored && shots == 3 && combat->hit_event.serial == 4 + 18);
-    /* Thunder's comparable launch peaks around 4,000 units. */
-    assert(peak_height > 4500 * 256);
+    if (cache) {
+        assert(game.simulation.stage_fall_ticks && game.simulation.stage_fall_player == victim);
+    } else {
+        /* Thunder's comparable launch peaks around 4,000 units. */
+        assert(peak_height > 4500 * 256);
+    }
     assert(combat->announcer.ultra_mode == 2 && calls == 1);
     assert(combat->announcer.count[seat] == 22 && combat->commands[seat].best_combo == 22);
     assert(combat->finishing.result_owner == victim + 8);
@@ -185,7 +245,7 @@ static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage) 
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 6);
     FILE *file = fopen(argv[1], "rb");
     assert(file && fread(bank, 1, sizeof bank, file) == sizeof bank && !fclose(file));
     check_command();
@@ -193,10 +253,13 @@ int main(int argc, char **argv) {
     defeat_eyedol(2);
     for (unsigned seat = 0; seat < 2; ++seat) {
         for (unsigned rival = 0; rival < KI_CHARACTER_COUNT; ++rival) {
-            play(seat, rival, 0, KI1_STAGE_CASTLE_INTERIOR);
-            play(seat, rival, 1, KI1_STAGE_CASTLE_INTERIOR);
+            play(seat, rival, 0, KI1_STAGE_CASTLE_INTERIOR, NULL);
+            play(seat, rival, 1, KI1_STAGE_CASTLE_INTERIOR, NULL);
         }
-        play(seat, KI_CHARACTER_FULGORE, 0, KI1_STAGE_MOUNTAIN_TEMPLE);
+        play(seat, KI_CHARACTER_FULGORE, 0, KI1_STAGE_MOUNTAIN_TEMPLE, NULL);
+        for (unsigned stage = KI1_STAGE_CASTLE_ROOFTOP; stage <= KI1_STAGE_SKY_PLATFORM; ++stage) {
+            play(seat, KI_CHARACTER_FULGORE, 0, stage, argv[2 + stage - KI1_STAGE_CASTLE_ROOFTOP]);
+        }
     }
     puts("EYEDOL_ULTRA_PASS");
 }
