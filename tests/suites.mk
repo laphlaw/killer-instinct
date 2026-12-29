@@ -104,10 +104,20 @@ verify-n64-startup: n64 | $(VERIFY_DIR)
 	python3 platform/n64/tools/check_startup_values.py \
 		--rom "$(abspath $(N64_STARTUP_OUT))/Killer-Instinct.z64" --output "$$out/results"
 
-.PHONY: verify-n64-perf verify-n64-size
+.PHONY: verify-n64-perf verify-n64-vs-perf verify-n64-size
+# Shorten fights only in the diagnostic ROM. Keep the game and its saves separate.
+N64_VS_PERF_OUT ?= $(CURDIR)/build/n64-vs-perf
+verify-n64-vs-perf: | $(VERIFY_DIR)
+	+$(MAKE) --no-print-directory n64 N64_RELEASE= N64_EVERDRIVE_V25=0 \
+		N64_GAME_OUT="$(abspath $(N64_VS_PERF_OUT))" SESSION_HOOKS="$(CURDIR)/platform/n64/tests/runtime/versus-ladder"
+	@set -eu; run=$$(mktemp -d "$(VERIFY_DIR)/n64-vs-perf.XXXXXX"); \
+	python3 platform/n64/tools/check_versus_performance.py \
+		--rom "$(abspath $(N64_VS_PERF_OUT))/Killer-Instinct.z64" --output "$$run/results"
+
 # Set N64_PERF_PARENT to the parent's results.json. N64_PERF_ACCEPT, N64_PERF_RECORD,
 # N64_SIZE_ACCEPT and N64_SIZE_RECORD each take a written reason.
 verify-n64-perf: n64 | $(VERIFY_DIR)
+	+$(MAKE) --no-print-directory verify-n64-vs-perf
 	@set -eu; run=$$(mktemp -d "$(VERIFY_DIR)/n64-perf.XXXXXX"); \
 	python3 platform/n64/tools/verify_performance.py --game "$(abspath $(N64_GAME_OUT))" --output "$$run/results" \
 	    $(if $(N64_PERF_PARENT),--parent "$(abspath $(N64_PERF_PARENT))") \

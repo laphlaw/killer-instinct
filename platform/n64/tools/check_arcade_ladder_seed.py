@@ -46,6 +46,15 @@ def main():
             versus = ares.wait("UI_AV_START ", timeout=90)
             # Even the shortest name outlasts the old half-second hold.
             assert versus["tick"] - name["tick"] >= name["ticks"] > 30, (name, versus)
+            audio_start = ares.wait("AUDIO ")
+            playback = ares.wait("UI_AV_END ")
+            audio_end = ares.wait("AUDIO ")
+            # TJ's 47 pictures set the duration even against shorter portraits.
+            # Two ticks take ~34 ms. Allow 11 ms of jitter, but catch the
+            # 50–60 ms stalls even if later draws make up the frame count.
+            assert playback["frames"] == 47, playback
+            assert 0 < playback["max_interval_us"] < 45_000, playback
+            assert audio_start["gaps"] == audio_end["gaps"], (audio_start, audio_end)
             match = ares.wait("UI_MATCH ", timeout=90)
             assert match["character2"] == opponents[0] and match["cpu_mask"] == 2, match
             runs.append(
@@ -53,6 +62,7 @@ def main():
                     opponents=opponents,
                     name=name,
                     versus=versus,
+                    playback=playback,
                     match=match,
                     log=str(ares.log_path),
                 )
@@ -68,7 +78,7 @@ def main():
         "Ares_only": True,
         "sha256": digest,
         "rom": str(rom),
-        "scope": "Three cold boots, ladder order, opponent name before VS and first CPU match",
+        "scope": "Three cold boots, ladder order, opponent name, VS pacing and audio, first CPU match",
         "runs": runs,
     }
     (args.out / "ares-verification.json").write_text(json.dumps(receipt, indent=2) + "\n")

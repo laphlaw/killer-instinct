@@ -132,11 +132,20 @@ int ki_selection_init(KiSelection *s, const void *art, size_t art_size, const vo
     return 1;
 }
 
-/* Selection poses have integer origins and one output pixel per source
- * pixel. Keep the reference painter for the arcade's wrapped edge writes. */
+static inline uint16_t blend_edge(unsigned color, unsigned base, unsigned alpha, bool rgba) {
+    if (rgba) {
+        return ki_fx_bgr_to_rgba(
+            ki_fx_blend(ki_fx_rgba_to_bgr(color), ki_fx_rgba_to_bgr(base), alpha));
+    }
+    return ki_fx_blend(color, base, alpha);
+}
+
+/* Unscaled poses and the VS logo use a palette in the destination format.
+ * Only the edge pixels need blending in the arcade's BGR color space. */
 static bool draw_group_interior(uint16_t *pixels, const uint8_t *raw, const uint16_t *palette,
-                                int x, int y, int facing, unsigned additive, int left, int right) {
-    if (ki_feedback_region_mode || left || right != 320) {
+                                int x, int y, int facing, unsigned additive, int left, int right,
+                                bool rgba) {
+    if (ki_feedback_region_mode || left || right != 320 || (rgba && additive)) {
         return false;
     }
     const int width = ki_fx_le16(raw + 4), height = ki_fx_le16(raw + 6);
@@ -183,13 +192,13 @@ static bool draw_group_interior(uint16_t *pixels, const uint8_t *raw, const uint
                 }
                 const unsigned leading = (flags >> 1) & 3, trailing = (flags >> 4) & 3;
                 if (leading) {
-                    dst[-facing] = ki_fx_blend(palette[*p >> 1], dst[-facing], leading);
+                    dst[-facing] = blend_edge(palette[*p >> 1], dst[-facing], leading, rgba);
                 }
                 for (unsigned i = 0; i < count; ++i, dst += facing) {
                     *dst = palette[*p++ >> 1];
                 }
                 if (trailing) {
-                    *dst = ki_fx_blend(palette[p[-1] >> 1], *dst, trailing);
+                    *dst = blend_edge(palette[p[-1] >> 1], *dst, trailing, rgba);
                 }
             }
         }
@@ -207,7 +216,7 @@ static void group(uint16_t *p, const uint8_t *g, unsigned frame, const uint16_t 
     unsigned offset = le32(g + 8 + frame * 4);
     assert(offset < le32(g + 4));
     if (KI_FAST_SELECTION &&
-        draw_group_interior(p, g + offset, palette, x, y, facing, additive, left, right)) {
+        draw_group_interior(p, g + offset, palette, x, y, facing, additive, left, right, false)) {
         return;
     }
     KiHitEffectVisual v = {.screen_x_q16 = x * 65536,
@@ -255,12 +264,23 @@ static void selection_widget_scale(KiSelection *s, uint16_t *p, unsigned pair, u
     if (frame >= ki_fx_le16(g + 2) || le32(g + 8 + frame * 4) == le32(g + 4)) {
         return;
     }
+    unsigned offset = le32(g + 8 + frame * 4);
+    assert(offset < le32(g + 4));
+    /* Convert the VS logo palette once per picture. The general scaler
+     * converts each opaque pixel, leaving too little time for both movies. */
+    if (KI_FAST_SELECTION && rgba && scale == 4096) {
+        uint16_t display[128];
+        for (unsigned i = 0; i < 128; ++i) {
+            display[i] = ki_fx_bgr_to_rgba(ki_fx_le16(pal + i * 2));
+        }
+        if (draw_group_interior(p, g + offset, display, x, y, 1, 0, 0, 320, true)) {
+            return;
+        }
+    }
     uint16_t colors[128];
     for (unsigned i = 0; i < 128; ++i) {
         colors[i] = ki_fx_le16(pal + i * 2);
     }
-    unsigned offset = le32(g + 8 + frame * 4);
-    assert(offset < le32(g + 4));
     KiHitEffectVisual v = {.screen_x_q16 = x * 65536,
                            .screen_y_q16 = y * 65536,
                            .scale_x = (int)scale,

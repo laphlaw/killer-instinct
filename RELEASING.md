@@ -33,7 +33,9 @@ python3 tests/tools/test_docker_builder.py
 RELEASE_INPUTS="/path/to/inputs" gmake verify-release
 ```
 
-`verify-release` runs shared unit + integration tests (Eyedol boss moves/Ultra, projected hit effects, attract mode), macOS unit + packaged app tests, full N64 suite (controls, ladder, Practice, Eyedol ending/credits skip, startup settings, size, Ares perf), and Builder's Docker ROM builds for both SummerCart64 and EverDrive (with both voices + 2025 intro, size/heap limits, and 47 VS frames with zero audio gaps).
+`verify-release` runs shared unit + integration tests (Eyedol boss moves/Ultra, projected hit effects, attract mode), macOS unit + packaged app tests, the full N64 suite and Builder's Docker ROM builds for both SummerCart64 and EverDrive (both voices + 2025 intro, size/heap limits, and 47 VS frames with zero audio gaps).
+
+N64 E2E covers local P1 vs P2, Arcade ladder transitions, Practice including TJ Combo challenges, and the Eyedol ending through credits skip. The N64 checks also verify startup settings, size, [all 11 ladder VS movies against their timing baseline](platform/n64/testing.md#ladder-vs-playback) and fight performance in Ares.
 
 - Optional extra desktop checks: `make verify-linux`, `make verify-windows`.
 - Keep `build/verification/release.json` and `build/builder/rom-check.json` on the Mac; tagging and Builder packaging check them against `HEAD`. Hardware testing is separate.
