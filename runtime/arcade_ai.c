@@ -800,15 +800,11 @@ static bool arcade_ai_decide(KiArcadeAi *s, KiGame *g, const KiTickInput *input,
     return true;
 }
 
-/* Steps the game, feeding opcode 60 hints to an arcade Eyedol. */
+/* Normal Arcade combat publishes action and opcode 60 hints for the next AI call. */
 static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                 const KiTickInput *input, KiSoundSink sound, void *sound_context) {
     bool stepped;
-    if (s->arcade_profile && !s->attract_profile &&
-        s->config.cpu_character == KI_CHARACTER_EYEDOL) {
-        /* Jago's Endokuken announces itself through fighter opcode 60.
-         * Feed the recovered hint producers from combat into Eyedol's next
-         * AI call, using the same random stream as the strategy selector. */
+    if (s->arcade_profile && !s->attract_profile) {
         const KiCombatAiHintHooks hints = {
             .shared = &g->cpu_ai_state.hints,
             .random = experimental_random,
@@ -823,7 +819,8 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
          * The CPU publishes that input now, and the next tick moves him. */
         const unsigned cpu = arcade_cpu_side(s);
         uint16_t held = (uint16_t)word(g->cpu_ai_output + 4 * cpu);
-        if (input->tick == KI_SESSION_EYEDOL_CPU_START && !g->combat.commands[cpu].queued_action &&
+        if (s->config.cpu_character == KI_CHARACTER_EYEDOL &&
+            input->tick == KI_SESSION_EYEDOL_CPU_START && !g->combat.commands[cpu].queued_action &&
             (held == 0x100u || held == 0x200u)) {
             actors.ready_walk_slots = 1u << cpu;
         }

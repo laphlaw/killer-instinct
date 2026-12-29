@@ -1166,6 +1166,40 @@ static void bat_selection_expiry(void) {
     fprintf(stderr, "BAT_SELECTION_EXPIRY_PASS attack_slots_cleared_on_return_to_orbit\n");
 }
 
+/* Phoenix uses the action descriptor. Endokuken uses fighter opcode 60. */
+static void arcade_projectile_hints(const uint8_t *bank, FILE *trace) {
+    enum { FORWARD = 2, DOWN = 8, LP = 16, MK = 256, PROJECTILE = 11 };
+
+    const unsigned attackers[] = {KI_CHARACTER_THUNDER, KI_CHARACTER_JAGO};
+    for (unsigned i = 0; i < 2; ++i) {
+        KiGame g;
+        reset_arcade(&g, attackers[i], KI_CHARACTER_CINDER, KI1_STAGE_DESERT_ROOFTOP);
+        KiArcadeAi e;
+        ki_arcade_ai_new_seeded_run(&e, 4938268u, trace);
+        KiArcadeAiBout bout = {
+            attackers[i], KI_CHARACTER_CINDER, KI1_STAGE_DESERT_ROOFTOP, {20, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        for (unsigned tick = 0; tick < KI_SESSION_READY_TICKS; ++tick) {
+            KiTickInput in = {.tick = tick};
+            assert(ki_arcade_ai_step_quiet(&e, &g, bank, &in, NULL, NULL));
+        }
+        /* Force the probability check to pass independently of earlier CPU draws. */
+        g.cpu_ai_state.hints.chance[PROJECTILE] = 255;
+        unsigned attack = attackers[i] == KI_CHARACTER_THUNDER ? MK : LP;
+        for (unsigned t = 0; t <= 7; ++t) {
+            KiTickInput in = {.tick = g.simulation.tick};
+            in.held[0] = (t < 6 ? DOWN : 0) | (t >= 3 ? FORWARD : 0) | (t == 6 ? attack : 0);
+            in.pressed[0] = in.held[0] & ~g.previous_held[0];
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            if (t >= 6) {
+                KiCpuAiHint hint = g.combat.ai_actors[1].hint;
+                assert(hint.category == PROJECTILE && hint.delay == (t == 6 ? 39 : 38));
+            }
+        }
+    }
+}
+
 static void arcade_adapter(const uint8_t *bank, FILE *trace) {
     /* First-call coverage is an identity/transport qualification, not complete
      * roster/stage or source session acceptance. Real recovered decisions run. */
@@ -1700,6 +1734,7 @@ int main(int argc, char **argv) {
     arcade_ready_bats(bank, trace);
     bat_selection_expiry();
     arcade_adapter(bank, trace);
+    arcade_projectile_hints(bank, trace);
     arcade_palette_window(bank, trace);
     arcade_spinal_pair(bank, trace);
     fclose(trace);
