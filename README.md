@@ -15,9 +15,10 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
      Go to **System Settings → Privacy & Security**, scroll to **KI-Builder** and click **Open Anyway**.
    - **Windows** — If SmartScreen says the app is unrecognized and you trust the download,
      choose **More info → Run anyway** if available.
-2. If prompted, click **Install Docker** and finish setup.
+2. If prompted, click **Install Docker** and finish setting up Docker Desktop.
 3. Choose **SummerCart64** or **EverDrive 64 v2.5**. Click **Choose folder…** and select
-   a folder containing `kinst.zip` and either `kinst.chd` or `kinst.raw`. Subfolders are included.
+   the folder with your Killer Instinct v1.5d arcade files. It must contain `kinst.zip` and
+   either `kinst.chd` or `kinst.raw`. Subfolders are included.
 4. Click **Build Killer Instinct**. The button shows the game version.
    The folder containing your ROM opens automatically.
 
