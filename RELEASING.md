@@ -38,8 +38,10 @@ Run `gmake check-format` and `python3 tests/tools/test_docker_builder.py`
 before the required `gmake verify-release` run below.
 Prepare game assets and toolchains per [BUILD.md](BUILD.md), start Docker
 with Compose and install the [Ares QA build](platform/n64/testing.md).
-Point the command at a private folder containing `kinst.zip`, `kinst.chd`,
-`ANN_ComboUltra_1.wav` and `ANN_ComboBreaker.wav`.
+Point `RELEASE_INPUTS` at the same private asset folder you use in KI Builder.
+The release check searches subfolders and ZIPs for the v1.5d arcade files
+and requires both recognized KI 2013 recordings (`ANN_ComboUltra_1.wav` and
+`ANN_ComboBreaker.wav`). Matching filenames alone are insufficient.
 
 ```sh
 RELEASE_INPUTS="/path/to/inputs" gmake verify-release

@@ -1,6 +1,7 @@
 """Build both cartridges from the release commit and play through VS in Ares."""
 
 import argparse
+from contextlib import closing, contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ import uuid
 import zipfile
 
 import announcer
+import asset_folder
 import builder
 from builder_source import ROOT
 
@@ -62,6 +64,20 @@ def require_receipt(commit):
         )
 
 
+@contextmanager
+def release_inputs(inputs):
+    """Use the app's selection rules, with both optional calls required for release."""
+    with closing(asset_folder.Selection(inputs)) as selection:
+        missing = [
+            announcer.REFERENCES[slot]["source"]["name"]
+            for slot in announcer.SLOTS
+            if slot not in selection.voices
+        ]
+        if missing:
+            raise ValueError("Missing or unrecognized release recordings: " + ", ".join(missing))
+        yield selection
+
+
 def check(inputs, executable):
     if not executable.is_file():
         raise FileNotFoundError(f"Missing Ares QA executable at {executable}")
@@ -71,7 +87,10 @@ def check(inputs, executable):
     RECEIPT.parent.mkdir(parents=True, exist_ok=True)
     RECEIPT.unlink(missing_ok=True)
     results = {}
-    with tempfile.TemporaryDirectory(dir=RECEIPT.parent) as tmp:
+    with (
+        release_inputs(inputs) as selection,
+        tempfile.TemporaryDirectory(dir=RECEIPT.parent) as tmp,
+    ):
         source = Path(tmp)
         archive = source / "source.zip"
         subprocess.run(
@@ -82,23 +101,17 @@ def check(inputs, executable):
         with zipfile.ZipFile(archive) as tree:
             tree.extractall(source)
         folder = source / "build/inputs"
-        arcade = [inputs / "kinst.zip", inputs / "kinst.chd"]
-        builder.prepare(folder, arcade)
-        voices = {}
-        for slot, filename in [
-            ("ultra-combo", "ANN_ComboUltra_1.wav"),
-            ("combo-breaker", "ANN_ComboBreaker.wav"),
-        ]:
-            path = inputs / filename
-            voices[slot] = path, announcer.inspect_clip(slot, path)
-        announcer.stage(folder / "sources/selected-voices", voices)
+        builder.prepare(folder, selection.arcade)
+        announcer.stage(folder / "sources/selected-voices", selection.voices)
 
         def send(event, value):
             if event == "log":
                 print(value, end="", flush=True)
 
         for target in builder.TARGETS:
-            job = builder.Build(target, arcade, send, voices=voices, narration_2025=True)
+            job = builder.Build(
+                target, selection.arcade, send, voices=selection.voices, narration_2025=True
+            )
             if not job.docker:
                 raise RuntimeError("Docker with Compose is required")
             job.compose(source, folder)

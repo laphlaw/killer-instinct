@@ -94,6 +94,24 @@ class AssetFolderTest(unittest.TestCase):
         self.addCleanup(selection.close)
         self.assertEqual(selection.voices, {})
 
+    def test_release_requires_both_recognized_calls(self):
+        for slot in announcer.SLOTS:
+            self.disk.with_name(slot).write_bytes(slot.encode())
+        for slot, reference in announcer.REFERENCES.items():
+            with self.subTest(slot=slot):
+                valid = self.disk.with_name(slot)
+                valid.unlink()
+                path = self.folder / reference["source"]["name"]
+                path.write_bytes(b"x" * len(slot))
+                with self.assertRaisesRegex(ValueError, path.name):
+                    with release_check.release_inputs(self.folder):
+                        self.fail("Release accepted an unrecognized recording")
+                valid.write_bytes(slot.encode())
+        with release_check.release_inputs(self.folder) as selection:
+            self.assertCountEqual(selection.voices, announcer.SLOTS)
+            self.assertTrue(selection.arcade[0].is_file())
+        self.assertFalse(selection.arcade[0].exists())
+
     def test_damaged_zip_and_bad_member_do_not_hide_other_inputs(self):
         broken = self.folder / "broken.zip"
         with zipfile.ZipFile(broken, "w") as archive:
