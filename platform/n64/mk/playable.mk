@@ -11,7 +11,6 @@ include $(N64_INST)/include/n64.mk
 include $(N64)/mk/arenas.mk
 include $(N64)/mk/warnings.mk
 include $(ROOT)/tools/assets/arcade.mk
-include $(N64)/mk/shadow_trails.mk
 # RSP object symbols follow the local output basename. Use only the explicit
 # variant copies below, even when a compatibility source has that same name.
 vpath %.S
@@ -161,6 +160,7 @@ $(ROM).elf: $(or $(PLAYABLE_LINK_OBJECTS),$(OBJECTS))
 $(or $(PLAYABLE_LINK_OBJECTS),$(OBJECTS)): | $(ARCADE_GENERATED_HEADERS)
 
 # Explicit object/source pairs allow independently compiled render variants.
+shadow_trails.o: $(N64)/src/render/effects/shadow_trails.c $(N64)/assets/shadow_trail_profile.h
 math_compat.o: $(N64)/src/runtime/math_compat.c
 layered_stage_shared.o: $(ROOT)/runtime/layered_stage.c
 pitched_copy.o: $(N64)/src/render/display/pitched_copy.c

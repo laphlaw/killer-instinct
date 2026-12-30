@@ -78,7 +78,10 @@ Only add a new build flag if none fits; name it after the feature. `platform/n64
 
 - One purpose per PR. Imperative commit subjects; explain why in the body.
 - Never weaken or delete assertions/tests to pass. If expected output changed, update the fixture and explain why.
-- Never commit game data, ROM-derived files, build outputs, or home directory paths (`gmake test-unit` rejects home paths).
+- Do not commit game data, ROM-derived files, build outputs, or home directory paths (`gmake test-unit` rejects home paths).
+  The only ROM-derived file allowed is [the N64 shadow lookup table](platform/n64/assets/shadow_trail_profile.h).
+  This exception covers numeric pose identifiers, record offsets and keep masks only.
+  See [shadow calibration](platform/n64/renderer.md#shadow-trail-calibration).
 - List checks run, results, and gaps in the PR description.
 - Update docs when commands, paths, or rules change.
 

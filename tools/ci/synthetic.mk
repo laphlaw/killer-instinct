@@ -11,7 +11,7 @@ SYNTHETIC_QUOTE := -iquote "$(SYNTHETIC)/include"
 SYNTHETIC_PRIVATE := $(ARCADE_GENERATED_HEADERS) $(ARCADE_CORE_HEADERS) $(ARCADE_COMPACT_CINEMATICS) \
     $(CURDIR)/platform/n64/src/audio/audio_ifft_plan.inc
 SYNTHETIC_N64_PRIVATE := $(SYNTHETIC_PRIVATE) arcade_join_prompt.h cartridge_cinematics.h \
-    gym_audio_blocks.h chicago_rooftop_ultra64_data.h .shadow-profile/shadow_trail_profile.h
+    gym_audio_blocks.h chicago_rooftop_ultra64_data.h
 SYNTHETIC_N64_COMPILERS := N64_CC='$$(N64_GCCPREFIX_TRIPLET)gcc $(SYNTHETIC_QUOTE)' \
     N64_CXX='$$(N64_GCCPREFIX_TRIPLET)g++ $(SYNTHETIC_QUOTE)'
 SYNTHETIC_COMPONENTS = -C "$(SYNTHETIC)/n64-components" -f "$(CURDIR)/platform/n64/diagnostics.mk" \
