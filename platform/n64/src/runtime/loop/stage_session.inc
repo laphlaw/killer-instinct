@@ -15,11 +15,10 @@ static void begin_original_cpu(bool attract, unsigned progression) {
                             frontend.active ? frontend.session.rng : 0);
 }
 
-/* Two framebuffers are enough while a stage loads; the pause snapshot's
- * third one then holds the badge's recorded turn. Each frame afterwards
- * chooses its own number of buffers again. A load from the pause menu (a
- * combo trial or a new practice stage) leaves the paused fight, so its
- * snapshot is no longer needed; the badge leaves the last picture there. */
+typedef enum { STAGE_LOAD_NORMAL, STAGE_LOAD_COMBO } StageLoadKind;
+
+/* A combo challenge can reuse the paused fight's third framebuffer to
+ * record the badge animation. The display uses two while the stage loads. */
 static void *load_badge_spare_frame(void) {
     flat_display_select(false);
     return display_get_num_buffers() == 2 ? pause_backdrop : NULL;
@@ -28,7 +27,7 @@ static void *load_badge_spare_frame(void) {
 /* Keep the largest allocation reserved across phase transitions. Small DCS
  * command allocations must not split the only region that can hold an arena. */
 static void load_stage_bank(KiN64ArenaRenderer *stage, unsigned next_arena,
-                            const KiStagePreload *preload) {
+                            const KiStagePreload *preload, StageLoadKind kind) {
     ki_n64_boxing_gym_audio_leave();
     uint64_t io_started = get_ticks();
     /* Chicago Rooftop feeds rendered pixels into future canonical visual state. Keep its
@@ -46,9 +45,7 @@ static void load_stage_bank(KiN64ArenaRenderer *stage, unsigned next_arena,
     pump_game_audio();
     ki_crash_stage_open(path, next_arena, frontend.bank_bytes, ki_n64_audio_load_active());
     ki_n64_fighter_movie_workspace(true);
-    /* Leave the VS portraits on screen for Arcade and two-player matches.
-     * Practice and combo trials run outside the frontend session. */
-    if (!frontend.active || ki_session_attract(&frontend.session)) {
+    if (kind == STAGE_LOAD_COMBO) {
         ki_n64_load_badge_begin(pause_backdrop_active ? pause_backdrop : NULL,
                                 load_badge_spare_frame);
     }
@@ -81,17 +78,17 @@ static void load_stage_bank(KiN64ArenaRenderer *stage, unsigned next_arena,
 }
 
 static void load_reserved_stage(KiN64ArenaRenderer *stage, unsigned next_arena) {
-    load_stage_bank(stage, next_arena, NULL);
+    load_stage_bank(stage, next_arena, NULL, STAGE_LOAD_NORMAL);
 }
 
-static void open_match_stage(GameLoop *loop, const KiStagePreload *preload) {
-    load_stage_bank(&loop->stage, arena, preload);
+static void open_match_stage(GameLoop *loop, const KiStagePreload *preload, StageLoadKind kind) {
+    load_stage_bank(&loop->stage, arena, preload, kind);
     ki_n64_arena_serial_profile(&loop->stage, loop->debug.profile);
     loop->stage_loaded = true;
 }
 
 static void open_stage(GameLoop *loop) {
-    open_match_stage(loop, NULL);
+    open_match_stage(loop, NULL, STAGE_LOAD_NORMAL);
 }
 
 static void close_stage(GameLoop *loop) {

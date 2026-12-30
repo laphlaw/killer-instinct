@@ -185,7 +185,7 @@ static void start_session_match(GameLoop *loop, GameFrame *frame, KiTickInput *r
         frame->handoff_present_pending = true;
     }
     if (!loop->stage_loaded) {
-        open_match_stage(loop, preload);
+        open_match_stage(loop, preload, STAGE_LOAD_NORMAL);
     }
     if (frame->handoff_present_pending) {
         ki_n64_audio_load_service();

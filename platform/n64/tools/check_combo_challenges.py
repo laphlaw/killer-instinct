@@ -44,12 +44,14 @@ def play(qa, tests, fighter_only=None):
     if boot["phase"] != 0:
         press("start")
     qa.wait("UI_STATE ", lambda event: event["phase"] == 0 and event["phase_tick"] >= 23)
+    start = len(qa.lines)
     press("down")
     press("a")
     qa.wait("UI_STATE ", lambda event: event["phase"] == 1)
     press("b")
     press("b")
     practice = qa.wait("PRACTICE_RESET ")
+    assert not any(line.startswith("LOAD_BADGE ") for line in qa.lines[start:])
     qa.wait("KI_PERF ", lambda event: event["stage"] == practice["stage"] and event["tick"] >= 12)
 
     press("start")
@@ -61,9 +63,23 @@ def play(qa, tests, fighter_only=None):
     press("a")
     menu(CATALOG, 0)
 
-    def watch_route(fighter, row, hits, option):
+    def start_challenge(row):
+        start = len(qa.lines)
         press("a")
         watch = qa.wait("COMBO_WATCH ", lambda event: event["route"] == row)
+        # A challenge on the current stage does not need to load it again.
+        lines = qa.lines[start:]
+        loaded = any(line.startswith("BG_SAMPLE_STAGE ") for line in lines)
+        badge = [line for line in lines if line.startswith("LOAD_BADGE ")]
+        if loaded:
+            assert any(line.startswith("LOAD_BADGE begin ") for line in badge), badge
+            assert any(line.startswith("LOAD_BADGE frames=") for line in badge), badge
+        else:
+            assert not badge, badge
+        return watch
+
+    def watch_route(fighter, row, hits, option):
+        watch = start_challenge(row)
         assert watch["target"] == hits and watch["setup"] == (row == 3), watch
         if row == 0:
             press("up")
@@ -136,8 +152,14 @@ def play(qa, tests, fighter_only=None):
         if fighter_only is not None:
             break
 
-    press("b")
-    restored = qa.wait("COMBO_BACK ")
+    def return_to_practice(button):
+        start = len(qa.lines)
+        press(button)
+        back = qa.wait("COMBO_BACK ")
+        assert not any(line.startswith("LOAD_BADGE ") for line in qa.lines[start:])
+        return back
+
+    restored = return_to_practice("b")
     assert restored["stage"] == practice["stage"], restored
     menu(PAUSE, 7)
     tests.append(dict(name="combo-back-to-practice", restored=restored))
@@ -146,16 +168,14 @@ def play(qa, tests, fighter_only=None):
     menu(CATALOG, 0)
     press("a")
     menu(FIGHTER, 0)
-    press("a")
-    qa.wait("COMBO_WATCH ", lambda event: event["route"] == 0)
+    start_challenge(0)
     press("a")
     qa.wait("COMBO_TRY ", lambda event: event["route"] == 0)
     press("start")
     menu(CATALOG, 0)
     press("up")
     menu(CATALOG, len(TARGETS))
-    press("a")
-    resumed = qa.wait("COMBO_BACK ")
+    resumed = return_to_practice("a")
     assert resumed == restored, (resumed, restored)
     menu(0, 0)
     qa.wait(
