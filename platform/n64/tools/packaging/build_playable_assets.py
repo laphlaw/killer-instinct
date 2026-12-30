@@ -197,7 +197,8 @@ def build_dcs_streams(work):
 
 def make_audio(generated, romfs, work):
     """Write logpcm/ and gym-native-audio.bin; return the bank and table headers."""
-    program = build_dcs_streams(work / "dcs")
+    helpers = os.environ.get("KI_NATIVE_HELPERS")
+    program = Path(helpers) / "dcs_streams" if helpers else build_dcs_streams(work / "dcs")
     roms = generated / "audio"
     windows = work / "windows"
     windows.mkdir()

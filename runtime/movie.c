@@ -1,7 +1,9 @@
 /* Decodes arcade movie frames and manages versus and victory clip playback. */
 #include "movie.h"
 #include <string.h>
+#ifndef KI_FRAME_EXPORT
 #include "build/generated/victory_audio_data.h"
+#endif
 
 static unsigned le16(const uint8_t *p) {
     return p[0] | (unsigned)p[1] << 8;
@@ -481,6 +483,7 @@ int ki_movies_victory_draw(KiMovies *s, unsigned character, unsigned tick, uint1
     return 1;
 }
 
+#ifndef KI_FRAME_EXPORT
 void ki_movie_victory_events(unsigned character, unsigned tick, unsigned session_tick,
                              unsigned side, KiSoundSink sink, void *context) {
     if (side >= 2 || !sink || tick % KI_MOVIE_VICTORY_FRAME_TICKS) {
@@ -510,3 +513,4 @@ void ki_movies_victory_events(const KiMovies *s, unsigned character, unsigned ti
         ki_movie_victory_events(character, tick, session_tick, side, sink, context);
     }
 }
+#endif

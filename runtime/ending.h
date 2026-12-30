@@ -7,7 +7,13 @@ typedef struct {
     unsigned id, asset, segments, frames, cadence, hold, x, y, x1, y1, clear;
 } KiEndingSceneInfo;
 
+#ifdef KI_FRAME_EXPORT
+extern unsigned ki_ending_lists[11][7];
+extern KiEndingSceneInfo ki_ending_scenes[32];
+extern KiEndingSceneInfo ki_boss_scenes[6];
+#else
 #include "build/generated/ending_data.h"
+#endif
 
 /* Native cadence deliberately provisional; source clocks/loading/fades remain open.
  * All timeline decisions occur on session ticks, independent of decoder caches. */

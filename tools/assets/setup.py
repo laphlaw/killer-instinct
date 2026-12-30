@@ -426,7 +426,11 @@ def check_tools(targets):
         match = re.search(r"GNU Make (\d+)\.(\d+)", version)
         if not match or tuple(map(int, match.groups())) < (4, 3):
             problems.append(f"{make} is not GNU Make 4.3 or newer.")
-    if shutil.which(os.environ.get("CXX", "c++")) is None:
+    if targets == ("n64",) and os.environ.get("KI_NATIVE_HELPERS"):
+        for name in ("dcs_streams", "render_dcs_cue"):
+            if not os.access(Path(os.environ["KI_NATIVE_HELPERS"]) / name, os.X_OK):
+                problems.append(f"Missing native helper {name}")
+    elif shutil.which(os.environ.get("CXX", "c++")) is None:
         problems.append("A C and C++ compiler is required.")
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
