@@ -2,7 +2,54 @@
 
 The [CLI](../ki-build) builds the game at local Git HEAD on macOS. It ignores uncommitted game changes. The launcher, input discovery and voice conversion run from the checkout. The [released Builder](../tools/ki-builder/README.md) still resolves the latest stable game and uses Docker.
 
-## Try it
+## Offline Apple Silicon bundle
+
+Use the `ki-build` file **inside the prepared folder**. Keep the entire folder
+together in a path without spaces. This command writes the private ROM to the
+current directory by default.
+
+```sh
+./build/KI-Mac/ki-build --assets "/path/to/KI Assets" --output build/my-rom
+```
+
+The launcher clears inherited settings and uses the bundled Python, NumPy,
+SciPy, Pillow, GNU Make, FFmpeg, chdman, prebuilt helpers, sanitizer runtime,
+compression libraries and N64 cross-toolchain. It copies a snapshot of the
+game source into a disposable workspace under the system temporary directory.
+It needs ordinary macOS system libraries, the shell and a short list of base
+utilities linked under `bin/`. The SDK patches have already been applied.
+The launcher does not install packages, consult Git or use the user's SDK.
+The optional `--ares` check still needs an external QA build of Ares.
+
+### Local verification
+
+On Apple Silicon, a SummerCart64 build of `5d348c0` with both optional calls
+and the 2025 intro ran under a macOS sandbox with networking disabled.
+It denied reads from Homebrew, the installed Python framework, Xcode, the
+developer SDK under the home directory, the checkout's helpers and its wheels.
+The launcher used its own tools directory as PATH. The 259 DragonFS files
+matched the earlier native ROM byte for byte. The program was 64 bytes smaller
+with the neutral SDK paths. A separate headless Ares boot reported 41,528 bytes
+free. This covers one Mac and one cartridge configuration.
+
+### Prepare a private bundle
+
+With the developer prerequisites below, a framework build of Python matching
+the local wheels, Apple developer tools and the pinned SDK installed, run
+
+```sh
+python3 tools/ki-builder/native_helpers.py
+python3 tools/ki-builder/mac_bundle.py --output build/KI-Mac
+```
+
+Choose a new destination for each preparation. The [assembler](../tools/ki-builder/mac_bundle.py)
+uses the current Git commit, local wheels and installed tools. It relocates
+the native libraries, signs changed files locally and checks their links.
+It maps paths in game assertions to a fixed SDK prefix, so the executable
+can differ from a checkout build. Keep this prototype private pending
+redistribution review, signing and clean-machine testing.
+
+## Build from a checkout
 
 Use a checkout without spaces in its path. This prototype still needs the [native prerequisites and SDK](../platform/n64/setup.md#local-prerequisites), including Python, GNU Make, Git, tar, FFmpeg, LZ4 and Zstandard. Install chdman for CHDs. Prepare the pinned wheels once for the Python and Mac running the build.
 The developer preparing the helpers needs a C and C++ compiler. Run the
@@ -22,9 +69,8 @@ commit, architecture and SDK compression sources before use. A failed check
 stops the build. The checks detect accidental mismatches and do not authenticate
 downloaded packages.
 
-ROM assembly uses the N64 cross-compiler and the prebuilt host tools. The Mac
-fall exporter still requires the AddressSanitizer runtime from the developer
-tools. This prototype has not been tested on a Mac without those tools.
+ROM assembly uses the N64 cross-compiler and the prebuilt host tools. The checkout uses the installed AddressSanitizer runtime for the fall exporter.
+The offline bundle includes a private copy. This prototype has not been tested on a Mac without those tools.
 
 After preparation, builds use local wheels with the package index disabled. Use the [same folder as Builder](../BUILD.md#make-the-assets). The default is SummerCart64, both recognized calls if available, and 2025 narration.
 
