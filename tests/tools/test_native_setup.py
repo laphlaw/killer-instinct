@@ -1,0 +1,219 @@
+"""Check the checkout CLI without downloading or compiling anything."""
+
+from contextlib import redirect_stdout
+import hashlib
+from io import StringIO
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "tools/ki-builder"), str(ROOT)]
+import native_build  # noqa: E402
+import native_setup as setup  # noqa: E402
+
+
+class NativeSetupTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.cache = Path(folder.name) / "cache"
+        self.args = SimpleNamespace(cache=self.cache, toolchain=None, offline=False)
+
+    def test_host_selection(self):
+        for system, machine, expected in (
+            ("Darwin", "arm64", ("Darwin", "arm64")),
+            ("Linux", "aarch64", ("Linux", "arm64")),
+            ("Windows", "AMD64", ("Windows", "x86_64")),
+            ("MINGW64_NT", "x86_64", ("Windows", "x86_64")),
+            ("Linux", "i686", None),
+        ):
+            with (
+                self.subTest(system=system, cpu=machine),
+                mock.patch.object(setup.platform, "system", return_value=system),
+                mock.patch.object(setup.platform, "machine", return_value=machine),
+            ):
+                if expected:
+                    self.assertEqual(setup.host(), expected)
+                else:
+                    with self.assertRaisesRegex(ValueError, "Unsupported"):
+                        setup.host()
+
+    def test_check_is_read_only(self):
+        with (
+            mock.patch.object(sys, "argv", ["ki-build", "--cache", str(self.cache), "--check"]),
+            mock.patch.object(setup, "check") as check,
+            mock.patch.object(setup, "prepare") as prepare,
+            mock.patch.object(native_build.asset_folder, "Selection") as select,
+            redirect_stdout(StringIO()),
+        ):
+            native_build.main()
+            check.assert_called_once()
+            prepare.assert_not_called()
+            select.assert_not_called()
+            self.assertFalse(self.cache.exists())
+
+    def test_windows_preflight(self):
+        with (
+            mock.patch.object(setup, "host", return_value=("Windows", "x86_64")),
+            mock.patch.dict(os.environ, MSYSTEM=""),
+            mock.patch.object(setup.asset_setup, "check_tools", return_value=[]),
+            mock.patch.object(setup.shutil, "which", return_value="/bin/test"),
+            redirect_stdout(StringIO()),
+        ):
+            with self.assertRaisesRegex(ValueError, r"(?s)UCRT64.*--toolchain"):
+                setup.check(self.args)
+            self.assertFalse(self.cache.exists())
+
+    def test_reuse_and_damage(self):
+        def create(dest):
+            dest.mkdir()
+            (dest / "tool").write_bytes(b"local")
+
+        install = mock.Mock(side_effect=create)
+        with self.assertRaisesRegex(ValueError, "Missing cached"):
+            setup.cached(self.cache, "test", True, install)
+        self.assertFalse(self.cache.exists())
+        setup.cached(self.cache, "test", False, install)
+        self.assertEqual(setup.cached(self.cache, "test", True, install), self.cache)
+        (self.cache / "tool").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Damaged"):
+            setup.cached(self.cache, "test", False, install)
+        (self.cache / "receipt.json").write_text("{")
+        with self.assertRaisesRegex(ValueError, "Damaged"):
+            setup.cached(self.cache, "test", True, install)
+        install.assert_called_once()
+
+    def test_explicit_compiler_checked_before_setup(self):
+        self.args.toolchain = self.cache
+        with (
+            mock.patch.object(setup, "host", return_value=("Windows", "x86_64")),
+            mock.patch.dict(os.environ, MSYSTEM="UCRT64"),
+            mock.patch.object(setup.asset_setup, "check_tools", return_value=[]),
+            mock.patch.object(setup.shutil, "which", return_value="/bin/test"),
+            mock.patch.object(setup.subprocess, "run", return_value=SimpleNamespace(returncode=0)),
+            mock.patch.object(setup.native_helpers, "revision", return_value="revision"),
+            mock.patch.object(
+                setup.setup_n64, "check_toolchain", side_effect=RuntimeError("bad")
+            ) as check,
+            mock.patch.object(setup, "cached") as cached,
+            redirect_stdout(StringIO()),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "bad"):
+                setup.prepare(self.args)
+            check.assert_called_once_with(self.cache.resolve())
+            cached.assert_not_called()
+
+    def test_failed_install_is_not_published(self):
+        def fail(dest):
+            dest.mkdir()
+            (dest / "file").touch()
+            raise RuntimeError("interrupted")
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            setup.cached(self.cache, "SDK", False, fail)
+        self.assertEqual(list(self.cache.parent.iterdir()), [])
+
+    def test_compiler_route(self):
+        with (
+            mock.patch.object(setup, "mac_compiler") as mac,
+            mock.patch.object(setup.setup_n64, "build_toolchain") as linux,
+            mock.patch.object(setup.setup_n64, "check_toolchain") as check,
+            mock.patch.object(setup, "cached", side_effect=lambda path, _, offline, fn: fn(path)),
+        ):
+            setup.compiler(self.cache, "Darwin", "arm64", self.args)
+            mac.assert_called_once()
+            setup.compiler(self.cache, "Linux", "arm64", self.args)
+            linux.assert_called_once()
+            self.args.toolchain = self.cache
+            self.assertEqual(
+                setup.compiler(self.cache, "Windows", "x86_64", self.args), self.cache.resolve()
+            )
+            self.assertEqual(check.call_count, 2)
+            self.assertEqual(linux.call_count, 1)
+            self.assertEqual(mac.call_count, 1)
+
+    def test_linux_x86_64_checks_prebuilt_compiler_without_fallback(self):
+        with (
+            mock.patch.object(setup.setup_n64, "build_toolchain") as build,
+            mock.patch.object(setup.setup_n64, "check_toolchain") as check,
+        ):
+            prefix = setup.compiler(self.cache, "Linux", "x86_64", self.args)
+            self.assertEqual(prefix, Path("/opt/libdragon"))
+            check.assert_called_once_with(prefix, gcc_version="16.2.0", binutils_version="2.45")
+            check.side_effect = RuntimeError("wrong version")
+            with self.assertRaisesRegex(RuntimeError, "wrong version"):
+                setup.compiler(self.cache, "Linux", "x86_64", self.args)
+            build.assert_not_called()
+
+    def test_linux_lock_matches_sdk_and_asset_pins(self):
+        lock = ROOT / "tools/ki-builder/linux/downloads.lock"
+        urls = {}
+        for line in lock.read_text().splitlines():
+            digest, url = line.split()
+            self.assertRegex(digest, "^[a-f0-9]{64}$")
+            self.assertTrue(url.startswith(("https://", "pool/")))
+            name = Path(url).name
+            self.assertNotIn(name, urls)
+            urls[name] = digest
+        for repo, digest in setup.native_sdk.ARCHIVES.items():
+            self.assertEqual(urls[setup.setup_n64.SOURCES[repo]], digest)
+        requirements = (ROOT / "tools/assets/requirements.txt").read_text().splitlines()
+        self.assertEqual(
+            {s.lower().replace("==", "-") for s in requirements if "==" in s},
+            {name.split("-cp314-")[0] for name in urls if name.endswith(".whl")},
+        )
+
+    @unittest.skipUnless(
+        shutil.which("bash") and shutil.which("sha256sum"), "needs bash and sha256sum"
+    )
+    def test_linux_offline_stages_only_verified_files(self):
+        dist = self.cache / "download cache"
+        stage = self.cache / "selected files"
+        dist.mkdir(parents=True)
+        stage.mkdir()
+        worker = ROOT / "tools/ki-builder/linux/fetch.sh"
+        digest = hashlib.sha256(b"good").hexdigest()
+
+        def run():
+            return subprocess.run(
+                ["bash", "-p", worker, dist, stage, "1", digest, "pool/test.deb"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+
+        self.assertIn("Missing test.deb", run().stderr)
+        package = dist / "test.deb"
+        package.write_bytes(b"bad")
+        self.assertIn("SHA-256 mismatch", run().stderr)
+        self.assertEqual(list(stage.iterdir()), [])
+        (dist / "stale.whl").touch()
+        package.write_bytes(b"good")
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(list(stage.iterdir()), [stage / "test.deb"])
+        self.assertEqual((stage / "test.deb").read_bytes(), b"good")
+
+    def test_linux_wheels_and_make_flags(self):
+        with (
+            mock.patch.object(setup, "check", return_value=("Linux", "x86_64")),
+            mock.patch.object(setup, "compiler", return_value=Path("/opt/libdragon")),
+            mock.patch.object(setup.native_helpers, "revision", return_value="abc"),
+            mock.patch.object(setup.native_helpers, "verify"),
+            mock.patch.object(setup, "cached", side_effect=lambda path, *args: path) as cache,
+        ):
+            install = setup.prepare(self.args)
+            self.assertEqual([c.args[1] for c in cache.call_args_list], ["N64 SDK", "KI helpers"])
+            self.assertEqual(install.wheels, Path("/dist"))
+            self.assertEqual(install.make_flags, ("--eval=movie_zstd.o: OBJECT_OPT := -Os",))
+
+
+if __name__ == "__main__":
+    unittest.main()

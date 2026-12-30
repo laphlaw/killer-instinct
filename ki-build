@@ -1,2 +1,25 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/tools/ki-builder/native_build.py" "$@"
+""":"
+# On x86-64 Linux bootstrap the private Python before loading any build code.
+if [ "$(/usr/bin/uname -sm)" = "Linux x86_64" ]; then
+    exec /bin/bash -p "$(/usr/bin/dirname "$0")/tools/ki-builder/linux/bootstrap.sh" "$@"
+fi
+exec python3 "$0" "$@"
+":"""
+
+import os
+from pathlib import Path
+import sys
+
+builder = Path(__file__).resolve().parent / "tools/ki-builder"
+if sys.platform == "linux" and os.uname().machine == "x86_64":
+    os.execv("/bin/bash", ["bash", "-p", str(builder / "linux/bootstrap.sh"), *sys.argv[1:]])
+
+if sys.version_info < (3, 12):
+    sys.exit("ki-build requires Python 3.12 or newer.")
+
+sys.path.insert(0, str(builder))
+from native_build import main  # noqa: E402
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,286 @@
+"""Prepare a checkout's native build tools in a private, versioned cache."""
+
+from dataclasses import dataclass
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import native_helpers
+import native_sdk
+from tools.assets import setup as asset_setup
+from tools import setup_n64
+
+ROOT = native_helpers.ROOT
+LINUX_DIST = Path("/dist")
+LINUX_LIBDRAGON = "9c9062e199f00de86330f3e63e0cbafa9c7c29ba0eef99da5d9e051a5a14a66f"
+RECIPE = Path(__file__).parent / "toolchain"
+TOOLS = "mkasset mkdfs n64dso n64dso-extern n64dso-msym n64elfcompress n64sym n64tool ed64romconfig"
+
+
+@dataclass(frozen=True)
+class Installation:
+    sdk: Path
+    compiler: Path
+    helpers: Path
+    wheels: Path
+    make_flags: tuple[str, ...] = ()
+
+
+def host():
+    system = platform.system()
+    machine = platform.machine().lower()
+    cpu = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
+    if system.startswith(("MSYS", "MINGW")):
+        system = "Windows"
+    if system not in {"Darwin", "Linux", "Windows"} or cpu not in {"arm64", "x86_64"}:
+        raise ValueError(f"Unsupported build host: {system} {cpu}")
+    return system, cpu
+
+
+def check(args):
+    """Report prerequisites together, before a potentially long source build."""
+    system, cpu = host()
+    print(f"Build host: {system} {cpu}", flush=True)
+    isolated = (system, cpu) == ("Linux", "x86_64")
+    if isolated and (
+        args.toolchain or os.environ.get("KI_LINUX_SANDBOX") != "1" or not LINUX_DIST.is_dir()
+    ):
+        raise ValueError("Use ./ki-build to launch the isolated Linux tools.")
+    problems = asset_setup.check_tools(())
+    tools = ["git", "tar", "bash", "curl", "patch", "cc", "c++", "install", "shasum"]
+    if system == "Darwin":
+        tools += ["brew", "gmake"]
+        if cpu == "arm64" and not args.toolchain:
+            tools += [
+                "gsed",
+                "makeinfo",
+                "clang",
+                "clang++",
+                "codesign",
+                "install_name_tool",
+                "otool",
+                "lipo",
+            ]
+        elif not args.toolchain:
+            problems.append("Intel Macs need --toolchain DIR with mips64-elf GCC 14.2.0.")
+    elif system == "Windows":
+        if os.environ.get("MSYSTEM") != "UCRT64":
+            problems.append("Use an MSYS2 UCRT64 shell for the experimental Windows build.")
+        if not args.toolchain:
+            problems.append("Windows needs --toolchain DIR with native mips64-elf GCC 14.2.0.")
+    elif isolated:
+        tools.remove("curl")
+        tools.append("chdman")
+    elif not args.toolchain:
+        tools += ["makeinfo", "bzip2", "m4"]
+    missing = [tool for tool in tools if not shutil.which(tool)]
+    if missing:
+        problems.append("Missing tools: " + ", ".join(missing))
+    if not problems:
+        probe = subprocess.run(
+            [sys.executable, ROOT / "platform/n64/tools/packaging/compression_libs.py"],
+            env=native_helpers.host_environment(),
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode:
+            problems.append(probe.stderr.strip() or "Cannot load LZ4 and Zstandard.")
+    modules = ["venv", "ensurepip"]
+    if not isolated:
+        modules.append("pip")
+    for name in modules:
+        if importlib.util.find_spec(name) is None:
+            problems.append(f"Install the Python {name} module.")
+    for path in (ROOT, args.cache, args.toolchain):
+        if path and any(c.isspace() for c in str(path.resolve())):
+            problems.append("Keep the checkout, cache and compiler in paths without spaces.")
+            break
+    if not shutil.which("chdman"):
+        print("CHD input requires chdman. An extracted disk works without it.")
+    if problems:
+        raise ValueError("\n".join([*problems, "See docs/native-builder.md."]))
+    # Check the source is a Git checkout before a long compiler build.
+    native_helpers.revision()
+    if args.toolchain:
+        setup_n64.check_toolchain(args.toolchain.resolve())
+    return system, cpu
+
+
+def key(*inputs):
+    return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:16]
+
+
+def cached(dest, label, offline, create):
+    receipt = dest / "receipt.json"
+    if dest.exists():
+        try:
+            recorded = json.loads(receipt.read_text())
+        except (ValueError, FileNotFoundError):
+            recorded = None
+        if recorded is None or recorded != native_sdk.inventory(dest):
+            raise ValueError(f"Damaged {label} cache at {dest}. Choose another --cache directory.")
+        print(f"Using cached {label}", flush=True)
+        return dest
+    if offline:
+        raise ValueError(f"Missing cached {label}. Run ki-build --setup without --offline first.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+        stage = Path(temp) / "stage"
+        create(stage)
+        (stage / "receipt.json").write_text(json.dumps(native_sdk.inventory(stage), indent=2))
+        stage.rename(dest)
+    return dest
+
+
+def mac_compiler(dest):
+    from toolchain import package
+
+    print("Downloading verified GCC, Binutils, Newlib and math library sources", flush=True)
+    # The relocation recipe expects an eight-character suffix and a neutral build prefix.
+    with tempfile.TemporaryDirectory(prefix="n64-gcc.", dir="/private/tmp") as folder:
+        work = Path(folder)
+        downloads = work / "distfiles"
+        subprocess.run([sys.executable, RECIPE / "fetch.py", downloads], check=True)
+        log = dest.parent.parent / "gcc-build.log"
+        print(f"Compiling N64 GCC 14.2.0. This takes several minutes. Log: {log}", flush=True)
+        with log.open("w") as stream:
+            subprocess.run(
+                ["/bin/bash", RECIPE / "build.sh", downloads],
+                cwd=work,
+                env={"PATH": "/usr/bin:/bin", "WORK": str(work)},
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                check=True,
+            )
+        package.binaries(work, dest)
+        subprocess.run(["/bin/bash", RECIPE / "smoke.sh", dest], check=True)
+
+
+def compiler(cache, system, cpu, args):
+    if (system, cpu) == ("Linux", "x86_64"):
+        prefix = Path("/opt/libdragon")
+        setup_n64.check_toolchain(prefix, gcc_version="16.2.0", binutils_version="2.45")
+        return prefix
+    if args.toolchain:
+        # The explicit prefix already passed the host check.
+        return args.toolchain.resolve()
+    if system == "Darwin" and cpu == "arm64":
+        version = key(
+            *(
+                native_helpers.digest(RECIPE / f)
+                for f in ("sources.txt", "build.sh", "package.py", "smoke.sh")
+            )
+        )
+        prefix = cached(cache / f"gcc-{version}", "N64 compiler", args.offline, mac_compiler)
+    elif system == "Linux":
+        version = key(native_helpers.digest(ROOT / "tools/ci/n64-toolchain.sha256"))
+        prefix = cached(
+            cache / f"gcc-{version}",
+            "N64 compiler",
+            args.offline,
+            lambda dest: setup_n64.build_toolchain(dest, min(os.cpu_count() or 1, 8)),
+        )
+    else:
+        raise ValueError("This host requires --toolchain DIR.")
+    setup_n64.check_toolchain(prefix)
+    return prefix
+
+
+def build_sdk(dest, prefix, make, *, isolated=False):
+    for repo in native_sdk.ARCHIVES:
+        revision = setup_n64.SOURCES[repo]
+        target = dest / "src" / repo.split("/")[1]
+        if isolated:
+            native_sdk.unpack(
+                LINUX_DIST / revision, target, revision, native_sdk.ARCHIVES[repo], host_tools=True
+            )
+        else:
+            native_sdk.fetch(repo, revision, dest.parent, target, host_tools=True)
+    dragon = dest / "src/libdragon"
+    sdk = dest / "sdk"
+    lib = sdk / "mips64-elf/lib"
+    lib.mkdir(parents=True)
+    shutil.copyfile(dragon / "rsp.ld", lib / "rsp.ld")
+    env = native_helpers.host_environment()
+    env.update(
+        N64_INST=sdk.as_posix(),
+        N64_GCCPREFIX=prefix.as_posix(),
+        PATH=str(prefix / "bin") + os.pathsep + env["PATH"],
+    )
+    print("Building pinned libdragon and native ROM utilities", flush=True)
+    subprocess.run([make, "-j4", "install"], cwd=dragon, env=env, check=True)
+    subprocess.run(
+        [make, "-j4", *(name + "-install" for name in TOOLS.split())],
+        cwd=dragon / "tools",
+        env=env,
+        check=True,
+    )
+    setup_n64.check_sdk(sdk)
+    expected = LINUX_LIBDRAGON if isolated else native_sdk.LIBDRAGON
+    native_sdk.normalize(dragon, lib, prefix / "bin", dest.parent, expected=expected)
+
+
+def download_wheels(dest):
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "--isolated",
+            "download",
+            "--no-cache-dir",
+            "--disable-pip-version-check",
+            "--only-binary=:all:",
+            "--no-deps",
+            "-r",
+            ROOT / "tools/assets/requirements.txt",
+            "-d",
+            dest,
+        ],
+        check=True,
+    )
+
+
+def prepare(args):
+    system, cpu = check(args)
+    cache = args.cache.resolve() / f"{system.lower()}-{cpu}"
+    make = shutil.which("gmake") or shutil.which("make")
+    prefix = compiler(cache, system, cpu, args)
+    isolated = (system, cpu) == ("Linux", "x86_64")
+    expected = LINUX_LIBDRAGON if isolated else native_sdk.LIBDRAGON
+    sdk_key = key(str(prefix), setup_n64.SOURCES, native_sdk.ARCHIVES, expected, TOOLS)
+    sdk = cached(
+        cache / f"sdk-{sdk_key}",
+        "N64 SDK",
+        args.offline,
+        lambda dest: build_sdk(dest, prefix, make, isolated=isolated),
+    )
+    flags = ()
+    if isolated:
+        wheels = LINUX_DIST
+        # GCC 16 otherwise leaves only 20,784 bytes free at boot, below the 28 KiB floor.
+        flags = ("--eval=movie_zstd.o: OBJECT_OPT := -Os",)
+    else:
+        wheel_key = key(
+            sys.implementation.cache_tag,
+            native_helpers.digest(ROOT / "tools/assets/requirements.txt"),
+        )
+        wheels = cached(
+            cache / f"wheels-{wheel_key}", "Python packages", args.offline, download_wheels
+        )
+    commit = native_helpers.revision()
+    helpers = cached(
+        cache / f"helpers-{commit}",
+        "KI helpers",
+        args.offline,
+        lambda dest: native_helpers.prepare(dest, sdk=sdk),
+    )
+    native_helpers.verify(helpers, commit, sdk=sdk)
+    return Installation(sdk, prefix, helpers, wheels, flags)

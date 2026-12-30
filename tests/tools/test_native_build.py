@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder"))
 import native_build as native  # noqa: E402
+import native_setup  # noqa: E402
 
 
 helpers = native.native_helpers
@@ -98,6 +99,10 @@ class NativeBuildTest(unittest.TestCase):
             root = Path(folder)
             wheels = root / "build/native-wheels"
             wheels.mkdir(parents=True)
+            install = native_setup.Installation(
+                root / "sdk", root / "gcc", root / "build/native-helpers", wheels
+            )
+            common = install.sdk / "src/libdragon/tools/common"
             disk = root / "kinst.zip"  # content detection permits arbitrary disk names
             disk.write_bytes(b"disk")
             chips = root / "chips"
@@ -123,6 +128,9 @@ class NativeBuildTest(unittest.TestCase):
                     self.assertEqual((cwd / "inputs/kinst.zip").read_bytes(), b"chips")
                     self.assertEqual(env["KI_BUILDER_YEAR"], "2025")
                     self.assertEqual(Path(env["KI_NATIVE_HELPERS"]), cwd / "helpers")
+                    self.assertEqual(env["PIP_FIND_LINKS"], wheels.as_uri())
+                    self.assertEqual(env["N64_SDK_ROOT"], install.sdk.as_posix())
+                    self.assertEqual(env["N64_GCCPREFIX"], install.compiler.as_posix())
                     helpers.verify(cwd / "helpers", "revision")
                 elif cmd[0] == "gmake":
                     self.assertIn("N64_EVERDRIVE_V25=1", cmd)
@@ -142,12 +150,14 @@ class NativeBuildTest(unittest.TestCase):
             with (
                 mock.patch.object(native, "ROOT", root),
                 mock.patch.object(helpers, "revision", return_value="revision"),
-                mock.patch.object(helpers, "sdk_common", return_value=root / "sdk"),
-                mock.patch.object(native, "WHEELS", wheels),
+                mock.patch.object(helpers, "sdk_common", return_value=common),
+                mock.patch.object(native_setup, "prepare", return_value=install),
+                mock.patch.dict(os.environ, N64_SDK_ROOT="old", N64_GCCPREFIX="old"),
+                mock.patch.object(native.shutil, "which", return_value="gmake"),
                 mock.patch.object(native.asset_folder, "Selection") as selection,
                 mock.patch.object(subprocess, "run", side_effect=command),
             ):
-                make_helpers(root / "build/native-helpers", root / "sdk")
+                make_helpers(install.helpers, common)
                 selection.return_value.arcade = [chips, disk]
                 with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
                     with self.assertRaises(subprocess.CalledProcessError):

@@ -1,0 +1,158 @@
+#!/bin/bash
+# Minimal host bootstrap. All compilers and asset tools run inside the private root.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin
+unset BASH_ENV ENV LD_LIBRARY_PATH LD_PRELOAD TAR_OPTIONS
+here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+repo=$(cd "$here/../../.." && pwd -P)
+lock=$here/downloads.lock
+cache=$repo/build/ki-build-cache
+output=$repo/build/native
+offline=0
+action=
+args=()
+
+fail() { echo "ki-build: $*" >&2; exit 1; }
+set_action() {
+    [[ -z $action ]] || fail "Choose one of --check, --setup or --assets DIR."
+    action=$1
+}
+
+while (($#)); do
+    case $1 in
+        -h|--help)
+            cat <<'HELP'
+Usage: ./ki-build (--check | --setup | --assets DIR) [--cache DIR] [--offline]
+                  [--output DIR] [--target summercart|everdrive] [--year original|2025]
+                  [--voices auto|none|both|ultra-combo|combo-breaker]
+
+Linux x86-64: check the host bootstrap, prepare the private SDK, or build a ROM.
+First use downloads verified tools. Default output is build/native/.
+HELP
+            exit 0 ;;
+        --check|--setup) set_action "$1" ;;
+        --offline) offline=1; args+=("$1") ;;
+        --assets|--cache|--output|--target|--year|--voices|--assets=*|--cache=*|--output=*|--target=*|--year=*|--voices=*)
+            flag=${1%%=*}
+            if [[ $flag == "$1" ]]; then
+                shift
+                value=${1:-}
+            else
+                value=${1#*=}
+            fi
+            [[ -n $value && $value != --* ]] || fail "$flag requires a value."
+            case $flag in
+                --assets) set_action "$flag"; assets=$value ;;
+                --cache) cache=$value ;;
+                --output) output=$value ;;
+                *) args+=("$flag" "$value") ;;
+            esac ;;
+        --ares*|--toolchain*) fail "External executables are unavailable in the isolated Linux build." ;;
+        *) fail "Unknown option $1. See ./ki-build --help." ;;
+    esac
+    shift
+done
+
+[[ -n $action ]] || fail "See ./ki-build --help."
+for tool in bwrap bsdtar curl sha256sum xargs realpath mktemp; do
+    command -v "$tool" >/dev/null || fail "Missing $tool. See docs/native-builder.md."
+done
+if [[ $action == --assets ]]; then
+    [[ -d $assets ]] || fail "--assets must be a directory."
+    assets=$(realpath -- "$assets")
+    output=$(realpath -m -- "$output")
+fi
+[[ -e $repo/.git ]] || fail "Run from a Git checkout."
+sandbox=(bwrap --unshare-all --die-with-parent --clearenv)
+"${sandbox[@]}" --ro-bind / / /bin/true || fail "Bubblewrap needs unprivileged namespaces."
+if [[ $action == --check ]]; then
+    echo "Linux x86-64 bootstrap checks passed"
+    exit
+fi
+
+cache=$(realpath -m -- "$cache")/linux-x86_64
+mkdir -p "$cache/downloads" "$repo/build"
+temp=$(mktemp -d "$cache/.run.XXXXXXXX")
+cleanup() {
+    if [[ -n ${pending:-} ]]; then rm -f -- "$pending"; fi
+    rm -rf -- "$temp"
+}
+pending=
+trap cleanup EXIT
+root=$temp/root
+mkdir -p "$root"/{proc,dev,tmp,src,dist,cache,inputs,out,git,common} "$temp/files" "$temp/work" "$temp/out"
+if ((offline)); then
+    echo "Checking cached Linux tools and N64 GCC 16.2.0 offline"
+else
+    echo "Fetching missing Linux tools and verifying downloads (includes N64 GCC 16.2.0)"
+fi
+xargs -r -n2 -P8 /bin/bash -p "$here/fetch.sh" "$cache/downloads" "$temp/files" "$offline" < "$lock"
+
+echo "Preparing isolated Linux build environment"
+for deb in "$temp/files/"*.deb; do
+    bsdtar -xOf "$deb" 'data.tar.*' | bsdtar -xf - --no-same-owner -C "$root"
+done
+for dir in bin sbin lib lib64; do ln -s "usr/$dir" "$root/$dir"; done
+ln -sf gcc "$root/usr/bin/cc"
+ln -sf g++ "$root/usr/bin/c++"
+ln -sf gawk "$root/usr/bin/awk"
+ln -sf dash "$root/usr/bin/sh"
+cat > "$root/usr/bin/shasum" <<'SH'
+#!/bin/sh
+[ "$#" = 3 ] && [ "$1" = -a ] && [ "$2" = 256 ] || exit 2
+exec sha256sum "$3"
+SH
+chmod +x "$root/usr/bin/shasum"
+# Use the same portable FFmpeg code paths for both announcer resampling passes
+# as for the cartridge movies. SIMD rounding can change the final ADPCM bytes.
+mv "$root/usr/bin/ffmpeg" "$root/usr/bin/ffmpeg-bin"
+cat > "$root/usr/bin/ffmpeg" <<'SH'
+#!/bin/sh
+exec /usr/bin/ffmpeg-bin -cpuflags 0 "$@"
+SH
+chmod +x "$root/usr/bin/ffmpeg"
+# Ubuntu's pip imports the system CA bundle even during an offline venv install.
+mkdir -p "$root/etc/ssl/certs"
+cat "$root"/usr/share/ca-certificates/mozilla/*.crt > "$root/etc/ssl/certs/ca-certificates.crt"
+
+# Separate SDK/helper receipts across compiler, library and Python updates.
+version=$(sha256sum < "$lock")
+sdk=$cache/${version%% *}
+mkdir -p "$sdk"
+sandbox+=(--ro-bind "$root" / --proc /proc --dev /dev --tmpfs /tmp
+    --setenv HOME /tmp --setenv PATH /usr/bin:/bin --setenv LC_ALL C.UTF-8
+    --setenv KI_LINUX_SANDBOX 1
+    --ro-bind "$repo" /src --bind "$temp/work" /src/build
+    --ro-bind "$temp/files" /dist --bind "$sdk" /cache --chdir /src)
+# A linked checkout's .git file points outside the read-only checkout mount.
+if [[ -f $repo/.git ]]; then
+    read -r label gitdir < "$repo/.git"
+    [[ $label == gitdir: && -n $gitdir ]] || fail "Invalid .git file."
+    [[ $gitdir == /* ]] || gitdir=$repo/$gitdir
+    sandbox+=(--ro-bind "$gitdir" /git --setenv GIT_DIR /git --setenv GIT_WORK_TREE /src)
+    if [[ -f $gitdir/commondir ]]; then
+        common=$(<"$gitdir/commondir")
+        [[ $common == /* ]] || common=$gitdir/$common
+        echo /common > "$temp/commondir"
+        sandbox+=(--ro-bind "$common" /common --ro-bind "$temp/commondir" /git/commondir)
+    fi
+fi
+if [[ $action == --assets ]]; then
+    sandbox+=(--ro-bind "$assets" /inputs --bind "$temp/out" /out)
+    args+=(--assets /inputs --output /out)
+else
+    args+=(--setup)
+fi
+"${sandbox[@]}" /usr/bin/python3 -Bs tools/ki-builder/native_build.py --cache /cache "${args[@]}"
+if [[ $action == --assets ]]; then
+    mkdir -p -- "$output"
+    # Keep the final rename atomic even if the output and cache are on different disks.
+    roms=("$temp/out/"*.z64)
+    [[ ${#roms[@]} == 1 && -f ${roms[0]} ]] || fail "Expected one completed ROM."
+    pending=$(mktemp "$output/.ki-build.XXXXXXXX")
+    cp -- "${roms[0]}" "$pending"
+    mv -fT -- "$pending" "$output/${roms[0]##*/}"
+    pending=
+    echo "Ready: $output/${roms[0]##*/}"
+fi

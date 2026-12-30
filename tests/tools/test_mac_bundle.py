@@ -12,6 +12,28 @@ import native_build  # noqa: E402
 
 
 class BundleTest(unittest.TestCase):
+    def test_first_run_kit_excludes_sdk_from_both_prefixes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = root / "cli"
+            for prefix in ("sdk", "toolchain"):
+                for name in ("lib/libdragon.a", "include/libdragon.h"):
+                    path = root / prefix / "mips64-elf" / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+            target = root / "toolchain/mips64-elf"
+            (target / "include/dfsinternal.h").touch()
+            (target / "lib/libc.a").touch()
+            (root / "toolchain/lib/gcc/mips64-elf").mkdir(parents=True)
+            with (
+                mock.patch.object(mac_bundle.helpers, "sdk_common",
+                                  return_value=root / "src/libdragon/tools/common"),
+                mock.patch.object(mac_bundle, "copy"),
+            ):
+                mac_bundle.sdk_tools(base, mock.Mock(), bootstrap=True)
+            files = [path.name for path in base.rglob("*") if path.is_file()]
+            self.assertEqual(files, ["libc.a"])
+
     def test_audit(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

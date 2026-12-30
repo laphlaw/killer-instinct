@@ -67,20 +67,25 @@ def build_toolchain(prefix, jobs):
         install.rename(prefix)
 
 
-def check_toolchain(prefix):
-    gcc = prefix / "bin/mips64-elf-gcc"
+def check_toolchain(prefix, *, gcc_version="14.2.0", binutils_version="2.44"):
+    suffix = ".exe" if os.name == "nt" else ""
+    gcc = prefix / f"bin/mips64-elf-gcc{suffix}"
     newlib = prefix / "mips64-elf/include/_newlib_version.h"
     if (
         not gcc.is_file()
         or output(gcc, "-dumpmachine") != "mips64-elf"
-        or output(gcc, "-dumpfullversion") != "14.2.0"
-        or not (prefix / "bin/mips64-elf-g++").is_file()
+        or output(gcc, "-dumpfullversion") != gcc_version
+        or not (prefix / f"bin/mips64-elf-g++{suffix}").is_file()
         or not (prefix / "mips64-elf/lib/libc.a").is_file()
         or not newlib.is_file()
         or '#define _NEWLIB_VERSION "4.4.0"' not in newlib.read_text()
-        or not output(prefix / "bin/mips64-elf-ld", "--version").splitlines()[0].endswith(" 2.44")
+        or not output(prefix / f"bin/mips64-elf-ld{suffix}", "--version")
+        .splitlines()[0]
+        .endswith(" " + binutils_version)
     ):
-        raise RuntimeError(f"Expected N64 GCC 14.2.0, binutils 2.44 and newlib 4.4.0 in {prefix}")
+        raise RuntimeError(
+            f"Expected N64 GCC {gcc_version}, binutils {binutils_version} and newlib 4.4.0 in {prefix}"
+        )
 
 
 def check_sdk(sdk):
@@ -99,6 +104,8 @@ def check_sdk(sdk):
         "bin/ed64romconfig",
     )
     metadata = json.loads(version.read_text()) if version.is_file() else {}
+    if os.name == "nt":
+        files = tuple(name + ".exe" if name.startswith("bin/") else name for name in files)
     if (
         not all((sdk / name).is_file() for name in files)
         or metadata.get("dirty")

@@ -15,7 +15,10 @@ GAME_CXX_TUNABLES := KI_AUDIO_ROM_CACHE_SLOTS=64
 
 # Fast triangle submission uses the packet layout of this libdragon build.
 SDK_HASH := $(word 1,$(shell shasum -a 256 $(N64_LIBDIR)/libdragon.a))
-STORM_TRIANGLE_ABI := $(if $(filter 9ffe851be4e7873289459de150db35ede992af92e32a71a43752612384bcfa29,$(SDK_HASH)),1,0)
+# Original archive and its deterministic mips64-elf-objcopy -D -g equivalent.
+STORM_TRIANGLE_SDKS := 9ffe851be4e7873289459de150db35ede992af92e32a71a43752612384bcfa29 \
+    35de90cb1a89ee20cc2c3ced523f005fd5aef436cfe9fc3b18ccd0a687982ddf
+STORM_TRIANGLE_ABI := $(if $(filter $(STORM_TRIANGLE_SDKS),$(SDK_HASH)),1,0)
 
 # Objects that depend on a local code path.
 KI_LRINTF := lrintf=ki_n64_lrintf

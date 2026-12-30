@@ -6,7 +6,7 @@ Use the **[KI Builder UI](tools/ki-builder/README.md)** to build an N64 ROM on m
 
 ## Native builds
 
-For the experimental Docker-free macOS CLI, see [Native N64 builder](docs/native-builder.md). It still requires the native toolchain.
+For the experimental [Docker-free N64 CLI](docs/native-builder.md), run `./ki-build --check` and then `./ki-build --assets "/path/to/KI Assets"` from a Git checkout. [Linux x86-64](docs/native-builder.md#linux-x86-64) downloads precompiled N64 GCC 16 and runs the build in a private filesystem. Apple Silicon builds the N64 compiler and SDK on first use. See the guide for other host prerequisites.
 
 Run commands from the repo root with GNU Make 4.3+ (`gmake` on macOS, `make` on Linux).
 For step-by-step native N64 flash cartridge guides, see [N64 on Mac](N64.md) or [N64 on Windows](N64-Windows.md).

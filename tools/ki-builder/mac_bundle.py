@@ -1,4 +1,4 @@
-"""Assemble a private, offline Apple Silicon builder from a pinned developer installation."""
+"""Assemble a private Apple Silicon builder from a pinned developer installation."""
 
 import argparse
 import json
@@ -16,18 +16,24 @@ ROOT = helpers.ROOT
 SDK_TOOLS = "mkasset mkdfs n64dso n64dso-extern n64dso-msym n64elfcompress n64sym n64tool ed64romconfig"
 GCC_TOOLS = "gcc g++ as ld objcopy objdump nm size strip readelf addr2line ar gcc-ar ranlib"
 SYSTEM_TOOLS = "awk cat cmp cp grep mkdir mktemp mv rm sed touch tr uname"
-LAUNCHER = """#!/bin/sh
-set -eu
-base=$(CDPATH= cd -P -- "${0%/*}" && pwd)
-exec /usr/bin/env -i HOME=/var/empty TMPDIR=/tmp LC_ALL=C \\
-    PATH="$base/bin" KI_MAC_BUNDLE="$base" N64_SDK_ROOT="$base/n64" \\
-    PYTHONHOME="$base" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \\
-    "$base/bin/python3" -Bs "$base/source/tools/ki-builder/native_build.py" "$@"
-"""
 SHASUM = """#!/bin/sh
 set -eu
 [ "$1" = -a ] && [ "$2" = 256 ] && [ "$#" = 3 ] || exit 2
 exec python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$3"
+"""
+
+
+def launcher(bootstrap):
+    sdk_env = 'N64_SDK_ROOT="$base/n64"'
+    if bootstrap:
+        sdk_env = 'KI_SDK_CACHE="$HOME/Library/Caches/ki-build"'
+    return f"""#!/bin/sh
+set -eu
+base=$(CDPATH= cd -P -- "${{0%/*}}" && pwd)
+exec /usr/bin/env -i HOME=/var/empty TMPDIR=/tmp LC_ALL=C \\
+    PATH="$base/bin" KI_MAC_BUNDLE="$base" {sdk_env} \\
+    PYTHONHOME="$base" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \\
+    "$base/bin/python3" -Bs "$base/source/tools/ki-builder/native_build.py" "$@"
 """
 
 
@@ -115,7 +121,7 @@ def python_runtime(base, libs):
     (base / "requirements.sha256").write_text(helpers.digest(requirements) + "\n")
 
 
-def sdk_tools(base, libs):
+def sdk_tools(base, libs, bootstrap=False):
     root = helpers.sdk_common().parents[3]
     target = base / "n64"
     for name in SDK_TOOLS.split():
@@ -130,16 +136,30 @@ def sdk_tools(base, libs):
     for name in ("cc1", "cc1plus", "collect2", "liblto_plugin.so", "lto-wrapper"):
         relative = Path("toolchain/libexec/gcc/mips64-elf/14.2.0") / name
         libs.relocate(copy(root / relative, target / relative))
+    # Older developer installations also installed libdragon into GCC's sysroot.
+    # Exclude the SDK install tree and the retired DFS header from that copy.
+    def ignore(directory, names):
+        omitted = {"el", "soft-float", "install-tools", "plugin", ".git", "__pycache__"}
+        path = Path(directory)
+        if bootstrap and path.is_relative_to(root / "toolchain/mips64-elf"):
+            mirror = root / "sdk" / path.relative_to(root / "toolchain")
+            omitted.update(name for name in names if (mirror / name).is_file())
+            omitted.add("dfsinternal.h")
+        return omitted
+
     for relative in (
-        "sdk/include", "sdk/mips64-elf", "toolchain/lib/gcc/mips64-elf",
-        "toolchain/mips64-elf/include", "toolchain/mips64-elf/lib",
-        "src/libdragon/src", "src/libdragon/include", "src/libdragon/tools/common",
-        "src/tiny3d/src",
+        "toolchain/lib/gcc/mips64-elf",
+        "toolchain/mips64-elf/include",
+        "toolchain/mips64-elf/lib",
     ):
-        shutil.copytree(
-            root / relative, target / relative,
-            ignore=shutil.ignore_patterns(".git", "__pycache__", "el", "soft-float", "install-tools", "plugin"),
-        )
+        shutil.copytree(root / relative, target / relative, ignore=ignore)
+    if bootstrap:
+        return
+    for relative in (
+        "sdk/include", "sdk/mips64-elf", "src/libdragon/src", "src/libdragon/include",
+        "src/libdragon/tools/common", "src/tiny3d/src",
+    ):
+        shutil.copytree(root / relative, target / relative, ignore=ignore)
     copy(root / "src/tiny3d/Makefile", target / "src/tiny3d/Makefile")
     patches = base / "source/platform/n64/third_party"
     command("patch", "-s", "-f", "-F", "0", "-p1", "-i", patches / "tiny3d/chicago_rooftop.patch",
@@ -181,7 +201,7 @@ def audit(base):
     return count
 
 
-def assemble(base):
+def assemble(base, bootstrap=False):
     revision = helpers.revision()
     original = ROOT / "build/native-helpers"
     helpers.verify(original, revision)
@@ -203,11 +223,11 @@ def assemble(base):
         path = shutil.which(name, path="/bin:/usr/bin")
         (base / "bin" / name).symlink_to(path)
     script(base / "bin/shasum", SHASUM)
-    script(base / "ki-build", LAUNCHER)
+    script(base / "ki-build", launcher(bootstrap))
     print("Preparing Python", flush=True)
     python_runtime(base, libs)
     print("Preparing N64 SDK", flush=True)
-    sdk_tools(base, libs)
+    sdk_tools(base, libs, bootstrap)
     folder = base / "helpers"
     for name in (*helpers.PROGRAMS, helpers.LIBRARY):
         copy(original / name, folder / name)
@@ -216,11 +236,15 @@ def assemble(base):
     manifest["files"]["export-fall"] = helpers.digest(folder / "export-fall")
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Checked {audit(base)} native files", flush=True)
-    command(base / "ki-build", "--help")
+    help_text = command(base / "ki-build", "--help")
+    if bootstrap and "--setup" not in help_text:
+        raise ValueError("The selected Git commit does not contain first-run SDK support.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bootstrap", action="store_true",
+                        help="Download SDK sources and build libdragon on first use")
     parser.add_argument("--output", type=Path, default=ROOT / "build/KI-Mac")
     args = parser.parse_args()
     if sys.platform != "darwin" or platform.machine() != "arm64":
@@ -232,7 +256,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=output.parent) as staging:
         base = Path(staging) / "bundle"
         base.mkdir()
-        assemble(base)
+        assemble(base, args.bootstrap)
         base.rename(output)
     print(f"Ready: {output / 'ki-build'}")
 

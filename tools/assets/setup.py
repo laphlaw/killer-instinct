@@ -72,6 +72,7 @@ DISK = ARCADE / "kinst.raw"
 KI2_STAGED = ARCADE / "kinst2"
 KI2_DISK = ARCADE / "kinst2.raw"
 VENV = ROOT / "build/asset-python"
+VENV_PYTHON = "Scripts/python.exe" if os.name == "nt" else "bin/python3"
 # The Enhanced narration made from another --year-clip, to listen to.
 YEAR_CANDIDATE = ARCADE / "ultra64-2025-candidate.wav"
 YEAR_CLIP = ROOT / "content/audio/ultra64/year-2025.mp3"
@@ -389,13 +390,16 @@ def python_packages():
         ).hexdigest():
             raise SetupError("Bundled Python or pinned package requirements do not match.")
         return Path(sys.executable)
-    python = VENV / "bin/python3"
+    python = VENV / VENV_PYTHON
     stamp = VENV / "requirements.sha256"
     wanted = hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()
     if python.is_file() and stamp.is_file() and stamp.read_text().strip() == wanted:
         return python
     print(f"Installing Python packages in {VENV.relative_to(ROOT)}")
     subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
+    if os.name == "nt" and not python.with_name("python3.exe").exists():
+        # Make recipes invoke python3, while the Windows venv supplies python.exe.
+        shutil.copyfile(python, python.with_name("python3.exe"))
     subprocess.run(
         [str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
         + ["-r", str(REQUIREMENTS)],
@@ -436,6 +440,8 @@ def check_tools(targets):
             problems.append(f"{make} is not GNU Make 4.3 or newer.")
     if targets == ("n64",) and os.environ.get("KI_NATIVE_HELPERS"):
         for name in ("dcs_streams", "render_dcs_cue"):
+            if os.name == "nt":
+                name += ".exe"
             if not os.access(Path(os.environ["KI_NATIVE_HELPERS"]) / name, os.X_OK):
                 problems.append(f"Missing native helper {name}")
     elif shutil.which(os.environ.get("CXX", "c++")) is None:
@@ -476,7 +482,7 @@ def run_make(arguments, env):
 
 def run_python(arguments, env):
     print("$", "python3", *arguments)
-    python = sys.executable if "KI_MAC_BUNDLE" in env else str(VENV / "bin/python3")
+    python = sys.executable if "KI_MAC_BUNDLE" in env else str(VENV / VENV_PYTHON)
     subprocess.run([python, *arguments], cwd=ROOT, env=env, check=True)
 
 

@@ -1,6 +1,201 @@
 # Docker-free N64 builder prototype
 
-The [CLI](../ki-build) builds the game at local Git HEAD on macOS. It ignores uncommitted game changes. The launcher, input discovery and voice conversion run from the checkout. The [released Builder](../tools/ki-builder/README.md) still resolves the latest stable game and uses Docker.
+## Build from a checkout
+
+The [CLI](../ki-build) detects the host and prepares native tools on first use.
+The launcher and input discovery run from the checkout. The game and helpers
+come from a clean export of local Git HEAD, so uncommitted game changes are
+ignored. The [released Builder](../tools/ki-builder/README.md) still resolves
+the latest stable game and uses Docker.
+
+From the repository root, try the following commands. The check is optional.
+
+```sh
+./ki-build --check
+./ki-build --assets "/path/to/KI Assets"
+```
+
+Use the [same folder as Builder](../BUILD.md#make-the-assets). The default is
+SummerCart64, the 2025 intro and each recognized KI 2013 recording.
+
+### Linux x86-64
+
+Use the commands above from a normal Git checkout. This includes Steam Deck
+in Desktop Mode. The host needs Bash, GNU coreutils and xargs, curl with
+HTTPS support, bsdtar with Zstandard support and Bubblewrap (`bwrap`) with
+unprivileged namespaces enabled. `--check` tests the launcher and namespace
+support without fetching anything. No host Python, compiler, SDK, FFmpeg,
+package installation or hardware virtualization is needed on SteamOS.
+
+On first use the launcher downloads about 404 MiB to a private cache.
+Allow several GB on a Linux filesystem that supports hard links, symlinks
+and executables. Every run checks the downloads against the
+[SHA-256 lock](../tools/ki-builder/linux/downloads.lock) before extracting
+the packages into a disposable directory. No package installation scripts
+run. The SDK and KI helper caches are specific to the lock.
+
+The build runs without network access, with a clean environment and a
+private filesystem. The checkout and selected input directory are read-only
+inside it. The launcher masks the checkout's build directory with a fresh
+workspace. Only the cache and finished ROM persist. The Linux CLI rejects
+`--toolchain` and `--ares` because those options run host executables.
+Use separate QA for Ares.
+
+- The precompiled RealityDevKit cross-compiler is GCC 16.2.0 with Binutils
+  2.45 and Newlib 4.4.0. The upstream prerelease URL can change. A digest
+  mismatch stops setup. Keep verified downloads for offline reuse.
+- The game keeps the [same libdragon and Tiny3D revisions](../tools/ci/n64-sdk.txt).
+  The compiled libdragon archive has its own reference hash for GCC 16.
+  The Make invocation uses `-Os` for `movie_zstd.o` to stay above the boot
+  heap floor. The normal game profile and Docker compiler stay unchanged.
+- Ubuntu 26.04 amd64 supplies the host tools and shared libraries, including
+  Python 3.14, FFmpeg 8.0.1, x264 revision 3222 and chdman. The `pool/`
+  entries come from the `resolute` main and universe package indexes at
+  `archive.ubuntu.com/ubuntu`. The three PyPI wheels match the
+  [asset requirements](../tools/assets/requirements.txt). The private FFmpeg
+  launcher sets `-cpuflags 0` for both announcer conversions, matching the
+  movie pipeline. CPU-specific rounding changed the packed audio even at the
+  same FFmpeg version. Existing validation, including movie hashes, still runs.
+
+### Other host prerequisites
+
+Use Python 3.12+ with pip and venv, Git, Bash, curl, tar, patch, shasum,
+GNU Make 4.3+, host C/C++ tools, LZ4, Zstandard and FFmpeg with libx264
+and mpeg1video. Use chdman for a CHD. An extracted disk works without it.
+Keep the checkout, cache and compiler paths free of spaces. The assets
+folder can contain spaces. Allow several GB for temporary compiler files.
+
+- Apple Silicon uses Xcode Command Line Tools and Homebrew. The compiler
+  recipe expects Make, GNU sed and Texinfo under the default Homebrew prefix
+  (`brew install make gnu-sed texinfo`). It builds GCC and its math libraries
+  locally from [verified sources](../tools/ki-builder/toolchain/sources.txt).
+- Linux ARM64 uses the [existing toolchain recipe](../tools/setup_n64.py) and its
+  [host prerequisites](../platform/n64/setup.md#local-prerequisites).
+  Install the Python venv and pip packages as well. This path needs Linux testing.
+- Windows is experimental. Use `python ki-build --check --toolchain DIR` in
+  an MSYS2 UCRT64 shell, with a native N64 compiler installed separately.
+  Use the same Python command and compiler option with `--assets`.
+  Host tool compatibility and a complete Windows ROM build are unverified.
+- Intel Macs also require an explicit compiler for now.
+
+On these other hosts, `--toolchain DIR` selects a prefix containing
+`bin/mips64-elf-gcc`, G++ 14.2.0, Binutils 2.44 and Newlib 4.4.0.
+The CLI checks these versions. It ignores the developer SDK and local asset settings.
+
+### Setup and reuse
+
+To prepare everything before selecting any private files, then build offline, run
+
+```sh
+./ki-build --setup
+./ki-build --offline --assets "/path/to/KI Assets" --target everdrive --year original
+```
+
+Setup downloads the [pinned libdragon and Tiny3D sources](../tools/ci/n64-sdk.txt)
+and verifies the archives. It compiles libdragon and the ROM tools, verifies
+the normalized library, downloads the pinned Python wheels and builds eight
+[host programs and the compression library](../tools/ki-builder/native_helpers.py).
+The ROM build compiles Tiny3D. The CLI keeps these setup files under
+`build/ki-build-cache/` by host and architecture. Pass the same `--cache DIR`
+on subsequent calls to use a different location. Each completed step is
+reusable after an interruption. A different game commit needs fresh helpers.
+Local receipts detect accidental changes. If a cache is damaged, choose a
+fresh directory and repeat setup.
+
+Each ROM uses a disposable workspace and installs the cached
+wheels with the package index disabled. Only a finished ROM replaces the
+corresponding output. Keep ROMs, work directories and logs private.
+
+- `--target summercart|everdrive` writes `Killer-Instinct.z64` or `Killer-Instinct-ED-v2.5.z64` under `build/native/`. Change the directory with `--output DIR`. See [EverDrive save setup](../platform/n64/cartridges.md#save-on-an-everdrive-64-v25).
+- `--voices auto|none|ultra-combo|combo-breaker|both` selects verified KI 2013 files. Auto uses each match independently. Explicit requests fail if any requested recording is missing. Omitted calls use arcade audio.
+- `--year original|2025` selects the 1995 intro or generates the approved narration using arcade audio and the repository year clip.
+- On hosts other than Linux x86-64, `--ares FILE` runs [report_size.py](../platform/n64/tools/report_size.py) with a [QA executable](../platform/n64/testing.md) before publishing. Without it the ROM layout checks still run, but boot memory is unverified. The size check is separate from a hardware installation receipt.
+
+### Checkout verification on Steam Deck
+
+The Linux x86-64 launcher built game commit `2f55ddb` from an empty cache
+in 7 minutes 47 seconds on one Steam Deck. The test set the host tool
+search path, Python settings, compiler and FFmpeg overrides to nonexistent
+locations. It used SummerCart64, both KI 2013 calls and the 2025 intro.
+All 259 DragonFS files matched the earlier GCC 16 reference build.
+The executable differed, so the whole ROM has a different hash.
+An offline setup reused the 449 MiB cache.
+
+The 66,961,408-byte ROM had 16,384 bytes free below the menu. Headless
+Ares reported 38,280 bytes free at boot, 9,608 above the floor and 3,928
+below the project baseline. This test excludes EverDrive and physical
+cartridge verification.
+
+### Checkout verification on Apple Silicon
+
+Starting with an empty project cache, setup took about 7 minutes 45 seconds
+on one developer Mac with the host prerequisites installed. The offline
+SummerCart64 build took about 4 minutes 7 seconds, including a headless
+Ares boot. It used game commit `2f55ddb`, both calls and the 2025 intro.
+The build had no access to the developer SDK, previous bundles or old game
+outputs. All 259 DragonFS files matched the earlier Mac CLI build.
+
+The ROM had 16,384 bytes free below the menu. Ares reported 31,024 bytes
+free at boot, 2,352 above the floor. The rebuilt Newlib linked larger
+formatted I/O functions than the earlier kit. That game commit also uses
+the standard rooftop renderer with the normalized SDK archive. Recheck
+the heap after changing compiler recipes or enabling the fast path.
+This verifies one boot, without gameplay or cartridge testing.
+
+## Private Apple Silicon CLI with bundled compiler
+
+Keep this prototype private pending redistribution review. From a prepared
+CLI folder, run
+
+```sh
+./ki-build --assets "/path/to/KI Assets"
+```
+
+The first run downloads the [pinned libdragon and Tiny3D sources](../tools/ci/n64-sdk.txt)
+directly from GitHub. It checks each archive's SHA-256 before extraction,
+builds libdragon with the included N64 GCC, verifies the resulting library
+and applies the port's patches. Tiny3D builds as part of the ROM. The default
+is SummerCart64 with the 2025 intro and any recognized KI 2013 calls.
+The ROM goes to the current directory unless you set `--output`.
+
+To prepare the SDK separately and then build without network access, run
+
+```sh
+./ki-build --setup
+./ki-build --offline --assets "/path/to/KI Assets" --target everdrive --year original
+```
+
+Use `--cache DIR` on both commands to change the default
+`~/Library/Caches/ki-build`. Keep the CLI and cache paths free of spaces.
+The SDK cache contains no game inputs. It links to tools in this CLI folder,
+so moving the folder requires setup again. A failed first install leaves no
+published SDK. A damaged cache stops the build. Choose another cache directory
+to rebuild it. The local receipt detects accidental changes.
+
+### Prepare this CLI as a developer
+
+Use the developer prerequisites below and a Git commit containing the
+first-run CLI. From the checkout, run
+
+```sh
+python3 tools/ki-builder/native_helpers.py
+python3 tools/ki-builder/mac_bundle.py --bootstrap --output build/KI-CLI
+./build/KI-CLI/ki-build --help
+```
+
+The assembler takes its game and CLI sources from Git HEAD. It still packages
+Python, wheels, GCC, native SDK utilities, Make, FFmpeg, chdman, libraries
+and KI helpers. It excludes the installed N64 SDK libraries and sources,
+including the older SDK copy in the developer compiler's sysroot. Setup
+uses macOS curl, install and patch. The SDK's native utilities are already
+compiled, so setup only needs the N64 cross-compiler.
+
+The first-run library must match the reference after
+`mips64-elf-objcopy -D -g` removes debug paths and normalizes archive
+metadata. The game recognizes that exact second hash for fast triangle
+submission. Recheck both hashes against the same SDK when changing pins.
+Source downloads can fail closed if GitHub regenerates the compressed
+archives. Verify the revisions and contents before updating checksums.
 
 ## Offline Apple Silicon bundle
 
@@ -49,41 +244,16 @@ It maps paths in game assertions to a fixed SDK prefix, so the executable
 can differ from a checkout build. Keep this prototype private pending
 redistribution review, signing and clean-machine testing.
 
-## Build from a checkout
+### Manual preparation for the bundle prototypes
 
-Use a checkout without spaces in its path. This prototype still needs the [native prerequisites and SDK](../platform/n64/setup.md#local-prerequisites), including Python, GNU Make, Git, tar, FFmpeg, LZ4 and Zstandard. Install chdman for CHDs. Prepare the pinned wheels once for the Python and Mac running the build.
-The developer preparing the helpers needs a C and C++ compiler. Run the
-preparation command again after switching Git commits or changing the SDK.
+The bundle assemblers use the [developer SDK](../platform/n64/setup.md#local-prerequisites).
+Before assembling either bundle, prepare its wheels and helpers. Repeat after
+changing the commit, SDK or Python interpreter.
 
 ```sh
 python3 -m pip download --only-binary=:all: -r tools/assets/requirements.txt -d build/native-wheels
 python3 tools/ki-builder/native_helpers.py
-./ki-build --assets "/path/to/KI Assets"
 ```
-
-The [helper preparation script](../tools/ki-builder/native_helpers.py) compiles
-eight programs and the SDK compression library in a clean export of HEAD.
-It does not take arcade files. Keep `build/native-helpers/` private. The CLI
-copies the expected files into each workspace and verifies their hashes,
-commit, architecture and SDK compression sources before use. A failed check
-stops the build. The checks detect accidental mismatches and do not authenticate
-downloaded packages.
-
-ROM assembly uses the N64 cross-compiler and the prebuilt host tools. The checkout uses the installed AddressSanitizer runtime for the fall exporter.
-The offline bundle includes a private copy. This prototype has not been tested on a Mac without those tools.
-
-After preparation, builds use local wheels with the package index disabled. Use the [same folder as Builder](../BUILD.md#make-the-assets). The default is SummerCart64, both recognized calls if available, and 2025 narration.
-
-```sh
-./ki-build --assets "/path/to/KI Assets" --target everdrive --voices combo-breaker --year original
-```
-
-- `--target summercart|everdrive` writes `Killer-Instinct.z64` or `Killer-Instinct-ED-v2.5.z64` under `build/native/`. Change the directory with `--output DIR`. See [EverDrive save setup](../platform/n64/cartridges.md#save-on-an-everdrive-64-v25).
-- `--voices auto|none|ultra-combo|combo-breaker|both` selects verified KI 2013 files. Auto uses each match independently. Explicit requests fail if any requested recording is missing. Omitted calls use arcade audio.
-- `--year original|2025` selects the 1995 intro or generates the approved narration using arcade audio and the repository year clip.
-- `--ares FILE` runs [report_size.py](../platform/n64/tools/report_size.py) with a [QA executable](../platform/n64/testing.md) before publishing. Without it the ROM layout checks still run, but boot memory is unverified. The size check is separate from a hardware installation receipt.
-
-Each invocation rebuilds in a disposable directory under `build/`. Only a finished ROM replaces the corresponding output. Keep ROMs, interrupted work directories and logs private. No local.toml or Git announcer library is needed. The SDK defaults to the normal installation or an explicit `N64_SDK_ROOT`.
 
 For measured tool sizes, host compiler dependencies and the reduced SDK trial, see [What a standalone N64 builder needs](native-toolchain.md).
 

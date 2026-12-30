@@ -10,7 +10,13 @@ Its single DCA5 level1 record uses the existing pinned SDK32KiB lossless codec.
 No ROM, emulator, shared game code or source packet is changed.
 """
 
-import argparse, hashlib, json, os, shutil, struct, subprocess, sys
+import argparse
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
 from pathlib import Path
 from build_movie_cache import SdkLz4, dca_record, sdk_buffer_bytes
 from n64_sdk import LIBDRAGON_SRC
@@ -102,7 +108,7 @@ def main():
     ]
     helpers = os.environ.get("KI_NATIVE_HELPERS")
     if helpers:
-        exe = Path(helpers) / "export-fall"
+        exe = Path(helpers) / ("export-fall.exe" if os.name == "nt" else "export-fall")
         manifest = Path(helpers) / "manifest.json"
         pins[str(manifest)] = identity(manifest)
         compiler = json.loads(manifest.read_text())["compiler"]

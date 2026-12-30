@@ -14,7 +14,6 @@ import asset_folder
 import native_helpers
 
 ROOT = Path(__file__).resolve().parents[2]
-WHEELS = ROOT / "build/native-wheels"
 ROMS = {"summercart": "Killer-Instinct.z64", "everdrive": "Killer-Instinct-ED-v2.5.z64"}
 
 
@@ -32,7 +31,9 @@ def choose_voices(found, choice):
 
 def environment(work, year):
     # Do not inherit Make overrides, arcade paths or machine-specific pack selections.
-    env = {key: os.environ[key] for key in ("HOME", "PATH", "N64_SDK_ROOT") if key in os.environ}
+    env = native_helpers.host_environment()
+    if "N64_SDK_ROOT" in os.environ:
+        env["N64_SDK_ROOT"] = os.environ["N64_SDK_ROOT"]
     env.update(
         TMPDIR=str(work),
         GIT_CEILING_DIRECTORIES=str(work.parent),
@@ -44,7 +45,6 @@ def environment(work, year):
         PYTHONUNBUFFERED="1",
         PIP_CONFIG_FILE=os.devnull,
         PIP_NO_INDEX="1",
-        PIP_FIND_LINKS=WHEELS.as_uri(),
         PIP_NO_CACHE_DIR="1",
     )
     return env
@@ -80,6 +80,21 @@ def check_boot(run, rom, ares):
         raise
 
 
+def prepare_sdk(args, bundle):
+    import native_sdk
+
+    root = native_sdk.prepare(bundle, args.cache, args.offline)
+    os.environ["N64_SDK_ROOT"] = str(root)
+    return root
+
+
+def stage_input(source, destination):
+    if os.name == "nt":
+        shutil.copyfile(source, destination)
+    else:
+        destination.symlink_to(source)
+
+
 def build(args, bundle=None):
     if bundle:
         source = bundle / "source"
@@ -87,13 +102,20 @@ def build(args, bundle=None):
             raise ValueError("Launch the bundled ki-build with its own Python runtime.")
         if any(c.isspace() for c in str(bundle)):
             raise ValueError("Keep the Mac prototype in a path without spaces.")
-        helper_dir = bundle / "helpers"
-    else:
-        helper_dir = ROOT / "build/native-helpers"
-    if not bundle and not WHEELS.is_dir():
-        raise ValueError("Prepare build/native-wheels first. See docs/native-builder.md.")
     with closing(asset_folder.Selection(args.assets.resolve())) as selection:
         voices = choose_voices(selection.voices, args.voices)
+        if bundle and getattr(args, "cache", None):
+            prepare_sdk(args, bundle)
+        if not bundle:
+            import native_setup
+
+            with selection.arcade[1].open("rb") as disk:
+                if disk.read(8) == b"MComprHD" and not shutil.which("chdman"):
+                    raise ValueError(
+                        "Install chdman to use this CHD, or supply the extracted disk."
+                    )
+            install = native_setup.prepare(args)
+            (ROOT / "build").mkdir(exist_ok=True)
         print("KI 2013 recordings:", ", ".join(voices) or "none", flush=True)
         parent = None if bundle else ROOT / "build"
         with tempfile.TemporaryDirectory(prefix="ki-", dir=parent) as directory:
@@ -108,27 +130,31 @@ def build(args, bundle=None):
                     HOME=str(work),
                     KI_MAC_BUNDLE=str(bundle),
                 )
+                helpers = bundle / "helpers"
             else:
+                env.update(
+                    PIP_FIND_LINKS=install.wheels.as_uri(),
+                    N64_SDK_ROOT=install.sdk.as_posix(),
+                    N64_GCCPREFIX=install.compiler.as_posix(),
+                    PATH=str(install.compiler / "bin") + os.pathsep + env["PATH"],
+                )
                 commit = native_helpers.revision()
                 native_helpers.export_source(work, commit)
-            if bundle:
-                helpers = helper_dir
-            else:
                 helpers = work / "helpers"
                 helpers.mkdir()
                 for name in (*native_helpers.PROGRAMS, native_helpers.LIBRARY, "manifest.json"):
-                    src = helper_dir / name
+                    src = install.helpers / name
                     if not src.is_file():
-                        raise ValueError("Run python3 tools/ki-builder/native_helpers.py first.")
+                        raise ValueError(f"Missing cached helper {name}. Run ki-build --setup.")
                     shutil.copy2(src, helpers / name)
-            native_helpers.verify(helpers, commit)
+            native_helpers.verify(helpers, commit, None if bundle else install.sdk)
             env["KI_NATIVE_HELPERS"] = str(helpers)
             print(f"Using prebuilt helpers for {commit[:12]}", flush=True)
             inputs = work / "inputs"
             inputs.mkdir()
             roms, disk = selection.arcade
-            (inputs / "kinst.zip").symlink_to(roms)
-            (inputs / "disk").symlink_to(disk)
+            stage_input(roms, inputs / "kinst.zip")
+            stage_input(disk, inputs / "disk")
             announcer.stage(work / "clips", voices)
             for slot in voices:
                 announcer.convert(slot, work / "clips" / slot, work / "assets/generated/audio")
@@ -148,8 +174,11 @@ def build(args, bundle=None):
             )
             game = work / "build/n64-game"
             if not bundle:
-                env["PATH"] = str(work / "build/asset-python/bin") + os.pathsep + env["PATH"]
-            run("gmake", "-j4", "n64", f"N64_EVERDRIVE_V25={int(args.target == 'everdrive')}")
+                venv_bin = "Scripts" if os.name == "nt" else "bin"
+                env["PATH"] = str(work / "build/asset-python" / venv_bin) + os.pathsep + env["PATH"]
+            make = "gmake" if shutil.which("gmake") else "make"
+            flags = () if bundle else install.make_flags
+            run(make, "-j4", *flags, "n64", f"N64_EVERDRIVE_V25={int(args.target == 'everdrive')}")
             rom = game / ROMS[args.target]
             if args.ares:
                 check_boot(run, rom, args.ares.resolve())
@@ -157,13 +186,31 @@ def build(args, bundle=None):
 
 
 def main(bundle=None):
+    bootstrap = not bundle or "KI_SDK_CACHE" in os.environ
     parser = argparse.ArgumentParser(
         prog="ki-build",
-        description=__doc__,
+        description="Build a private N64 ROM from your arcade files." if bundle else __doc__,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        epilog="For macOS prerequisites and offline wheel preparation, see docs/native-builder.md.",
+        epilog="The first run downloads pinned SDK sources." if bootstrap else None,
     )
-    parser.add_argument("--assets", required=True, type=Path, help="KI arcade and voice folder")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--assets", type=Path, help="KI arcade and voice folder")
+    if bootstrap:
+        action.add_argument(
+            "--setup", action="store_true", help="prepare the SDK without building a ROM"
+        )
+        parser.add_argument(
+            "--cache",
+            type=Path,
+            default=Path(os.environ["KI_SDK_CACHE"]) if bundle else ROOT / "build/ki-build-cache",
+            help="SDK cache directory",
+        )
+        parser.add_argument("--offline", action="store_true", help="require an existing SDK cache")
+    if not bundle:
+        action.add_argument(
+            "--check", action="store_true", help="check host tools without downloading"
+        )
+        parser.add_argument("--toolchain", type=Path, help="use an installed N64 GCC prefix")
     parser.add_argument("--target", choices=ROMS, default="summercart", help="cartridge")
     parser.add_argument(
         "--voices",
@@ -175,15 +222,36 @@ def main(bundle=None):
         "--year", choices=["original", "2025"], default="2025", help="Ultra 64 intro"
     )
     parser.add_argument(
-        "--output", type=Path, default=Path.cwd() if bundle else ROOT / "build/native", help="ROM destination directory"
+        "--output",
+        type=Path,
+        default=Path.cwd() if bundle else ROOT / "build/native",
+        help="ROM destination directory",
     )
     parser.add_argument("--ares", type=Path, help="check boot heap with this Ares QA executable")
     args = parser.parse_args()
-    if not args.assets.is_dir():
+    if args.assets is not None and not args.assets.is_dir():
         parser.error("--assets must be a directory")
     try:
-        print("Ready:", build(args, bundle))
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        if not bundle and args.check:
+            import native_setup
+
+            native_setup.check(args)
+            print("Host checks passed")
+            return
+        if bootstrap and args.setup:
+            if bundle:
+                print("SDK ready:", prepare_sdk(args, bundle))
+            else:
+                import native_setup
+
+                native_setup.prepare(args)
+                print("Ready to build")
+            return
+        rom = build(args, bundle)
+        # The Linux launcher publishes the staged file outside the sandbox.
+        if os.environ.get("KI_LINUX_SANDBOX") != "1":
+            print("Ready:", rom)
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"ki-build: {error}\n")
 
 
