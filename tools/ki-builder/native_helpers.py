@@ -85,9 +85,22 @@ def compile_programs(folder, work):
     source = work / "fall.c"
     source.write_text(falls.DRIVER)
     subprocess.run(
-        [cc, "-std=gnu11", *flags, "-fno-fast-math", "-ffp-contract=off", "-frounding-math",
-         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", source,
-         "runtime/fall_scene.c", "runtime/movie.c", "-lm", "-o", folder / "export-fall"],
+        [
+            cc,
+            "-std=gnu11",
+            *flags,
+            "-fno-fast-math",
+            "-ffp-contract=off",
+            "-frounding-math",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            source,
+            "runtime/fall_scene.c",
+            "runtime/movie.c",
+            "-lm",
+            "-o",
+            folder / "export-fall",
+        ],
         check=True,
     )
     shared = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
@@ -96,9 +109,17 @@ def compile_programs(folder, work):
         check=True,
     )
     subprocess.run(
-        [cxx, "-O2", "-std=c++17", "-Ithird_party/dcs", "tools/assets/render_dcs_cue.cpp",
-         "third_party/dcs/DCSDecoder.cpp", "third_party/dcs/DCSDecoderNative.cpp",
-         "-o", folder / "render_dcs_cue"],
+        [
+            cxx,
+            "-O2",
+            "-std=c++17",
+            "-Ithird_party/dcs",
+            "tools/assets/render_dcs_cue.cpp",
+            "third_party/dcs/DCSDecoder.cpp",
+            "third_party/dcs/DCSDecoderNative.cpp",
+            "-o",
+            folder / "render_dcs_cue",
+        ],
         check=True,
     )
     assets.build_dcs_streams(work / "dcs").replace(folder / "dcs_streams")
@@ -129,7 +150,8 @@ def prepare():
         folder.mkdir()
         subprocess.run(
             [sys.executable, "tools/ki-builder/native_helpers.py", "--compile", folder],
-            cwd=tree, check=True,
+            cwd=tree,
+            check=True,
         )
         manifest = identities(folder, commit)
         manifest["compiler"] = (work / "compiler.txt").read_text()
