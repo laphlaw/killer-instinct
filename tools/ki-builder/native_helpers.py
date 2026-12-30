@@ -82,7 +82,8 @@ def compile_programs(folder, work):
             check=True,
         )
 
-    source = work / "fall.c"
+    # Assertions retain __FILE__. Keep the disposable checkout out of the binary.
+    source = Path(os.path.relpath(work / "fall.c", ROOT))
     source.write_text(falls.DRIVER)
     subprocess.run(
         [
@@ -103,7 +104,11 @@ def compile_programs(folder, work):
         ],
         check=True,
     )
-    shared = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
+    shared = (
+        ["-dynamiclib", "-install_name", f"@rpath/{LIBRARY}"]
+        if sys.platform == "darwin"
+        else ["-shared", "-fPIC"]
+    )
     subprocess.run(
         [cc, "-O2", *shared, sdk_common() / "lz4_compress.c", "-o", folder / LIBRARY],
         check=True,
