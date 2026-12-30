@@ -381,6 +381,14 @@ def python_packages():
     """Create build/asset-python with the pinned packages, once per requirements change."""
     if sys.version_info < MIN_PYTHON:
         raise SetupError(f"Python {'.'.join(map(str, MIN_PYTHON))} or newer is required.")
+    if "KI_MAC_BUNDLE" in os.environ:
+        bundle = Path(os.environ["KI_MAC_BUNDLE"])
+        stamp = bundle / "requirements.sha256"
+        if Path(sys.prefix) != bundle or stamp.read_text().strip() != hashlib.sha256(
+            REQUIREMENTS.read_bytes()
+        ).hexdigest():
+            raise SetupError("Bundled Python or pinned package requirements do not match.")
+        return Path(sys.executable)
     python = VENV / "bin/python3"
     stamp = VENV / "requirements.sha256"
     wanted = hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()
@@ -468,7 +476,8 @@ def run_make(arguments, env):
 
 def run_python(arguments, env):
     print("$", "python3", *arguments)
-    subprocess.run([str(VENV / "bin/python3"), *arguments], cwd=ROOT, env=env, check=True)
+    python = sys.executable if "KI_MAC_BUNDLE" in env else str(VENV / "bin/python3")
+    subprocess.run([python, *arguments], cwd=ROOT, env=env, check=True)
 
 
 def gaps(targets):

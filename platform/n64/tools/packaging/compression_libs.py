@@ -1,5 +1,6 @@
 """Locate the host compression libraries used by the N64 movie tools."""
 
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +9,8 @@ import sys
 def compression_library(name, override=None):
     if override:
         return override
+    if "KI_MAC_BUNDLE" in os.environ:
+        return str(Path(os.environ["KI_MAC_BUNDLE"]) / "lib" / f"lib{name}.dylib")
     if sys.platform != "darwin":
         return f"lib{name}.so.1"
 

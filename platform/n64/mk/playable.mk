@@ -41,6 +41,9 @@ FLOAT_FLAGS := -fno-fast-math -frounding-math -ffp-contract=off
 SOURCE_PATH_FLAG := "-fmacro-prefix-map=$(ROOT)/=" "-fmacro-prefix-map=$(ROOT)/platform/n64/src/=" "-fmacro-prefix-map=$(ROOT)/core/=" \
     "-fmacro-prefix-map=$(ROOT)/runtime/=" "-fmacro-prefix-map=$(ROOT)/platform/n64/src/policy/game/=" \
     "-fmacro-prefix-map=$(ROOT)/platform/n64/third_party/="
+ifdef KI_MAC_BUNDLE
+SOURCE_PATH_FLAG += "-fmacro-prefix-map=$(N64_SDK_ROOT)/=sdk/"
+endif
 N64_CFLAGS += -std=gnu2x $(addprefix -I,$(INCLUDES)) $(FLOAT_FLAGS) $(SOURCE_PATH_FLAG)
 N64_CXXFLAGS += -I$(DCS) $(addprefix -I,$(INCLUDES)) -I$(ROOT)/third_party/dcs \
     $(FLOAT_FLAGS) $(SOURCE_PATH_FLAG)
@@ -336,7 +339,11 @@ CPP_OBJECTS := audio.o audio_vadpcm.o DCSDecoder.o DCSDecoderNative.o
 SDK_VIDEO := $(LIBDRAGON_SRC)/src/video
 mpeg1/pl_mpeg/pl_mpeg.h: $(SDK_VIDEO)/pl_mpeg/pl_mpeg.h $(N64)/third_party/libdragon/mpeg1-chroma.patch
 	@mkdir -p $(@D)
+ifdef KI_MAC_BUNDLE
+	cp "$<" "$@"
+else
 	patch -s -f -F 0 -o "$@" "$<" < "$(word 2,$^)"
+endif
 mpeg1/mpeg1.c: $(SDK_VIDEO)/mpeg1.c
 	@mkdir -p $(@D)
 	cp "$<" "$@"
