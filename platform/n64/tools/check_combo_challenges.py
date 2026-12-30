@@ -39,6 +39,17 @@ def play(qa, tests, fighter_only=None):
     def menu(page, row):
         return qa.wait("PLAYER_MENU ", lambda event: event["page"] == page and event["row"] == row)
 
+    def check_stage_spinner(start):
+        # A challenge can share its stage with Practice or the previous challenge.
+        lines = qa.lines[start:]
+        loaded = any(line.startswith("BG_SAMPLE_STAGE ") for line in lines)
+        badge = [line for line in lines if line.startswith("LOAD_BADGE ")]
+        if loaded:
+            assert any(line.startswith("LOAD_BADGE begin ") for line in badge), badge
+            assert any(line.startswith("LOAD_BADGE frames=") for line in badge), badge
+        else:
+            assert not badge, badge
+
     qa.wait("READY ", timeout=110)
     boot = qa.wait("ARCADE_BOOT ")
     if boot["phase"] != 0:
@@ -51,7 +62,7 @@ def play(qa, tests, fighter_only=None):
     press("b")
     press("b")
     practice = qa.wait("PRACTICE_RESET ")
-    assert not any(line.startswith("LOAD_BADGE ") for line in qa.lines[start:])
+    check_stage_spinner(start)
     qa.wait("KI_PERF ", lambda event: event["stage"] == practice["stage"] and event["tick"] >= 12)
 
     press("start")
@@ -67,15 +78,7 @@ def play(qa, tests, fighter_only=None):
         start = len(qa.lines)
         press("a")
         watch = qa.wait("COMBO_WATCH ", lambda event: event["route"] == row)
-        # A challenge on the current stage does not need to load it again.
-        lines = qa.lines[start:]
-        loaded = any(line.startswith("BG_SAMPLE_STAGE ") for line in lines)
-        badge = [line for line in lines if line.startswith("LOAD_BADGE ")]
-        if loaded:
-            assert any(line.startswith("LOAD_BADGE begin ") for line in badge), badge
-            assert any(line.startswith("LOAD_BADGE frames=") for line in badge), badge
-        else:
-            assert not badge, badge
+        check_stage_spinner(start)
         return watch
 
     def watch_route(fighter, row, hits, option):
@@ -156,7 +159,7 @@ def play(qa, tests, fighter_only=None):
         start = len(qa.lines)
         press(button)
         back = qa.wait("COMBO_BACK ")
-        assert not any(line.startswith("LOAD_BADGE ") for line in qa.lines[start:])
+        check_stage_spinner(start)
         return back
 
     restored = return_to_practice("b")

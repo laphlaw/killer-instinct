@@ -13,12 +13,11 @@ static void combo_invalidate(GameLoop *loop) {
     loop->last_audio_tick = simulation->tick;
 }
 
-static void combo_bind(GameLoop *loop, unsigned next_arena, const unsigned fighters[2],
-                       StageLoadKind kind) {
+static void combo_bind(GameLoop *loop, unsigned next_arena, const unsigned fighters[2]) {
     if (next_arena != arena) {
         close_stage(loop);
         arena = next_arena;
-        open_match_stage(loop, NULL, kind);
+        open_stage(loop);
     }
     memcpy(characters, fighters, sizeof characters);
     reset_arena_fight(&loop->stage, 0);
@@ -42,7 +41,7 @@ static void combo_reset(GameLoop *loop, bool watching) {
     combo_clear_rewind(combo);
     const KiComboChallenge *challenge = combo->replay.challenge;
     const unsigned fighters[2] = {challenge->fighters[0], challenge->fighters[1]};
-    combo_bind(loop, challenge->stage, fighters, STAGE_LOAD_COMBO);
+    combo_bind(loop, challenge->stage, fighters);
     ki_combo_replay_reset(&combo->replay, &game, challenge, watching, true,
                           ki_n64_audio_2013_announcer() ? ki_n64_ultra_combo_ticks() : 196);
     combo->tick = 0;
@@ -81,7 +80,7 @@ static void combo_return(GameLoop *loop) {
     LoopCombo *combo = &loop->combo;
     ki_n64_audio_end_pause_cue();
     combo_clear_rewind(combo);
-    combo_bind(loop, combo->practice.arena, loop->player_menu.practice.fighters, STAGE_LOAD_NORMAL);
+    combo_bind(loop, combo->practice.arena, loop->player_menu.practice.fighters);
     ki_n64_frontend_apply_palettes(&frontend, &game);
     assertf(practice_checkpoint_restore(&combo->practice, &game), "Could not restore Practice");
     combo_invalidate(loop);
