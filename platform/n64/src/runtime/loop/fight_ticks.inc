@@ -21,7 +21,7 @@ static bool step_original_cpu(KiTickInput *record) {
     bool fight = !frontend.active || ki_session_cpu_active(&frontend.session, game.simulation.tick);
     const unsigned cpu = game.combat.cpu_mask != 1;
     record->held[cpu] = record->pressed[cpu] = 0;
-    if (!fight || original_cpu.attract_profile) {
+    if (original_cpu.attract_profile || (!fight && frontend.session.phase != KI_SESSION_READY)) {
         record->held[cpu ^ 1] = record->pressed[cpu ^ 1] = 0;
     }
     return fight ? ki_arcade_ai_step(&original_cpu, &game, ki_hit_effects_bank(), record,

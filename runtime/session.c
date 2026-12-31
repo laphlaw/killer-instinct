@@ -1283,9 +1283,10 @@ static bool step_phase(KiSession *session, const KiGame *game, const unsigned he
         break;
     case KI_SESSION_READY:
         session->timeout_wait_ticks = 0;
-        /* Arcade 02930 admits physical input below round count 32,
-         * one tick after Eyedol's AI can begin at 32. */
-        if (ki_session_eyedol_cpu_active(session)) {
+        /* 091C records human input even during READY. The arcade actor
+         * gate at 02930 suppresses working controls until 6228 < 32. */
+        if ((arcade_clock && session->mode == KI_SESSION_ARCADE && game->combat.cpu_mask) ||
+            ki_session_eyedol_cpu_active(session)) {
             output[ki_session_fight_side(session, 0)] = held[0];
         }
         if (++session->phase_ticks >= KI_SESSION_READY_TICKS) {

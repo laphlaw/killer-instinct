@@ -65,6 +65,50 @@ static size_t save(Run *r, unsigned index) {
     return n;
 }
 
+/* Both cabinet sides feed history before actors can use the stick. */
+static void ready_history(unsigned side) {
+    Run *r = &regular;
+    memset(r, 0, sizeof *r);
+    ki_session_init_arcade(&r->session, KI_CHARACTER_COMBO);
+    r->session.cabinet = true;
+    r->session.input_player = side;
+    r->session.phase = KI_SESSION_READY;
+    r->session.characters[1] = KI_CHARACTER_SABREWULF;
+    assert(ki_game_reset_players(&r->game, side ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO,
+                                 side ? KI_CHARACTER_COMBO : KI_CHARACTER_SABREWULF,
+                                 ki_session_cpu_mask(&r->session)));
+    r->game.simulation.stage = KI1_STAGE_CASTLE_INTERIOR;
+    KiArcadeAiBout bout = {
+        KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR, {13, 0, 0}};
+    ki_arcade_ai_new_run(&r->ai, trace);
+    assert(ki_arcade_ai_begin_bout(&r->ai, &r->game, &bout, hud, NULL));
+    unsigned held[2] = {0}, out[2], pressed[2] = {0};
+    int start = 0;
+    for (unsigned t = 0; t < 82; t++) {
+        held[side] = t >= 19 ? (side ? 1 : 2) : 0;
+        assert(
+            ki_session_step_arcade_clock(&r->session, &r->game, held, pressed, false, false, out));
+        assert(out[side] == held[side] && !out[side ^ 1]);
+        KiTickInput in = {.tick = t, .held = {out[0], out[1]}};
+        assert((ki_session_cpu_active(&r->session, t)
+                    ? ki_arcade_ai_step
+                    : ki_arcade_ai_step_inactive)(&r->ai, &r->game, bank, &in, NULL, NULL));
+        assert(r->game.combat.round_ticks == 111 - t && !r->game.combat.round_6229);
+        unsigned raw = side ? 256 : 512;
+        assert(r->game.combat.input.samples[side][t] == (t < 19 ? 0 : t == 19 ? raw * 65537 : raw));
+        assert(r->ai.calls == (t < 80 ? 0 : t - 79));
+        int x = r->game.simulation.fighters[side].x_q8;
+        if (!t) {
+            start = x;
+        }
+        if (t <= 80) {
+            assert(x == start);
+        } else {
+            assert(side ? x < start : x > start);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     FILE *f = fopen(argv[1], "rb");
@@ -109,6 +153,8 @@ int main(int argc, char **argv) {
         }
     }
     assert(batched.ai.calls == 1840);
+    ready_history(0);
+    ready_history(1);
     fclose(trace);
     puts("PASS 1000 ticks, 1840 decisions, 625 ticks after restore");
 }

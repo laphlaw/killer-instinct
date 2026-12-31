@@ -138,7 +138,8 @@ bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRe
 bool ki_arcade_ai_step(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                        KiSoundSink, void *sound_context);
 /* Session ticks outside the decision window. During READY the fighters
- * consume the shared idle and ambient draws even before AI can act. */
+ * consume the shared idle and ambient draws even before AI can act.
+ * The human pad feeds history. CPU and demo pads must stay neutral. */
 bool ki_arcade_ai_step_inactive(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                                 KiSoundSink, void *sound_context);
 /* Isolated neutral continuation: native combat/history advance once with

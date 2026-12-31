@@ -1883,7 +1883,7 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
         KiArcadeAi *driver = ki_desktop_current_cpu();
         unsigned cpu = ki_desktop.game.combat.cpu_mask != 1;
         record.held[cpu] = record.pressed[cpu] = 0;
-        if (!cpuFightTick) {
+        if (!cpuFightTick && ki_desktop.session.phase != KI_SESSION_READY) {
             record.held[cpu ^ 1] = record.pressed[cpu ^ 1] = 0;
         }
         bool stepped =

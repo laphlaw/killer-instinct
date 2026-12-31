@@ -683,6 +683,8 @@ static bool admit_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
 static bool arcade_ai_game_step(KiArcadeAi *, KiGame *, const uint8_t *, const KiTickInput *,
                                 KiSoundSink, void *);
 
+static void arcade_ai_sample(KiArcadeAi *, KiGame *, const KiTickInput *);
+
 static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
                          KiSoundSink sound, void *sound_context, bool session) {
     if (!admit_step(s, g, bank, input)) {
@@ -693,24 +695,23 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
         sound_context = NULL;
     }
     s->called_slots = 0;
-    if (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1]) {
+    unsigned cpu = arcade_cpu_side(s);
+    bool ready = session && s->arcade_profile && input->tick < KI_SESSION_CPU_START;
+    bool human = ready && !s->attract_profile;
+    if (input->held[cpu] || input->pressed[cpu] ||
+        (!human && (input->held[cpu ^ 1] || input->pressed[cpu ^ 1]))) {
         return stop(s, "nonneutral_session_input", 0, 0);
     }
-    uint8_t quiet[14] = {0};
-    for (unsigned p = 0; p < 2; ++p) {
-        uint16_t released = (uint16_t)word(g->cpu_ai_output + p * 4);
-        quiet[8 + p * 4] = (uint8_t)released;
-        quiet[9 + p * 4] = (uint8_t)(released >> 8);
-    }
-    memcpy(s->sampled, quiet, 14);
-    memcpy(s->published, quiet, 14);
-    memcpy(g->cpu_ai_output, quiet, 14);
-    unsigned cpu = arcade_cpu_side(s);
+    arcade_ai_sample(s, g, input);
+    memcpy(s->published, s->sampled, 14);
     s->before_BF = s->queued_BF = g->combat.commands[cpu].queued_action;
-    if (session && s->arcade_profile && input->tick < KI_SESSION_CPU_START) {
+    if (ready) {
         /* Fresh READY starts both scripts at PC zero. The scene reset
          * can also seed warmed-up poses for standalone combat replays. */
         if (!input->tick) {
+            /* 6228 counts down after history and both actors. The AI
+             * enters at 32, working controls at 31. 6229 stays clear. */
+            g->combat.round_ticks = KI_SESSION_READY_TICKS;
             if (s->attract_profile) {
                 ki_combat_orbit_reset_for_ready(&g->combat, &g->effects);
             }
@@ -749,9 +750,10 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
     s->frame = g->combat.players[cpu].frame;
     fprintf(s->trace,
             "ARCADE_AI %s tick=%" PRIu32 " cpu=%s"
-            " controls=NEUTRAL ai_calls=%u ai_draws=%u native_VM_error=%08x/%08x"
+            " controls=%s ai_calls=%u ai_draws=%u native_VM_error=%08x/%08x"
             " scheduling=NATIVE_SESSION_UNQUALIFIED\n",
             s->attract_profile ? "ATTRACT_QUIET" : "QUIET", input->tick, ki_arcade_ai_cpu_name(s),
+            human && (input->held[cpu ^ 1] || input->pressed[cpu ^ 1]) ? "HISTORY" : "NEUTRAL",
             s->calls, s->draws, g->combat.players[0].error, g->combat.players[1].error);
     fflush(s->trace);
     for (unsigned p = 0; p < 2; ++p) {
