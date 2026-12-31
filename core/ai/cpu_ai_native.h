@@ -10,6 +10,9 @@
 #include "cpu_ai_interrupt.h"
 #include "cpu_ai_engine.h"
 
+/* Fresh Castle Interior CPU bout, after removal of preview projectiles. */
+bool ki_cpu_ai_native_castle_setup(KiGame *);
+
 typedef struct {
     KiCombatRuntime *combat;
     const KiSimulation *simulation;

@@ -14,4 +14,7 @@
  * The banks are generated at build time; nothing is read at run time. */
 bool ki_cpu_ai_data_read_byte(void *context, uint32_t address, uint8_t *value);
 
+/* E848 stage 1 initialization rows. Columns are type and world X, Z, Y. */
+const int32_t (*ki_cpu_ai_castle_actors(void))[4];
+
 #endif

@@ -714,6 +714,10 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
             if (s->attract_profile) {
                 ki_combat_orbit_reset_for_ready(&g->combat, &g->effects);
             }
+            if (g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR &&
+                !ki_cpu_ai_native_castle_setup(g)) {
+                return stop(s, "occupied_castle_setup", 0x8800e7a8u, 0);
+            }
             for (unsigned p = 0; p < 2; ++p) {
                 if (!g->combat.players[p].active) {
                     g->animation[p].script_active = 0;

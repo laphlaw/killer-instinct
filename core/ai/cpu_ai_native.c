@@ -9,6 +9,37 @@
 #include <assert.h>
 #include <string.h>
 
+bool ki_cpu_ai_native_castle_setup(KiGame *game) {
+    if (!game || game->simulation.stage != KI1_STAGE_CASTLE_INTERIOR || game->simulation.tick) {
+        return false;
+    }
+    const int32_t (*actors)[4] = ki_cpu_ai_castle_actors();
+    for (unsigned i = 2; i < 6; i++) {
+        if (game->effects.actors[i].type) {
+            return false;
+        }
+    }
+    /* E7A8..E840 installs the two player starts and four scenery
+     * objects before the pool's first free-slot search. Background
+     * rendering owns the scenery artwork. */
+    KiSimulation *s = &game->simulation;
+    for (unsigned i = 0; i < 2; i++) {
+        s->fighters[i].x_q8 = actors[i][1];
+        s->fighters[i].depth_q8 = actors[i][2] - 68608;
+        s->fighters[i].elevation_q8 = actors[i][3];
+    }
+    ki_simulation_snap_camera(s);
+    memcpy(s->prior_fighters, s->fighters, sizeof s->prior_fighters);
+    for (unsigned i = 2; i < 6; i++) {
+        game->effects.actors[i] = (KiEffect){.type = actors[i][0],
+                                             .x = actors[i][1],
+                                             .z = actors[i][2],
+                                             .y = actors[i][3],
+                                             .rate = 0x01000100u};
+    }
+    return true;
+}
+
 static uint32_t read_cancel(void *context) {
     const KiCancelState *cancel = context;
     return (uint32_t)(cancel->mask & 0xffffu) | ((uint32_t)(cancel->pressed & 0xffffu) << 16);

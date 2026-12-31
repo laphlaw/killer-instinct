@@ -102,6 +102,33 @@ static void flat_projectile_clip(const KiSimulation *s) {
     assert(out[0] != 123 && out[1] != -456 && out[2] > 0);
 }
 
+static void castle_ready(Reader r) {
+    KiGame g;
+    KiArcadeAi e;
+    init(&g, &e, &r, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+    /* Preview bats still occupy the opening slots. Initialization must
+     * not replace them before the explicit READY transition. */
+    assert(g.effects.actors[2].type == 18);
+    assert(!ki_cpu_ai_native_castle_setup(&g));
+    assert(g.effects.actors[2].type == 18);
+    for (unsigned t = 0; t < 80; t++) {
+        KiTickInput in = {.tick = t};
+        assert(ki_arcade_ai_step_inactive(&e, &g, bank, &in, sound, NULL));
+        assert(!e.calls && !g.effects.errors);
+        assert(g.simulation.fighters[0].x_q8 == 196 * 256 &&
+               g.simulation.fighters[1].x_q8 == 388 * 256);
+        for (unsigned i = 2; i < 6; i++) {
+            assert(g.effects.actors[i].type == (i == 5 ? 24u : 23u));
+        }
+        for (unsigned i = 6; i <= 6 + t / 32; i++) {
+            const KiEffect *bat = &g.effects.actors[i];
+            assert(bat->type == 18 && bat->kind == 20 && bat->owner == 1);
+        }
+        assert((g.effects.actors[6].scale == 0) == (t < 5));
+    }
+    assert(!ki_cpu_ai_native_castle_setup(&g));
+}
+
 static void ready_draws(Reader r) {
     KiGame g;
     KiArcadeAi e;
@@ -361,6 +388,7 @@ int main(int argc, char **argv) {
         free(data);
     }
     ready_draws(r);
+    castle_ready(r);
     run(r, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10);
     run(r, KI_CHARACTER_SPINAL, KI_CHARACTER_THUNDER, 6);
     run(r, KI_CHARACTER_GLACIUS, KI_CHARACTER_FULGORE, 3);
