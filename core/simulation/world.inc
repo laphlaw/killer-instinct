@@ -28,7 +28,10 @@ void ki_simulation_project_point(const KiSimulation *simulation, int32_t ax, int
     const KiFlatEffectCamera camera =
         ki_flat_effect_camera(simulation->camera_x_q8, simulation->camera_y_q8);
     float screen[3];
-    ki_flat_effect_project(&camera, ax, ay, az, screen);
+    if (!ki_flat_effect_project(&camera, ax, ay, az, screen)) {
+        out[2] = 0;
+        return;
+    }
     for (unsigned i = 0; i < 3; ++i) {
         out[i] = (int32_t)lrintf(screen[i]);
     }

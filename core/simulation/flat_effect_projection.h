@@ -4,6 +4,7 @@
 #pragma once
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct {
@@ -20,7 +21,7 @@ static inline KiFlatEffectCamera ki_flat_effect_camera(int32_t x_q8, int32_t y_q
 }
 
 /* Keep the operation order of the original flat effect projector. */
-static inline void ki_flat_effect_project(const KiFlatEffectCamera *camera, int32_t ax, int32_t ay,
+static inline bool ki_flat_effect_project(const KiFlatEffectCamera *camera, int32_t ax, int32_t ay,
                                           int32_t az, float out[3]) {
     const float c = .998451173305511474609375f, sn = .0556353218853473663330078125f;
     const float cz = (68608.0f / 65536.0f) - (58368.0f / 65536.0f) * c;
@@ -29,8 +30,22 @@ static inline void ki_flat_effect_project(const KiFlatEffectCamera *camera, int3
     const float z = (float)az * .0000152f - cz;
     const float vy = z * sn + y * c;
     const float depth = z * c - y * sn;
+    /* 1A138..1A19C skips all three stores behind the near plane
+     * or outside the conversion range. A fresh particle has no prior
+     * screen position. Persistent actors retain theirs in the caller. */
+    out[0] = out[1] = out[2] = 0;
+    if (depth < 0.05f) {
+        return false;
+    }
     const float scale = (30.0f / depth) * 65536.0f;
-    out[0] = (x * scale) * 8.0f + 10485760.0f;
-    out[1] = 8388608.0f - (vy * scale) * 8.0f;
+    float px = (x * scale) * 8.0f + 10485760.0f;
+    float py = 8388608.0f - (vy * scale) * 8.0f;
+    if (!(fabsf(px) < 144500000.0f && fabsf(py) < 144500000.0f && scale >= 0.0f &&
+          scale < 144500000.0f)) {
+        return false;
+    }
+    out[0] = px;
+    out[1] = py;
     out[2] = scale;
+    return true;
 }

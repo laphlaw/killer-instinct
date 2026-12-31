@@ -91,10 +91,22 @@ static void advance(KiArcadeAi *e, KiGame *g, bool active) {
     assert(!sounds);
 }
 
+static void flat_projectile_clip(const KiSimulation *s) {
+    int32_t out[3] = {123, -456, 789};
+    ki_simulation_project_point(s, 0, 0, 0, out);
+    assert(out[0] == 123 && out[1] == -456 && out[2] == 0);
+    out[2] = 789;
+    ki_simulation_project_point(s, INT32_MAX, 0, 68608, out);
+    assert(out[0] == 123 && out[1] == -456 && out[2] == 0);
+    ki_simulation_project_point(s, s->camera_x_q8, 0, 68608, out);
+    assert(out[0] != 123 && out[1] != -456 && out[2] > 0);
+}
+
 static void ready_draws(Reader r) {
     KiGame g;
     KiArcadeAi e;
     init(&g, &e, &r, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 3);
+    flat_projectile_clip(&g.simulation);
     for (unsigned tick = 0; tick < 80; ++tick) {
         unsigned before = e.draws;
         KiTickInput in = {.tick = tick};
