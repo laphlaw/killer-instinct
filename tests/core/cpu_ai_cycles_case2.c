@@ -166,6 +166,8 @@ static void case2_actual(const char *pre, const char *post, const char *counts) 
     }
     exact_game(&games[0], &games[1]);
     exact_decision(&decisions[0], &decisions[1]);
+    check_entry_clock(context, initial.state, 0x89bda339, 0x89bda510, 3, controls[0].rng.state,
+                      &games[0], &decisions[0].engine);
     codec_roundtrip(&games[1]);
     assert(controls[0].rng.state == controls[1].rng.state);
     Case2Clock *observed = &controls[1].clock;

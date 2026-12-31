@@ -51,3 +51,32 @@ static KiCpuAiNativeEngineContext original_case(KiGame *game, Random *rng, const
     assert(!fclose(pre));
     return ctx;
 }
+
+/* Independent debugger observations at EBAC and the final MFC0. The native
+ * call gets only the entry timestamp, Count epoch and original RNG word. */
+static inline void check_entry_clock(KiCpuAiNativeEngineContext ctx, uint32_t seed, uint64_t entry,
+                                     uint64_t last, unsigned draws, uint32_t final_rng,
+                                     const KiGame *expected,
+                                     const KiCpuAiEngineResult *diagnostics) {
+    const KiGame *before = ctx.boundary.game;
+    KiGame copy = *before;
+    ctx.boundary.game = &copy;
+    ctx.boundary.random = NULL;
+    ctx.boundary.random_context = NULL;
+    KiCpuAiClock clock = {.entry_cycles = entry, .count_epoch = 0x22a9, .rng_state = seed};
+    KiCpuAiEngineResult result = ki_cpu_ai_native_engine_clocked(&ctx, &clock);
+    assert(!clock.failure_pc && clock.draws == draws && clock.last_sample_cycles == last);
+    assert(clock.rng_state == final_rng);
+    exact_game(&copy, expected);
+    exact_diagnostics(&result, diagnostics);
+    for (unsigned i = 0; i < 2; ++i) {
+        copy = *before;
+        clock.entry_cycles = i ? UINT64_MAX - 7 : clock.count_epoch - 1;
+        clock.rng_state = seed;
+        result = ki_cpu_ai_native_engine_clocked(&ctx, &clock);
+        assert(result.event == KI_CPU_AI_ENGINE_UNSUPPORTED &&
+               result.stage_status == KI_CPU_AI_POLICY_UNSUPPORTED_RANDOM);
+        assert(clock.failure_pc == 0x88005bf0 && !clock.draws && !clock.last_sample_cycles &&
+               clock.rng_state == seed);
+    }
+}

@@ -383,7 +383,8 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
                                               unsigned projected_stage, KiCpuAiVmReadByte reader,
                                               void *reader_context,
                                               KiCpuAiPolicyReadByte policy_read,
-                                              void *policy_context, bool arcade_pool) {
+                                              void *policy_context, bool arcade_pool,
+                                              const KiCpuAiMask50Borrow *mask50) {
     assert(ctx && ctx->boundary.game && ctx->boundary.self_slot < 2);
     KiCpuAiNativeGameContext *boundary = &ctx->boundary;
     KiGame *game = boundary->game;
@@ -525,7 +526,8 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
                                        &simulation->fighters[self_slot].boundary_hold,
                                    .cycles = ctx->cycles};
     KiCpuAiEngineResult result =
-        ki_cpu_ai_engine_call_with_policy_read(&engine, policy_read, policy_context);
+        mask50 ? ki_cpu_ai_engine_call_with_mask50_cycles(&engine, mask50)
+               : ki_cpu_ai_engine_call_with_policy_read(&engine, policy_read, policy_context);
     /* Write the actor copies back, also after a stop, since nothing else saw
      * them during the call. D8 is already in the hint. */
     for (unsigned slot = 0; slot < 2; ++slot) {
@@ -550,7 +552,66 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
 KiCpuAiEngineResult ki_cpu_ai_native_engine_game(KiCpuAiNativeEngineContext *ctx) {
     assert(ctx && ctx->boundary.game);
     return native_engine_game(ctx, 0, engine_read_byte, &ctx->boundary.game->simulation, NULL, NULL,
-                              false);
+                              false, NULL);
+}
+
+typedef struct {
+    KiCpuAiClock *clock;
+    KiCpuAiCycles path;
+    uint32_t resume;
+} ClockedCall;
+
+static void remember_return(void *context, KiCpuAiCyclesBlock block) {
+    ClockedCall *call = context;
+    /* The final span through the JAL delay slot ends at its return PC. */
+    call->resume = block.end_pc;
+}
+
+static bool clocked_draw(void *context, uint32_t *value) {
+    ClockedCall *call = context;
+    KiCpuAiClock *clock = call->clock;
+    KiCpuAiCycles *path = &call->path;
+    ki_cpu_ai_cycles_finish(path, 0x88005bdcu);
+    if (path->status != KI_CPU_AI_CYCLES_COMPLETE || !path->blocks) {
+        clock->failure_pc = path->failure_pc ? path->failure_pc : path->next_pc;
+        return false;
+    }
+    /* MAME R4600 DRC. From 5BDC through the MFC0 sample costs seven
+     * cycles. A previous sample additionally owes six through the return.
+     * Keep full cycles until the shift, including the odd half of Count. */
+    uint64_t from = clock->draws ? clock->last_sample_cycles : clock->entry_cycles;
+    uint64_t helper = clock->draws ? 13 : 7;
+    if (from < clock->count_epoch || UINT64_MAX - from < helper ||
+        UINT64_MAX - from - helper < path->elapsed_cycles) {
+        clock->failure_pc = 0x88005bf0u;
+        return false;
+    }
+    clock->last_sample_cycles = from + helper + path->elapsed_cycles;
+    uint32_t count = (uint32_t)((clock->last_sample_cycles - clock->count_epoch) >> 1);
+    *value = ki_cpu_ai_random_advance(&clock->rng_state, count);
+    ++clock->draws;
+    *path = (KiCpuAiCycles){.observe = remember_return, .context = call};
+    ki_cpu_ai_cycles_begin(path, call->resume);
+    return true;
+}
+
+KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineContext *context,
+                                                    KiCpuAiClock *clock) {
+    assert(context && context->boundary.game && context->boundary.self_slot < 2 && clock);
+    clock->draws = clock->failure_pc = 0;
+    clock->last_sample_cycles = 0;
+    ClockedCall call = {.clock = clock};
+    call.path = (KiCpuAiCycles){.observe = remember_return, .context = &call};
+    ki_cpu_ai_cycles_begin(&call.path, 0x8800ebacu);
+    KiCpuAiNativeEngineContext ctx = *context;
+    ctx.cycles = &call.path;
+    ctx.boundary.random = NULL;
+    ctx.boundary.random_checked = clocked_draw;
+    ctx.boundary.random_context = &call;
+    unsigned slot = ctx.boundary.self_slot;
+    KiSimulation *sim = &ctx.boundary.game->simulation;
+    KiCpuAiMask50Borrow mask = {slot, &sim->fighters[slot].action_mask};
+    return native_engine_game(&ctx, 0, engine_read_byte, sim, NULL, NULL, false, &mask);
 }
 
 static KiCpuAiEngineResult native_engine_explicit_stage(
@@ -567,7 +628,7 @@ static KiCpuAiEngineResult native_engine_explicit_stage(
     ProjectedLogicalRead read = {read_logical1, read_context};
     return native_engine_game(ctx, stage,
                               arcade_pool ? engine_arcade_read_byte : engine_projected_read_byte,
-                              &read, policy_read, policy_context, arcade_pool);
+                              &read, policy_read, policy_context, arcade_pool, NULL);
 }
 
 KiCpuAiEngineResult ki_cpu_ai_native_engine_castle_rooftop(KiCpuAiNativeEngineContext *ctx,

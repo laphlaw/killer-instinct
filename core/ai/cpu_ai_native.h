@@ -113,6 +113,24 @@ KiCpuAiNativeResult ki_cpu_ai_native_begin_game(KiCpuAiNativeGameContext *contex
  * batch transform at 0x88019f44 can differ from it by up to two Q16 units;
  * this difference is known and not yet resolved. */
 KiCpuAiEngineResult ki_cpu_ai_native_engine_game(KiCpuAiNativeEngineContext *context);
+
+/* Timing input at the EBAC call boundary and the last RNG sample it produced.
+ * Use the emulated CPU cycle counter and its saved Count-zero epoch. The low
+ * cycle bit matters, even when two starting points give the same Count.
+ * The totals describe draw instants only, never the time of engine return. */
+typedef struct {
+    uint64_t entry_cycles, count_epoch;
+    uint64_t last_sample_cycles;
+    uint32_t rng_state, draws, failure_pc;
+} KiCpuAiClock;
+
+/* Same Game binding as above. Uses the supplied clock and RNG word instead
+ * of the context's random and cycle callbacks. No draw transcript is needed.
+ * Unmodelled paths stop at the next draw with no guessed RNG value. Prior
+ * draws and engine writes remain committed. Supply a new entry time per call. */
+KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineContext *,
+                                                    KiCpuAiClock *);
+
 /* The engine call on Castle Rooftop, a projected stage, over the whole signed
  * wrapping X/Z range. The arcade's X and axes are the game's X negated;
  * +0x74/78 are converted both ways. The byte at logical address 1 comes
