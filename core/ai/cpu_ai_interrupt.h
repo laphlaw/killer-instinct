@@ -95,12 +95,10 @@ typedef struct {
  * needed only on paths that use them. */
 KiCpuAiInterruptResult ki_cpu_ai_interrupt_evaluate(KiCpuAiInterruptContext *context);
 
-/* ki_cpu_ai_interrupt_evaluate with cycle counting from 0x8800edfc. Two
- * routes are timed: 77 instructions to POLICY at 0x8800f238 and 74 to TIMED
- * at 0x8800f3c8, for either slot. Any other branch or a
- * missing read marks the window INCOMPLETE at that point; the result is the
- * same either way. The caller opens and closes the window. The 228-instruction
- * threat route, Eyedol's +0x34 check, RNG and object paths are not timed. */
+/* Counts from EDFC through the supported interruption branches, including
+ * D7 expiry, airborne deferral and cooldown. The caller opens and closes
+ * the window. Unobserved branches such as reaction and boss cancellation
+ * mark it incomplete without changing the decision. */
 KiCpuAiInterruptResult ki_cpu_ai_interrupt_evaluate_with_cycles(KiCpuAiInterruptContext *context,
                                                                 KiCpuAiCycles *cycles);
 

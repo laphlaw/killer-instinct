@@ -1,5 +1,5 @@
 /* The interruption checks declared in cpu_ai_interrupt.h, with optional
- * cycle counting for the two timed routes. */
+ * cycle counting for the observed routes. */
 
 #include "core/ai/cpu_ai_interrupt.h"
 #include "core/ai/cpu_ai_difficulty.h"
@@ -394,7 +394,8 @@ KI_ALWAYS_INLINE bool interrupt_cooldown(KiCpuAiInterruptContext *ctx, KiCpuAiCy
         return true;
     }
     bool nonnegative60 = !(cancellation & 0x8000u); /* Source signed LH. */
-    profile_branch(cycles, 0x8800f094u, 0x8800f0a0u, 0x8800f0a0u, 0x8800f098u, nonnegative60);
+    ki_cpu_ai_cycles_span(cycles, 0x8800f094u, 0x8800f0a0u,
+                          nonnegative60 ? 0x8800f0a0u : 0x8800f214u);
     if (!nonnegative60) {
         return false;
     }
@@ -479,28 +480,49 @@ static void interrupt_evaluate(KiCpuAiInterruptContext *ctx, KiCpuAiCycles *cycl
         return;
     }
     KiCpuAiHint hint = *ctx->self_hint;
-    profile_branch(cycles, 0x8800f02cu, 0x8800f038u, 0x8800f074u, 0x8800f030u, !hint.delay);
-    profile_branch(cycles, 0x8800f074u, 0x8800f080u, 0x8800f088u, 0x8800f078u, !hint.cooldown);
-    uint32_t cancellation = 0; /* Helper does not read this on D7!=1 paths. */
-    if (hint.delay == 1) {
-        if (!read_field_60(ctx, 0x8800f044u, local, &cancellation, out)) {
-            return;
+    ki_cpu_ai_cycles_span(cycles, 0x8800f02cu, 0x8800f038u, hint.delay ? 0x8800f038u : 0x8800f074u);
+    uint32_t cancellation = 0;
+    if (hint.delay) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f038u, 0x8800f044u,
+                              hint.delay == 1 ? 0x8800f044u : 0x8800f070u);
+        if (hint.delay == 1) {
+            if (!read_field_60(ctx, 0x8800f044u, local, &cancellation, out)) {
+                ki_cpu_ai_cycles_missing(cycles, 0x8800f044u);
+                return;
+            }
+            ki_cpu_ai_cycles_span(cycles, 0x8800f044u, 0x8800f050u,
+                                  cancellation & 0x8000u ? 0x8800f070u : 0x8800f050u);
+            if (!(cancellation & 0x8000u)) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800f050u, 0x8800f05cu,
+                                      self->height ? 0x8800f074u : 0x8800f05cu);
+            }
+        }
+        if (hint.delay != 1 || (cancellation & 0x8000u)) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800f070u, 0x8800f074u, 0x8800f074u);
         }
     }
+    bool had_cooldown = hint.cooldown != 0;
     KiCpuAiHintDecision decision =
         ki_cpu_ai_hint_tick(&hint, &cancellation, (uint32_t)self->height);
     ctx->self_hint->category = hint.category;
     ctx->self_hint->delay = hint.delay;
     if (decision.replace) {
         if (!write_field_60(ctx, cancellation, 0x8800f064u, local, out)) {
+            ki_cpu_ai_cycles_missing(cycles, 0x8800f064u);
             return;
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800f05cu, 0x8800f070u, 0x8800f380u);
         *out = accept(decision.category, 250, local);
         return; /* D8 deliberately not published. */
     }
+    ki_cpu_ai_cycles_span(cycles, 0x8800f074u, 0x8800f080u,
+                          had_cooldown ? 0x8800f080u : 0x8800f088u);
+    if (had_cooldown) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f080u, 0x8800f088u, 0x8800f088u);
+    }
     ctx->self_hint->cooldown = hint.cooldown;
     uint8_t cooldown = ctx->self_hint->cooldown; /* F088 is a distinct reread. */
-    profile_branch(cycles, 0x8800f088u, 0x8800f094u, 0x8800f094u, 0x8800f08cu, !cooldown);
+    ki_cpu_ai_cycles_span(cycles, 0x8800f088u, 0x8800f094u, cooldown ? 0x8800f214u : 0x8800f094u);
     if (!cooldown &&
         interrupt_cooldown(ctx, cycles, slot, self, opponent, view, record, local, out)) {
         return;
