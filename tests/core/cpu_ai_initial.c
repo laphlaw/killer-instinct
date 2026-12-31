@@ -422,7 +422,14 @@ static void actor_byte_branches(void) {
                         expected_record.bytes[4] = (uint8_t)op;
                         KiCpuAiVmActor before[2];
                         memcpy(before, f.actors, sizeof(before));
+                        KiCpuAiCycles cycles = {0};
+                        f.initial.cycles = &cycles;
+                        ki_cpu_ai_cycles_begin(&cycles, 0x8800f394u);
                         KiCpuAiInitialResult r = ki_cpu_ai_initial_step(&f.initial, pc);
+                        ki_cpu_ai_cycles_finish(&cycles, 0x8800f394u);
+                        assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+                        assert(cycles.elapsed_cycles ==
+                               (op == 2 ? 24u : 23u) + (cases[c].taken ? 2u : 0u));
                         assert(r.status == KI_CPU_AI_INITIAL_CONTINUE);
                         assert(r.next_pc == (cases[c].taken ? 3u : next));
                         assert(r.source_address == 0x8800f394u && !r.read_address);
@@ -550,7 +557,13 @@ static void pointer_branches(void) {
                 memory_byte(&f.memory, pc + 1u, 255);
             }
             memory_word(&f.memory, next - 4u, 3);
+            KiCpuAiCycles cycles = {0};
+            f.initial.cycles = &cycles;
+            ki_cpu_ai_cycles_begin(&cycles, 0x8800f394u);
             KiCpuAiInitialResult r = ki_cpu_ai_initial_step(&f.initial, pc);
+            ki_cpu_ai_cycles_finish(&cycles, 0x8800f394u);
+            assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+            assert(cycles.elapsed_cycles == (which ? 20u : 17u));
             assert(r.status == KI_CPU_AI_INITIAL_CONTINUE && r.next_pc == 3);
             expect_prefix(&f, pc, which ? 30 : 23);
             assert(f.read_count == (which ? 6u : 5u));
@@ -569,7 +582,13 @@ static void pointer_branches(void) {
                 if (taken) {
                     memory_word(&f.memory, next - 4u, 0x88083456u);
                 }
+                KiCpuAiCycles cycles = {0};
+                f.initial.cycles = &cycles;
+                ki_cpu_ai_cycles_begin(&cycles, 0x8800f394u);
                 KiCpuAiInitialResult r = ki_cpu_ai_initial_step(&f.initial, pc);
+                ki_cpu_ai_cycles_finish(&cycles, 0x8800f394u);
+                assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+                assert(cycles.elapsed_cycles == (op == 14 ? 24u : 22u) + (taken ? 2u : 0u));
                 assert(r.status == KI_CPU_AI_INITIAL_CONTINUE);
                 assert(r.next_pc == (taken ? 0x88083456u : next));
                 assert(f.read_count == (taken ? 6u : 2u)); /* No untaken target read. */

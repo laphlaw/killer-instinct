@@ -64,6 +64,11 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_actor_branch(KiCpuAiInitialContext
                                                            uint32_t local_pc, uint32_t opcode,
                                                            KiCpuAiInitialResult *failure) {
     unsigned slot = opcode == 2 ? 1u - vm->self_slot : vm->self_slot;
+    if (opcode == 2) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fb14u, 0x8800fb1cu, 0x8800fb20u);
+    } else {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fb1cu, 0x8800fb20u, 0x8800fb20u);
+    }
     uint32_t offset, mask, expected;
     if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fb20u, &offset, failure) ||
         !read_value(context, local_pc + 2u, 1, local_pc, 0x8800fb24u, &mask, failure) ||
@@ -73,12 +78,18 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_actor_branch(KiCpuAiInitialContext
     uint8_t actor_byte;
     if (!context->read_actor_byte || !context->read_actor_byte(context->actor_read_context, slot,
                                                                (uint8_t)offset, &actor_byte)) {
+        ki_cpu_ai_cycles_missing(context->cycles, 0x8800fb30u);
         return result(KI_CPU_AI_INITIAL_UNSUPPORTED_READ, local_pc, 0x8800fb30u,
                       0x8808bc00u + slot * 0x100u + offset);
     }
     uint32_t next = (local_pc + 10u) & ~UINT32_C(3);
-    if (((uint32_t)actor_byte & mask) == expected &&
-        !read_value(context, next - 4u, 4, next, 0x8800fb4cu, &next, failure)) {
+    bool taken = ((uint32_t)actor_byte & mask) == expected;
+    ki_cpu_ai_cycles_span(context->cycles, 0x8800fb20u, 0x8800fb48u,
+                          taken ? 0x8800fb48u : 0x8800f394u);
+    if (taken) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fb48u, 0x8800fb50u, 0x8800f394u);
+    }
+    if (taken && !read_value(context, next - 4u, 4, next, 0x8800fb4cu, &next, failure)) {
         return *failure;
     }
     return result(KI_CPU_AI_INITIAL_CONTINUE, next, 0x8800f394u, 0);
@@ -394,7 +405,10 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_distance_branch(KiCpuAiInitialCont
     if (opcode == 14) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800fb50u, 0x8800fb6cu, 0x8800fb6cu);
     }
-    if (opcode == 14 || opcode == 18) {
+    if (opcode == 17) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fb88u, 0x8800fb9cu, 0x8800fb6cu);
+    }
+    if (opcode == 14 || opcode == 17 || opcode == 18) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800fb6cu, 0x8800fb80u,
                               taken ? 0x8800fb80u : 0x8800f394u);
         if (taken) {
@@ -402,6 +416,9 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_distance_branch(KiCpuAiInitialCont
         }
     } else if (opcode == 23) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800fd14u, 0x8800fd28u, 0x8800f394u);
+    }
+    if (opcode == 30) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fde0u, 0x8800fe00u, 0x8800f394u);
     }
     uint32_t next = (local_pc + 8u) & ~UINT32_C(3);
     if (taken) {
@@ -442,6 +459,12 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
     if (opcode == 1 || opcode == 4 || opcode == 7) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
                               opcode == 7 ? 0x8800faf0u : 0x8800f7c0u);
+    } else if (opcode == 2 || opcode == 3 || opcode == 17 || opcode == 30) {
+        uint32_t handler = opcode == 2    ? 0x8800fb14u
+                           : opcode == 3  ? 0x8800fb1cu
+                           : opcode == 17 ? 0x8800fb88u
+                                          : 0x8800fde0u;
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, handler);
     } else if (opcode == 5) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, 0x8800f7a0u);
     } else if (opcode == 14) {
