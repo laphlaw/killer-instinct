@@ -14,14 +14,16 @@ I’m sure most of you are here to build KI for the N64. Here’s how to do it.
 **Mac/Linux**
 
 ```sh
-./ki-build --assets "/path/to/arcade_roms"
+./ki-build --target summercart --assets "/path/to/arcade_roms"
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-.\ki-build.exe --assets "C:\path\to\arcade_roms"
+.\ki-build.exe --target summercart --assets "C:\path\to\arcade_roms"
 ```
+
+For **EverDrive 64 v2.5**, replace `summercart` with `everdrive` and follow the [save setup](platform/n64/cartridges.md#save-on-an-everdrive-64-v25).
 
 If you prefer a UI, it’s included in the [KI Builder download](tools/ki-builder/README.md#download).
 
