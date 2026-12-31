@@ -264,9 +264,9 @@ static void restored_ticks(const uint8_t *bank) {
     }
 }
 
-static void default_path(const uint8_t *bank) {
+static void default_path(const uint8_t *bank, unsigned victim) {
     KiGame g;
-    assert(ki_game_reset_players(&g, KI_CHARACTER_SPINAL, KI_CHARACTER_COMBO, 0));
+    assert(ki_game_reset_players(&g, victim, KI_CHARACTER_COMBO, 0));
     KiEffect *e = &g.effects.actors[2];
     e->type = 16;
     e->victim = 0;
@@ -278,6 +278,11 @@ static void default_path(const uint8_t *bank) {
     e->dx = 256;
     uint32_t prior = g.effects.rng;
     ki_effects_tick_actors(&g.effects, bank, &g.simulation, NULL, NULL);
+    if (victim == KI_CHARACTER_SPINAL) {
+        assert(g.effects.rng != prior && !memcmp(e, &(KiEffect){0}, sizeof *e) &&
+               !g.effects.errors);
+        return;
+    }
     assert(g.effects.rng != prior && g.effects.actors[2].type == 16 &&
            g.effects.actors[2].count == 1 && !g.effects.errors);
 }
@@ -292,7 +297,8 @@ int main(int argc, char **argv) {
     failures();
     admission();
     restored_ticks(bank);
-    default_path(bank);
+    default_path(bank, KI_CHARACTER_SPINAL);
+    default_path(bank, KI_CHARACTER_SABREWULF);
     free(bank);
     printf(
         "checked emitter: %u source-prefix cases, failed draws1/2/3 and wide/unbound owners, full "

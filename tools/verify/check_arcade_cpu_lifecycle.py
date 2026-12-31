@@ -75,7 +75,7 @@ def next_opponent(app, root):
     for tick in (20, 70, 140):
         words[tick] = (16, 0)
     for tick in range(195, len(words)):
-        words[tick] = (6 | (512 if tick % 8 < 3 else 0), 0)
+        words[tick] = (6 | (512 if tick % 10 < 3 else 0), 0)
     text, _ = play(app, root, words, "--arcade")
     assert text.count("winner=0 source_A1=1 adjustment=05") == 1
     assert "progression=1 operator=2 level=23 adjustment=05" in text

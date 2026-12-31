@@ -144,8 +144,11 @@ static void on_projectile(void *u, KiSimulation *s, unsigned actor) {
 
 static void on_motion(void *u, KiSimulation *s) {
     TickContext *c = u;
-    ki_effects_tick_actors_sound(&c->game->effects, c->bank, s, u, on_projectile, c->sound,
-                                 c->sound_context, c->game->combat.announcer.suppression);
+    const KiCombatRawActorHooks *actors = c->actors;
+    ki_effects_tick_actors_random(&c->game->effects, c->bank, s, u, on_projectile, c->sound,
+                                  c->sound_context, c->game->combat.announcer.suppression,
+                                  actors ? actors->actor_random : NULL,
+                                  actors ? actors->actor_random_context : NULL);
     unsigned counts[2];
     bool hidden[2];
     for (unsigned p = 0; p < 2; ++p) {
@@ -719,6 +722,15 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
         return false;
     }
     ki_combat_tick_state(&g->combat, &hooks, s, in);
+    if (raw_actors && raw_actors->stamp_actions) {
+        /* 08CD0 clears 9F28 at collision entry. 0949C publishes the
+         * address of the consumed 12-byte attack, not a host pointer. */
+        unsigned slot = s->freeze_actors ? 0 : g->combat.last_attack_slot;
+        uint32_t address = slot ? 0x88089a48u + 12u * (slot - 1u) : 0;
+        for (unsigned i = 0; i < 4; i++) {
+            g->cpu_ai_state.selector.bytes[0x10 + i] = (uint8_t)(address >> (i * 8));
+        }
+    }
     ki_effects_project(&g->effects, s);
     ki_combat_announcer_tick(&g->combat, &hooks, s, g->hud.timer || g->hud.timer_fraction);
     ++g->hud.tick;

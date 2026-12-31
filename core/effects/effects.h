@@ -355,6 +355,9 @@ KiEffectBloodResult ki_effects_blood_checked(KiEffectsState *, unsigned,
                                              const KiEffectBloodPhaseBorrow *,
                                              const KiEffectBloodVmBorrow *);
 
+void ki_effects_tick_actors_random(KiEffectsState *, const uint8_t *, KiSimulation *, void *,
+                                   void (*)(void *, KiSimulation *, unsigned), KiSoundSink, void *,
+                                   unsigned, KiCpuAiRandom, void *);
 void ki_effects_tick_actors_sound(KiEffectsState *, const uint8_t *, KiSimulation *, void *,
                                   void (*)(void *, KiSimulation *, unsigned), KiSoundSink, void *,
                                   unsigned);

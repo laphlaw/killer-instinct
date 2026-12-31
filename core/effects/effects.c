@@ -1657,6 +1657,14 @@ static void emit_with_random(KiEffectsState *ctx, const uint8_t *bank, unsigned 
 void ki_effects_tick_actors_sound(KiEffectsState *ctx, const uint8_t *bank, KiSimulation *s,
                                   void *u, void (*actor_tick)(void *, KiSimulation *, unsigned),
                                   KiSoundSink sound, void *sound_context, unsigned suppression) {
+    ki_effects_tick_actors_random(ctx, bank, s, u, actor_tick, sound, sound_context, suppression,
+                                  NULL, NULL);
+}
+
+void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiSimulation *s,
+                                   void *u, void (*actor_tick)(void *, KiSimulation *, unsigned),
+                                   KiSoundSink sound, void *sound_context, unsigned suppression,
+                                   KiCpuAiRandom random, void *random_context) {
     for (unsigned i = 2; i < 32; ++i) {
         KiEffect *e = &ctx->actors[i];
         if ((e->type == 18 || e->type == 19) && actor_tick) {
@@ -1713,7 +1721,10 @@ void ki_effects_tick_actors_sound(KiEffectsState *ctx, const uint8_t *bank, KiSi
             }
         }
         if (e->type == 16) {
-            unsigned ry = random_byte(ctx), rs = random_byte(ctx), ra = random_byte(ctx);
+            /* 420C, 4228 and 4244 consume the low byte in actor order. */
+            unsigned ry = random ? random(random_context) & 255u : random_byte(ctx);
+            unsigned rs = random ? random(random_context) & 255u : random_byte(ctx);
+            unsigned ra = random ? random(random_context) & 255u : random_byte(ctx);
             /* 04288: Spinal consumes the spread draws, then cancels before allocation. */
             if (s->fighters[e->victim].character == KI_CHARACTER_SPINAL) {
                 memset(e, 0, sizeof(*e));

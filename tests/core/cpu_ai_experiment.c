@@ -1223,6 +1223,19 @@ static uint32_t trail_random(void *context) {
     return 0x10;
 }
 
+static void emitter_draws(const uint8_t *bank) {
+    KiGame g;
+    reset_arcade(&g, KI_CHARACTER_SPINAL, KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+    unsigned draws = 0;
+    uint32_t seed = g.effects.rng, clock = g.effects.random_clock;
+    g.effects.actors[2] = (KiEffect){.type = 16, .victim = 0};
+    g.effects.actors[7] = (KiEffect){.type = 16, .victim = 0};
+    ki_effects_tick_actors_random(&g.effects, bank, &g.simulation, NULL, NULL, NULL, NULL, 0,
+                                  trail_random, &draws);
+    assert(draws == 6 && !g.effects.actors[2].type && !g.effects.actors[7].type);
+    assert(g.effects.rng == seed && g.effects.random_clock == clock);
+}
+
 static void contact_sound_after_draw(void *ctx, const KiSoundEvent *event) {
     unsigned *step = ctx;
     assert((*step == 1 && event->source == 0x8800a674) ||
@@ -2110,6 +2123,7 @@ int main(int argc, char **argv) {
     arcade_ambient(bank);
     arcade_groups(bank);
     arcade_action_clock(bank, trace);
+    emitter_draws(bank);
     contact_draw();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
