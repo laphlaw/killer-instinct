@@ -153,8 +153,10 @@ def castle_setup(data):
         raise ValueError("Unexpected Castle Interior actor count")
     rows = []
     for i in range(count):
-        kind, x, z, y = struct.unpack_from("<B3xiii", data, at + 8 + i * 20)
-        rows.append((kind & 127, x, z, y))
+        kind, position, x, z, y = struct.unpack_from("<BxBxiii", data, at + 8 + i * 20)
+        if i >= 2 and not 1 <= position <= 32:
+            raise ValueError("Unexpected Castle Interior painter position")
+        rows.append((kind & 127, x, z, y, position, kind & 128))
     if [row[0] for row in rows] != [1, 1, 23, 23, 23, 24]:
         raise ValueError("Unexpected Castle Interior actor roles")
     return rows
@@ -193,7 +195,7 @@ def header(banks, roots, source_sha256, castle):
         "};",
     ]
     # Keep scene setup distinct from the strategy VM's readable addresses.
-    lines.append("static const int32_t ki_cpu_ai_castle_setup[6][4] = {")
+    lines.append("static const int32_t ki_cpu_ai_castle_setup[6][6] = {")
     for row in castle:
         lines.append("    {" + ", ".join(map(str, row)) + "},")
     lines.append("};")

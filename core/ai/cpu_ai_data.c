@@ -20,6 +20,6 @@ bool ki_cpu_ai_data_read_byte(void *context, uint32_t address, uint8_t *value) {
     return ki_commands_read_permission_byte(address, value);
 }
 
-const int32_t (*ki_cpu_ai_castle_actors(void))[4] {
+const int32_t (*ki_cpu_ai_castle_actors(void))[6] {
     return ki_cpu_ai_castle_setup;
 }

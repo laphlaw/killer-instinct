@@ -144,9 +144,9 @@ plane:
         }
         effect->stretch_x = effect->stretch_y = v;
     }
-    /* Compared unsigned, as before: a negative scale counts as larger. */
+    /* 05230 signed SLT. A closer bat moves to position one. */
     ki_effects_order(effects, actor,
-                     (uint32_t)effect->scale > owner_fighter->projection_scale ? 30 : 1);
+                     effect->scale > (int32_t)owner_fighter->projection_scale ? 1 : 30);
     if (effect->return_ticks) {
         --effect->return_ticks;
         if (effect->return_ticks >= 25) {

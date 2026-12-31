@@ -125,6 +125,19 @@ static void castle_ready(Reader r) {
             assert(bat->type == 18 && bat->kind == 20 && bat->owner == 1);
         }
         assert((g.effects.actors[6].scale == 0) == (t < 5));
+        /* Ordering uses the preceding projection. The first visible
+         * bat crosses the owner on the following tick. */
+        if (t <= 6) {
+            assert(g.effects.order[t == 6 ? 0 : 29] == 6);
+            assert(g.effects.order[t == 6 ? 1 : 0] == 5);
+        }
+        for (unsigned i = 2; i < 6; ++i) {
+            const KiEffect *e = &g.effects.actors[i];
+            assert(e->variant && e->variant <= 32 && e->frame >= 1 && e->frame <= 20);
+            if (e->style) {
+                assert(e->scale == 4096);
+            }
+        }
     }
     assert(!ki_cpu_ai_native_castle_setup(&g));
 }

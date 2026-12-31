@@ -129,7 +129,7 @@ static const CmdPermissionRawSegment cmd_permission_segments[1] = {{0}};
 #include <stddef.h>
 #include <stdint.h>
 #define KI_ORIGINAL_CPU_AI_BANK_COUNT 1u
-static const int32_t ki_cpu_ai_castle_setup[6][4] = {{0}};
+static const int32_t ki_cpu_ai_castle_setup[6][6] = {{0}};
 typedef struct {
     uint32_t original_address;
     size_t size;

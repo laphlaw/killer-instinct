@@ -13,7 +13,7 @@ bool ki_cpu_ai_native_castle_setup(KiGame *game) {
     if (!game || game->simulation.stage != KI1_STAGE_CASTLE_INTERIOR || game->simulation.tick) {
         return false;
     }
-    const int32_t (*actors)[4] = ki_cpu_ai_castle_actors();
+    const int32_t (*actors)[6] = ki_cpu_ai_castle_actors();
     for (unsigned i = 2; i < 6; i++) {
         if (game->effects.actors[i].type) {
             return false;
@@ -35,6 +35,8 @@ bool ki_cpu_ai_native_castle_setup(KiGame *game) {
                                              .x = actors[i][1],
                                              .z = actors[i][2],
                                              .y = actors[i][3],
+                                             .variant = (uint8_t)actors[i][4],
+                                             .style = (uint8_t)actors[i][5],
                                              .rate = 0x01000100u};
     }
     return true;

@@ -1670,6 +1670,15 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
         if ((e->type == 18 || e->type == 19) && actor_tick) {
             actor_tick(u, s, i);
         }
+        if ((e->type == 23 || e->type == 24) && e->variant) {
+            /* 04E94 and 04EF4 sample the preceding projected X. The scene
+             * renderer owns the art, but these slots share painter order. */
+            int x = e->sx >> 16;
+            e->group = e->type == 23 ? 1 : 2;
+            e->frame = e->type == 23 ? 1 + (unsigned)(x < 0 ? 0 : x > 319 ? 319 : x) / 16 : 1;
+            ki_effects_order(ctx, i, e->variant);
+            continue;
+        }
         if (e->type == 31) { /* 04fd8: phase21..31; delete at32, no physics or VM. */
             /* 04FE4->045AC->054D0 clears the complete actor, including retained68. */
             if (++e->timer == 32) {
@@ -1822,8 +1831,13 @@ void ki_effects_project(KiEffectsState *ctx, const KiSimulation *s) {
     for (unsigned i = 2; i < 32; ++i) {
         if (ctx->actors[i].type == 17 || ctx->actors[i].type == 21 || ctx->actors[i].type == 26 ||
             ctx->actors[i].type == 18 || ctx->actors[i].type == 30 || ctx->actors[i].type == 31 ||
-            ctx->actors[i].type == 32 || ctx->actors[i].type == 22) {
+            ctx->actors[i].type == 32 || ctx->actors[i].type == 22 || ctx->actors[i].type == 23 ||
+            ctx->actors[i].type == 24) {
             project(&ctx->actors[i], s);
+            /* 0120C skips the scale conversion for fixed-size scenery. */
+            if ((ctx->actors[i].type == 23 || ctx->actors[i].type == 24) && ctx->actors[i].style) {
+                ctx->actors[i].scale = 4096;
+            }
         }
     }
 }
