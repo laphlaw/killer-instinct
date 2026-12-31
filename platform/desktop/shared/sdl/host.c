@@ -2,6 +2,7 @@
 #include "host.h"
 #include "platform/desktop/shared/runtime.h"
 #include "platform/desktop/shared/menu.h"
+#include "platform/desktop/shared/tick_budget.h"
 #include "runtime/fmv_viewer.h"
 #include "ki_platform.h"
 
@@ -327,7 +328,7 @@ static int openView(HostView *view) {
 }
 
 /* Handles the queued events. Returns true when the window should close. */
-static bool pollEvents(bool *focused) {
+static bool pollEvents(bool *focused, bool *interrupted) {
     bool quit = false;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -368,6 +369,7 @@ static bool pollEvents(bool *focused) {
         } else if (e.type == SDL_WINDOWEVENT) {
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 *focused = false;
+                *interrupted = !ki_desktop.options.windowTest;
                 ki_desktop_clear_input();
             } else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
                 *focused = true;
@@ -531,7 +533,7 @@ int ki_desktop_run_window(void) {
     if (status) {
         return status;
     }
-    bool quit = false, focused = true;
+    bool quit = false, focused = true, interrupted = false;
     uint64_t last = ki_ticks();
     double accumulator = 0;
     ki_desktop_render();
@@ -542,7 +544,7 @@ int ki_desktop_run_window(void) {
     while (!quit) {
         bool wasOpen = ki_desktop_menu_active();
         ki_desktop_checkpoint_poll();
-        quit = pollEvents(&focused);
+        quit = pollEvents(&focused, &interrupted);
         uint64_t now = ki_ticks();
         double delta = (now - last) / 1000000.0;
         last = now;
@@ -562,11 +564,10 @@ int ki_desktop_run_window(void) {
                 delta, active,
                 (ki_desktop_fmv_playing() || ki_desktop_combo_watching()) ? fmvHeld() : 0);
         }
-        if (!active || (ki_desktop.paused && !ki_desktop.localPicker) || delta <= 0) {
-            accumulator = 0;
-        } else {
-            accumulator += delta;
-        }
+        const bool paused = ki_desktop.paused && !ki_desktop.localPicker;
+        accumulator = ki_desktop_tick_budget(accumulator, delta, active, paused,
+                                             interrupted || delta <= 0);
+        interrupted = !active || paused;
 
         bool changed = false;
         if (runTicks(&accumulator, &changed)) {

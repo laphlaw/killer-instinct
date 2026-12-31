@@ -1,0 +1,104 @@
+/* Windowless replay of the desktop tick gate and a two-CPU demo. */
+#include "platform/desktop/shared/tick_budget.h"
+#include "runtime/arcade_ai.h"
+#include "runtime/session.h"
+#include "core/generated/hit_effects_data.h"
+#include <assert.h>
+#include <string.h>
+
+typedef struct {
+    KiSession session;
+    KiGame game;
+    KiArcadeAi ai;
+} Run;
+
+static Run regular, batched;
+static FILE *trace;
+static uint8_t bank[KI_FX_BYTES], palette[256];
+static uint8_t snapshot[2][KI_GAME_STATE_CAPACITY];
+
+static bool hud(void *unused, uint32_t address, uint64_t *value) {
+    (void)unused;
+    unsigned offset = address - 0x88094b00u;
+    assert(offset <= 248 && !(offset & 7));
+    *value = 0;
+    for (unsigned i = 0; i < 8; ++i) {
+        *value |= (uint64_t)palette[(offset + i) ^ 1] << (8 * i);
+    }
+    return true;
+}
+
+static void start(Run *r) {
+    ki_session_init_arcade(&r->session, 0);
+    r->session.cabinet = true;
+    r->session.phase = KI_SESSION_ATTRACT_DEMO;
+    assert(ki_game_reset_players(&r->game, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 3));
+    r->game.simulation.stage = 10;
+    assert(ki_arcade_ai_attract_operator(&r->ai, &r->game, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO,
+                                         10, 2, hud, NULL, trace));
+}
+
+static void step(Run *r) {
+    const unsigned keys[2] = {0};
+    unsigned out[2];
+    KiTickInput in = {.tick = r->game.simulation.tick};
+    bool active = ki_session_cpu_active(&r->session, in.tick);
+    assert(ki_session_step_arcade_clock(&r->session, &r->game, keys, keys, false, false, out));
+    assert(!out[0] && !out[1]);
+    assert((active ? ki_arcade_ai_step : ki_arcade_ai_step_quiet)(&r->ai, &r->game, bank, &in, NULL,
+                                                                  NULL));
+}
+
+static size_t save(Run *r, unsigned index) {
+    size_t n = ki_arcade_ai_save(&r->ai, &r->game, snapshot[index], sizeof snapshot[index]);
+    assert(n);
+    return n;
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    FILE *f = fopen(argv[1], "rb");
+    assert(f && fread(bank, 1, sizeof bank, f) == sizeof bank);
+    fclose(f);
+    f = fopen(argv[2], "rb");
+    char header[16];
+    assert(f && fread(header, 1, 16, f) == 16 && !memcmp(header, "KIHU", 4) && header[7] == 2);
+    assert(fread(palette, 1, sizeof palette, f) == sizeof palette);
+    fclose(f);
+    trace = tmpfile();
+    assert(trace);
+    start(&regular);
+    start(&batched);
+    double budget = 0, tick = 1.0 / KI_ARCADE_HZ;
+    for (unsigned pump = 0; batched.game.simulation.tick < 1000; ++pump) {
+        if (pump % 17 == 7) {
+            size_t n = save(&batched, 0);
+            assert(!ki_desktop_tick_budget(budget, .02, false, false, false));
+            assert(!ki_desktop_tick_budget(budget, .03, true, true, false));
+            assert(!ki_desktop_tick_budget(budget, 3, true, false, false));
+            budget = ki_desktop_tick_budget(budget, .08, true, false, true);
+            assert(!budget);
+            assert(save(&batched, 1) == n && !memcmp(snapshot[0], snapshot[1], n));
+            continue;
+        }
+        budget = ki_desktop_tick_budget(budget, tick * (1 + pump % 9) / 2, true, false, false);
+        while (budget >= tick && batched.game.simulation.tick < 1000) {
+            budget -= tick;
+            step(&regular);
+            step(&batched);
+            size_t n = save(&regular, 0);
+            assert(save(&batched, 1) == n && !memcmp(snapshot[0], snapshot[1], n));
+            assert(!memcmp(&regular.session, &batched.session, sizeof(KiSession)));
+            if (batched.game.simulation.tick == 375) {
+                KiSession session = batched.session;
+                memset(&batched, 0, sizeof batched);
+                batched.session = session;
+                assert(ki_arcade_ai_load(&batched.ai, &batched.game, snapshot[1], n, hud, NULL,
+                                         trace));
+            }
+        }
+    }
+    assert(batched.ai.calls == 1840);
+    fclose(trace);
+    puts("PASS 1000 ticks, 1840 decisions, 625 ticks after restore");
+}

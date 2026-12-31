@@ -5,6 +5,7 @@
 #include <assert.h>
 #include "runtime/fmv_viewer.h"
 #include "platform/desktop/shared/menu.h"
+#include "platform/desktop/shared/tick_budget.h"
 #include "platform/desktop/shared/runtime.h"
 
 @class GameView;
@@ -168,6 +169,7 @@ const char *ki_desktop_host_pad_name(unsigned player, unsigned input) {
 @property(strong) NSTimer *timer;
 @property double previousTime;
 @property double accumulator;
+@property BOOL interrupted;
 @end
 
 /* Mac virtual key codes this view handles directly. */
@@ -813,8 +815,7 @@ void ki_desktop_host_open_logs(void) {
 }
 
 /* Runs the ticks that delta makes due, then draws once if any ran. */
-- (void)runTicks:(double)delta menuOpen:(BOOL)menuOpen {
-    self.accumulator += delta;
+- (void)runTicksWithMenuOpen:(BOOL)menuOpen {
     bool changed = false;
     while (self.accumulator >= 1.0 / KI_ARCADE_HZ) {
         if (ki_desktop.localPicker) {
@@ -872,6 +873,7 @@ void ki_desktop_host_open_logs(void) {
     /* A debugger stop/OS suspension is a pause; ordinary render stalls preserve
      * all ticks. Explicit replay controls are consumed once per simulation tick. */
     if (delta > .25) {
+        self.accumulator = 0;
         delta = 0;
     }
     if (menuOpen) {
@@ -889,21 +891,23 @@ void ki_desktop_host_open_logs(void) {
         }
     }
     [self runWindowTestFixtures];
-    /* Focus loss pauses simulation and clears inputs. No background catch-up. */
-    if (!NSApp.active && !ki_desktop.options.windowTest) {
+    bool active = NSApp.active || ki_desktop.options.windowTest;
+    bool paused = ki_desktop.paused && !ki_desktop.localPicker;
+    self.accumulator = ki_desktop_tick_budget(self.accumulator, delta, active, paused,
+                                               self.interrupted);
+    self.interrupted = !active || paused;
+    if (!active) {
         ki_audio_pause(true);
         ki_desktop_clear_input();
-        self.accumulator = 0;
         return;
     }
     bool sampledStop = !ki_desktop.localPicker &&
                        (ki_desktop_is_arcade() || ki_desktop_cabinet_demo()) &&
                        ki_desktop_current_cpu()->stopped;
-    if (ki_desktop.paused && !ki_desktop.localPicker) {
+    if (paused) {
         if (!menuOpen) {
             ki_audio_pause(true);
         }
-        self.accumulator = 0;
         return;
     }
     if (!menuOpen) {
@@ -913,7 +917,7 @@ void ki_desktop_host_open_logs(void) {
                       (!ki_desktop.options.replay && !ki_desktop.options.demo && !sampledStop))) {
         sampleInput();
     }
-    [self runTicks:delta menuOpen:menuOpen];
+    [self runTicksWithMenuOpen:menuOpen];
 }
 
 - (void)applicationDidResignActive:(NSNotification *)note {
@@ -928,6 +932,7 @@ void ki_desktop_host_open_logs(void) {
     }
     ki_audio_pause(true);
     ki_desktop_clear_input();
+    self.interrupted = YES;
     self.accumulator = 0;
 }
 
