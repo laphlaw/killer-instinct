@@ -9,6 +9,7 @@ from pathlib import Path
 # The first stable game predates the native runner. Limit the compatibility
 # files to this exact commit and the reviewed build-related changes. Never
 # replace gameplay files in other releases with the Builder's checkout.
+GAME_102 = "25d35c08c6d9d39c530c130490cb5cf3a6f3ce92"
 LEGACY = "d4ef661ef41728b416e5a516876439b642adb6e4"
 PORT = [
     "platform/n64/assets/shadow_trail_profile.h",
@@ -39,6 +40,10 @@ LAUNCHER = ["ki-build", "ki-build.cmd"] + [
         "announcer.py",
         "asset_folder.py",
         "builder_paths.py",
+        "builder_source.py",
+        "menu/fetch.sh",
+        "menu/downloads.lock",
+        "native_menu.py",
         "mac_tools.py",
         "macos/bootstrap.sh",
         "macos/ffmpeg.sh",
@@ -101,9 +106,11 @@ def package(root, commit, output):
 
 def prepare(source, release):
     """Take a deterministic snapshot before staging inputs, caches or bytecode."""
-    if release["commit"] == LEGACY:
+    if release["commit"] in (LEGACY, GAME_102):
         with zipfile.ZipFile(Path(sys._MEIPASS) / COMPAT) as compat:
-            compat.extractall(source, members=PORT + LAUNCHER)
+            # Game 1.0.2 already has the native port, but its launcher lacks menu support.
+            files = PORT + LAUNCHER if release["commit"] == LEGACY else LAUNCHER
+            compat.extractall(source, members=files)
     if not (source / "tools/ki-builder/native_helpers.py").is_file():
         raise ValueError(f"Game v{release['version']} needs Docker. Choose Docker and retry.")
     # GitHub ZIPs have no .git or executable modes. The launcher is invoked

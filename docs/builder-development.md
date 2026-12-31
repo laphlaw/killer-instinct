@@ -46,9 +46,21 @@ Starting with Beta 5, packaged apps check GitHub on startup for the highest stab
 The locally packaged app and CLI share the source cache and save ROMs under
 `~/KI-Builder/output/`. Game v1.0.1 predates Native. After verifying that exact
 commit, Native applies the [compatibility files](../tools/ki-builder/native_source.py) packaged
-with Builder and creates a temporary source snapshot. Other releases use their
+with Builder and creates a temporary source snapshot. For the exact v1.0.2
+commit, Builder supplies only the native launcher files so the menu can build
+without changing gameplay or the game SDK. Other releases use their
 own build scripts. If they lack native support, select Docker. Docker always
 uses the unmodified game release.
+
+### Native SummerCart64 menu
+
+With `--include-menu`, [the fetch script](../tools/ki-builder/menu/fetch.sh)
+caches the pinned source, submodules and official v0.4.0 menu. Linux runs
+this step before entering the network sandbox and mounts the cache read-only.
+[The menu builder](../tools/ki-builder/native_menu.py) verifies the code and
+downloads, extracts the official filesystem and compiles PR #526 with the
+native N64 compiler and a separate temporary SDK. The ROM and `sc64menu.n64`
+are published together. No menu files are required for a normal ROM build.
 
 ## Source guide
 

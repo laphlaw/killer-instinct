@@ -17,6 +17,7 @@ import builder_cli
 import builder_source
 import native_build
 import native_helpers
+import native_menu
 import native_source
 import builder_version
 
@@ -155,6 +156,54 @@ class Methods(unittest.TestCase):
             self.assertFalse(any("temporary path" in str(e) for e in self.events))
             self.assertEqual(list((self.root / "build").iterdir()), [])
 
+    def test_native_menu_requires_both_outputs_without_docker(self):
+        summer, everdrive = builder.TARGETS
+        with self.assertRaisesRegex(ValueError, "SummerCart64"):
+            builder.Build(everdrive, self.inputs, self.send, method="native", include_menu=True)
+        for complete in (False, True):
+            job = builder.Build(summer, self.inputs, self.send, method="native", include_menu=True)
+            job.output.parent.mkdir(exist_ok=True)
+            job.output.write_bytes(b"old rom")
+            job.menu_output.write_bytes(b"old menu")
+
+            def run(command, source, env, observe, *, native):
+                self.assertTrue(native)
+                self.assertIn("--include-menu", command)
+                output = Path(command[command.index("--output") + 1])
+                output.mkdir()
+                (output / job.output.name).write_bytes(b"new rom")
+                if complete:
+                    (output / builder.MENU_NAME).write_bytes(b"new menu")
+                return 0
+
+            with (
+                mock.patch.object(job, "run_process", run),
+                mock.patch.object(job, "build_menu", side_effect=AssertionError),
+            ):
+                job.run()
+            self.assertEqual(self.events[-1][0], "ready" if complete else "error")
+            self.assertEqual(job.output.read_bytes(), b"new rom" if complete else b"old rom")
+            self.assertEqual(job.menu_output.read_bytes(), b"new menu" if complete else b"old menu")
+
+    def test_menu_source_must_match_before_any_makefile_is_written(self):
+        import tarfile
+
+        archive = self.root / "code.tar"
+        with tarfile.open(archive, "w") as tar:
+            tar.add(self.inputs[0], arcname="Makefile")
+        with self.assertRaisesRegex(ValueError, "verification"):
+            native_menu.unpack_code(archive, self.root)
+        self.assertFalse((self.root / "Makefile").exists())
+
+    def test_menu_pins_match_docker(self):
+        dockerfile = native_menu.HERE.parents[1] / "docker/SummerCart.Dockerfile"
+        self.assertIn(native_menu.REVISION, dockerfile.read_text())
+        self.assertIn(native_menu.REVISION, (native_menu.HERE / "fetch.sh").read_text())
+        self.assertEqual(
+            (native_menu.HERE / "downloads.lock").read_text().splitlines()[0].split(),
+            [builder_source.MENU_SHA256, builder_source.MENU_URL],
+        )
+
     def test_native_failure_or_cancel_keeps_old_rom(self):
         for state in ("error", "cancelled", "missing"):
             job = builder.Build(self.target, self.inputs, self.send, method="native")
@@ -188,7 +237,7 @@ class Methods(unittest.TestCase):
         self.assertIn("--check", command)
         self.assertNotIn("--assets", command)
 
-    def test_managed_defaults_native_and_forwards_docker_menu(self):
+    def test_managed_defaults_native_and_forwards_menu_on_both_methods(self):
         selection = SimpleNamespace(arcade=self.inputs, voices={}, close=mock.Mock())
 
         def build(target, files, send, **kwargs):
@@ -196,7 +245,11 @@ class Methods(unittest.TestCase):
             rom.write_bytes(b"game")
             return SimpleNamespace(run=lambda: send("ready", str(rom)))
 
-        for extra, method in [([], "native"), (["--method", "docker", "--include-menu"], "docker")]:
+        for extra, method in [
+            ([], "native"),
+            (["--include-menu"], "native"),
+            (["--method", "docker", "--include-menu"], "docker"),
+        ]:
             with (
                 mock.patch.object(sys, "argv", ["ki-build", "--assets", str(self.root), *extra]),
                 mock.patch.object(builder_cli, "docker_path", return_value="docker") as find,
@@ -207,7 +260,7 @@ class Methods(unittest.TestCase):
             ):
                 native_build.main(managed=True)
             self.assertEqual(factory.call_args.kwargs["method"], method)
-            self.assertEqual(factory.call_args.kwargs["include_menu"], method == "docker")
+            self.assertEqual(factory.call_args.kwargs["include_menu"], "--include-menu" in extra)
             self.assertEqual(find.called, method == "docker")
             self.assertIn("SHA-256:", output.getvalue())
             self.assertIn("Build time:", output.getvalue())
@@ -224,7 +277,7 @@ class Methods(unittest.TestCase):
 
     def test_invalid_menu_and_conflicting_choices_fail_before_setup(self):
         for flags in [
-            ["--include-menu"],
+            ["--include-menu", "--target", "everdrive"],
             ["--method", "docker", "--include-menu", "--target", "everdrive"],
             ["--method=docker", "--method", "native"],
         ]:
@@ -285,6 +338,11 @@ class Methods(unittest.TestCase):
             native_source.prepare(source, {"commit": native_source.LEGACY, "version": "1.0.1"})
             self.assertFalse((source / "ignored").exists())
             self.assertEqual((source / "ki-build").read_bytes(), b"compat")
+            current = self.root / "current"
+            current.mkdir()
+            native_source.prepare(current, {"commit": native_source.GAME_102, "version": "1.0.2"})
+            self.assertTrue((current / "tools/ki-builder/native_menu.py").is_file())
+            self.assertFalse(any((current / path).exists() for path in native_source.PORT))
 
 
 if __name__ == "__main__":

@@ -118,6 +118,6 @@ On a physical N64 with SummerCart64 firmware **v2.20.2**, we saw these results.
 
 If your game already launches, keep your current menu. If it hangs, try the patched menu.
 
-1. Choose **Docker** if the method selector is present, select **SummerCart64**, expand **Optional Features**, and check **Include patched SummerCart64 menu (v0.4.0)**.
+1. Select **SummerCart64**, expand **Optional Features**, and check **Include patched SummerCart64 menu (v0.4.0)**. The CLI equivalent is `--target summercart --include-menu`. On Beta 8 and earlier, choose Docker for this option.
 2. Click **Build**. Builder downloads the [official v0.4.0 menu](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0), verifies size and SHA-256, and compiles the [patched `sc64menu.n64`](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c) beside `Killer-Instinct.z64`.
 3. Power off the N64, back up the SD card's existing `sc64menu.n64`, and copy both output files to the SD root. (KI Builder never writes to your SD card or modifies cartridge firmware.)
