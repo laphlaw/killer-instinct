@@ -6,6 +6,31 @@
 #include <stdlib.h>
 #include "core/ai/cpu_ai_frame.h"
 
+static void frame_window(void) {
+    KiCpuAiFrameWindow result = {.gate = 1};
+    KiCpuAiTimerWindow timer = {0, 10, 58};
+    assert(!ki_cpu_ai_frame_window(NULL, 0, 1500000, 1510000, 1680000, 1, timer));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1680000, 1,
+                                   (KiCpuAiTimerWindow){10, 9, 0}));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1680000, 1,
+                                   (KiCpuAiTimerWindow){0, 10, 60}));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1666700, 1680000, 1, timer));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1666700, 1, timer));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1695400, 1, timer));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, UINT64_MAX, 1, timer));
+    assert(!ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1620000, 1,
+                                   (KiCpuAiTimerWindow){0, 50000, 0}));
+    assert(result.gate == 1);
+    assert(ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1680000, 1, timer));
+    assert(result.gate == 1680302 && result.service_in_work && !result.service_in_wait);
+    assert(result.rollover && result.timer.tick == 59 && result.flip == 0);
+    assert(result.timer.earliest == 2 * 0xcb735u + 30 && result.timer.latest == 2 * 0xcb735u + 138);
+    assert(ki_cpu_ai_frame_window(&result, 0, 1500000, 1510000, 1620000, 1, timer));
+    assert(result.gate == 1620000 && !result.service_in_work && result.service_in_wait);
+    assert(result.rollover && result.timer.tick == 59 &&
+           result.timer.latest - result.timer.earliest <= 12);
+}
+
 static void frame_boundary(void) {
     assert(!ki_cpu_ai_extra_pass(0xcefff, 0));
     assert(ki_cpu_ai_extra_pass(0xcf000, 0));
@@ -384,6 +409,7 @@ int main(int argc, char **argv) {
         rejection_case(argv[1], argv[3], argv[4]);
     }
     frame_boundary();
+    frame_window();
     diagnostics();
     native_case(argv[1], argv[2], argv[3]);
     branch_cases(argv[1], argv[3]);
