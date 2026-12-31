@@ -137,6 +137,25 @@ bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRe
  * scheduling authority is not established by this experimental phase. */
 bool ki_arcade_ai_step(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                        KiSoundSink, void *sound_context);
+
+/* One single-CPU session step, with an external cycle model. The caller
+ * owns the timer phase across frames and checkpoints. Supply the 007E8
+ * cycle, Count epoch and EBAC entry. After the decision, sample returns
+ * absolute cycles for each actor RNG or damage Count read in execution
+ * order. It returns zero for an unqualified path. engine reports only
+ * the decision, while the session keeps the RNG after actor execution.
+ * No timing is retained by pointer. Discard a failed partial tick. */
+typedef struct {
+    uint64_t frame, epoch, entry;
+    uint64_t (*sample)(void *context, const KiCpuAiClock *engine, bool damage, unsigned victim,
+                       unsigned range);
+    void *context;
+    KiCpuAiClock engine;
+} KiArcadeAiTiming;
+
+bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
+                               KiSoundSink, void *sound_context, KiArcadeAiTiming *);
+
 /* Session ticks outside the decision window. During READY the fighters
  * consume the shared idle and ambient draws even before AI can act.
  * The human pad feeds history. CPU and demo pads must stay neutral. */

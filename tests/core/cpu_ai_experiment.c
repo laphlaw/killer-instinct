@@ -1099,6 +1099,63 @@ static void reset_arcade(KiGame *g, unsigned human_character, unsigned cpu_chara
     }
 }
 
+typedef struct {
+    uint64_t cycle;
+    unsigned draws;
+    bool repeat;
+} SampleClock;
+
+static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bool damage,
+                                   unsigned victim, unsigned range) {
+    SampleClock *s = context;
+    assert(!damage && !victim && !range);
+    if (!s->draws) {
+        s->cycle = engine->return_cycles ? engine->return_cycles : engine->entry_cycles;
+    }
+    if (!s->repeat || !s->draws) {
+        s->cycle += 301;
+    }
+    ++s->draws;
+    return s->cycle;
+}
+
+static void arcade_timing(const uint8_t *bank, FILE *trace) {
+    for (unsigned test = 0; test < 3; ++test) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+        KiArcadeAi e;
+        const uint32_t seed = 123;
+        ki_arcade_ai_new_seeded_run(&e, seed, trace);
+        KiArcadeAiBout bout = {
+            KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR, {13, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        SampleClock samples = {.repeat = test == 1};
+        KiArcadeAiTiming time = {.frame = 10000,
+                                 .epoch = 100,
+                                 .entry = 10140,
+                                 .sample = sample_actor_clock,
+                                 .context = &samples};
+        KiTickInput in = {0};
+        if (test == 2) {
+            time.entry = time.frame - 1;
+        }
+        bool ok = ki_arcade_ai_step_clocked(&e, &g, bank, &in, NULL, NULL, &time);
+        assert(!e.calls && ok == (test == 0) && e.stopped == !ok);
+        assert(samples.draws == (test == 0 ? 3u : test == 1 ? 2u : 0u));
+        assert(e.draws == (test == 0 ? 3u : test == 1 ? 1u : 0u));
+        uint32_t rng = seed;
+        for (unsigned j = 1; j <= e.draws; j++) {
+            ki_cpu_ai_random_advance(&rng, (10140 + 301 * j - 100) / 2);
+        }
+        assert(e.rng_state == rng);
+        if (!ok) {
+            assert(!ki_arcade_ai_step_clocked(&e, &g, bank, &in, NULL, NULL, &time));
+            assert(e.rng_state == rng);
+        }
+    }
+}
+
 static void arcade_ready_bats(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; ++slot) {
         unsigned human = slot ? KI_CHARACTER_EYEDOL : KI_CHARACTER_SABREWULF;
@@ -2132,6 +2189,7 @@ int main(int argc, char **argv) {
     eyedol(bank, trace);
     eyedol_hud_phase(bank, trace);
     session_quiet(bank, trace);
+    arcade_timing(bank, trace);
     arcade_ready_bats(bank, trace);
     bat_selection_expiry();
     arcade_adapter(bank, trace);

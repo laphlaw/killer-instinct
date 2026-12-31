@@ -689,12 +689,13 @@ static bool admit_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
 }
 
 static bool arcade_ai_game_step(KiArcadeAi *, KiGame *, const uint8_t *, const KiTickInput *,
-                                KiSoundSink, void *);
+                                KiSoundSink, void *, KiArcadeAiTiming *);
 
 static void arcade_ai_sample(KiArcadeAi *, KiGame *, const KiTickInput *);
 
 static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
-                         KiSoundSink sound, void *sound_context, bool session) {
+                         KiSoundSink sound, void *sound_context, bool session,
+                         KiArcadeAiTiming *time) {
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
@@ -719,6 +720,10 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
         if (!input->tick) {
             /* 6228 counts down after history and both actors. The AI
              * enters at 32, working controls at 31. 6229 stays clear. */
+            if (time) {
+                /* 006C0 calls D7C8. D7E4 marks the fighter stream banks loaded. */
+                g->cpu_ai_state.reserved[4] = 1;
+            }
             g->combat.round_ticks = KI_SESSION_READY_TICKS;
             if (s->attract_profile) {
                 ki_combat_orbit_reset_for_ready(&g->combat, &g->effects);
@@ -734,8 +739,8 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
                 }
             }
         }
-        if (!arcade_ai_game_step(s, g, bank, input, sound, sound_context)) {
-            return stop(s, "native_ready_raw_step", 0, 0);
+        if (!arcade_ai_game_step(s, g, bank, input, sound, sound_context, time)) {
+            return s->stopped ? false : stop(s, "native_ready_raw_step", 0, 0);
         }
     } else {
         KiArcadeSound audio = {experimental_random, s, sound, sound_context};
@@ -774,12 +779,12 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
 
 bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                              const KiTickInput *input, KiSoundSink sound, void *sound_context) {
-    return step_neutral(s, g, bank, input, sound, sound_context, false);
+    return step_neutral(s, g, bank, input, sound, sound_context, false, NULL);
 }
 
 bool ki_arcade_ai_step_inactive(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                 const KiTickInput *input, KiSoundSink sound, void *sound_context) {
-    return step_neutral(s, g, bank, input, sound, sound_context, true);
+    return step_neutral(s, g, bank, input, sound, sound_context, true, NULL);
 }
 
 /* The experimental post-HUD74 palette phase. False when it stops. */
@@ -835,7 +840,7 @@ static void arcade_ai_sample(KiArcadeAi *s, KiGame *g, const KiTickInput *input)
 /* Runs the recovered engine for each CPU slot. False when it stops. */
 static bool arcade_ai_decide(KiArcadeAi *s, KiGame *g, const KiTickInput *input,
                              KiCpuAiNativeEngineContext *ctx,
-                             ExperimentPolicyInput *experimental_input) {
+                             ExperimentPolicyInput *experimental_input, KiArcadeAiTiming *time) {
     const unsigned cpu = arcade_cpu_side(s);
     for (unsigned slot = 0; slot < 2; ++slot) {
         if (!s->attract_profile && slot != cpu) {
@@ -846,7 +851,19 @@ static bool arcade_ai_decide(KiArcadeAi *s, KiGame *g, const KiTickInput *input,
         if (slot == cpu) {
             s->before_BF = s->slot_before_BF[slot];
         }
-        if (s->arcade_profile) {
+        if (time) {
+            s->last_decision = ki_cpu_ai_native_engine_arcade_clocked(
+                ctx, &time->engine, arcade_logical_read, experimental_input);
+            s->rng_state = time->engine.rng_state;
+            s->draws += time->engine.draws;
+            if (time->engine.failure_pc || !time->engine.return_cycles) {
+                return stop(s, "session_engine_clock",
+                            time->engine.failure_pc ? time->engine.failure_pc
+                                                    : s->last_decision.source_address,
+                            s->last_decision.read_address);
+            }
+            s->experimental_count = (time->engine.return_cycles - time->epoch) >> 1;
+        } else if (s->arcade_profile) {
             s->last_decision =
                 ki_cpu_ai_native_engine_arcade(ctx, arcade_logical_read, experimental_input,
                                                experiment_policy_read, experimental_input);
@@ -887,20 +904,66 @@ static bool arcade_ai_decide(KiArcadeAi *s, KiGame *g, const KiTickInput *input,
     return true;
 }
 
+/* Actor hooks cannot unwind a raw actor pass. Latch a bad sample and
+ * reject the step before publishing success or advancing the session. */
+typedef struct {
+    KiArcadeAi *session;
+    KiArcadeAiTiming *time;
+    uint64_t last;
+    bool failed;
+} ActorClock;
+
+static uint32_t actor_count(ActorClock *clock, bool damage, unsigned victim, unsigned range) {
+    KiArcadeAiTiming *time = clock->time;
+    if (clock->failed) {
+        return 0;
+    }
+    uint64_t cycle = time->sample(time->context, &time->engine, damage, victim, range);
+    if (cycle <= clock->last) {
+        clock->failed = true;
+        return 0;
+    }
+    clock->last = cycle;
+    clock->session->experimental_count = (uint32_t)((cycle - time->epoch) >> 1);
+    return clock->session->experimental_count;
+}
+
+static uint32_t timed_actor_random(void *context) {
+    ActorClock *clock = context;
+    uint32_t count = actor_count(clock, false, 0, 0);
+    if (clock->failed) {
+        return 0;
+    }
+    ++clock->session->draws;
+    return ki_cpu_ai_random_advance(&clock->session->rng_state, count);
+}
+
+static uint32_t timed_damage_count(void *context, unsigned victim, unsigned range) {
+    return actor_count(context, true, victim, range);
+}
+
 /* Action and opcode 60 hints target the opposite fighter, including in
  * two-CPU demos. Muting sound does not suppress shared simulation draws. */
 static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
-                                const KiTickInput *input, KiSoundSink sound, void *sound_context) {
+                                const KiTickInput *input, KiSoundSink sound, void *sound_context,
+                                KiArcadeAiTiming *time) {
     bool stepped;
     if (s->arcade_profile) {
+        ActorClock clock = {
+            .session = s,
+            .time = time,
+            .last =
+                time ? (time->engine.return_cycles ? time->engine.return_cycles : time->entry) : 0};
+        uint32_t (*random)(void *) = time ? timed_actor_random : experimental_random;
+        void *context = time ? (void *)&clock : (void *)s;
         const KiCombatAiHintHooks hints = {
             .shared = &g->cpu_ai_state.hints,
             .trail_ticks = s->trail_ticks,
             .reaction = ki_cpu_ai_hint_reaction,
             .effective_level = s->config.effective_level,
             .mode_625e = 0, /* Default cabinet switch at 003D0..003E4. */
-            .random = experimental_random,
-            .random_context = s,
+            .random = random,
+            .random_context = context,
             .result_owner = g->combat.finishing.result_owner,
             .action = ki_cpu_ai_hint_action_to,
             .opcode60 = ki_cpu_ai_hint_opcode60,
@@ -908,11 +971,12 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         };
         KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
                                         .stamp_actions = true,
-                                        .actor_random = experimental_random,
-                                        .actor_random_context = s,
+                                        .actor_random = random,
+                                        .actor_random_context = context,
                                         .damage_difficulty = &g->cpu_ai_globals.difficulty,
-                                        .damage_count = experimental_damage_count,
-                                        .damage_context = s,
+                                        .damage_count =
+                                            time ? timed_damage_count : experimental_damage_count,
+                                        .damage_context = context,
                                         .geometry = KI_RAW_GEOMETRY_LEGACY};
         /* Eyedol's READY idle script exits on the first walking input.
          * The CPU publishes that input now, and the next tick moves him. */
@@ -923,9 +987,12 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
             (held == 0x100u || held == 0x200u)) {
             actors.ready_walk_slots = 1u << cpu;
         }
-        KiArcadeSound audio = {experimental_random, s, sound, sound_context};
+        KiArcadeSound audio = {random, context, sound, sound_context};
         stepped = ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL,
                                           arcade_sound, &audio, &hints, &actors);
+        if (clock.failed) {
+            return stop(s, "session_actor_clock", 0, 0);
+        }
     } else {
         stepped = ki_game_step_raw(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL, sound,
                                    sound_context);
@@ -934,7 +1001,7 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
 }
 
 /* Records the tick's decision and its effect on the native fighter. */
-static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *input) {
+static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *input, bool timed) {
     const unsigned cpu = arcade_cpu_side(s);
     for (unsigned slot = 0; slot < 2; ++slot) {
         if (!s->attract_profile && slot != cpu) {
@@ -959,7 +1026,7 @@ static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *in
         " program=%08" PRIx32 " cpu_raw=%08" PRIx32 " human_raw=%08" PRIx32
         " BF=%02x/%02x/%02x native_action=%u native_script=%08" PRIx32 " frame=%u"
         " BF_disposition=%s native_VM_error=%08x/%08x draws=%u native_character=%u BC=%02x BD=%02x"
-        " depth=%d/%d round=%u age=%u history=%u/%u clock=PROVISIONAL_NATIVE_MODEL combat=NATIVE\n",
+        " depth=%d/%d round=%u age=%u history=%u/%u clock=%s combat=NATIVE\n",
         s->attract_profile ? "ATTRACT_TICK" : "TICK", input->tick, ki_arcade_ai_cpu_name(s),
         s->last_decision.event, s->last_decision.stage, s->last_decision.source_address,
         s->last_decision.local_pc, word(s->published + 4 * cpu), word(s->published + 4 * (cpu ^ 1)),
@@ -968,12 +1035,13 @@ static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *in
         g->simulation.fighters[cpu].character, g->combat.commands[cpu].morph_character,
         g->combat.commands[cpu].morph_palette, g->simulation.fighters[0].depth_q8,
         g->simulation.fighters[1].depth_q8, g->combat.round_ticks, age[0] + 256u * age[1],
-        g->combat.ai_actors[0].history_cursor, g->combat.ai_actors[1].history_cursor);
+        g->combat.ai_actors[0].history_cursor, g->combat.ai_actors[1].history_cursor,
+        timed ? "SUPPLIED_FRAME" : "PROVISIONAL_NATIVE_MODEL");
     fflush(s->trace);
 }
 
-bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
-                       KiSoundSink sound, void *sound_context) {
+static bool step_active(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
+                        KiSoundSink sound, void *sound_context, KiArcadeAiTiming *time) {
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
@@ -1009,21 +1077,47 @@ bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
         ctx.boundary.read_group_34 = eyedol_native_group;
         ctx.boundary.group_read_context = &experimental_input;
     }
-    if (!arcade_ai_decide(s, g, input, &ctx, &experimental_input)) {
+    if (time) {
+        put32(g->cpu_ai_state.reserved, (uint32_t)((time->frame - time->epoch) >> 1));
+    }
+    if (!arcade_ai_decide(s, g, input, &ctx, &experimental_input, time)) {
         return false;
     }
-    bool stepped = arcade_ai_game_step(s, g, bank, input, sound, sound_context);
+    bool stepped = arcade_ai_game_step(s, g, bank, input, sound, sound_context, time);
     if (!stepped) {
-        return stop(s, "native_raw_step", 0, 0);
+        return s->stopped ? false : stop(s, "native_raw_step", 0, 0);
     }
     ++s->frame_clock;
-    arcade_ai_trace_tick(s, g, input);
+    arcade_ai_trace_tick(s, g, input, time != NULL);
     for (unsigned p = 0; p < 2; ++p) {
         if (g->combat.players[p].error) {
             return stop(s, "native_vm_error", g->combat.players[p].error, 0);
         }
     }
     return true;
+}
+
+bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
+                       KiSoundSink sound, void *sound_context) {
+    return step_active(s, g, bank, input, sound, sound_context, NULL);
+}
+
+bool ki_arcade_ai_step_clocked(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
+                               const KiTickInput *input, KiSoundSink sound, void *sound_context,
+                               KiArcadeAiTiming *time) {
+    if (!s || s->stopped) {
+        return false;
+    }
+    if (!time || !time->sample || !input || !g || !s->arcade_profile || s->attract_profile ||
+        time->frame < time->epoch || time->entry < time->frame) {
+        return stop(s, "session_clock_domain", 0, 0);
+    }
+    time->engine = (KiCpuAiClock){
+        .entry_cycles = time->entry, .count_epoch = time->epoch, .rng_state = s->rng_state};
+    if (input->tick < KI_SESSION_CPU_START) {
+        return step_neutral(s, g, bank, input, sound, sound_context, true, time);
+    }
+    return step_active(s, g, bank, input, sound, sound_context, time);
 }
 
 /* KAI2 pairs the run-owned fields with one canonical game image. Trace-only

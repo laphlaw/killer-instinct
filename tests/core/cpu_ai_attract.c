@@ -132,10 +132,11 @@ static void castle_ready(Reader r) {
             assert(g.effects.order[t == 6 ? 1 : 0] == 5);
         }
         for (unsigned i = 2; i < 6; ++i) {
-            const KiEffect *e = &g.effects.actors[i];
-            assert(e->variant && e->variant <= 32 && e->frame >= 1 && e->frame <= 20);
-            if (e->style) {
-                assert(e->scale == 4096);
+            const KiEffect *effect = &g.effects.actors[i];
+            assert(effect->variant && effect->variant <= 32 && effect->frame >= 1 &&
+                   effect->frame <= 20);
+            if (effect->style) {
+                assert(effect->scale == 4096);
             }
         }
     }
