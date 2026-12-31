@@ -1401,6 +1401,15 @@ static void arcade_groups(const uint8_t *bank) {
             assert(g.combat.players[side].group == (i == 1));
             assert(g.combat.base_group[side] == (i == 1));
         }
+        KiCombatState *state = &g.combat.players[side];
+        state->active = 1;
+        state->timer_q8 = 0;
+        state->script = 0x8807d99au; /* Eyedol SH +34 followed by a timed pose. */
+        state->group = 0xa5b6ff20u;
+        g.combat.base_group[side] = 0x41;
+        advance_fighter_script(&g.combat, NULL, &g.simulation, side, &(KiInput){0});
+        assert(!state->error && state->script == 0x8807d9a0u);
+        assert(state->group == 0xa5b60022u && g.combat.base_group[side] == 0x41);
     }
 }
 

@@ -416,7 +416,7 @@ static bool vm_sound_caller(KiCombatRuntime *runtime, const KiCombatSoundCalls *
 /* Checked stores to the 32-bit +34 word. A SH can write +34/35 or +36/37; an
  * odd address or a store crossing into another field stops before either
  * byte. Returns 0 for stores outside +34, which take the usual path. The
- * older interpreter never calls this. */
+ * ordinary interpreter shares this writer for the indexed +34 stores. */
 static int vm_group34_store(KiCombatRuntime *runtime, unsigned player, unsigned opcode,
                             unsigned offset, unsigned value) {
     unsigned width = opcode == 1u ? 2u : 1u;
@@ -1235,7 +1235,9 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                     (int16_t)((fighter->velocity_x_q8 & 255) | (operand_y << 8));
             }
             if (operand_x == 0x34) {
-                state->group = operand_y;
+                /* Checked scripts took this store above. Ordinary fighter
+                 * scripts must also retain the high word across SH 0682C. */
+                vm_group34_store(runtime, player, opcode, operand_x, operand_y);
             }
             if (operand_x == 0x94) {
                 state->glow = operand_y;
