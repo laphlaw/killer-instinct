@@ -682,6 +682,35 @@ static void begin_reaction(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
 
 /* 03134: danger may begin inside opcode25's extended get-up branch;
  * entering it is not a new reaction/action selection. */
+/* 07284 publishes to the other slot before the source starts its reaction. */
+static bool publish_reaction_hint(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
+                                  const KiSimulation *simulation, unsigned player) {
+    const KiCombatAiHintHooks *ai = hooks ? hooks->ai_hints : NULL;
+    if (!ai || !ai->reaction || !ai->random || ki_combat_ai_hints_checked(ai)) {
+        return false;
+    }
+    KiCpuAiHintActor actors[2];
+    for (unsigned p = 0; p < 2; p++) {
+        actors[p] = (KiCpuAiHintActor){.hint = runtime->ai_actors[p].hint,
+                                       .character =
+                                           ki_character_original(simulation->fighters[p].character),
+                                       .flags = (uint8_t)runtime->players[p].flags,
+                                       .danger = runtime->vitals[p].danger,
+                                       .finish = runtime->commands[p].finish,
+                                       .reaction = runtime->vitals[p].half_damage,
+                                       .stun_cooldown = runtime->commands[p].stun_cooldown};
+    }
+    ai->reaction(actors, player, ai->effective_level, ai->mode_625e, ai->random,
+                 ai->random_context);
+    runtime->ai_actors[1 - player].hint = actors[1 - player].hint;
+    KiCombatState *state = &runtime->players[player];
+    state->flags = (state->flags & ~255u) | actors[player].flags;
+    runtime->commands[player].finish = actors[player].finish;
+    runtime->commands[player].stun_cooldown = actors[player].stun_cooldown;
+    runtime->vitals[player].half_damage = actors[player].reaction;
+    return true;
+}
+
 static void enter_danger(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                          const KiSimulation *simulation, unsigned player) {
     KiVitalState *vitals = &runtime->vitals[player];
@@ -978,6 +1007,11 @@ static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
             recover_combo_stun(vitals);
         }
         other->hits = other->hit_action = other->state_dc = 0;
+        if (vitals->life_q8 && (uint16_t)vitals->danger_ticks >= 340 && !commands->finish &&
+            publish_reaction_hint(runtime, hooks, simulation, player)) {
+            begin_reaction(runtime, hooks, simulation, player, 46);
+            goto prepared;
+        }
         if (commands->morph_character) {
             restore_morph(runtime, hooks, simulation, player, 74);
             if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && state->error) {
@@ -990,6 +1024,7 @@ static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
         if (vitals->second_bar && !vitals->danger && !runtime->announcer.ultra_mode &&
             !runtime->finishing.type) {
             enter_danger(runtime, hooks, simulation, player);
+            publish_reaction_hint(runtime, hooks, simulation, player);
             begin_reaction(runtime, hooks, simulation, player, 46);
         } else {
             commands->invulnerability = 128;

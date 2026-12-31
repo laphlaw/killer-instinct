@@ -1660,10 +1660,12 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             uint32_t next = (address + 8) & ~3u;
             if (runtime->vitals[player].danger_ticks >=
                 300) { /* 07284–07344 applies with positive life too. */
-                state->flags &= ~16u;
-                runtime->commands[player].finish = 1;
-                runtime->vitals[player].half_damage = 1;
-                runtime->commands[player].stun_cooldown = 180;
+                if (!publish_reaction_hint(runtime, hooks, simulation, player)) {
+                    state->flags &= ~16u;
+                    runtime->commands[player].finish = 1;
+                    runtime->vitals[player].half_damage = 1;
+                    runtime->commands[player].stun_cooldown = 180;
+                }
                 (*cursor) = script_word(player, next - 4);
             } else {
                 (*cursor) = next;

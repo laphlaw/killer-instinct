@@ -839,6 +839,9 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         const KiCombatAiHintHooks hints = {
             .shared = &g->cpu_ai_state.hints,
             .trail_ticks = s->trail_ticks,
+            .reaction = ki_cpu_ai_hint_reaction,
+            .effective_level = s->config.effective_level,
+            .mode_625e = 0, /* Default cabinet switch at 003D0..003E4. */
             .random = experimental_random,
             .random_context = s,
             .result_owner = g->combat.finishing.result_owner,

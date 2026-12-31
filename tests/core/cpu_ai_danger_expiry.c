@@ -473,12 +473,51 @@ static void recovery_table(const char *path) {
     assert(!fclose(ram));
 }
 
+static uint32_t reaction_draw(void *context) {
+    unsigned *calls = context;
+    return (*calls)++;
+}
+
+static void reaction_entry(unsigned p) {
+    for (unsigned route = 0; route < 4; route++) {
+        KiGame g;
+        initialize(&g, p, route == 0 ? 0 : route == 1 ? 340 : 341);
+        g.combat.vitals[p].danger = route == 3;
+        g.combat.commands[p].finish = 0;
+        if (route) {
+            g.combat.vitals[p].life_q8 = 256;
+            g.combat.commands[p].previous_reaction = 16;
+        } else {
+            g.combat.players[p].active = 0;
+        }
+        unsigned calls = 0;
+        KiCombatAiHintHooks ai = {.random = reaction_draw,
+                                  .random_context = &calls,
+                                  .reaction = ki_cpu_ai_hint_reaction,
+                                  .effective_level = 13,
+                                  .shared = &g.cpu_ai_state.hints};
+        KiCombatHooks h = hooks(&g);
+        h.ai_hints = &ai;
+        KiInput input[2] = {{0}};
+        (void)prepare_actor(&g.combat, &h, &g.simulation, input, p, 0);
+        KiCpuAiHint hint = g.combat.ai_actors[1 - p].hint;
+        if (route == 1) {
+            assert(!calls && !hint.category && !g.combat.commands[p].finish);
+            continue;
+        }
+        assert(calls == 1 && hint.category == (route == 2 ? 39 : 40) && hint.delay == 70);
+        assert(g.combat.players[p].reaction == 47 && g.combat.vitals[p].half_damage == 1);
+        assert(g.combat.commands[p].finish == 1 && g.combat.commands[p].stun_cooldown == 180);
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 1 || argc == 2);
     if (argc == 2) {
         recovery_table(argv[1]);
     }
     for (unsigned p = 0; p < 2; ++p) {
+        reaction_entry(p);
         timer_boundaries(p);
         qualification(p);
         pressed_projection(p);
