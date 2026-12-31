@@ -79,18 +79,27 @@ static OpeningPicture opening_picture(const KiN64Frontend *f) {
     }
     const unsigned absolute = tick;
     unsigned scene = ki_attract_arcade_scene_at(cycle, &tick);
+    if (scene == KI_ATTRACT_ARCADE_BLANK && !f->extras_open) {
+        /* Submit the two-tick blank once, leaving a buffer for Ultra 64. */
+        return (OpeningPicture){.cycle = cycle, .scene = scene, .active = true, .attract = true};
+    }
     if (scene >= KI_ATTRACT_SCENES) {
         return (OpeningPicture){0};
     }
     /* The last ticks before a logo hold this picture while the logo loads. */
     unsigned prepare = 0;
     const unsigned length = ki_attract_arcade_scene_ticks(cycle, scene);
-    unsigned after = absolute - tick + length, next_tick = after;
+    const unsigned after = absolute - tick + length;
+    unsigned next_tick = after;
     unsigned next = ki_attract_arcade_scene_at(cycle, &next_tick);
-    if (next == KI_ATTRACT_ARCADE_BLANK) {
-        after += ki_attract_arcade_scene_ticks(cycle, next);
-        next_tick = after;
+    if (!f->extras_open && next == KI_ATTRACT_ARCADE_BLANK && ki_n64_nintendo_hold(scene, tick)) {
+        next_tick = after + ki_attract_arcade_scene_ticks(cycle, next);
         next = ki_attract_arcade_scene_at(cycle, &next_tick);
+        return (OpeningPicture){.cycle = cycle,
+                                .scene = KI_ATTRACT_ARCADE_BLANK,
+                                .active = true,
+                                .attract = true,
+                                .prepare = ki_n64_opening_scene(next) ? next + 1 : 0};
     }
     if (!f->extras_open && next < KI_ATTRACT_SCENES && ki_n64_opening_scene(next) &&
         length > KI_N64_OPENING_LEAD && tick + KI_N64_OPENING_LEAD >= length) {

@@ -1886,7 +1886,8 @@ static void draw_attract_screen(KiN64Frontend *f, surface_t *fb, uint16_t *pixel
                                      : ki_attract_scene_at(s->attract_cycle, &tick);
     assertf(scene < KI_ATTRACT_SCENES || scene == KI_ATTRACT_ARCADE_BLANK,
             "Attract cycle exceeded shared scene timeline");
-    if (scene == KI_ATTRACT_ARCADE_BLANK) {
+    if (scene == KI_ATTRACT_ARCADE_BLANK ||
+        (s->home_attract && ki_n64_nintendo_hold(scene, tick))) {
         memset(pixels, 0, 320 * 240 * sizeof *pixels);
     } else {
         unsigned source_frame = ki_attract_scene_frame(scene, tick) - 1;

@@ -114,6 +114,13 @@ void ki_n64_frontend_draw(KiN64Frontend *, surface_t *, bool hash);
 bool ki_n64_frontend_preload_after_victory(KiN64Frontend *);
 const KiEndingSceneInfo *ki_n64_frontend_ending_scene(const KiN64Frontend *, unsigned *local);
 bool ki_n64_frontend_credits_tick(const KiN64Frontend *, unsigned *tick);
+/* Continue into black after the camera passes through the Nintendo logo.
+ * Use the source hold for loading Ultra 64 without moving its audio cue. */
+static inline bool ki_n64_nintendo_hold(unsigned scene, unsigned tick) {
+    const KiAttractScene *clip = &ki_attract_scenes[scene];
+    return clip->id == 76 && tick >= ki_attract_scene_frame_tick(scene, clip->frames);
+}
+
 bool ki_n64_frontend_extras_attract(const KiN64Frontend *, unsigned *cycle, unsigned *tick);
 bool ki_n64_frontend_extras_portrait(const KiN64Frontend *, unsigned *character, unsigned *tick);
 bool ki_n64_frontend_extras_victory(const KiN64Frontend *, unsigned *character, unsigned *frame);
