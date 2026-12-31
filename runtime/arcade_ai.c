@@ -711,6 +711,9 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
         /* Fresh READY starts both scripts at PC zero. The scene reset
          * can also seed warmed-up poses for standalone combat replays. */
         if (!input->tick) {
+            if (s->attract_profile) {
+                ki_combat_orbit_reset_for_ready(&g->combat, &g->effects);
+            }
             for (unsigned p = 0; p < 2; ++p) {
                 if (!g->combat.players[p].active) {
                     g->animation[p].script_active = 0;

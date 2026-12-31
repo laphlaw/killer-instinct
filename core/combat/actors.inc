@@ -453,7 +453,9 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
         return;
     }
     bool raw_actor = hooks && hooks->raw_actors && (hooks->raw_actors->slots & (1u << player));
-    unsigned frame_clock = raw_actor ? hooks->raw_actors->frame_clock : simulation->tick;
+    bool arcade_clock =
+        raw_actor || (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions);
+    unsigned frame_clock = arcade_clock ? hooks->raw_actors->frame_clock : simulation->tick;
     if (hooks && hooks->effects &&
         simulation->fighters[player].character == KI_CHARACTER_SABREWULF &&
         !runtime->commands[player].morph_character && !(frame_clock & 31) &&

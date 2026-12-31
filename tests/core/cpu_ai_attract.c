@@ -102,6 +102,7 @@ static void ready_draws(Reader r) {
         assert(!e.called_slots && !e.calls && !e.ticks && !r.calls && !sounds);
         assert(e.frame_clock == tick + 1 && g.simulation.tick == tick + 1);
         assert(e.draws > before && (tick || e.draws == 3));
+        assert(g.combat.commands[1].orbit_count == 1 + tick / 32);
     }
 }
 
