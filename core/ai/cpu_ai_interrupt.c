@@ -292,7 +292,11 @@ KI_ALWAYS_INLINE bool interrupt_threat(KiCpuAiInterruptContext *ctx, KiCpuAiCycl
                                        const KiCpuAiInterruptActor *view, uint8_t *record,
                                        uint32_t local, KiCpuAiInterruptResult *out) {
     uint8_t ticks = view->threat_ticks;
-    profile_branch(cycles, 0x8800f14cu, 0x8800f158u, 0x8800f214u, 0x8800f150u, !ticks);
+    if (ticks && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f14cu, 0x8800f158u, 0x8800f158u);
+    } else {
+        profile_branch(cycles, 0x8800f14cu, 0x8800f158u, 0x8800f214u, 0x8800f150u, !ticks);
+    }
     if (!ticks) {
         return false;
     }
@@ -301,21 +305,35 @@ KI_ALWAYS_INLINE bool interrupt_threat(KiCpuAiInterruptContext *ctx, KiCpuAiCycl
         return true;
     }
     uint32_t lookback = 61u - ctx->interrupt_globals->effective_level;
-    if (ctx->interrupt_globals->effective_level == 50 && self->character == 11) {
+    bool max_level = ctx->interrupt_globals->effective_level == 50;
+    ki_cpu_ai_cycles_span(cycles, 0x8800f158u, 0x8800f170u, max_level ? 0x8800f170u : 0x8800f184u);
+    if (max_level) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f170u, 0x8800f180u,
+                              self->character == 11 ? 0x8800f180u : 0x8800f184u);
+    }
+    if (max_level && self->character == 11) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f180u, 0x8800f184u, 0x8800f184u);
         lookback = 3;
     }
+    ki_cpu_ai_cycles_span(cycles, 0x8800f184u, 0x8800f18cu, 0x8800f18cu);
     local -= lookback;
     for (unsigned i = 0; i < 18; ++i) {
         local &= 127u;
         uint8_t code = ctx->state->history[slot * 128u + local];
+        ki_cpu_ai_cycles_span(cycles, 0x8800f18cu, 0x8800f1a0u, code ? 0x8800f1b4u : 0x8800f1a0u);
         if (code) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800f1b4u, 0x8800f1ccu,
+                                  (opponent->flags & 0x10u) ? 0x8800f214u : 0x8800f1ccu);
             if (!write_field_60(ctx, 0, 0x8800f1b4u, local, out)) {
                 return true;
             }
             if (opponent->flags & 0x10u) {
                 break;
             }
+            ki_cpu_ai_cycles_span(cycles, 0x8800f1ccu, 0x8800f1d4u,
+                                  code == 0x1a ? 0x8800f1f0u : 0x8800f1d4u);
             if (code == 0x1a) {
+                ki_cpu_ai_cycles_missing(cycles, 0x8800f1f0u);
                 if (!ctx->objects) {
                     *out = stop(KI_CPU_AI_INTERRUPT_UNSUPPORTED_CLASSIFIER, 0x8800f1f0u, local);
                     return true;
@@ -342,12 +360,21 @@ KI_ALWAYS_INLINE bool interrupt_threat(KiCpuAiInterruptContext *ctx, KiCpuAiCycl
                 *out = accept(9, 12, local);
                 return true;
             }
+            ki_cpu_ai_cycles_span(cycles, 0x8800f1d4u, 0x8800f1e0u,
+                                  opponent->height ? 0x8800f214u : 0x8800f1e0u);
             if (opponent->height) {
                 break;
             }
+            ki_cpu_ai_cycles_span(cycles, 0x8800f1e0u, 0x8800f1f0u, 0x8800f20cu);
+            ki_cpu_ai_cycles_span(cycles, 0x8800f20cu, 0x8800f214u, 0x8800f380u);
             put_word(record + 0x0c, 0); /* f210 jump delay slot. */
             *out = accept(6u + (opponent->flags & 1u), 12, local);
             return true;
+        }
+        ki_cpu_ai_cycles_span(cycles, 0x8800f1a0u, 0x8800f1acu,
+                              i == 17 ? 0x8800f1acu : 0x8800f18cu);
+        if (i == 17) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800f1acu, 0x8800f1b4u, 0x8800f214u);
         }
         --local; /* The f1a8 delay slot runs after the 18th read too. */
     }

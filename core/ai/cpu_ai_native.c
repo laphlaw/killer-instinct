@@ -590,7 +590,7 @@ static bool clocked_draw(void *context, uint32_t *value) {
     uint32_t count = (uint32_t)((clock->last_sample_cycles - clock->count_epoch) >> 1);
     *value = ki_cpu_ai_random_advance(&clock->rng_state, count);
     ++clock->draws;
-    *path = (KiCpuAiCycles){.observe = remember_return, .context = call};
+    *path = (KiCpuAiCycles){.observe = remember_return, .context = call, .extended_history = 1};
     ki_cpu_ai_cycles_begin(path, call->resume);
     return true;
 }
@@ -601,7 +601,8 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineCon
     clock->draws = clock->failure_pc = 0;
     clock->last_sample_cycles = 0;
     ClockedCall call = {.clock = clock};
-    call.path = (KiCpuAiCycles){.observe = remember_return, .context = &call};
+    call.path =
+        (KiCpuAiCycles){.observe = remember_return, .context = &call, .extended_history = 1};
     ki_cpu_ai_cycles_begin(&call.path, 0x8800ebacu);
     KiCpuAiNativeEngineContext ctx = *context;
     ctx.cycles = &call.path;

@@ -31,6 +31,8 @@ typedef struct {
     uint32_t next_pc, failure_pc, blocks;
     KiCpuAiCyclesObserve observe;
     void *context;
+    unsigned
+        extended_history; /* Time threat and selector history beyond the original prefix profile. */
 } KiCpuAiCycles;
 
 static inline void ki_cpu_ai_cycles_missing(KiCpuAiCycles *cycles, uint32_t pc) {
