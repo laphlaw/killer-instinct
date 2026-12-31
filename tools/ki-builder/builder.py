@@ -3,7 +3,9 @@
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import uuid
@@ -12,9 +14,11 @@ import zipfile
 import announcer
 import builder_source
 import game_releases
+import native_source
 from build_progress import BuildProgress
+from builder_paths import tool_cache
 from docker_session import DockerSession
-from docker_setup import FLAGS as PROCESS_FLAGS, docker_path
+from docker_setup import FLAGS as PROCESS_FLAGS, docker_path, external_env
 
 ROOT = builder_source.ROOT
 TARGETS = {
@@ -53,10 +57,27 @@ class Build:
         narration_2025=True,
         include_menu=False,
         release=None,
+        method="docker",
+        output=None,
+        cache=None,
+        offline=False,
+        action=None,
+        mac_install=(),
     ):
+        if method not in ("native", "docker"):
+            raise ValueError("Choose Native or Docker.")
+        if method == "native" and include_menu:
+            raise ValueError("The patched SummerCart64 menu requires Docker.")
+        if action and (method != "native" or action not in ("--setup", "--check")):
+            raise ValueError("Only Native supports host checks and SDK setup here.")
+        self.mac_install = mac_install
+        self.method = method
+        self.cache = cache or tool_cache()
+        self.offline = offline
+        self.action = action
         self.release = release
         self.service, filename = TARGETS[target]
-        self.output = ROOT / "output" / filename
+        self.output = (output or ROOT / "output") / filename
         if include_menu and self.service != "summercart":
             raise ValueError("The patched menu is only available for SummerCart64.")
         self.menu_output = self.output.with_name(MENU_NAME) if include_menu else None
@@ -69,10 +90,11 @@ class Build:
         self.progress = BuildProgress(send)
         self.cancel = threading.Event()
         self.name = "ki-builder-" + uuid.uuid4().hex
-        self.owns_session = session is None
-        self.session = session or DockerSession(docker_path(), send)
-        self.docker = self.session.docker
-        self.env = self.session.env
+        self.owns_session = method == "docker" and session is None
+        if method == "docker":
+            self.session = session or DockerSession(docker_path(), send)
+            self.docker = self.session.docker
+            self.env = self.session.env
 
     def check(self):
         if not self.docker:
@@ -99,26 +121,43 @@ class Build:
     def run(self):
         result = ("cancelled", "Build cancelled.")
         try:
-            self.progress.advance(1, "Checking Docker and Compose…")
-            self.check()
+            if self.method == "docker":
+                self.progress.advance(1, "Checking Docker and Compose…")
+                self.check()
+            else:
+                self.progress.advance(1, "Preparing native build…")
             (ROOT / "build").mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="ki-inputs-") as tmp:
                 work = Path(tmp)
                 source = ROOT
                 if builder_source.FROZEN:
                     release = self.release or builder_source.RELEASE
-                    source = builder_source.checkout(ROOT, work, release, self.send, self.cancel)
+                    source = builder_source.checkout(
+                        ROOT, work, release, self.send, self.cancel, self.offline
+                    )
                     if not self.cancel.is_set() and "tree_digest" in release:
                         game_releases.remember(ROOT / "cache", release)
-                if not self.cancel.is_set():
+                    if not self.cancel.is_set() and self.method == "native":
+                        source = source.rename(work / "src")
+                        native_source.prepare(source, release)
+                if self.action and not self.cancel.is_set():
+                    self.native(source, work / "inputs")
+                    if not self.cancel.is_set():
+                        result = ("ready", "")
+                elif not self.cancel.is_set():
                     self.progress.advance(3, "Preparing selected files…")
                     folder = source / "build/inputs" if builder_source.FROZEN else work
+                    if self.method == "native":
+                        folder = work / "inputs"
                     prepare(folder, self.arcade_files)
                     announcer.stage(folder / "sources/selected-voices", self.voices)
                     if self.menu_output and not self.cancel.is_set():
                         self.build_menu(source, work)
                     if not self.cancel.is_set():
-                        rom = self.compose(source, folder)
+                        if self.method == "native":
+                            rom = self.native(source, folder)
+                        else:
+                            rom = self.compose(source, folder)
                         # Once publication starts, finish the pair even if Cancel arrives.
                         if not self.cancel.is_set():
                             self.publish(rom, work)
@@ -141,7 +180,16 @@ class Build:
 
     def publish(self, rom, work):
         """Install the ROM last so a failed menu update cannot replace a working game."""
-        self.output.parent.mkdir(exist_ok=True)
+        self.output.parent.mkdir(parents=True, exist_ok=True)
+        if rom.stat().st_dev != self.output.parent.stat().st_dev:
+            # Keep publication atomic even for an output directory on another drive.
+            with tempfile.TemporaryDirectory(dir=self.output.parent) as tmp:
+                stage = Path(tmp)
+                shutil.copyfile(rom, stage / rom.name)
+                if self.menu_output:
+                    shutil.copytree(work / "patched", stage / "patched")
+                self.publish(stage / rom.name, stage)
+            return
         menu = self.menu_output
         if not menu:
             rom.replace(self.output)
@@ -246,7 +294,87 @@ class Build:
             raise RuntimeError(audio_error or "Build failed. Check the log below for details.")
         return output
 
+    def native(self, source, folder):
+        env = external_env()
+        for key in (
+            "KI_MAC_BUNDLE",
+            "KI_SDK_CACHE",
+            "KI_LINUX_SANDBOX",
+            "PYTHONPATH",
+            "PYTHONHOME",
+        ):
+            env.pop(key, None)
+        env["PYTHONUNBUFFERED"] = "1"
+        if self.mac_install:
+            self.send("status", "Installing selected Homebrew packages…")
+            result = self.run_process(
+                self.mac_install, source, env, lambda line: self.send("log", line), native=True
+            )
+            if self.cancel.is_set():
+                return
+            if result:
+                raise RuntimeError("Homebrew setup failed. Check the build log.")
+        if sys.platform == "win32":
+            shell = Path(env["SYSTEMROOT"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            command = [
+                str(shell),
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "RemoteSigned",
+                "-File",
+                str(source / "tools/ki-builder/windows/bootstrap.ps1"),
+            ]
+        else:
+            command = ["/bin/sh", str(source / "ki-build")]
+        voices = "both" if len(self.voices) == 2 else next(iter(self.voices), "none")
+        output = folder.parent / "native" / self.output.name
+        command += (
+            [self.action, "--cache", str(self.cache.resolve())]
+            if self.action
+            else [
+                "--assets",
+                str(folder),
+                "--target",
+                self.service,
+                "--year",
+                "2025" if self.narration_2025 else "original",
+                "--voices",
+                voices,
+                "--cache",
+                str(self.cache.resolve()),
+                "--output",
+                str(output.parent),
+            ]
+        )
+        if self.offline:
+            command.append("--offline")
+        self.progress.advance(4, "Checking native tools…")
+        error = None
+
+        def observe(line):
+            nonlocal error
+            if line.startswith("Ready:"):
+                self.progress.advance(99, "Finishing the build…")
+                return
+            self.send("log", line)
+            self.progress.observe(line)
+            if line.startswith("ki-build:"):
+                error = line.removeprefix("ki-build:").strip()
+
+        code = self.run_process(command, source, env, observe, native=True)
+        if not self.cancel.is_set() and (
+            code or (not self.action and (not output.is_file() or not output.stat().st_size))
+        ):
+            raise RuntimeError(
+                error or "Native build failed. Check the log for setup instructions."
+            )
+        return output
+
     def run_docker(self, command, source, env, observe, *, container=None):
+        return self.run_process(command, source, env, observe, container=container)
+
+    def run_process(self, command, source, env, observe, *, container=None, native=False):
         with subprocess.Popen(
             command,
             cwd=source,
@@ -257,6 +385,7 @@ class Build:
             text=True,
             encoding="utf-8",
             errors="replace",
+            start_new_session=native and os.name != "nt",
             **PROCESS_FLAGS,
         ) as proc:
 
@@ -268,6 +397,26 @@ class Build:
             reader.start()
             while proc.poll() is None:
                 if self.cancel.wait(0.2):
+                    if native:
+                        if os.name == "nt":
+                            subprocess.run(
+                                [
+                                    str(Path(env["SYSTEMROOT"]) / "System32/taskkill.exe"),
+                                    "/T",
+                                    "/F",
+                                    "/PID",
+                                    str(proc.pid),
+                                ],
+                                check=False,
+                                capture_output=True,
+                                **PROCESS_FLAGS,
+                            )
+                        else:
+                            try:
+                                os.killpg(proc.pid, signal.SIGTERM)
+                            except ProcessLookupError:
+                                pass
+                        break
                     proc.terminate()
                     if not container:
                         break

@@ -1,19 +1,20 @@
 """Build a private N64 ROM from the current Git commit with the native SDK."""
 
 import argparse
-from contextlib import closing
 import hashlib
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
+from pathlib import Path
 
 import announcer
 import asset_folder
 import native_helpers
+from builder_paths import tool_cache
 
 ROOT = Path(__file__).resolve().parents[2]
 ROMS = {"summercart": "Killer-Instinct.z64", "everdrive": "Killer-Instinct-ED-v2.5.z64"}
@@ -140,6 +141,8 @@ def build(args, bundle=None):
                     N64_GCCPREFIX=install.compiler.as_posix(),
                     PATH=str(install.compiler / "bin") + os.pathsep + env["PATH"],
                 )
+                if install.media_bin:
+                    env["PATH"] = str(install.media_bin) + os.pathsep + env["PATH"]
                 commit = native_helpers.revision()
                 native_helpers.export_source(work, commit)
                 helpers = work / "helpers"
@@ -160,7 +163,11 @@ def build(args, bundle=None):
             announcer.stage(work / "clips", voices)
             for slot in voices:
                 announcer.convert(
-                    slot, work / "clips" / slot, work / "assets/generated/audio", portable=True
+                    slot,
+                    work / "clips" / slot,
+                    work / "assets/generated/audio",
+                    portable=True,
+                    env=env,
                 )
 
             def run(*command):
@@ -189,12 +196,18 @@ def build(args, bundle=None):
             return publish(rom, args.output)
 
 
-def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0):
+def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
     started = time.monotonic() - bootstrap_seconds
+    root = ROOT
+    if managed:
+        import builder_source
+
+        root = builder_source.ROOT
     bootstrap = not bundle or "KI_SDK_CACHE" in os.environ
     parser = argparse.ArgumentParser(
         prog="ki-build",
-        description="Build a private N64 ROM from your arcade files." if bundle else __doc__,
+        description="Build a private N64 ROM from your arcade files.",
+        allow_abbrev=False,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         epilog="The first run downloads pinned SDK sources." if bootstrap else None,
     )
@@ -207,15 +220,28 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0):
         parser.add_argument(
             "--cache",
             type=Path,
-            default=Path(os.environ["KI_SDK_CACHE"]) if bundle else ROOT / "build/ki-build-cache",
-            help="SDK cache directory",
+            default=Path(os.environ["KI_SDK_CACHE"]) if bundle else tool_cache(),
+            help="native tool cache directory",
         )
         parser.add_argument("--offline", action="store_true", help="require an existing SDK cache")
     if not bundle:
-        action.add_argument(
-            "--check", action="store_true", help="check host tools without downloading"
+        parser.add_argument("--method", choices=("native", "docker"), default="native")
+        parser.add_argument(
+            "--include-menu", action="store_true", help="patched SummerCart64 menu (Docker only)"
         )
-        parser.add_argument("--toolchain", type=Path, help="use an installed N64 GCC prefix")
+        if managed:
+            parser.add_argument(
+                "--pinned", action="store_true", help="use the packaged preview revision"
+            )
+        action.add_argument(
+            "--check",
+            action="store_true",
+            help="check host tools (packaged native check verifies game source)"
+            if managed
+            else "check host tools without downloading",
+        )
+        if not managed:
+            parser.add_argument("--toolchain", type=Path, help="use an installed N64 GCC prefix")
     parser.add_argument("--target", choices=ROMS, default="summercart", help="cartridge")
     parser.add_argument(
         "--voices",
@@ -229,32 +255,64 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0):
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path.cwd() if bundle else ROOT / "build/native",
+        default=Path.cwd() if bundle else root / ("output" if managed else "build/native"),
         help="ROM destination directory",
     )
-    parser.add_argument("--ares", type=Path, help="check boot heap with this Ares QA executable")
+    if managed:
+        parser.set_defaults(toolchain=None, ares=None)
+    else:
+        parser.add_argument(
+            "--ares", type=Path, help="check boot heap with this Ares QA executable"
+        )
     args = parser.parse_args()
+    if not bundle and sum(s.split("=")[0] == "--method" for s in sys.argv[1:]) > 1:
+        parser.error("Choose only one build method")
     if args.assets is not None and not args.assets.is_dir():
         parser.error("--assets must be a directory")
+    if (
+        not bundle
+        and args.include_menu
+        and (args.method != "docker" or args.target != "summercart" or not args.assets)
+    ):
+        parser.error("--include-menu requires a SummerCart64 ROM build with --method docker")
     try:
-        if prepare_host:
-            prepare_host(args)
-        if not bundle and args.check:
-            import native_setup
+        if (
+            not bundle
+            and sys.platform == "darwin"
+            and args.method == "native"
+            and not args.offline
+            and not args.check
+            and not args.toolchain
+        ):
+            import mac_tools
 
-            native_setup.check(args)
-            print("Host checks passed")
-            return
-        if bootstrap and args.setup:
-            if bundle:
-                print("SDK ready:", prepare_sdk(args, bundle))
-            else:
+            mac_tools.interactive_setup()
+        if managed or (not bundle and args.method == "docker"):
+            import builder_cli
+
+            rom = builder_cli.run(args, choose_voices)
+            if rom is None:
+                return
+        else:
+            if prepare_host:
+                prepare_host(args)
+            if not bundle and args.check:
                 import native_setup
 
-                native_setup.prepare(args)
-                print("Ready to build")
-            return
-        rom = build(args, bundle)
+                native_setup.check(args)
+                print("Tool cache:", args.cache.resolve())
+                print("Host checks passed")
+                return
+            if bootstrap and args.setup:
+                if bundle:
+                    print("SDK ready:", prepare_sdk(args, bundle))
+                else:
+                    import native_setup
+
+                    native_setup.prepare(args)
+                    print("Ready to build")
+                return
+            rom = build(args, bundle)
         # The Linux launcher publishes the staged file outside the sandbox.
         if os.environ.get("KI_LINUX_SANDBOX") != "1":
             print("Ready:", rom)

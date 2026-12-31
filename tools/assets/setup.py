@@ -427,7 +427,7 @@ def n64_streams_ready(directory, catalog):
     return True
 
 
-def check_tools(targets):
+def check_tools(targets, *, check_ffmpeg=True):
     """Return a list of missing or unsuitable programs."""
     problems = []
     make = shutil.which("gmake") or shutil.which("make")
@@ -446,7 +446,21 @@ def check_tools(targets):
                 problems.append(f"Missing native helper {name}")
     elif shutil.which(os.environ.get("CXX", "c++")) is None:
         problems.append("A C and C++ compiler is required.")
-    ffmpeg = shutil.which("ffmpeg")
+    if check_ffmpeg:
+        problems.extend(check_media_tool(shutil.which("ffmpeg")))
+    if "n64" in targets:
+        sdk = Path(os.environ.get("N64_SDK_ROOT", Path.home() / ".local/share/libdragon"))
+        inst = Path(os.environ.get("N64_INST", sdk / "sdk"))
+        if not (inst / "include/n64.mk").is_file():
+            problems.append(
+                f"The N64 SDK is missing at {inst}. Run python3 tools/setup_n64.py or set "
+                "N64_SDK_ROOT. See platform/n64/setup.md#local-prerequisites."
+            )
+    return problems
+
+
+def check_media_tool(ffmpeg):
+    problems = []
     if ffmpeg is None:
         problems.append(f"FFmpeg {FFMPEG_VERSION} with libx264 is required for the FMVs.")
     else:
@@ -463,14 +477,6 @@ def check_tools(targets):
         for codec in ("libx264", "mpeg1video"):
             if codec not in encoders:
                 problems.append(f"{ffmpeg} lacks the {codec} encoder.")
-    if "n64" in targets:
-        sdk = Path(os.environ.get("N64_SDK_ROOT", Path.home() / ".local/share/libdragon"))
-        inst = Path(os.environ.get("N64_INST", sdk / "sdk"))
-        if not (inst / "include/n64.mk").is_file():
-            problems.append(
-                f"The N64 SDK is missing at {inst}. Run python3 tools/setup_n64.py or set "
-                "N64_SDK_ROOT. See platform/n64/setup.md#local-prerequisites."
-            )
     return problems
 
 

@@ -50,6 +50,23 @@ class BuildProgress:
             self.send("progress", (percent, message))
 
     def observe(self, line):
+        if self.percent <= 5:
+            for marker, message in (
+                ("Downloading private Python", "Downloading private Python…"),
+                ("Building private FFmpeg", "Building FFmpeg and x264 for this Mac…"),
+                ("Using cached FFmpeg", "Checking cached media tools…"),
+                ("Downloading verified GCC", "Downloading the N64 compiler sources…"),
+                ("Compiling N64 GCC", "Building the N64 compiler. This can take several minutes…"),
+                ("Checking pinned Windows", "Checking the Windows tool downloads…"),
+                ("Fetching missing Linux", "Downloading and checking Linux tools…"),
+                ("Preparing isolated Linux", "Preparing the Linux tools…"),
+                ("Extracting verified Windows", "Preparing the Windows tools…"),
+                ("Building pinned libdragon", "Building the N64 SDK…"),
+                ("Using cached N64 SDK", "Checking cached build tools…"),
+            ):
+                if line.startswith(marker):
+                    self.send("status", message)
+                    return
         if line.startswith("#"):
             if "ghcr.io/laphlaw/ki-builder-tools" in line:
                 self.advance(5, "Checking the Docker image for N64 tools…")
@@ -93,8 +110,11 @@ class BuildProgress:
                 percent = 68 + percent * 32 // 100
             self.advance(percent, message)
 
+        if line.startswith('  "output": "'):
+            line = line.replace("\\", "/").replace("//", "/")
         if (
-            line.startswith('  "output": "/ki/assets/generated/selection/')
+            line.startswith('  "output": "')
+            and "/assets/generated/selection/" in line
             and "-frames.bin" in line
         ):
             movie = line.split('"')[3].rsplit("/", 1)[-1].removesuffix("-frames.bin")

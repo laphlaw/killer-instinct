@@ -1,0 +1,115 @@
+"""Adapt a fresh, verified Builder release for the native checkout launcher."""
+
+import hashlib
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+# The first stable game predates the native runner. Limit the compatibility
+# files to this exact commit and the reviewed build-related changes. Never
+# replace gameplay files in other releases with the Builder's checkout.
+LEGACY = "d4ef661ef41728b416e5a516876439b642adb6e4"
+PORT = [
+    "platform/n64/assets/shadow_trail_profile.h",
+    "platform/n64/mk/playable.mk",
+    "platform/n64/mk/profiles/game.mk",
+    "platform/n64/src/render/effects/shadow_trails.c",
+    "platform/n64/tools/build_fall_cache.py",
+    "platform/n64/tools/build_movie_cache.py",
+    "platform/n64/tools/frame_metadata.c",
+    "platform/n64/tools/pack_altar_warp.py",
+    "platform/n64/tools/pack_thunder_glow.py",
+    "platform/n64/tools/packaging/arena_storage.py",
+    "platform/n64/tools/packaging/build_playable_assets.py",
+    "platform/n64/tools/packaging/cart64_fmv.py",
+    "platform/n64/tools/packaging/compression_libs.py",
+    "platform/n64/tools/packaging/pack_sky_fall.py",
+    "runtime/attract.c",
+    "runtime/attract.h",
+    "runtime/ending.h",
+    "runtime/movie.c",
+    "tools/assets/make_ultra64_2025.py",
+    "tools/assets/setup.py",
+    "tools/setup_n64.py",
+]
+LAUNCHER = ["ki-build", "ki-build.cmd"] + [
+    f"tools/ki-builder/{path}"
+    for path in [
+        "announcer.py",
+        "asset_folder.py",
+        "builder_paths.py",
+        "mac_tools.py",
+        "macos/bootstrap.sh",
+        "macos/ffmpeg.sh",
+        "native_build.py",
+        "native_helpers.py",
+        "native_setup.py",
+        "native_sdk.py",
+        "linux/bootstrap.sh",
+        "linux/fetch.sh",
+        "linux/downloads.lock",
+        "windows/bootstrap.ps1",
+        "windows/bootstrap.py",
+        "windows/downloads.lock",
+        "toolchain/build.sh",
+        "toolchain/fetch.py",
+        "toolchain/package.py",
+        "toolchain/notices.py",
+        "toolchain/smoke.sh",
+        "toolchain/sources.txt",
+    ]
+]
+COMPAT = "native-1.0.1.zip"
+
+
+def port_digest(archive):
+    digest = hashlib.sha256()
+    for name in PORT:
+        digest.update(hashlib.sha256(archive.read(name)).digest())
+    return digest.hexdigest()
+
+
+def package(root, commit, output):
+    """Include only source, from the packaging commit, with no local build files."""
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.autocrlf=false",
+            "archive",
+            "--format=zip",
+            "-o",
+            output,
+            commit,
+            "--",
+            *PORT,
+            *LAUNCHER,
+        ],
+        cwd=root,
+        check=True,
+    )
+    with zipfile.ZipFile(output) as archive:
+        if {n for n in archive.namelist() if not n.endswith("/")} != set(PORT + LAUNCHER):
+            raise RuntimeError("Incomplete native compatibility files")
+        if (
+            port_digest(archive)
+            != "966ccba32bee5a244c225cb8e830ade5e0646efa12f068fb0f17abf1d4b5b1e5"
+        ):
+            raise RuntimeError("Review v1.0.1 native compatibility changes before packaging.")
+
+
+def prepare(source, release):
+    """Take a deterministic snapshot before staging inputs, caches or bytecode."""
+    if release["commit"] == LEGACY:
+        with zipfile.ZipFile(Path(sys._MEIPASS) / COMPAT) as compat:
+            compat.extractall(source, members=PORT + LAUNCHER)
+    if not (source / "tools/ki-builder/native_helpers.py").is_file():
+        raise ValueError(f"Game v{release['version']} needs Docker. Choose Docker and retry.")
+    # GitHub ZIPs have no .git or executable modes. The launcher is invoked
+    # explicitly via the platform shell. Export only these verified files.
+    paths = sorted(path for path in source.rglob("*") if path.is_file())
+    with zipfile.ZipFile(source / ".ki-native.zip", "x") as snapshot:
+        for path in paths:
+            name = path.relative_to(source).as_posix()
+            snapshot.writestr(zipfile.ZipInfo(name), path.read_bytes())

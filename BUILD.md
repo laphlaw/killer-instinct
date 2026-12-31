@@ -2,11 +2,23 @@
 
 ## KI Builder (recommended for N64)
 
-Use the **[KI Builder UI](tools/ki-builder/README.md)** to build an N64 ROM on macOS or Windows without installing the N64 toolchain (for Linux or CLI, use [DOCKER.md](DOCKER.md)). Support for desktop ports in KI Builder is coming later — use the native build commands below for macOS, Linux, and Windows.
+The [KI Builder UI](tools/ki-builder/README.md) and [CLI](docs/native-builder.md)
+in this checkout offer **Native** (default) and **Docker** on macOS, Windows
+x64 and Linux. Choose the asset folder and build. The window remembers the
+method. The published Beta 6 downloads still use Docker.
+
+```sh
+./ki-build --assets "/path/to/KI Assets"
+./ki-build --method docker --assets "/path/to/KI Assets"
+```
+
+On Windows use `.\ki-build.cmd` with the same options in PowerShell.
+Windows and Linux x86-64 download a verified N64 GCC 16 toolchain for native
+builds. Native Mac builds download a private Python and compile a private
+FFmpeg on first use. Apple Silicon also builds GCC locally. See the [host prerequisites](docs/native-builder.md)
+or the [Docker guide](DOCKER.md).
 
 ## Native builds
-
-For the experimental [Docker-free N64 CLI](docs/native-builder.md), run `./ki-build --check` and then `./ki-build --assets "/path/to/KI Assets"` from a Git checkout. On [Windows x86-64](docs/native-builder.md#windows-x86-64), run `.\ki-build.cmd --assets "C:\KI Assets"` in PowerShell. Windows and [Linux x86-64](docs/native-builder.md#linux-x86-64) download precompiled N64 GCC 16. Apple Silicon builds the compiler on first use. See the guide for host prerequisites.
 
 Run commands from the repo root with GNU Make 4.3+ (`gmake` on macOS, `make` on Linux).
 For step-by-step native N64 flash cartridge guides, see [N64 on Mac](N64.md) or [N64 on Windows](N64-Windows.md).

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MOVIES = ("versus", "victory", "eyedol-victory", "attract", "ending")
@@ -165,10 +166,20 @@ def compile_programs(folder, work):
 
 
 def revision():
+    snapshot = ROOT / ".ki-native.zip"
+    if not (ROOT / ".git").exists() and snapshot.is_file():
+        return digest(snapshot)
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
 
 def export_source(work, commit):
+    snapshot = ROOT / ".ki-native.zip"
+    if not (ROOT / ".git").exists() and snapshot.is_file():
+        if digest(snapshot) != commit:
+            raise ValueError("Native game source changed during the build.")
+        with zipfile.ZipFile(snapshot) as archive:
+            archive.extractall(work)
+        return
     archive = work / "source.tar"
     subprocess.run(["git", "archive", "-o", archive, commit], cwd=ROOT, check=True)
     if os.name == "nt":

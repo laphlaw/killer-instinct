@@ -8,10 +8,11 @@ unset BASH_ENV ENV LD_LIBRARY_PATH LD_PRELOAD TAR_OPTIONS
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 repo=$(cd "$here/../../.." && pwd -P)
 lock=$here/downloads.lock
-cache=$repo/build/ki-build-cache
+cache=
 output=$repo/build/native
 offline=0
 action=
+method=
 args=()
 
 fail() { echo "ki-build: $*" >&2; exit 1; }
@@ -24,14 +25,22 @@ while (($#)); do
     case $1 in
         -h|--help)
             cat <<'HELP'
-Usage: ./ki-build (--check | --setup | --assets DIR) [--cache DIR] [--offline]
+Usage: ./ki-build [--method native|docker] (--check | --setup | --assets DIR) [--cache DIR] [--offline]
                   [--output DIR] [--target summercart|everdrive] [--year original|2025]
-                  [--voices auto|none|both|ultra-combo|combo-breaker]
+                  [--voices auto|none|both|ultra-combo|combo-breaker] [--include-menu]
 
 Linux x86-64: check the host bootstrap, prepare the private SDK, or build a ROM.
-First use downloads verified tools. Default output is build/native/.
+Tools default to ~/KI-Builder/build/ki-build-cache/. Output defaults to build/native/.
 HELP
             exit 0 ;;
+        --method|--method=native)
+            [[ -z $method ]] || fail "Choose only one build method."
+            method=native
+            if [[ $1 == --method ]]; then
+                [[ ${2:-} == native ]] || fail "Choose --method native or docker."
+                shift
+            fi ;;
+        --include-menu) fail "--include-menu requires a SummerCart64 ROM build with --method docker." ;;
         --check|--setup) set_action "$1" ;;
         --offline) offline=1; args+=("$1") ;;
         --assets|--cache|--output|--target|--year|--voices|--assets=*|--cache=*|--output=*|--target=*|--year=*|--voices=*)
@@ -64,15 +73,21 @@ if [[ $action == --assets ]]; then
     assets=$(realpath -- "$assets")
     output=$(realpath -m -- "$output")
 fi
-[[ -e $repo/.git ]] || fail "Run from a Git checkout."
+[[ -e $repo/.git || -f $repo/.ki-native.zip ]] || fail "Run from a Git checkout."
+if [[ -z $cache ]]; then
+    [[ -n ${HOME:-} ]] || fail "Set HOME or specify --cache DIR."
+    cache=$HOME/KI-Builder/build/ki-build-cache
+fi
+cache=$(realpath -m -- "$cache")
 sandbox=(bwrap --unshare-all --die-with-parent --clearenv)
 "${sandbox[@]}" --ro-bind / / /bin/true || fail "Bubblewrap needs unprivileged namespaces."
 if [[ $action == --check ]]; then
+    echo "Tool cache: $cache"
     echo "Linux x86-64 bootstrap checks passed"
     exit
 fi
 
-cache=$(realpath -m -- "$cache")/linux-x86_64
+cache=$cache/linux-x86_64
 mkdir -p "$cache/downloads" "$repo/build"
 temp=$(mktemp -d "$cache/.run.XXXXXXXX")
 cleanup() {

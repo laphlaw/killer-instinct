@@ -1,9 +1,11 @@
-# Docker-free N64 builder prototype
+# KI Builder command line
 
 ## Build from a checkout
 
-The [CLI](../ki-build) detects the host and prepares native tools on first use.
-The launcher and input discovery run from the checkout. The game and helpers
+The [CLI](../ki-build) defaults to `--method native`. It detects the host and
+prepares native tools on first use. The [UI](../tools/ki-builder/README.md#run-from-source)
+offers the same build methods and cartridge options.
+For Native, the launcher and input discovery run from the checkout. The game and helpers
 come from a clean export of local Git HEAD, so uncommitted game changes are
 ignored. The [released Builder](../tools/ki-builder/README.md) still resolves
 the latest stable game and uses Docker.
@@ -14,6 +16,28 @@ From the repository root, try the following commands. The check is optional.
 ./ki-build --check
 ./ki-build --assets "/path/to/KI Assets"
 ```
+
+To use Docker with the same assets and settings, run
+
+```sh
+./ki-build --method docker --assets "/path/to/KI Assets"
+```
+
+On Windows, use `.\ki-build.cmd --method docker --assets "C:\KI Assets"`.
+The Docker method uses the checkout and requires Docker Compose with Linux
+containers. The source CLI uses Python 3.12+ for Docker on Mac and Linux.
+Windows bootstraps a private Python. `--method docker --check` checks the
+Compose plugin without starting the engine. `--include-menu` adds the patched
+SummerCart64 menu to a Docker build. Native supports `--setup` and `--offline`.
+If a required tool download fails, retry or explicitly select Docker.
+
+Both checkout CLI methods save to `build/native/` unless given `--output DIR`.
+Locally packaged GUI and CLI builds resolve the latest stable game and save
+to `~/KI-Builder/output/`. All native entry points, including the checkout
+CLI, use the [same tool cache](#setup-and-reuse) by default.
+The packaged native `--check` also retrieves and verifies the selected game
+source. Use `--offline` to require cached source. The packaged CLI omits
+support for developer overrides `--toolchain` and `--ares`.
 
 Use the [same folder as Builder](../BUILD.md#make-the-assets). The default is
 SummerCart64, the 2025 intro and each recognized KI 2013 recording.
@@ -114,21 +138,32 @@ still uses that environment. The automatic Windows launcher rejects
 
 ### Other host prerequisites
 
-Use Python 3.12+ with pip and venv, Git, Bash, curl, tar, patch, shasum,
-GNU Make 4.3+, host C/C++ tools, LZ4, Zstandard and FFmpeg with libx264
-and mpeg1video. Use chdman for a CHD. An extracted disk works without it.
 Keep the checkout, cache and compiler paths free of spaces. The assets
 folder can contain spaces. Allow several GB for temporary compiler files.
+Use chdman for a CHD. An extracted disk works without it.
 
-- Apple Silicon uses Xcode Command Line Tools and Homebrew. The compiler
+- Macs need Apple Command Line Tools and Homebrew. The UI and interactive
+  CLI offer to install missing Homebrew packages with your consent. To prepare
+  manually, run `brew install pkgconf make gnu-sed texinfo lz4 zstd rom-tools`.
+  Native builds use a [private Python 3.14.11](../tools/ki-builder/macos/bootstrap.sh).
+  The launcher verifies the cached archive and extracts it into a temporary
+  directory for each run. It ignores the caller's Python installation and packages.
+  On first setup, it also [builds FFmpeg 8.0.1 and x264 r3222](../tools/ki-builder/macos/ffmpeg.sh)
+  from verified sources and caches the executable for both voices and movies.
+  An offline build requires these tools in the cache. If either is missing,
+  run `./ki-build --setup` online first.
+- On Apple Silicon the compiler
   recipe expects Make, GNU sed and Texinfo under the default Homebrew prefix
   (`brew install make gnu-sed texinfo`). It builds GCC 16.2.0, Binutils 2.45,
   Newlib 4.4.0 and the compiler's math libraries
   locally from [verified sources](../tools/ki-builder/toolchain/sources.txt).
 - Linux ARM64 uses the [existing toolchain recipe](../tools/setup_n64.py) and its
   [host prerequisites](../platform/n64/setup.md#local-prerequisites).
-  Install the Python venv and pip packages as well. This path needs Linux testing.
-- Intel Macs also require an explicit compiler for now.
+  Use Python 3.12+ with venv and pip, Git, Bash, curl, tar, patch, shasum,
+  GNU Make 4.3+, host C/C++ tools, LZ4, Zstandard and FFmpeg with libx264
+  and mpeg1video. This path needs Linux testing.
+- Intel Macs use the existing GCC 14 source recipe. This path is experimental
+  and has not been tested on Intel hardware.
 
 The standard `--toolchain DIR` option selects a prefix containing
 `bin/mips64-elf-gcc`, G++ and Newlib 4.4.0. Use GCC 16.2.0 with Binutils
@@ -149,10 +184,16 @@ Setup downloads the [pinned libdragon and Tiny3D sources](../tools/ci/n64-sdk.tx
 and verifies the archives. It compiles libdragon and the ROM tools, verifies
 the normalized library, downloads the pinned Python wheels and builds eight
 [host programs and the compression library](../tools/ki-builder/native_helpers.py).
-The ROM build compiles Tiny3D. The CLI keeps these setup files under
-`build/ki-build-cache/` by host and architecture. Pass the same `--cache DIR`
-on subsequent calls to use a different location. Each completed step is
-reusable after an interruption. A different game commit needs fresh helpers.
+The ROM build compiles Tiny3D. The GUI and both CLIs keep native tools under
+`~/KI-Builder/build/ki-build-cache/` on macOS and Linux, or
+`%USERPROFILE%\KI-Builder\build\ki-build-cache\` on Windows. Compatible builds
+reuse the compiler and SDK even across checkouts. Each completed step is
+reusable after an interruption. Game-specific helpers still depend on the
+exact source revision. The packaged game downloads remain in `~/KI-Builder/cache/`.
+
+Run `--check` to see the selected tool cache. To use a separate cache, pass
+`--cache DIR` on each CLI invocation. Earlier checkout caches stay in place.
+Use `--cache build/ki-build-cache` from the checkout to keep using one.
 Local receipts detect accidental changes. If a cache is damaged, choose a
 fresh directory and repeat setup.
 

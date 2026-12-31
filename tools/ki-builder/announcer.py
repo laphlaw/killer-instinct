@@ -2,11 +2,11 @@
 
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import wave
+from pathlib import Path
 
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "content/packs/voices/ki-enhanced/sources.json"
@@ -64,7 +64,7 @@ def stage(folder, clips):
             raise ValueError(f"{SLOTS[slot]} changed after selection. Choose the file again.")
 
 
-def convert(slot, path, output, *, portable=False):
+def convert(slot, path, output, *, portable=False, env=None):
     # Bound decoding just beyond the limit so lengthy recordings are rejected,
     # never silently cut to fit. Only read the selected file through stdin.
     limit = REFERENCES[slot]["frames"]
@@ -99,6 +99,8 @@ def convert(slot, path, output, *, portable=False):
                 "pipe:1",
             ],
             stdin=source,
+            check=False,
+            env=env,
             capture_output=True,
             timeout=30,
         )

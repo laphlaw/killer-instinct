@@ -11,12 +11,13 @@ import urllib.request
 import zipfile
 import zlib
 
+from builder_paths import builder_home
 from builder_version import BUILD
 
 FROZEN = getattr(sys, "frozen", False)
 if FROZEN:
     RELEASE = json.loads((Path(sys._MEIPASS) / "release.json").read_text())
-    ROOT = Path.home() / "KI-Builder"
+    ROOT = builder_home()
     VERSION = RELEASE["version"]
 else:
     ROOT = Path(__file__).resolve().parents[2]
@@ -122,8 +123,8 @@ def download(commit, stream, cancel):
                 raise ValueError("Source download exceeds 64 MiB")
 
 
-def checkout(root, target, release, send, cancel):
-    """Cache only the verified archive. Always run Compose in a fresh extraction."""
+def checkout(root, target, release, send, cancel, offline=False):
+    """Cache only the verified archive. Always build in a fresh extraction."""
     cache = root / "cache"
     cache.mkdir(parents=True, exist_ok=True)
     commit = release["commit"]
@@ -133,7 +134,11 @@ def checkout(root, target, release, send, cancel):
         try:
             return extract(path, release, target)
         except (ValueError, zipfile.BadZipFile, EOFError, zlib.error):
+            if offline:
+                raise ValueError("Cached game source failed verification.")
             send("log", "Cached source failed verification. Downloading again.\n")
+    if offline:
+        raise ValueError("Missing verified game source. Build online first.")
     send("status", f"Downloading v{release['version']} source from GitHub…")
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         archive = Path(tmp) / "source.zip"

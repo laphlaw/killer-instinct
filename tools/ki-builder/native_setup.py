@@ -1,21 +1,22 @@
 """Prepare a checkout's native build tools in a private, versioned cache."""
 
-from dataclasses import dataclass
 import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import platform
 import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
+from pathlib import Path
 
 import native_helpers
 import native_sdk
-from tools.assets import setup as asset_setup
+
 from tools import setup_n64
+from tools.assets import setup as asset_setup
 
 ROOT = native_helpers.ROOT
 LINUX_DIST = Path("/dist")
@@ -31,6 +32,7 @@ class Installation:
     helpers: Path
     wheels: Path
     make_flags: tuple[str, ...] = ()
+    media_bin: Path | None = None
 
 
 def host():
@@ -58,10 +60,15 @@ def check(args):
         args.toolchain or os.environ.get("KI_LINUX_SANDBOX") != "1" or not LINUX_DIST.is_dir()
     ):
         raise ValueError("Use ./ki-build to launch the isolated Linux tools.")
-    problems = asset_setup.check_tools(())
+    # On Mac the private encoder may not exist until after the host check.
+    problems = (
+        asset_setup.check_tools((), check_ffmpeg=False)
+        if system == "Darwin"
+        else asset_setup.check_tools(())
+    )
     tools = ["git", "tar", "bash", "curl", "patch", "cc", "c++", "install", "shasum"]
     if system == "Darwin":
-        tools += ["brew", "gmake"]
+        tools += ["brew", "gmake", "pkg-config", "otool"]
         if cpu == "arm64" and not args.toolchain:
             tools += [
                 "gsed",
@@ -74,7 +81,7 @@ def check(args):
                 "lipo",
             ]
         elif not args.toolchain:
-            problems.append("Intel Macs need --toolchain DIR with mips64-elf GCC 14.2.0 or 16.2.0.")
+            tools += ["makeinfo", "gsed", "clang", "clang++"]
     elif system == "Windows":
         if getattr(args, "dist", None):
             # MSYS Make runs a shell script that Windows shutil.which cannot see.
@@ -99,6 +106,7 @@ def check(args):
     if not problems:
         probe = subprocess.run(
             [sys.executable, ROOT / "platform/n64/tools/packaging/compression_libs.py"],
+            check=False,
             env=native_helpers.host_environment(),
             capture_output=True,
             text=True,
@@ -119,7 +127,7 @@ def check(args):
         print("CHD input requires chdman. An extracted disk works without it.")
     if problems:
         raise ValueError("\n".join([*problems, "See docs/native-builder.md."]))
-    # Check the source is a Git checkout before a long compiler build.
+    # Validate the checkout or verified release before a long compiler build.
     native_helpers.revision()
     if args.toolchain:
         prefix = args.toolchain.resolve()
@@ -154,6 +162,39 @@ def cached(dest, label, offline, create):
         (stage / "receipt.json").write_text(json.dumps(native_sdk.inventory(stage), indent=2))
         stage.rename(dest)
     return dest
+
+
+MAC_MEDIA = Path(__file__).parent / "macos/ffmpeg.sh"
+
+
+def build_mac_media(dest):
+    print("Building private FFmpeg 8.0.1 and x264 r3222…", flush=True)
+    work = dest.parent
+    log = work.parent / "ffmpeg-build.log"
+    with log.open("w") as stream:
+        result = subprocess.run(
+            ["/bin/bash", MAC_MEDIA, shutil.which("gmake"), shutil.which("pkg-config")],
+            cwd=work,
+            env={"PATH": "/usr/bin:/bin", "HOME": str(work), "TMPDIR": str(work)},
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    if result.returncode:
+        raise RuntimeError(f"FFmpeg setup failed. See {log}")
+    dest.mkdir()
+    shutil.copy2(work / "ffmpeg/ffmpeg", dest / "ffmpeg")
+    problems = asset_setup.check_media_tool(str(dest / "ffmpeg"))
+    if problems:
+        raise ValueError("\n".join(problems))
+
+
+def mac_media(cache, offline):
+    version = native_helpers.digest(MAC_MEDIA)[:16]
+    path = cached(cache / f"ffmpeg-{version}", "FFmpeg", offline, build_mac_media)
+    if not os.access(path / "ffmpeg", os.X_OK):
+        raise ValueError("Cached FFmpeg is not executable. Choose another --cache directory.")
+    return path
 
 
 def mac_compiler(dest):
@@ -197,7 +238,7 @@ def compiler(cache, system, cpu, args):
         )
         prefix = cached(cache / f"gcc-{version}", "N64 compiler", args.offline, mac_compiler)
         setup_n64.check_toolchain(prefix, gcc_version="16.2.0", binutils_version="2.45")
-    elif system == "Linux":
+    elif system in ("Linux", "Darwin"):
         version = key(native_helpers.digest(ROOT / "tools/ci/n64-toolchain.sha256"))
         prefix = cached(
             cache / f"gcc-{version}",
@@ -271,6 +312,7 @@ def prepare(args):
     system, cpu = check(args)
     cache = args.cache.resolve() / f"{system.lower()}-{cpu}"
     make = shutil.which("gmake") or shutil.which("make")
+    media_bin = mac_media(cache, args.offline) if system == "Darwin" else None
     prefix = compiler(cache, system, cpu, args)
     dist = getattr(args, "dist", None)
     isolated = (system, cpu) == ("Linux", "x86_64")
@@ -311,4 +353,4 @@ def prepare(args):
         lambda dest: native_helpers.prepare(dest, sdk=sdk),
     )
     native_helpers.verify(helpers, commit, sdk=sdk)
-    return Installation(sdk, prefix, helpers, wheels, flags)
+    return Installation(sdk, prefix, helpers, wheels, flags, media_bin)

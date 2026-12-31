@@ -9,6 +9,7 @@ import sys
 import zipfile
 
 import builder_version as app
+import native_source
 from announcer import MANIFEST
 from builder_source import ROOT, VERSION, digest
 
@@ -46,8 +47,8 @@ def version_mac_bundle(bundle):
 
 
 def main():
-    if sys.platform not in ("darwin", "win32"):
-        sys.exit("Package KI Builder on macOS or Windows.")
+    if sys.platform not in ("darwin", "win32", "linux"):
+        sys.exit("Package KI Builder on macOS, Windows or Linux.")
     OUT.mkdir(parents=True, exist_ok=True)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     tag = os.environ.get("GITHUB_REF", "")
@@ -71,12 +72,13 @@ def main():
             "digest": digest(archive),
         }
     (OUT / "release.json").write_text(json.dumps(release))
+    native_source.package(ROOT, commit, OUT / native_source.COMPAT)
     flags = ["--windowed"]
     if sys.platform == "win32":
         resource = OUT / "windows-version.txt"
         resource.write_text(windows_version(), encoding="utf-8")
         flags += ["--onefile", "--version-file", str(resource)]
-    else:
+    elif sys.platform == "darwin":
         flags += [
             "--onedir",
             "--osx-bundle-identifier",
@@ -84,36 +86,44 @@ def main():
             "--target-arch",
             "universal2",
         ]
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "PyInstaller",
-            "--noconfirm",
-            "--clean",
-            "--name",
-            "KI-Builder",
-            "--distpath",
-            str(DIST),
-            "--workpath",
-            str(OUT / "work"),
-            "--paths",
-            str(ROOT),
-            "--paths",
-            str(ROOT / "tools/assets"),
-            "--specpath",
-            str(OUT),
-            "--add-data",
-            str(OUT / "release.json") + ":.",
-            "--add-data",
-            str(MANIFEST) + ":content/packs/voices/ki-enhanced",
-            *flags,
-            str(ROOT / "tools/ki-builder/main.py"),
-        ],
-        cwd=ROOT,
-        check=True,
-    )
-    if sys.platform == "win32":
+    else:
+        flags = ["--onefile"]
+    common = [
+        sys.executable,
+        "-m",
+        "PyInstaller",
+        "--noconfirm",
+        "--clean",
+        "--distpath",
+        str(DIST),
+        "--workpath",
+        str(OUT / "work"),
+        "--paths",
+        str(ROOT),
+        "--paths",
+        str(ROOT / "tools/assets"),
+        "--specpath",
+        str(OUT),
+        "--add-data",
+        str(OUT / "release.json") + ":.",
+        "--add-data",
+        str(OUT / native_source.COMPAT) + ":.",
+        "--add-data",
+        str(MANIFEST) + ":content/packs/voices/ki-enhanced",
+    ]
+    cli_flags = ["--onefile", "--console"]
+    if sys.platform == "darwin":
+        cli_flags += ["--target-arch", "universal2"]
+    for name, entry, options in [
+        ("KI-Builder", "main.py", flags),
+        ("ki-build", "builder_cli.py", cli_flags),
+    ]:
+        subprocess.run(
+            [*common, "--name", name, *options, str(ROOT / "tools/ki-builder" / entry)],
+            cwd=ROOT,
+            check=True,
+        )
+    if sys.platform != "darwin":
         return
     version_mac_bundle(DIST / "KI-Builder.app")
     subprocess.run(

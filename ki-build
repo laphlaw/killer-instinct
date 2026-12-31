@@ -1,8 +1,20 @@
 #!/bin/sh
 """:"
-# On x86-64 Linux bootstrap the private Python before loading any build code.
-if [ "$(/usr/bin/uname -sm)" = "Linux x86_64" ]; then
-    exec /bin/bash -p "$(/usr/bin/dirname "$0")/tools/ki-builder/linux/bootstrap.sh" "$@"
+# The native Mac and Linux launchers supply their own Python.
+host=$(/usr/bin/uname -sm)
+if [ "$host" = "Linux x86_64" ] || [ "${host%% *}" = Darwin ]; then
+    previous=
+    for option in "$@"; do
+        if [ "$option" = "--method=docker" ] || { [ "$previous" = "--method" ] && [ "$option" = docker ]; }; then
+            exec python3 "$0" "$@"
+        fi
+        previous=$option
+    done
+    case "$host" in
+        Darwin*) platform=macos ;;
+        *) platform=linux ;;
+    esac
+    exec /bin/bash -p "$(/usr/bin/dirname "$0")/tools/ki-builder/$platform/bootstrap.sh" "$@"
 fi
 exec python3 "$0" "$@"
 ":"""
@@ -12,13 +24,16 @@ from pathlib import Path
 import sys
 
 builder = Path(__file__).resolve().parent / "tools/ki-builder"
-if sys.platform == "linux" and os.uname().machine == "x86_64":
-    os.execv("/bin/bash", ["bash", "-p", str(builder / "linux/bootstrap.sh"), *sys.argv[1:]])
+docker = "--method=docker" in sys.argv or ("--method", "docker") in zip(sys.argv, sys.argv[1:])
+if not docker and (sys.platform == "darwin" or (sys.platform == "linux" and os.uname().machine == "x86_64")):
+    platform = "macos" if sys.platform == "darwin" else "linux"
+    os.execv("/bin/bash", ["bash", "-p", str(builder / platform / "bootstrap.sh"), *sys.argv[1:]])
+
+sys.path.insert(0, str(builder))
 
 if sys.version_info < (3, 12):
     sys.exit("ki-build requires Python 3.12 or newer.")
 
-sys.path.insert(0, str(builder))
 from native_build import main  # noqa: E402
 
 if __name__ == "__main__":
