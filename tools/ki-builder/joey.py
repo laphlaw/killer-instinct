@@ -2,7 +2,6 @@
 
 from hashlib import sha256
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
@@ -64,7 +63,7 @@ def flash(cart, data, tested, erase, log, progress=None):
     digest = sha256(data).hexdigest()
     if digest != tested.lower():
         raise ValueError("SHA-256 does not match the Ares-tested image. Nothing written.")
-    log("Checking Joey again. Keep it connected until ejection.")
+    log("Checking Joey again. Keep it connected through verification.")
     if device.detect() != cart:
         raise ValueError("Joey or cartridge changed. Nothing written.")
     save = device.read_slot(cart.save, image.SAVE_SIZE)
@@ -85,14 +84,6 @@ def flash(cart, data, tested, erase, log, progress=None):
         if device.read_slot(cart.rom, 0x120000) != data[:0x120000]:
             raise OSError("ROM prefix changed after clearing EEPROM. Do not boot this cartridge.")
     log("ROM verified. EEPROM " + ("cleared." if erase else "preserved."))
-    log("Ejecting Joey…")
-    try:
-        cart.eject()
-    except (OSError, subprocess.SubprocessError) as error:
-        raise OSError(
-            f"Verified. Use Windows Safely Remove Hardware before unplugging. {error}"
-        ) from error
-    log("Joey ejected. Safe to unplug.")
 
 
 def options(parser, action):
@@ -106,7 +97,7 @@ def options(parser, action):
         "--flash-joey",
         type=Path,
         metavar="KI.z64",
-        help="flash a standard or prepared KI ROM, verify and eject (prompts before writing)",
+        help="flash a standard or prepared KI ROM and verify it (prompts before writing)",
     )
     parser.add_argument(
         "--ares-tested",

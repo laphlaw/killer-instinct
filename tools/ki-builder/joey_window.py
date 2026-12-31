@@ -43,7 +43,7 @@ class JoeyWindow:
             panel,
             wraplength=490,
             style="Hint.TLabel",
-            text="Review the cartridge before writing. Keep Joey connected through verification and ejection.",
+            text="Review the cartridge before writing. Keep Joey connected through verification.",
         ).pack(anchor="w", pady=6)
         self.controls = (erase, flash)
         self.status = ttk.Label(panel, text="Ready", wraplength=490)

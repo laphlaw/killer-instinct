@@ -24,16 +24,6 @@ if (!$disk -or $disk.PNPDeviceID -notlike 'USBSTOR\DISK&VEN_GD32&PROD_INTERNAL_F
     throw 'Unexpected USB device for BENNVENN.'
 }
 """
-EJECT = r"""
-$drive = $letter + ':'
-$shell = New-Object -ComObject Shell.Application
-$shell.Namespace(17).ParseName($drive).InvokeVerb('Eject')
-for ($i = 0; $i -lt 30; $i++) {
-    Start-Sleep -Milliseconds 500
-    if (!(Test-Path -LiteralPath ($drive + '\'))) { return }
-}
-throw 'Windows has not ejected Joey.'
-"""
 
 
 def powershell(command):
@@ -73,11 +63,6 @@ class Cart:
     def check_drive(self):
         if identity() != self.identity:
             raise OSError("The Joey drive changed. Stopping.")
-
-    def eject(self):
-        self.check_drive()
-        letter = self.rom.drive[0]
-        powershell(f"if ($letter -ne '{letter}') {{ throw 'Drive changed.' }}\n" + EJECT)
 
 
 def slots(root):

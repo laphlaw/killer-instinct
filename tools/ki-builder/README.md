@@ -31,8 +31,8 @@ downloads above predate this feature.
    It validates a prepared 64 MiB image directly. The input stays unchanged.
 4. Check the filename, drive, final SHA-256 and save choice. Confirm to
    replace the entire game without a backup. Keep Joey connected through
-   readback and ejection. If verification fails, do not boot the cart.
-   If only ejection fails, eject through Windows.
+   verification. If verification fails, do not boot the cart. Builder leaves
+   Joey mounted. Eject it in Windows when you are ready to disconnect.
 
 In PowerShell, run the following command and type `FLASH` when prompted.
 Add `--erase-eeprom` to clear all 2 KiB of saves after ROM verification.

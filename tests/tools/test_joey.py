@@ -118,7 +118,10 @@ class JoeyTests(unittest.TestCase):
             self.assertEqual(self.write.call_count, 2 if erase else 1)
             if erase:
                 self.write.assert_called_with(self.cart.save, blank, self.log)
-            self.cart.eject.assert_called_once()
+            self.cart.eject.assert_not_called()
+            self.log.assert_called_with(
+                "ROM verified. EEPROM " + ("cleared." if erase else "preserved.")
+            )
 
     def cli(self, *flags):
         with patch.object(sys, "argv", ["KI-Builder-CLI", *flags]), redirect_stderr(io.StringIO()):
@@ -221,7 +224,7 @@ class WindowsIO(unittest.TestCase):
             def simulate(cart, data, digest, erase, report, progress):
                 progress("Writing ROM", image.SIZE // 2, image.SIZE)
                 progress("Verifying ROM", image.SIZE, image.SIZE)
-                report("Joey ejected. Safe to unplug.")
+                report("ROM verified. EEPROM cleared.")
 
             flash.side_effect = simulate
             ask.return_value = True
@@ -230,10 +233,10 @@ class WindowsIO(unittest.TestCase):
             self.assertIn("ERASE", ask.call_args.args[1])
             self.assertTrue(flash.call_args.args[3])
             self.assertEqual(dialog.progress["value"], 100)
-            self.assertIn("Safe to unplug", dialog.status["text"])
+            self.assertEqual("ROM verified. EEPROM cleared.", dialog.status["text"])
             self.assertFalse(dialog.erase.get())
 
-    def test_windows_discovery_and_eject_with_simulated_powershell_devices(self):
+    def test_windows_discovery_with_simulated_powershell_devices(self):
         # Shadow all hardware calls in a child shell. This must never invoke
         # the real storage cmdlets or Shell.Application on a connected device.
         fake = r"""
@@ -247,8 +250,6 @@ function New-Object { throw 'Unexpected COM request' }
         with patch.object(device, "DISCOVER", fake + device.DISCOVER):
             ident = device.identity()
             self.assertTrue(ident.startswith("Z|USBSTOR"))
-            with patch.object(device, "EJECT", "if ($letter -ne 'Z') {throw 'wrong drive'}"):
-                device.Cart(Path("Z:/game.z64"), Path("Z:/game.eep"), ident, b"").eject()
         with patch.object(
             device, "DISCOVER", fake.replace("VEN_GD32", "VEN_OTHER") + device.DISCOVER
         ):
