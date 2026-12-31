@@ -609,7 +609,7 @@ typedef enum { KI_RAW_GEOMETRY_LEGACY, KI_RAW_GEOMETRY_PREPARED } KiRawActorGeom
 
 struct KiCombatRawActorHooks {
     unsigned slots; /* Bits 0/1 pick the actors to run; others use the game's path. */
-    /* Optional shared draws for idle selection and clocked ambient effects. */
+    /* Optional shared draws for idle selection, ambient effects and contact. */
     KiCpuAiRandom actor_random;
     void *actor_random_context;
     unsigned ready_walk_slots; /* Hold the opening walk while recording the raw input. */

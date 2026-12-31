@@ -551,6 +551,14 @@ KI_ALWAYS_INLINE void hit_present(KiHit *h) {
         hooks->hit(hooks->context, simulation, attacker, victim, fx, h->blocked,
                    h->attacker_fighter);
     }
+    /* A630..A674: a non-projectile hit below the signed velocity
+     * cutoff advances the shared stream. The sound selector load in
+     * the call delay slot replaces the computed value, even when muted. */
+    const KiCombatRawActorHooks *actors = hooks ? hooks->raw_actors : NULL;
+    if (actors && actors->actor_random && (!projectile || projectile->type != 18) &&
+        h->victim_fighter->velocity_y_q8 < 0xf01) {
+        (void)actors->actor_random(actors->actor_random_context);
+    }
     /* A674/A69c use the stored contact sound data, not an airborne redirect.
      * The special finishing-response override is handled elsewhere. */
     emit_sound(runtime, hooks, simulation->tick, h->victim_fighter->character, victim, visual[8],

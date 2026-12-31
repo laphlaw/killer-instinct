@@ -1223,6 +1223,47 @@ static uint32_t trail_random(void *context) {
     return 0x10;
 }
 
+static void contact_sound_after_draw(void *ctx, const KiSoundEvent *event) {
+    unsigned *step = ctx;
+    assert((*step == 1 && event->source == 0x8800a674) ||
+           (*step == 2 && event->source == 0x8800a69c));
+    ++*step;
+}
+
+static void contact_draw(void) {
+    KiGame g;
+    reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+    unsigned step = 0;
+    KiCombatRawActorHooks actor = {.actor_random = trail_random, .actor_random_context = &step};
+    KiCombatHooks hooks = {
+        .raw_actors = &actor, .sound = contact_sound_after_draw, .sound_context = &step};
+    uint8_t row[32] = {[8] = 1, [18] = 2};
+    KiHit hit = {.runtime = &g.combat,
+                 .simulation = &g.simulation,
+                 .hooks = &hooks,
+                 .visual = row,
+                 .response = row,
+                 .attacker = 1,
+                 .victim = 0,
+                 .attacker_fighter = &g.simulation.fighters[1],
+                 .victim_fighter = &g.simulation.fighters[0],
+                 .reaction = 255};
+    hit.victim_fighter->velocity_y_q8 = 0xf00;
+    hit_present(&hit);
+    assert(step == 3);
+    hooks.sound = NULL;
+    hit.victim_fighter->velocity_y_q8 = -1536;
+    hit_present(&hit);
+    assert(step == 4);
+    hit.projectile = &(KiEffect){.type = 18};
+    hit_present(&hit);
+    assert(step == 4);
+    hit.projectile = NULL;
+    hit.victim_fighter->velocity_y_q8 = 0xf01;
+    hit_present(&hit);
+    assert(step == 4);
+}
+
 static void arcade_trail(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; ++slot) {
         KiGame g;
@@ -2069,6 +2110,7 @@ int main(int argc, char **argv) {
     arcade_ambient(bank);
     arcade_groups(bank);
     arcade_action_clock(bank, trace);
+    contact_draw();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
     arcade_trail(bank, trace);
