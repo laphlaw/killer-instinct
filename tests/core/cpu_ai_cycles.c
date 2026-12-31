@@ -4,6 +4,31 @@
 #include "cpu_ai_native_engine.c"
 #undef main
 #include <stdlib.h>
+#include "core/ai/cpu_ai_frame.h"
+
+static void frame_boundary(void) {
+    assert(!ki_cpu_ai_extra_pass(0xcefff, 0));
+    assert(ki_cpu_ai_extra_pass(0xcf000, 0));
+    assert(ki_cpu_ai_extra_pass(0xcefff, UINT32_MAX));
+    assert(ki_cpu_ai_extra_pass(0x7fffffff, 0));
+    assert(!ki_cpu_ai_extra_pass(0x80000000, 0));
+    assert(!ki_cpu_ai_extra_pass(0, 1));
+    KiCpuAiFrame next = {.stamp = 42};
+    assert(!ki_cpu_ai_frame_wait(&next, 0, UINT64_MAX, 0, 0, 0, 0));
+    assert(!ki_cpu_ai_frame_wait(&next, 1, 100000, 0, 0, 0, 0));
+    assert(!ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0, 100001, 0));
+    assert(!ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0, 1000, 58));
+    assert(!ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0, 1000, 60));
+    assert(!ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0, 1695456 - 2 * 0xcb735u, 0));
+    assert(next.stamp == 42);
+    assert(ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0xfe, 1000, 59));
+    assert(next.flip == 0xff && next.timer_in_wait && next.timer_tick == 0);
+    assert(next.ready_cycles > 1695456 && next.ready_cycles <= 1695462);
+    assert(next.frame_cycles == next.ready_cycles + 10 && next.stamp == next.frame_cycles / 2);
+    assert(ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0xff, 50000, 1));
+    assert(!next.timer_in_wait && next.timer_sample == 50000 && next.timer_tick == 1);
+    assert(next.flip == 0xfe);
+}
 
 typedef struct {
     Random rng;
@@ -350,6 +375,7 @@ int main(int argc, char **argv) {
     if (argc == 5) {
         rejection_case(argv[1], argv[3], argv[4]);
     }
+    frame_boundary();
     diagnostics();
     native_case(argv[1], argv[2], argv[3]);
     branch_cases(argv[1], argv[3]);

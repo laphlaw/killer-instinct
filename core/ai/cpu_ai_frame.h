@@ -1,0 +1,73 @@
+/* Timing of the normal single-pass frame boundary in the v1.5d reference.
+ * The caller must independently account for work through 01370, supply the
+ * Count epoch, and track the most recent timer service. No host clock. */
+#ifndef KI_CPU_AI_FRAME_H
+#define KI_CPU_AI_FRAME_H
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    uint64_t ready_cycles, frame_cycles; /* 0142C and the next 007E8 sample */
+    uint64_t timer_sample;               /* latest 26754 sample, with its sub-Count phase */
+    uint32_t polls, stamp;
+    uint8_t flip, timer_tick;
+    bool timer_in_wait;
+} KiCpuAiFrame;
+
+static inline bool ki_cpu_ai_extra_pass(uint32_t count, uint32_t stamp) {
+    uint32_t elapsed = count - stamp; /* 01388 SUBU then signed 013A0 SLT */
+    return elapsed >= 0xcf000u && elapsed < 0x80000000u;
+}
+
+/* Only the ordinary wait with no result countdown and at most one
+ * ordinary timer service. The reference video edge is aligned to cycle
+ * zero. Do not extrapolate the poll phase across a late gate, overlapping
+ * interrupts or the longer once-per-second timer path. */
+static inline bool ki_cpu_ai_frame_wait(KiCpuAiFrame *out, uint64_t epoch, uint64_t gate,
+                                        uint32_t stamp, uint8_t flip, uint64_t timer_sample,
+                                        uint8_t timer_tick) {
+    const unsigned video = 1695456;
+    if (!out || timer_sample < epoch || timer_sample > gate || timer_tick >= 60 ||
+        gate > UINT64_MAX - 2 * video ||
+        ki_cpu_ai_extra_pass((uint32_t)((gate - epoch) >> 1), stamp)) {
+        return false;
+    }
+    /* 26754..26768 schedules Compare from the sampled Count. */
+    uint64_t compare = timer_sample + 2 * 0xcb735u;
+    uint64_t edge = gate + video - gate % video;
+    /* Leave the interrupt entry/exit neighborhoods unqualified. */
+    if (compare <= gate + 320 || edge <= gate + 320 ||
+        (compare <= edge + 320 && compare + 320 >= edge)) {
+        return false;
+    }
+    bool interrupt = compare < edge;
+    if (interrupt && (timer_tick == 58 || compare + 2 * 0xcb735u <= edge + 320)) {
+        return false;
+    }
+    if (interrupt) {
+        /* Compare is scheduled relative to the sample, not the rounded
+         * Count. Service resumes on a six-cycle poll boundary. The next
+         * 26754 sample is 30..35 cycles after the deadline, always at
+         * phase three relative to 1408 in this reference. */
+        uint64_t phase = gate + 15 + 3;
+        timer_sample = phase + ((compare + 30 - phase + 5) / 6) * 6;
+        timer_tick = (uint8_t)((timer_tick + 1u) % 60u);
+    }
+    /* Gate to 1408 costs 15. Each Cause poll costs six cycles, including
+     * the final delay slot. 142C lands 1..6 cycles beyond the video edge.
+     * The normal timer handler consumes 291 cycles during the wait. */
+    uint64_t base = gate + 15 - 2 + (interrupt ? 291 : 0);
+    uint32_t polls = (uint32_t)((edge - base) / 6 + 1);
+    uint64_t ready = base + polls * 6;
+    uint64_t frame = ready + 10;
+    *out = (KiCpuAiFrame){.ready_cycles = ready,
+                          .frame_cycles = frame,
+                          .polls = polls,
+                          .stamp = (uint32_t)((frame - epoch) >> 1),
+                          .flip = (uint8_t)(flip ^ 1u),
+                          .timer_sample = timer_sample,
+                          .timer_tick = timer_tick,
+                          .timer_in_wait = interrupt};
+    return true;
+}
+#endif
