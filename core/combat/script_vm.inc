@@ -1876,6 +1876,9 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             g->hold = 255;
             publish_finishing_clock(hooks); /* 07dfc call, after optional5520 sound. */
             g->owner = player ^ 17;
+            if (hooks && hooks->finishing_victim) {
+                *hooks->finishing_victim = (uint8_t)g->owner; /* 07E14 SB, after 07DFC. */
+            }
             (*cursor) += 4;
             break;
         }

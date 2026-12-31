@@ -42,6 +42,9 @@ static void sound(void *context, const KiSoundEvent *event) {
     assert(event->value == (o->expected == 5 ? 5520u : 1400u));
     assert(o->game->cpu_ai_state.reserved[8] == o->expected);
     assert(o->game->combat.finishing.type == o->expected);
+    if (o->expected == 5) {
+        assert(o->game->cpu_ai_state.selector.bytes[0] == 0xa5);
+    }
     ++o->calls;
 }
 
@@ -52,9 +55,12 @@ static void finisher(unsigned player, bool five) {
     uint8_t old[16];
     memcpy(old, g.cpu_ai_state.reserved, sizeof old);
     assert(script_byte(player, pc) == 0 && script_byte(player, pc + 1) == 73);
+    memset(g.cpu_ai_state.selector.bytes, 0xa5, sizeof g.cpu_ai_state.selector.bytes);
     Observer o = {&g, five ? 5 : 1, 0};
-    KiCombatHooks hooks = {
-        .finishing_locks = &g.cpu_ai_state.reserved[8], .sound = sound, .sound_context = &o};
+    KiCombatHooks hooks = {.finishing_locks = &g.cpu_ai_state.reserved[8],
+                           .finishing_victim = g.cpu_ai_state.selector.bytes,
+                           .sound = sound,
+                           .sound_context = &o};
     KiInput input = {0};
     advance_fighter_script(&g.combat, &hooks, &g.simulation, player, &input);
     assert(o.calls == 1 && g.cpu_ai_state.reserved[8] == o.expected);
@@ -64,6 +70,10 @@ static void finisher(unsigned player, bool five) {
     assert(ki_game_load(&decoded, wire, 94912));
     assert(ki_game_save(&decoded, again, sizeof again) == 94912 && !memcmp(wire, again, 94912));
     assert(decoded.cpu_ai_state.reserved[8] == o.expected);
+    assert(decoded.cpu_ai_state.selector.bytes[0] == (player ^ 17));
+    for (unsigned i = 1; i < sizeof decoded.cpu_ai_state.selector.bytes; ++i) {
+        assert(decoded.cpu_ai_state.selector.bytes[i] == 0xa5);
+    }
 }
 
 static void ultra(unsigned player, unsigned raw, unsigned projection, bool borrow) {

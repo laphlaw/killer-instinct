@@ -658,6 +658,7 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
                            .ambient = on_ambient,
                            .afterimage = on_afterimage,
                            .finishing_locks = &g->cpu_ai_state.reserved[8],
+                           .finishing_victim = g->cpu_ai_state.selector.bytes,
                            .match_clock = &g->match_clock,
                            .ai_hints = ai_hints,
                            .raw_actors = raw_actors,
