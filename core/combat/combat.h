@@ -10,6 +10,7 @@
 #include "core/audio/sound.h"
 #include "core/audio/character_sound_call.h"
 #include "core/ai/cpu_ai.h"
+#include "core/ai/cpu_ai_difficulty.h"
 #include "core/simulation/animation.h"
 #include "commands.h"
 
@@ -614,6 +615,10 @@ struct KiCombatRawActorHooks {
     /* Optional shared draws for idle selection, ambient effects and contact. */
     KiCpuAiRandom actor_random;
     void *actor_random_context;
+    /* 09744 samples Count separately from the shared RNG. */
+    const KiCpuAiDifficultyState *damage_difficulty;
+    uint32_t (*damage_count)(void *, unsigned victim, unsigned range);
+    void *damage_context;
     unsigned ready_walk_slots; /* Hold the opening walk while recording the raw input. */
     /* arcade 0x726C: the frame clock, supplied by the caller and constant for
      * the call. Do not compute it from simulation.tick (such as tick + 222). */

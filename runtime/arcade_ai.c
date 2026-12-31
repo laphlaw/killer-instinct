@@ -388,6 +388,14 @@ static bool stop(KiArcadeAi *s, const char *reason, uint32_t pc, uint32_t read) 
 
 /* Original source mix, supplied NON-ORIGINAL clock model. This is deliberately
  * the legacy conditioned callback: it is not the checked Count provider. */
+/* Damage reads Count without advancing the shared RNG. This is still the
+ * experimental clock at the most recent draw, not a cycle prediction. */
+static uint32_t experimental_damage_count(void *u, unsigned victim, unsigned range) {
+    (void)victim;
+    (void)range;
+    return ((const KiArcadeAi *)u)->experimental_count;
+}
+
 static uint32_t experimental_random(void *u) {
     KiArcadeAi *s = u;
     s->experimental_count += 0x12345u;
@@ -902,6 +910,9 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                         .stamp_actions = true,
                                         .actor_random = experimental_random,
                                         .actor_random_context = s,
+                                        .damage_difficulty = &g->cpu_ai_globals.difficulty,
+                                        .damage_count = experimental_damage_count,
+                                        .damage_context = s,
                                         .geometry = KI_RAW_GEOMETRY_LEGACY};
         /* Eyedol's READY idle script exits on the first walking input.
          * The CPU publishes that input now, and the next tick moves him. */

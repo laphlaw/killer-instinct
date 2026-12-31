@@ -48,12 +48,10 @@ KiCpuAiDamageResult ki_cpu_ai_damage_prefix(const KiCpuAiDamageContext *ctx) {
                 if (!load(ctx, &r, 0x880099c0u, 0x8808dc2cu, 1, &level)) {
                     return r;
                 }
-                uint32_t weight = level * 5u + 6u;
-                uint32_t first = fraction * (256u - weight); /* Low 32 bits of MULT. */
                 if (!load(ctx, &r, 0x880099dcu, ctx->response_address + 2u, 1, &second_range)) {
                     return r;
                 }
-                fraction = (first + (second_range << 8) * weight) >> 8;
+                fraction = ki_cpu_ai_damage_fraction(fraction, second_range, level);
             }
         }
     }
@@ -73,8 +71,7 @@ KiCpuAiDamageResult ki_cpu_ai_damage_prefix(const KiCpuAiDamageContext *ctx) {
         if (!load(ctx, &r, 0x88009a50u, 0x8808dc2eu, 1, &value)) {
             return r;
         }
-        int adjustment = value < 128u ? (int)value : (int)value - 256;
-        r.raw_a2 += r.raw_a2 >> (adjustment < 11 ? 2 : 1);
+        r.raw_a2 = ki_cpu_ai_damage_special(r.raw_a2, (uint8_t)value);
     }
     r.complete = true;
     r.source_address = 0x88009a6cu;

@@ -427,10 +427,24 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
     bool human_eyedol_hits_cpu = !h->projectile && h->character == KI_CHARACTER_EYEDOL &&
                                  !(runtime->cpu_mask & (1u << attacker)) &&
                                  (runtime->cpu_mask & (1u << victim));
-    unsigned damage = h->absorb_response ? 0
-                                         : ki_damage_q8_owned(base_damage, response[2],
-                                                              combat_random_word(runtime, victim),
-                                                              &context, human_eyedol_hits_cpu);
+    unsigned damage = 0;
+    const KiCombatRawActorHooks *actors = h->hooks ? h->hooks->raw_actors : NULL;
+    if (!h->absorb_response && actors && actors->damage_difficulty && actors->damage_count) {
+        const KiCpuAiDifficultyState *level = actors->damage_difficulty;
+        unsigned range = response[2];
+        uint32_t count = actors->damage_count(actors->damage_context, victim, range);
+        uint32_t fraction = range ? count % (range << 8) : 0;
+        /* 099A4 checks P2's CPU byte for victim P1, P1's for victim P2. */
+        if (range && (runtime->cpu_mask & (1u << attacker))) {
+            fraction = ki_cpu_ai_damage_fraction(fraction, range, level->effective_level);
+        }
+        bool special = level->special_actor == 0x8808bc00u + 256u * victim;
+        damage = ki_damage_scaled((base_damage << 8) + fraction, &context, human_eyedol_hits_cpu,
+                                  special, level->adjustment);
+    } else if (!h->absorb_response) {
+        damage = ki_damage_q8_owned(base_damage, response[2], combat_random_word(runtime, victim),
+                                    &context, human_eyedol_hits_cpu);
+    }
     if (runtime->finishing.type) {
         damage = 0x3000;
     } else if (runtime->announcer.ultra_mode && damage < 512) {
