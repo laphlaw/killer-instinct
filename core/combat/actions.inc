@@ -109,6 +109,15 @@ static KiCommandActor command_actor(const KiCombatRuntime *runtime, const KiSimu
 
 enum { ACTION_LEGACY, ACTION_RAW_COMMAND, ACTION_RAW_DIRECT, ACTION_RAW_QUEUED };
 
+/* A queued move and its opponent's input-selected move must use the
+ * same unsigned F6 time for the collision priority comparisons. */
+static uint16_t action_clock(const KiCombatHooks *hooks, const KiSimulation *simulation) {
+    if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+        return hooks->raw_actors->frame_clock;
+    }
+    return (uint16_t)(simulation->tick + 222);
+}
+
 static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                                   KiSimulation *simulation, unsigned player, unsigned action,
                                   unsigned stance, unsigned entry,
@@ -133,7 +142,7 @@ static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks 
     }
     fighter->guard_interrupt = false; /* 0643c–06444 clears actor2E bit2 on action setup. */
     if (entry == ACTION_LEGACY) {
-        commands->action_tick = (uint16_t)(simulation->tick + 222);
+        commands->action_tick = action_clock(hooks, simulation);
     }
     const KiActionDef *definition = &action_defs[fighter->character][action];
     if (hooks && hooks->ai_hints) {

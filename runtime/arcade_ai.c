@@ -547,6 +547,7 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
         ki_cpu_ai_state_reset_projection(&g->cpu_ai_state);
         memset(g->cpu_ai_output, 0, sizeof g->cpu_ai_output);
     } else {
+        next.frame_clock = 0; /* 0294 global reset, not endurance substitution. */
         ki_cpu_ai_reset_owners(&g->cpu_ai_state, &g->cpu_ai_globals, g->cpu_ai_output);
     }
     ki_cpu_ai_hints_initialize(&g->cpu_ai_state.hints, bout->difficulty.effective_level);
@@ -702,10 +703,14 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     memcpy(g->cpu_ai_output, quiet, 14);
     unsigned cpu = arcade_cpu_side(s);
     s->before_BF = s->queued_BF = g->combat.commands[cpu].queued_action;
-    if (!ki_game_step_raw(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL, sound,
-                          sound_context)) {
+    KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
+                                    .stamp_actions = s->arcade_profile,
+                                    .geometry = KI_RAW_GEOMETRY_LEGACY};
+    if (!ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL, sound,
+                                 sound_context, NULL, &actors)) {
         return stop(s, "native_quiet_raw_step", 0, 0);
     }
+    ++s->frame_clock; /* 1518..1530, after both actor passes. */
     s->after_BF = g->combat.commands[cpu].queued_action;
     s->native_action = g->combat.players[cpu].action;
     s->script = g->combat.players[cpu].script;
@@ -849,7 +854,9 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
             .opcode60 = ki_cpu_ai_hint_opcode60,
             .read_byte = ki_cpu_ai_data_read_byte,
         };
-        KiCombatRawActorHooks actors = {.slots = 0, .geometry = KI_RAW_GEOMETRY_LEGACY};
+        KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
+                                        .stamp_actions = true,
+                                        .geometry = KI_RAW_GEOMETRY_LEGACY};
         /* Eyedol's READY idle script exits on the first walking input.
          * The CPU publishes that input now, and the next tick moves him. */
         const unsigned cpu = arcade_cpu_side(s);
@@ -951,6 +958,7 @@ bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
     if (!stepped) {
         return stop(s, "native_raw_step", 0, 0);
     }
+    ++s->frame_clock;
     arcade_ai_trace_tick(s, g, input);
     for (unsigned p = 0; p < 2; ++p) {
         if (g->combat.players[p].error) {
@@ -960,9 +968,9 @@ bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
     return true;
 }
 
-/* KAI1 pairs the run-owned fields with one canonical game image. Trace-only
+/* KAI2 pairs the run-owned fields with one canonical game image. Trace-only
  * results describe a previous call and are never inputs to the next one. */
-enum { AI_HEADER_BYTES = 50 };
+enum { AI_HEADER_BYTES = 54 };
 
 static uint32_t checkpoint_digest(const uint8_t *data, size_t size) {
     uint32_t hash = 2166136261u;
@@ -991,7 +999,7 @@ size_t ki_arcade_ai_save(const KiArcadeAi *s, const KiGame *g, void *out, size_t
                                size - AI_HEADER_BYTES) {
         return 0;
     }
-    memcpy(p, "KAI1", 4);
+    memcpy(p, "KAI2", 4);
     put32(p + 8, s->rng_state);
     put32(p + 12, s->experimental_count);
     put32(p + 16, s->draws);
@@ -1010,6 +1018,7 @@ size_t ki_arcade_ai_save(const KiArcadeAi *s, const KiGame *g, void *out, size_t
     p[47] = s->attract_profile;
     p[48] = s->trail_ticks[0];
     p[49] = s->trail_ticks[1];
+    put32(p + 50, s->frame_clock);
     put32(p + 4, checkpoint_digest(p + 8, size - 8));
     return size;
 }
@@ -1018,7 +1027,7 @@ bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
                        KiPaletteRead64 reader, void *context, FILE *trace) {
     const uint8_t *p = data;
     if (!s || !g || !reader || !p || size != AI_HEADER_BYTES + ki_game_save(g, NULL, 0) ||
-        memcmp(p, "KAI1", 4) || word(p + 4) != checkpoint_digest(p + 8, size - 8) || p[46] > 1 ||
+        memcmp(p, "KAI2", 4) || word(p + 4) != checkpoint_digest(p + 8, size - 8) || p[46] > 1 ||
         p[47] > 1 || (p[46] && p[47])) {
         return false;
     }
@@ -1030,6 +1039,7 @@ bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
         .experimental_count = word(p + 12),
         .draws = word(p + 16),
         .ticks = word(p + 20),
+        .frame_clock = word(p + 50),
         .calls = word(p + 24),
         .retained_distance = signed_word(word(p + 28)),
         .axis_x = signed_word(word(p + 32)),

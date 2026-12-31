@@ -707,9 +707,8 @@ static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simul
                     return KI_ACTOR_PHASE_STOP;
                 }
             }
-            /* Retain the native action clock until the arcade epoch is known. */
             KiRawDirectResult direct = ki_combat_consume_direct_raw_state(
-                runtime, hooks, simulation, player, (uint16_t)(simulation->tick + 222));
+                runtime, hooks, simulation, player, action_clock(hooks, simulation));
             if (direct.status != KI_RAW_DIRECT_DISPATCHED && direct.status != KI_RAW_DIRECT_EMPTY) {
                 return KI_ACTOR_PHASE_STOP;
             }
@@ -771,8 +770,8 @@ static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation
         actor_context->prior_animation[player] != KI_ANIM_CROUCH &&
         !(actor_context->guard_finished_crouch & (1u << player))) {
         /* Guard return preserves F6; only fresh crouch selects through03838. */
-        commands->action_tick =
-            (uint16_t)(simulation->tick + 222); /* Crouch action11 enters 03838/03848. */
+        commands->action_tick = action_clock(actor_context->hooks,
+                                             simulation); /* Crouch action11 enters 03838/03848. */
         if (!runtime->players[player].active) {
             /* Fresh free crouch also takes the 063fc descriptor publication. */
             runtime->players[player].flags = action_defs[fighter->character][11].flags;

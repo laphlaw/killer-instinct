@@ -610,6 +610,7 @@ struct KiCombatRawActorHooks {
     /* arcade 0x726C: the frame clock, supplied by the caller and constant for
      * the call. Do not compute it from simulation.tick (such as tick + 222). */
     uint16_t frame_clock;
+    bool stamp_actions;               /* Also supply 3844 to ordinary actors in an Arcade bout. */
     KiRawActorPhaseResult results[2]; /* Diagnostics for this call; not game state. */
     /* Reads 0x625C for the script at 0x880075a8; KiGame passes it on. NULL
      * or false stops the script there. */

@@ -35,6 +35,7 @@ typedef struct {
     KiArcadeAiConfig config; /* Copied fixed matchup; no borrowed lifetime. */
     uint32_t rng_state, experimental_count;
     unsigned draws, ticks, calls;
+    uint32_t frame_clock;   /* 726C, once per bout update including READY and hit freeze. */
     uint8_t trail_ticks[2]; /* Fighter +E1 contact timers for shared RNG draws. */
     int32_t retained_distance, axis_x, axis_z;
     bool initialized, stopped;
@@ -120,6 +121,7 @@ bool ki_arcade_ai_bind_hud74_phase(KiArcadeAi *, KiPaletteRead64, void *);
 /* Between ticks of a live Arcade or attract bout. NULL output queries size.
  * Restore rebinds the HUD reader and trace, clears prior trace diagnostics,
  * and changes neither owner on failure. Session and presentation are external.
+ * KAI2 includes the independent frame word. KAI1 did not store it.
  * Use only with trusted native checkpoints, like ki_game_load. */
 size_t ki_arcade_ai_save(const KiArcadeAi *, const KiGame *, void *out, size_t capacity);
 bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRead64, void *,

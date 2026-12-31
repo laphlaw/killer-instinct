@@ -75,12 +75,14 @@ static void advance(KiArcadeAi *e, KiGame *g, bool active) {
     KiTickInput in = {.tick = g->simulation.tick};
     unsigned before = g->simulation.tick, cursor = g->combat.input.cursor, calls = e->calls,
              ticks = e->ticks;
+    uint32_t frame_clock = e->frame_clock;
     bool ok = active ? ki_arcade_ai_step(e, g, bank, &in, sound, NULL)
                      : ki_arcade_ai_step_quiet(e, g, bank, &in, sound, NULL);
     if (!ok) {
         fprintf(stderr, "ATTRACT_FAIL tick=%u active=%u mask=%u reason=%s source=%08x read=%08x\n",
                 before, active, e->called_slots, e->stop_reason, e->source_pc, e->read_address);
     }
+    assert(e->frame_clock == frame_clock + 1);
     assert(ok && g->simulation.tick == before + 1 &&
            g->combat.input.cursor == ((cursor + 1) & 255));
     assert(e->called_slots == (active ? 3u : 0u) && e->calls == calls + (active ? 2u : 0u) &&
@@ -116,6 +118,7 @@ static void run(Reader template, unsigned a, unsigned b, unsigned stage) {
         if (have_restore) {
             advance(&re, &restored, true);
             same(&g, &restored);
+            assert(e.frame_clock == re.frame_clock);
             assert(e.rng_state == re.rng_state && e.experimental_count == re.experimental_count &&
                    e.draws == re.draws && e.calls == re.calls && e.ticks == re.ticks);
         }

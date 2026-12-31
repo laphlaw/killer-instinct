@@ -1178,8 +1178,9 @@ static void arcade_continuation(KiArcadeAi *e, KiGame *g, const uint8_t *bank, F
     assert(ki_arcade_ai_load(&resumed, &restored, saved, size, hud74_read, &row, trace));
     assert(!ki_arcade_ai_load(&resumed, &restored, saved, size - 1, hud74_read, &row, trace));
     assert(!ki_arcade_ai_load(&resumed, &restored, saved, size, NULL, NULL, trace));
-    const size_t offsets[] = {8, size - 1};
-    for (unsigned j = 0; j < 2; ++j) {
+    assert(!memcmp(saved, "KAI2", 4) && resumed.frame_clock == e->frame_clock);
+    const size_t offsets[] = {8, 50, size - 1};
+    for (unsigned j = 0; j < sizeof offsets / sizeof *offsets; ++j) {
         size_t i = offsets[j];
         saved[i] ^= 1;
         assert(!ki_arcade_ai_load(&resumed, &restored, saved, size, hud74_read, &row, trace));
@@ -1277,6 +1278,8 @@ static void arcade_hit_freeze(const uint8_t *bank, FILE *trace) {
                                    {13, 0, 0}};
             assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
         }
+        assert(!e.frame_clock);
+        e.frame_clock = UINT32_MAX - 2u;
         g.combat.round_ticks = 0;
         g.combat.input.cursor = 254;
         g.combat.input.count = 254;
@@ -1297,6 +1300,7 @@ static void arcade_hit_freeze(const uint8_t *bank, FILE *trace) {
             unsigned calls = e.calls;
             unsigned frames[] = {g.combat.players[0].frame, g.combat.players[1].frame};
             assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            assert(e.frame_clock == UINT32_MAX - 1u + step);
             assert(e.called_slots == mask && e.calls == calls + (mask == 3 ? 2 : 1));
             assert(g.combat.input.cursor == ((cursor + 1) & 255) && !g.combat.pending_freeze);
             assert(g.combat.freeze_ticks == (step < 3 ? 3 - step : 0));
@@ -1313,6 +1317,39 @@ static void arcade_hit_freeze(const uint8_t *bank, FILE *trace) {
                     assert(g.simulation.fighters[p].frozen);
                 }
             }
+        }
+    }
+}
+
+/* Hold the interpreter on a timed wait and supply BF separately. F6 is
+ * the frame low half at dispatch, before the global post-actor increment. */
+static void arcade_action_clock(const uint8_t *bank, FILE *trace) {
+    for (unsigned slot = 0; slot < 2; slot++) {
+        for (unsigned frame = 0xffff; frame <= 0x10000; frame++) {
+            KiGame g;
+            reset_arcade(&g, slot ? KI_CHARACTER_COMBO : KI_CHARACTER_SABREWULF,
+                         slot ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+            g.combat.cpu_mask = 1u << slot;
+            KiArcadeAi e;
+            ki_arcade_ai_new_run(&e, trace);
+            KiArcadeAiBout bout = {
+                KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM, {13, 0, 0}};
+            Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+            assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+            e.frame_clock = frame;
+            g.combat.round_ticks = 0;
+            g.combat.commands[slot].queued_action = 0x25;
+            g.combat.commands[slot].action_tick = 123;
+            uint8_t *r = g.cpu_ai_state.records[slot].bytes;
+            r[4] = 11;
+            r[5] = 5;
+            g.combat.ai_actors[slot].hint.cooldown = 1;
+            KiTickInput in = {0};
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            assert(!g.combat.commands[slot].queued_action &&
+                   g.combat.commands[slot].action == 0x25);
+            assert(g.combat.commands[slot].action_tick == (uint16_t)frame &&
+                   e.frame_clock == frame + 1);
         }
     }
 }
@@ -1438,7 +1475,9 @@ static void arcade_adapter(const uint8_t *bank, FILE *trace) {
     Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
     memset(&g.cpu_ai_globals, 0xa5, sizeof g.cpu_ai_globals);
     memset(g.cpu_ai_output, 0xa5, sizeof g.cpu_ai_output);
+    assert(e.frame_clock);
     assert(ki_arcade_ai_begin_bout(&e, &g, &retry, hud74_read, &r));
+    assert(!e.frame_clock);
     assert(!memcmp(g.cpu_ai_output, (uint8_t[14]){0}, sizeof g.cpu_ai_output));
     assert(!memcmp(g.cpu_ai_globals.selection_latch, (uint8_t[4]){0}, 4));
     assert(!g.cpu_ai_globals.opponent_size && g.cpu_ai_globals.global_danger == 0xa5);
@@ -1916,6 +1955,7 @@ int main(int argc, char **argv) {
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
+    arcade_action_clock(bank, trace);
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
     arcade_trail(bank, trace);

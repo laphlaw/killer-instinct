@@ -42,11 +42,21 @@ static void step(Run *r) {
     const unsigned keys[2] = {0};
     unsigned out[2];
     KiTickInput in = {.tick = r->game.simulation.tick};
+    assert(r->ai.frame_clock == in.tick);
+    uint16_t last[2] = {r->game.combat.commands[0].action_tick,
+                        r->game.combat.commands[1].action_tick};
     bool active = ki_session_cpu_active(&r->session, in.tick);
     assert(ki_session_step_arcade_clock(&r->session, &r->game, keys, keys, false, false, out));
     assert(!out[0] && !out[1]);
     assert((active ? ki_arcade_ai_step : ki_arcade_ai_step_quiet)(&r->ai, &r->game, bank, &in, NULL,
                                                                   NULL));
+    assert(r->ai.frame_clock == in.tick + 1);
+    for (unsigned p = 0; p < 2; p++) {
+        uint16_t stamp = r->game.combat.commands[p].action_tick;
+        if (stamp != last[p]) {
+            assert(stamp == (uint16_t)in.tick);
+        }
+    }
 }
 
 static size_t save(Run *r, unsigned index) {
