@@ -211,6 +211,11 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
     )
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--assets", type=Path, help="KI arcade and voice folder")
+    windows_joey = sys.platform == "win32" and not bundle
+    if windows_joey:
+        import joey
+
+        joey.options(parser, action)
     if bootstrap:
         action.add_argument(
             "--setup", action="store_true", help="prepare the SDK without building a ROM"
@@ -270,6 +275,8 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
     if not bundle and args.include_menu and (args.target != "summercart" or not args.assets):
         parser.error("--include-menu requires a SummerCart64 ROM build")
     try:
+        if windows_joey and joey.run(args):
+            return
         if (
             not bundle
             and sys.platform == "darwin"
