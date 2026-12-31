@@ -830,11 +830,12 @@ static bool arcade_ai_decide(KiArcadeAi *s, KiGame *g, const KiTickInput *input,
     return true;
 }
 
-/* Normal Arcade combat publishes action and opcode 60 hints for the next AI call. */
+/* Action and opcode 60 hints target the opposite fighter, including in
+ * two-CPU demos. Muting sound does not suppress shared simulation draws. */
 static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                 const KiTickInput *input, KiSoundSink sound, void *sound_context) {
     bool stepped;
-    if (s->arcade_profile && !s->attract_profile) {
+    if (s->arcade_profile) {
         const KiCombatAiHintHooks hints = {
             .shared = &g->cpu_ai_state.hints,
             .trail_ticks = s->trail_ticks,

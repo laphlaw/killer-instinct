@@ -146,6 +146,30 @@ static void run(Reader template, unsigned a, unsigned b, unsigned stage) {
            a, b, stage, active, e.calls, e.draws, contacts[0], contacts[1], moves[0], moves[1]);
 }
 
+/* Original demo clocks ED and 161. Condition the scripts and chance,
+ * then exercise publication to the other slot after both decisions. */
+static void demo_hints(Reader template) {
+    for (unsigned p = 0; p < 2; ++p) {
+        KiGame g;
+        KiArcadeAi e;
+        Reader r = template;
+        init(&g, &e, &r, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10);
+        unsigned category = p ? 25 : 13;
+        g.cpu_ai_state.hints.chance[category] = 255;
+        g.cpu_ai_state.hints.delay[category] = 9;
+        g.combat.players[p].active = 1;
+        g.combat.players[p].script = p ? 0x88049744u : 0x88042030u;
+        g.combat.players[p].timer_q8 = 0;
+        g.combat.round_ticks = 32;
+        advance(&e, &g, true);
+        KiCpuAiHint *hint = &g.combat.ai_actors[1 - p].hint;
+        assert(hint->category == category && hint->delay == 9);
+        assert(g.cpu_ai_state.hints.delay[category] == 8);
+        advance(&e, &g, true);
+        assert(hint->category == category && hint->delay == 8);
+    }
+}
+
 static void operator_levels(Reader template) {
     static const unsigned levels[] = {35, 45, 50, 50, 50};
     for (unsigned i = 0; i < KI_ARCADE_DIFFICULTY_COUNT; i++) {
@@ -312,6 +336,7 @@ int main(int argc, char **argv) {
     run(r, KI_CHARACTER_CINDER, KI_CHARACTER_SABREWULF, 8);
     run(r, KI_CHARACTER_ORCHID, KI_CHARACTER_RIPTOR, 7);
     log_order();
+    demo_hints(r);
     operator_levels(r);
     failures(r);
     demo_sound_option(r);
