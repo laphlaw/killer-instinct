@@ -302,8 +302,24 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_level_branch(KiCpuAiInitialContext
         level = context->level; /* fce4 follows24's read. */
     }
     bool taken = level >= operand;
-    if (opcode == 24 && taken) {
-        taken = (vm->actors[1u - vm->self_slot].flags & 0x10u) != 0;
+    if (opcode == 22) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fcccu, 0x8800fcdcu, 0x8800fb6cu);
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fb6cu, 0x8800fb80u,
+                              taken ? 0x8800fb80u : 0x8800f394u);
+        if (taken) {
+            ki_cpu_ai_cycles_span(context->cycles, 0x8800fb80u, 0x8800fb88u, 0x8800f394u);
+        }
+    } else {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800fcdcu, 0x8800fcfcu,
+                              taken ? 0x8800fcfcu : 0x8800f394u);
+        if (taken) {
+            taken = (vm->actors[1u - vm->self_slot].flags & 0x10u) != 0;
+            ki_cpu_ai_cycles_span(context->cycles, 0x8800fcfcu, 0x8800fd0cu,
+                                  taken ? 0x8800fd0cu : 0x8800f394u);
+            if (taken) {
+                ki_cpu_ai_cycles_span(context->cycles, 0x8800fd0cu, 0x8800fd14u, 0x8800f394u);
+            }
+        }
     }
     return pointer_branch(context, local_pc, taken, opcode == 22 ? 0x8800fb84u : 0x8800fd10u);
 }
@@ -459,6 +475,9 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
     if (opcode == 1 || opcode == 4 || opcode == 7) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
                               opcode == 7 ? 0x8800faf0u : 0x8800f7c0u);
+    } else if (opcode == 22 || opcode == 24) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
+                              opcode == 22 ? 0x8800fcccu : 0x8800fcdcu);
     } else if (opcode == 2 || opcode == 3 || opcode == 17 || opcode == 30) {
         uint32_t handler = opcode == 2    ? 0x8800fb14u
                            : opcode == 3  ? 0x8800fb1cu

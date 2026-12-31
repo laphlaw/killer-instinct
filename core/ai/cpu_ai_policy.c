@@ -98,13 +98,15 @@ KiCpuAiPolicyResult ki_cpu_ai_policy_category_with_source_read(KiCpuAiPolicyCont
     if (!ctx->self->height) {
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2c4u, 0x8800f2d0u, 0x8800f2d0u);
         uint8_t delay = ctx->hint_delay;
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2d0u, 0x8800f2dcu,
+                              delay ? 0x8800f2dcu : 0x8800f2e4u);
         if (delay) {
-            ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f2d4u);
-        } else {
-            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2d0u, 0x8800f2dcu, 0x8800f2e4u);
-        }
-        if (delay && delay < 25) {
-            return ready(1);
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2dcu, 0x8800f2e4u,
+                                  delay < 25 ? 0x8800f378u : 0x8800f2e4u);
+            if (delay < 25) {
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f378u, 0x8800f380u, 0x8800f380u);
+                return ready(1);
+            }
         }
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2e4u, 0x8800f2ecu, 0x88005bdcu);
         if (!random_word(ctx, 0x8800f2e4u, &draw, &error)) {

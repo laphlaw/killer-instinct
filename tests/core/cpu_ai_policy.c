@@ -202,7 +202,16 @@ static void category_boundaries(void) {
         if (!delay || delay == 25) {
             add_draw(&f, 0);
         }
+        KiCpuAiCycles cycles = {0};
+        if (delay && delay < 25) {
+            f.context.cycles = &cycles;
+            ki_cpu_ai_cycles_begin(&cycles, 0x8800f238u);
+        }
         category(&f, PC, delay && delay < 25 ? 1 : 19);
+        if (f.context.cycles) {
+            ki_cpu_ai_cycles_finish(&cycles, 0x8800f380u);
+            assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE && cycles.elapsed_cycles == 29);
+        }
     }
     initialize(&f);
     f.self.height = -1;

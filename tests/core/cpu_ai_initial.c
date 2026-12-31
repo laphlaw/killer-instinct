@@ -751,7 +751,14 @@ static void level_load_order_and_random31(void) {
                 if (level >= 6) {
                     memory_word(&f.memory, next - 4u, 3);
                 }
+                KiCpuAiCycles cycles = {0};
+                f.initial.cycles = &cycles;
+                ki_cpu_ai_cycles_begin(&cycles, 0x8800f394u);
                 KiCpuAiInitialResult r = ki_cpu_ai_initial_step(&f.initial, pc);
+                ki_cpu_ai_cycles_finish(&cycles, 0x8800f394u);
+                assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+                unsigned cost = op == 22 ? (level < 6 ? 21 : 23) : (level < 6 ? 20 : 26);
+                assert(cycles.elapsed_cycles == cost);
                 assert(r.status == KI_CPU_AI_INITIAL_CONTINUE);
                 assert(r.next_pc == (level >= 6 ? 3u : next));
                 assert(f.read_count == (level >= 6 ? 6u : 2u));
