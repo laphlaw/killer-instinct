@@ -20,11 +20,15 @@ static void setup_fighters(KiGame *game, const int32_t (*actors)[6]) {
     memcpy(s->prior_fighters, s->fighters, sizeof s->prior_fighters);
 }
 
-bool ki_cpu_ai_native_lava_setup(KiGame *game) {
-    if (!game || game->simulation.stage != KI1_STAGE_LAVA_BRIDGE || game->simulation.tick) {
+bool ki_cpu_ai_native_flat_setup(KiGame *game) {
+    if (!game || game->simulation.tick) {
         return false;
     }
-    setup_fighters(game, ki_cpu_ai_lava_actors());
+    const int32_t (*actors)[6] = ki_cpu_ai_flat_actors(game->simulation.stage);
+    if (!actors) {
+        return false;
+    }
+    setup_fighters(game, actors);
     return true;
 }
 

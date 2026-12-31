@@ -741,8 +741,8 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
             if (s->attract_profile) {
                 ki_combat_orbit_reset_for_ready(&g->combat, &g->effects);
             }
-            if (g->simulation.stage == KI1_STAGE_LAVA_BRIDGE && !ki_cpu_ai_native_lava_setup(g)) {
-                return stop(s, "invalid_lava_setup", 0x8800e7a8u, 0);
+            if (ki_cpu_ai_flat_actors(g->simulation.stage) && !ki_cpu_ai_native_flat_setup(g)) {
+                return stop(s, "invalid_flat_setup", 0x8800e7a8u, 0);
             }
             if (g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR &&
                 !ki_cpu_ai_native_castle_setup(g)) {

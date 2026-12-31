@@ -16,8 +16,8 @@ static inline uint16_t ki_cpu_ai_actor_velocity(const KiFighter *fighter) {
     return (uint16_t)((uint32_t)fighter->velocity_x_q8 * (uint32_t)fighter->facing);
 }
 
-/* Fresh Castle Interior or Lava Bridge CPU bout, after removal of preview projectiles. */
-bool ki_cpu_ai_native_lava_setup(KiGame *);
+/* Fresh CPU bout, after removal of preview projectiles. */
+bool ki_cpu_ai_native_flat_setup(KiGame *);
 bool ki_cpu_ai_native_castle_setup(KiGame *);
 
 typedef struct {

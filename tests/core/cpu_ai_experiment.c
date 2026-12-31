@@ -1166,22 +1166,31 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
     }
 }
 
-static void arcade_ready_lava(const uint8_t *bank, FILE *trace) {
-    KiGame g;
-    reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, KI1_STAGE_LAVA_BRIDGE);
-    KiArcadeAi e;
-    ki_arcade_ai_new_seeded_run(&e, 1747089122u, trace);
-    KiArcadeAiBout bout = {
-        KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, KI1_STAGE_LAVA_BRIDGE, {13, 0, 0}};
-    Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
-    assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
-    KiTickInput in = {0};
-    assert(ki_arcade_ai_step_inactive(&e, &g, bank, &in, NULL, NULL));
-    const KiSimulation *s = &g.simulation;
-    assert(s->fighters[0].x_q8 == s->camera_x_q8 - 96 * 256);
-    assert(s->fighters[1].x_q8 == s->camera_x_q8 + 96 * 256);
-    assert(s->target_x_q8 == s->camera_x_q8 && s->target_x_q8 != 264 * 256);
-    assert(!ki_cpu_ai_native_lava_setup(&g));
+static void arcade_ready_flat(const uint8_t *bank, FILE *trace) {
+    static const struct {
+        unsigned stage, opponent;
+        int center;
+    } cases[] = {{KI1_STAGE_TIGER_SHRINE, KI_CHARACTER_JAGO, 96},
+                 {KI1_STAGE_ALTAR, KI_CHARACTER_RIPTOR, 160},
+                 {KI1_STAGE_LAVA_BRIDGE, KI_CHARACTER_EYEDOL, 336},
+                 {KI1_STAGE_INDUSTRIAL_WAREHOUSE, KI_CHARACTER_FULGORE, 448}};
+
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_COMBO, cases[i].opponent, cases[i].stage);
+        KiArcadeAi e;
+        ki_arcade_ai_new_seeded_run(&e, 1747089122u, trace);
+        KiArcadeAiBout bout = {KI_CHARACTER_COMBO, cases[i].opponent, cases[i].stage, {13, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        KiTickInput in = {0};
+        assert(ki_arcade_ai_step_inactive(&e, &g, bank, &in, NULL, NULL));
+        const KiSimulation *s = &g.simulation;
+        assert(s->fighters[0].x_q8 == s->camera_x_q8 - 96 * 256);
+        assert(s->fighters[1].x_q8 == s->camera_x_q8 + 96 * 256);
+        assert(s->target_x_q8 == s->camera_x_q8 && s->target_x_q8 == cases[i].center * 256);
+        assert(!ki_cpu_ai_native_flat_setup(&g));
+    }
 }
 
 static void arcade_ready_bats(const uint8_t *bank, FILE *trace) {
@@ -2336,7 +2345,7 @@ int main(int argc, char **argv) {
     eyedol_hud_phase(bank, trace);
     session_quiet(bank, trace);
     arcade_timing(bank, trace);
-    arcade_ready_lava(bank, trace);
+    arcade_ready_flat(bank, trace);
     arcade_ready_bats(bank, trace);
     palette_halfword_neighbors();
     bat_selection_expiry();
