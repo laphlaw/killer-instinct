@@ -35,6 +35,7 @@ PROJECTILE_CONSUMER = Path("native-macos/projectile-consumer")
 
 # name -> fixture arguments (tests that #include core/combat/combat.c are detected).
 TESTS = {
+    "objects": [],
     "roots": [Path("native-milestone/ram.bin")],
     "selector": [P3 / "selector-controls-runtime-v1/selector-reference.txt"],
     "controls": [P3 / "selector-controls-runtime-v1/controls-reference.txt"],

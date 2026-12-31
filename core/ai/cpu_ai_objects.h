@@ -5,6 +5,7 @@
 #define KI_CPU_AI_OBJECTS_H
 
 #include "cpu_ai_vm.h"
+#include "cpu_ai_cycles.h"
 
 #define KI_CPU_AI_OBJECT_SENTINEL UINT32_C(0x10000000)
 
@@ -49,5 +50,9 @@ typedef struct {
  * missing, the metrics are 0. The caller fills the record, size and pool
  * fields with the values the arcade would see at this point. */
 KiCpuAiObjectsResult ki_cpu_ai_objects_scan(const KiCpuAiObjectsContext *context);
+
+/* Begins at FE68 and accounts for the JR delay slot before resuming the caller. */
+KiCpuAiObjectsResult ki_cpu_ai_objects_scan_with_cycles(const KiCpuAiObjectsContext *context,
+                                                        KiCpuAiCycles *cycles, uint32_t resume);
 
 #endif

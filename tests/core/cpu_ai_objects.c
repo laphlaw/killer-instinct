@@ -112,6 +112,40 @@ static void full_candidate_trace(const Fixture *f, unsigned at, unsigned index) 
     }
 }
 
+/* FE68 through the FF78 delay slot. The three kind-20 objects stay
+ * present in each v1.5d sample. Vary the last slot after 29 iterations. */
+static void scan_cycles(void) {
+    static const unsigned expected[] = {240, 244, 246, 249, 256, 285, 286, 285};
+    for (unsigned slot = 0; slot < 2; slot++) {
+        for (unsigned n = 0; n < 8; n++) {
+            Fixture f;
+            initialize(&f, slot);
+            for (unsigned i = 6; i <= 8; i++) {
+                candidate(&f, i, 0, 0);
+                f.raw[i][0x61] = 20;
+            }
+            if (n) {
+                candidate(&f, 31, n == 7 ? 0x1000000u : 0, 0);
+            }
+            f.raw[31][0x61] = n == 1 ? 20 : n == 2 ? 21 : 22;
+            if (n == 3) {
+                f.raw[31][0x54] = slot;
+            }
+            f.raw[31][0x24] = n == 4 ? 0xfe : 2;
+            f.raw[31][0x8a] = n == 6 ? 12 : 0;
+            KiCpuAiCycles cycles = {0};
+            ki_cpu_ai_cycles_begin(&cycles, 0x8800fe68u);
+            KiCpuAiObjectsResult result =
+                ki_cpu_ai_objects_scan_with_cycles(&f.context, &cycles, 0x8800f1f8u);
+            ki_cpu_ai_cycles_finish(&cycles, 0x8800f1f8u);
+            assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE &&
+                   cycles.elapsed_cycles == expected[n]);
+            metrics(result, n < 5 ? KI_CPU_AI_OBJECT_SENTINEL : 0, KI_CPU_AI_OBJECT_SENTINEL,
+                    n == 6 ? 12 : 0, 10000);
+        }
+    }
+}
+
 static void traversal_and_guards(void) {
     Fixture f;
     for (unsigned slot = 0; slot < 2; ++slot) {
@@ -327,6 +361,7 @@ static void original_fixture(char **argv) {
 
 int main(int argc, char **argv) {
     assert(argc == 1 || argc == 8);
+    scan_cycles();
     traversal_and_guards();
     ranking_and_arithmetic();
     missing_and_failures();

@@ -449,7 +449,7 @@ KI_ALWAYS_INLINE bool interrupt_threat(KiCpuAiInterruptContext *ctx, KiCpuAiCycl
             ki_cpu_ai_cycles_span(cycles, 0x8800f1ccu, 0x8800f1d4u,
                                   code == 0x1a ? 0x8800f1f0u : 0x8800f1d4u);
             if (code == 0x1a) {
-                ki_cpu_ai_cycles_missing(cycles, 0x8800f1f0u);
+                ki_cpu_ai_cycles_span(cycles, 0x8800f1f0u, 0x8800f1f8u, 0x8800fe68u);
                 if (!ctx->objects) {
                     *out = stop(KI_CPU_AI_INTERRUPT_UNSUPPORTED_CLASSIFIER, 0x8800f1f0u, local);
                     return true;
@@ -458,7 +458,8 @@ KI_ALWAYS_INLINE bool interrupt_threat(KiCpuAiInterruptContext *ctx, KiCpuAiCycl
                        ctx->objects->self_slot == slot);
                 assert(ctx->interrupt_globals &&
                        ctx->objects->opponent_size == ctx->interrupt_globals->opponent_size);
-                KiCpuAiObjectsResult scan = ki_cpu_ai_objects_scan(ctx->objects);
+                KiCpuAiObjectsResult scan =
+                    ki_cpu_ai_objects_scan_with_cycles(ctx->objects, cycles, 0x8800f1f8u);
                 if (scan.status != KI_CPU_AI_OBJECTS_OK) {
                     KiCpuAiInterruptResult failure =
                         stop(scan.status == KI_CPU_AI_OBJECTS_UNSUPPORTED_READ
@@ -469,9 +470,13 @@ KI_ALWAYS_INLINE bool interrupt_threat(KiCpuAiInterruptContext *ctx, KiCpuAiCycl
                     *out = failure;
                     return true;
                 }
+                ki_cpu_ai_cycles_span(cycles, 0x8800f1f8u, 0x8800f204u,
+                                      scan.nearest == KI_CPU_AI_OBJECT_SENTINEL ? 0x8800f214u
+                                                                                : 0x8800f204u);
                 if (scan.nearest == KI_CPU_AI_OBJECT_SENTINEL) {
                     break;
                 }
+                ki_cpu_ai_cycles_span(cycles, 0x8800f204u, 0x8800f214u, 0x8800f380u);
                 put_word(record + 0x0c, 0); /* f210, before acceptance. */
                 *out = accept(9, 12, local);
                 return true;

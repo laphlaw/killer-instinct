@@ -359,7 +359,9 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_object_branch(KiCpuAiInitialContex
     if (!objects || objects->record != record || objects->self_slot != vm->self_slot) {
         return result(KI_CPU_AI_INITIAL_UNSUPPORTED_STATE, local_pc, source, 0);
     }
-    KiCpuAiObjectsResult scan = ki_cpu_ai_objects_scan(objects);
+    KiCpuAiCycles *cycles = context->cycles;
+    ki_cpu_ai_cycles_span(cycles, source, source + 8u, 0x8800fe68u);
+    KiCpuAiObjectsResult scan = ki_cpu_ai_objects_scan_with_cycles(objects, cycles, source + 8u);
     if (scan.status != KI_CPU_AI_OBJECTS_OK) {
         return result(scan.status == KI_CPU_AI_OBJECTS_UNSUPPORTED_READ
                           ? KI_CPU_AI_INITIAL_UNSUPPORTED_READ
@@ -367,16 +369,35 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_object_branch(KiCpuAiInitialContex
                       local_pc, scan.source_address, scan.read_address);
     }
     if (opcode == 27) { /* fd70..fd8c never loads arg1. */
-        return pointer_branch(context, local_pc, scan.marker == 0x0c, 0x8800fd24u);
+        bool marked = scan.marker == 0x0c;
+        ki_cpu_ai_cycles_span(cycles, 0x8800fd78u, 0x8800fd84u, marked ? 0x8800fd14u : 0x8800fd84u);
+        if (marked) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fd14u, 0x8800fd28u, 0x8800f394u);
+        } else {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fd84u, 0x8800fd90u, 0x8800fb6cu);
+            ki_cpu_ai_cycles_span(cycles, 0x8800fb6cu, 0x8800fb80u, 0x8800f394u);
+        }
+        return pointer_branch(context, local_pc, marked, 0x8800fd24u);
     }
     uint32_t operand;
     if (opcode == 28) {
         if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fd98u, &operand, failure)) {
             return *failure;
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800fd98u, 0x8800fda8u,
+                              operand == 255 ? 0x8800fda8u : 0x8800fdb4u);
+        if (operand == 255) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fda8u, 0x8800fdb4u,
+                                  scan.second != KI_CPU_AI_OBJECT_SENTINEL ? 0x8800fd14u
+                                                                           : 0x8800fdb4u);
+        }
         if (operand == 255 && scan.second != KI_CPU_AI_OBJECT_SENTINEL) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fd14u, 0x8800fd28u, 0x8800f394u);
             return pointer_branch(context, local_pc, true, 0x8800fd24u);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800fdb4u, 0x8800fdb8u, 0x8800fdb8u);
+    } else {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fdd8u, 0x8800fde0u, 0x8800fdb8u);
     }
     /* fd98 and fdb8 load separately; the byte may change between them. */
     if (!read_value(context, local_pc + 1u, 1, local_pc, 0x8800fdb8u, &operand, failure)) {
@@ -384,8 +405,13 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_object_branch(KiCpuAiInitialContex
     }
     uint32_t doubled = operand * 2u, threshold = doubled * doubled;
     uint32_t metric = opcode == 28 ? scan.second : scan.nearest;
-    return pointer_branch(context, local_pc, (int32_t)threshold >= signed_word(metric),
-                          0x8800fb84u);
+    bool taken = (int32_t)threshold >= signed_word(metric);
+    ki_cpu_ai_cycles_charge(cycles, 0x8800fdb8u, 0x8800fdd0u, 0x8800fb6cu, 6 + 2);
+    ki_cpu_ai_cycles_span(cycles, 0x8800fb6cu, 0x8800fb80u, taken ? 0x8800fb80u : 0x8800f394u);
+    if (taken) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fb80u, 0x8800fb88u, 0x8800f394u);
+    }
+    return pointer_branch(context, local_pc, taken, 0x8800fb84u);
 }
 
 /* 14, 17, 18, 23 and 30: distance, random and plain branches. */
@@ -475,6 +501,13 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
     if (opcode == 1 || opcode == 4 || opcode == 7) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
                               opcode == 7 ? 0x8800faf0u : 0x8800f7c0u);
+    } else if (opcode >= 27 && opcode <= 29) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
+                              opcode == 27   ? 0x8800fd70u
+                              : opcode == 28 ? 0x8800fd90u
+                                             : 0x8800fdd0u);
+    } else if (opcode >= 8 && opcode <= 10) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, 0x8800f7b0u);
     } else if (opcode == 22 || opcode == 24) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
                               opcode == 22 ? 0x8800fcccu : 0x8800fcdcu);
