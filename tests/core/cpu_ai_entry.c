@@ -192,6 +192,14 @@ static void eligibility_and_danger(void) {
         f.globals.cpu_p2 = (uint8_t)(flags & 2u);
         ready(&f, 0x1a);
         assert(f.danger == 1); /* No entry CPU-flag gate. */
+        f.globals.round_ticks = 33;
+        KiCpuAiCycles cycles = {0};
+        ki_cpu_ai_cycles_begin(&cycles, 0x8800ebacu);
+        assert(ki_cpu_ai_entry_begin_with_cycles(&f.context, &cycles).status ==
+               KI_CPU_AI_ENTRY_RETURN);
+        ki_cpu_ai_cycles_finish(&cycles, 0x8800eb98u);
+        assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+        assert(cycles.elapsed_cycles == (flags & 1u ? 46u : 42u));
     }
 }
 

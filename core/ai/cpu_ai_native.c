@@ -103,10 +103,10 @@ KiCpuAiNativeResult ki_cpu_ai_native_begin_game(KiCpuAiNativeGameContext *ctx) {
     uint8_t raw_adjustment = shared->difficulty.adjustment;
     int32_t adjustment =
         raw_adjustment < 128u ? (int32_t)raw_adjustment : (int32_t)raw_adjustment - 256;
-    /* Both CPU-flag branches in entry end in the same store, so the flags are
-     * left zero rather than derived from cpu_mask. */
     KiCpuAiEntryGlobals entry = {.round_ticks = ctx->round_ticks,
                                  .result_owner = ctx->result_owner,
+                                 .cpu_p1 = game->combat.cpu_mask & 1u ? 16 : 0,
+                                 .cpu_p2 = game->combat.cpu_mask & 2u ? 16 : 0,
                                  .global_danger = &shared->global_danger,
                                  .selection_latch = &shared->selection_latch[0]};
     KiCpuAiInterruptGlobals interrupt = {.effective_level = shared->difficulty.effective_level,
@@ -409,6 +409,8 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
         raw_adjustment < 128u ? (int32_t)raw_adjustment : (int32_t)raw_adjustment - 256;
     KiCpuAiEntryGlobals entry_globals = {.round_ticks = boundary->round_ticks,
                                          .result_owner = boundary->result_owner,
+                                         .cpu_p1 = game->combat.cpu_mask & 1u ? 16 : 0,
+                                         .cpu_p2 = game->combat.cpu_mask & 2u ? 16 : 0,
                                          .global_danger = &shared->global_danger,
                                          .selection_latch = &shared->selection_latch[0]};
     KiCpuAiInterruptGlobals interrupt_globals = {

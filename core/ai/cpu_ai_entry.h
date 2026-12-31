@@ -83,9 +83,8 @@ typedef struct {
 KiCpuAiEntryResult ki_cpu_ai_entry_begin(KiCpuAiEntryContext *context);
 
 /* ki_cpu_ai_entry_begin, counting cycles from 0x8800ebac to 0x8800ec84 or
- * the return at 0x8800eb98. The caller opens and closes the window. The
- * CPU-flag branch at 0x8800ec28 has no timing, so reaching it marks the
- * window INCOMPLETE. An eligible slot also marks it INCOMPLETE at
+ * the return at 0x8800eb98. The caller opens and closes the window and supplies
+ * cpu_p1 for danger timing. An eligible slot marks it INCOMPLETE at
  * 0x8800ec84, unless the caller closed it there. */
 KiCpuAiEntryResult ki_cpu_ai_entry_begin_with_cycles(KiCpuAiEntryContext *context,
                                                      KiCpuAiCycles *cycles);

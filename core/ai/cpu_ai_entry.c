@@ -35,9 +35,14 @@ static KiCpuAiEntryResult entry_begin(KiCpuAiEntryContext *ctx, KiCpuAiCycles *c
         ki_cpu_ai_cycles_span(cycles, 0x8800ec14u, 0x8800ec24u,
                               life < 0x2000u ? 0x8800ec24u : 0x8800ec50u);
         if (life < 0x2000u) {
-            /* Both CPU-flag branches end the same way, but their reads and
-             * cycles depend on flags not modelled here, so stop counting. */
-            ki_cpu_ai_cycles_missing(cycles, 0x8800ec28u);
+            /* EC3C branches to its own fallthrough. Only the first
+             * CPU flag affects how many instructions reach the store. */
+            ki_cpu_ai_cycles_span(cycles, 0x8800ec24u, 0x8800ec34u,
+                                  globals->cpu_p1 ? 0x8800ec34u : 0x8800ec44u);
+            if (globals->cpu_p1) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800ec34u, 0x8800ec44u, 0x8800ec44u);
+            }
+            ki_cpu_ai_cycles_span(cycles, 0x8800ec44u, 0x8800ec50u, 0x8800ec50u);
             *globals->global_danger = 1; /* ec4c */
         }
     }
