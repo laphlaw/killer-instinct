@@ -219,6 +219,14 @@ static void on_order(void *u, unsigned a, unsigned p) {
 static unsigned on_idle_entry(void *u, unsigned p, const KiFighter *f) {
     TickContext *c = u;
     unsigned entry = ki_animation_idle_entry(&c->game->animation[p], p, f);
+    if (entry && c->actors && c->actors->stamp_actions && c->game->combat.base_rate[p]) {
+        /* 0670C..06748 restores the pair rate before the idle RNG call.
+         * Older sessions without initialized pair rates keep their defaults. */
+        uint32_t base = c->game->combat.base_rate[p];
+        KiFighter *actor = &c->game->simulation.fighters[p];
+        actor->motion_rate = (uint16_t)base;
+        actor->script_rate = (uint16_t)(base >> 16);
+    }
     if (entry && c->actors && c->actors->actor_random) {
         uint32_t draw = c->actors->actor_random(c->actors->actor_random_context);
         c->idle_choice[p] = (int)ki_animation_idle_variant(f->character, draw);

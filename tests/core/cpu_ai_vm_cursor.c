@@ -489,7 +489,75 @@ static void resource_limit(void) {
     }
 }
 
+typedef struct {
+    unsigned opcode, fail, reads;
+} RateCase;
+
+static bool rate_operand(void *ctx, uint32_t address, uint8_t *out) {
+    RateCase *c = ctx;
+    uint32_t off = address - 0x88047b4au;
+    assert(off < 6);
+    ++c->reads;
+    if (c->fail && off == c->fail) {
+        return false;
+    }
+    const uint8_t code[] = {0, c->opcode, 128, 127, 0, 20};
+    *out = code[off];
+    return true;
+}
+
+static void rates(unsigned p, unsigned op, unsigned flag, unsigned fail) {
+    KiGame g;
+    init(&g, p, 0, 0x88047b4au);
+    g.combat.players[p].flags = flag;
+    for (unsigned i = 0; i < 2; ++i) {
+        g.combat.base_rate[i] = 0xfff00060u + i;
+        g.simulation.fighters[i].motion_rate = 200 + i;
+        g.simulation.fighters[i].script_rate = 300 + i;
+    }
+    RateCase c = {op, fail, 0};
+    KiCombatVmReadContext read = {rate_operand, &c};
+    KiCombatVmResult r;
+    KiInput input = {0};
+    advance_fighter_script_run(&g.combat, NULL, &g.simulation, p, &input, true, &read, &r);
+    bool skip = !flag && (op == 29 || op == 30 || op == 32);
+    bool pair = op == 31 || op == 32;
+    bool current = op == 28 || op == 30;
+    bool stop = !skip && fail;
+    assert(r.reads_qualified && c.reads == (skip ? 4 : stop ? fail + 1 : 6));
+    if (stop) {
+        assert(r.status == KI_COMBAT_VM_STOPPED && r.read_address == 0x88047b4au + fail);
+        assert(r.local_cursor == 0x88047b4au && r.stored_script == r.local_cursor);
+        unsigned pc = pair      ? (fail == 2 ? 0x880073e8u : 0x880073ecu)
+                      : current ? (fail == 2 ? 0x880073b0u : 0x880073bcu)
+                                : (fail == 2 ? 0x8800737cu : 0x8800738cu);
+        assert(r.source_address == pc);
+    } else {
+        assert(r.status == KI_COMBAT_VM_RETURNED && !r.stored_script);
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        bool write = !skip && (pair || i == p);
+        unsigned motion =
+            write && (!stop || (!pair && fail == 3)) ? (current ? 72 : 65504) + i : 200 + i;
+        unsigned script = write && !stop ? (current ? 427 + i : 111) : 300 + i;
+        assert(g.simulation.fighters[i].motion_rate == motion);
+        assert(g.simulation.fighters[i].script_rate == script);
+        assert(g.combat.base_rate[i] == 0xfff00060u + i);
+    }
+}
+
 int main(int argc, char **argv) {
+    for (unsigned p = 0; p < 2; ++p) {
+        for (unsigned op = 27; op <= 32; ++op) {
+            for (unsigned flag = 0; flag <= 64; flag += 64) {
+                for (unsigned fail = 0; fail <= 3; ++fail) {
+                    if (fail != 1) {
+                        rates(p, op, flag, fail);
+                    }
+                }
+            }
+        }
+    }
     assert(argc == 2);
     original_cases(argv[1]);
     matrix(0);

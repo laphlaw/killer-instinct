@@ -1103,6 +1103,7 @@ typedef struct {
     uint64_t cycle;
     unsigned draws;
     bool repeat;
+    const KiGame *game;
 } SampleClock;
 
 static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bool damage,
@@ -1110,6 +1111,8 @@ static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bo
     SampleClock *s = context;
     assert(!damage && !victim && !range);
     if (!s->draws) {
+        assert(s->game->simulation.fighters[0].motion_rate == 208);
+        assert(s->game->simulation.fighters[0].script_rate == 208);
         s->cycle = engine->return_cycles ? engine->return_cycles : engine->entry_cycles;
     }
     if (!s->repeat || !s->draws) {
@@ -1135,7 +1138,9 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
             assert(g.simulation.fighters[p].motion_rate == 208);
             assert(g.simulation.fighters[p].script_rate == 208);
         }
-        SampleClock samples = {.repeat = test == 1};
+        g.simulation.fighters[0].motion_rate = 96;
+        g.simulation.fighters[0].script_rate = 128;
+        SampleClock samples = {.repeat = test == 1, .game = &g};
         KiArcadeAiTiming time = {.frame = 10000,
                                  .epoch = 100,
                                  .entry = 10140,

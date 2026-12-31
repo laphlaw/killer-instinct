@@ -1066,6 +1066,42 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             fighter->recovery_protection = 0; /* 066F4, before idle entry, which is not run here. */
             VM_STOP(0x880066f8u, 0);
         }
+        /* Table 33900 maps 27/28/31 directly to the update, and 29/30/32
+         * through the flag-40 gate. Skips do not fetch either operand. */
+        if (opcode >= 27 && opcode <= 32 &&
+            (source_call || (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions &&
+                             runtime->base_rate[0] && runtime->base_rate[1]))) {
+            bool pair = opcode >= 31;
+            bool current = opcode == 28 || opcode == 30;
+            if ((opcode == 29 || opcode == 30 || opcode == 32) && !(state->flags & 0x40)) {
+                *cursor += 4;
+                continue;
+            }
+            VM_READ(operand_x, address + 2,
+                    pair      ? 0x880073e8u
+                    : current ? 0x880073b0u
+                              : 0x8800737cu);
+            if (pair) {
+                /* 073E8..07414 reads both deltas before touching BC, then BD. */
+                VM_READ(operand_y, address + 3, 0x880073ecu);
+                for (unsigned i = 0; i < 2; ++i) {
+                    uint32_t base = runtime->base_rate[i];
+                    simulation->fighters[i].motion_rate = (uint16_t)(base + (int8_t)operand_x);
+                    simulation->fighters[i].script_rate =
+                        (uint16_t)((base >> 16) + (int8_t)operand_y);
+                }
+            } else {
+                /* A failed second read retains the preceding motion halfword. */
+                unsigned motion =
+                    current ? fighter->motion_rate : (uint16_t)runtime->base_rate[player];
+                fighter->motion_rate = (uint16_t)(motion + (int8_t)operand_x);
+                VM_READ(operand_y, address + 3, current ? 0x880073bcu : 0x8800738cu);
+                unsigned rate = current ? fighter->script_rate : runtime->base_rate[player] >> 16;
+                fighter->script_rate = (uint16_t)(rate + (int8_t)operand_y);
+            }
+            *cursor += 4;
+            continue;
+        }
         if (source_call && opcode == 20) {
             state->script = 0;
             VM_RETURN();
