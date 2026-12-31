@@ -1223,6 +1223,23 @@ static uint32_t trail_random(void *context) {
     return 0x10;
 }
 
+static void shake_clock(const uint8_t *bank) {
+    for (unsigned phase = 0; phase < 4; ++phase) {
+        KiGame g;
+        assert(ki_game_reset_players(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 2));
+        ki_simulation_shake(&g.simulation, 4);
+        KiCombatRawActorHooks actors = {.stamp_actions = true};
+        for (unsigned t = 0; t < 5; ++t) {
+            actors.frame_clock = (uint16_t)(phase + t);
+            assert(ki_game_step_raw_actors(&g, bank, t, (uint8_t[14]){0}, NULL, NULL, NULL, NULL,
+                                           NULL, NULL, &actors));
+            unsigned first = (4 - phase) & 3;
+            assert(g.simulation.stage_shake == (t <= first ? 6 : -6));
+            assert(g.simulation.shake_index == (phase + t) / 4 + !phase);
+        }
+    }
+}
+
 static void emitter_draws(const uint8_t *bank) {
     KiGame g;
     reset_arcade(&g, KI_CHARACTER_SPINAL, KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
@@ -2123,6 +2140,7 @@ int main(int argc, char **argv) {
     arcade_ambient(bank);
     arcade_groups(bank);
     arcade_action_clock(bank, trace);
+    shake_clock(bank);
     emitter_draws(bank);
     contact_draw();
     arcade_hit_freeze(bank, trace);

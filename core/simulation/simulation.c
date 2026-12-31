@@ -380,6 +380,10 @@ static bool retained_roof_axis(const KiSimulation *simulation) {
 }
 
 void ki_simulation_finalize(KiSimulation *simulation) {
+    ki_simulation_finalize_clocked(simulation, simulation->tick + 222);
+}
+
+void ki_simulation_finalize_clocked(KiSimulation *simulation, unsigned frame_clock) {
     ++simulation->tick;
     if (simulation->stage_turn_ticks) {
         --simulation->stage_turn_ticks;
@@ -403,7 +407,8 @@ void ki_simulation_finalize(KiSimulation *simulation) {
         simulation->camera_y_q8 += shake[simulation->shake_index] * 256;
         if (!shake[simulation->shake_index] && !shake[simulation->shake_index + 1]) {
             simulation->shake_active = false;
-        } else if (((simulation->tick + 221) & 3) == 0) {
+        } else if (!(frame_clock & 3)) {
+            /* 00D3C reads the low byte of 726C before the increment at 1530. */
             ++simulation->shake_index;
         }
     }
