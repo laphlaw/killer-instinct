@@ -66,6 +66,9 @@ static bool random_index(KiCpuAiSelectorContext *ctx, uint32_t count, uint32_t s
     }
     if (source == 0x8800f598u) {
         ki_cpu_ai_cycles_divu(ctx->cycles, 0x8800f5a0u);
+    } else if (source == 0x8800f564u) {
+        /* Adaptive DIVU at F56C, independently timed through the next controls draw. */
+        ki_cpu_ai_cycles_charge(ctx->cycles, 0x8800f56cu, 0x8800f570u, 0x8800f570u, 35);
     } else {
         ki_cpu_ai_cycles_missing(ctx->cycles, source + 8u);
     }
@@ -152,6 +155,8 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
             unsigned uses = *packed >> 4;
             if (unused) {
                 accepted = uses == 0;
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f570u, 0x8800f58cu,
+                                      accepted ? 0x8800f5b0u : 0x8800f58cu);
             } else {
                 int average = 0;
                 if (uses) {
@@ -181,9 +186,8 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
     if (!read_value(ctx, list + 4u + index * 4u, 4, 0x8800f5c4u, &script, &error)) {
         return error;
     }
-    if (!adaptive) {
-        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f5b0u, 0x8800f5c8u, 0x8800f620u);
-    }
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f5b0u, 0x8800f5c8u,
+                          adaptive ? 0x8800f5c8u : 0x8800f620u);
     if (adaptive) {
         uint32_t address = records + index * 2u;
         put_word(ctx->shared->bytes + POINTER, address);
@@ -193,7 +197,10 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
             return error;
         }
         unsigned next = (unsigned)*packed + 16u;
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f5c8u, 0x8800f604u,
+                              next >= 256 ? 0x8800f604u : 0x8800f614u);
         if (next >= 256) {
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f604u, 0x8800f614u, 0x8800f614u);
             uint8_t *score = state_byte(ctx->shared, address, 0x8800f604u, &error);
             if (!score) {
                 return error;
@@ -202,6 +209,7 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
             *score = (uint8_t)(value >= 0 ? value / 2 : -((-value + 1) / 2));
             next = 0x80;
         }
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f614u, 0x8800f620u, 0x8800f620u);
         *packed = (uint8_t)((next & 0xf0u) + 12u);
     }
     return (KiCpuAiSelectorResult){KI_CPU_AI_SELECTOR_OK, script, 0, 0};

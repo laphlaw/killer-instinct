@@ -53,7 +53,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
     KiCpuAiVmRecord *record = context->record;
     uint32_t cursor = cursor_word(record);
     uint8_t opcode = record->bytes[4];
-    if (opcode != 1) {
+    if (opcode != 1 && opcode != 4) {
         ki_cpu_ai_cycles_missing(context->cycles, 0x8800f7c0u);
     }
     KiCpuAiControlsResult failure;
@@ -170,7 +170,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f8b8u, 0x8800f8c0u,
                               mask ? 0x8800f8c0u : 0x8800f8f8u);
         if (mask) {
-            ki_cpu_ai_cycles_missing(context->cycles, 0x8800f8c0u);
+            ki_cpu_ai_cycles_span(context->cycles, 0x8800f8c0u, 0x8800f8c8u, 0x88005bdcu);
             uint32_t draw;
             if (!random_word(context, &draw, 0x8800f8c0u, &failure)) {
                 return failure;

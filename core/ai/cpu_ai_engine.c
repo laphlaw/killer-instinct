@@ -294,6 +294,8 @@ KI_ALWAYS_INLINE bool engine_select(KiCpuAiEngineContext *ctx, enum Phase *phase
                  selected.source_address, selected.read_address, *local_pc);
         return true;
     }
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f620u, 0x8800f638u, 0x8800ff90u);
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800ff90u, 0x8800ff98u, 0x8800f394u);
     *local_pc = selected.script_address;
     *phase = INITIAL; /* ff80 return to f394: no f380 D8/f38c cursor stores. */
     return false;

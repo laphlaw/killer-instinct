@@ -19,12 +19,9 @@ static void cycle_fixture_counts(Random *r, const char *path) {
     assert(fscanf(file, "%1s", extra) == EOF && !ferror(file) && !fclose(file));
 }
 
-static KiCpuAiNativeEngineContext original_case(KiGame *game, Random *rng, const char *pre_path,
-                                                const char *counts_path) {
+static KiCpuAiNativeEngineContext load_call_owners(KiGame *game, Random *rng, FILE *pre) {
     initialize(game);
     KiCpuAiNativeEngineContext ctx = bind(game, 1);
-    FILE *pre = fopen(pre_path, "rb");
-    assert(pre);
     ram_bytes(pre, 0x88089cc8u, &game->cpu_ai_state, sizeof(game->cpu_ai_state));
     ram_bytes(pre, 0x88087280u, game->cpu_ai_output, sizeof(game->cpu_ai_output));
     uint8_t actors[2][256];
@@ -47,6 +44,14 @@ static KiCpuAiNativeEngineContext original_case(KiGame *game, Random *rng, const
     shared->opponent_size = (uint8_t)ram_value(pre, 0x88088518u, 1);
     ram_bytes(pre, 0x88087b78u, shared->selection_latch, 4);
     *rng = (Random){.state = ram_value(pre, 0x88087268u, 4)};
+    return ctx;
+}
+
+static inline KiCpuAiNativeEngineContext
+original_case(KiGame *game, Random *rng, const char *pre_path, const char *counts_path) {
+    FILE *pre = fopen(pre_path, "rb");
+    assert(pre);
+    KiCpuAiNativeEngineContext ctx = load_call_owners(game, rng, pre);
     cycle_fixture_counts(rng, counts_path);
     assert(!fclose(pre));
     return ctx;

@@ -472,7 +472,7 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_reselect(KiCpuAiTimedContext *ctx,
         }
     }
     ki_cpu_ai_cycles_span(ctx->cycles, 0x880101c8u, 0x880101dcu,
-                          ctx->effective_level < 31 ? 0x880101dcu : 0x88010230u);
+                          ctx->effective_level < 31 ? 0x880101dcu : 0x8801022cu);
     if (ctx->effective_level < 31) {
         ki_cpu_ai_cycles_span(ctx->cycles, 0x880101dcu, 0x880101f4u, 0x88005bdcu);
         uint32_t draw;
@@ -480,26 +480,46 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_reselect(KiCpuAiTimedContext *ctx,
             ki_cpu_ai_cycles_missing(ctx->cycles, 0x880101ecu);
             return result(KI_CPU_AI_TIMED_UNSUPPORTED_RANDOM, handler, 0x880101ecu);
         }
-        ki_cpu_ai_cycles_missing(ctx->cycles, 0x880101f4u);
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x880101f4u, 0x88010200u,
+                              ctx->effective_level < 18 ? 0x88010210u : 0x88010200u);
+        if (ctx->effective_level >= 18) {
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x88010200u, 0x8801020cu,
+                                  ctx->effective_level < 24 ? 0x88010210u : 0x8801020cu);
+            if (ctx->effective_level >= 24) {
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8801020cu, 0x88010210u, 0x88010210u);
+            }
+        }
         uint32_t mask = ctx->effective_level < 18 ? 15u : ctx->effective_level < 24 ? 7u : 3u;
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x88010210u, 0x8801022cu,
+                              (draw & mask) ? 0x88010270u : 0x8801022cu);
         if (draw & mask) {
             return cached(ctx, handler);
         }
     }
-    ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010230u);
+
     if (!ctx->selection_latch) {
         return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x88010230u);
     }
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x8801022cu, 0x8801023cu,
+                          *ctx->selection_latch ? 0x88010270u : 0x8801023cu);
     if (*ctx->selection_latch) {
         return cached(ctx, handler);
+    }
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x8801023cu, 0x88010250u,
+                          self->height ? 0x88010250u : 0x88010254u);
+    if (self->height) {
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x88010250u, 0x88010254u, 0x88010254u);
     }
     spacing += ctx->opponent_size;
     if (self->height) {
         spacing += 32u;
     }
-    if (vm->globals.distance >= (int32_t)(spacing << 8)) {
+    bool near = vm->globals.distance < (int32_t)(spacing << 8);
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x88010254u, 0x88010270u, near ? 0x8800ff80u : 0x88010270u);
+    if (!near) {
         return cached(ctx, handler);
     }
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800ff80u, 0x8800ff90u, 0x8800f400u);
     *ctx->selection_latch = 1; /*ff8c delay slot, before selector.*/
     KiCpuAiTimedResult value = result(KI_CPU_AI_TIMED_RESELECT, handler, 0x8800f400u);
     value.category = category;

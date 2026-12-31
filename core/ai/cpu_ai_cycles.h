@@ -1,6 +1,6 @@
 /* Optional cycle counting for AI routines. A caller opens a window and each
  * routine charges the arcade CPU cycles of the code it ran, so tests can
- * predict the Count register the next RNG draw reads. Diagnostic only. */
+ * predict the Count register the next RNG draw reads. Used by the clocked engine. */
 
 #ifndef KI_CPU_AI_CYCLES_H
 #define KI_CPU_AI_CYCLES_H
@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 /* State of one counting window. Routines charge each arcade code span they
- * run, one cycle per instruction, plus the one DIVU below. If a routine takes
+ * run, one cycle per instruction, plus explicit division charges. If a routine takes
  * a path whose timing is not modelled, the window becomes INCOMPLETE; the game
  * itself runs the same either way. Observers must not change game state. */
 typedef enum {
@@ -83,8 +83,8 @@ static inline void ki_cpu_ai_cycles_span(KiCpuAiCycles *cycles, uint32_t first, 
 }
 
 /* The DIVU at 0x8800f5a0 (word 0x00CC001B) costs 35 cycles, as MAME 0.289's
- * recompiler charges it. Only this one instruction is modelled; a DIVU
- * anywhere else marks the window INCOMPLETE. */
+ * recompiler charges it. This helper is specific to the simple selector.
+ * The adaptive selector charges its separate DIVU at the branch site. */
 static inline void ki_cpu_ai_cycles_divu(KiCpuAiCycles *cycles, uint32_t pc) {
     if (pc != 0x8800f5a0u) {
         ki_cpu_ai_cycles_missing(cycles, pc);
