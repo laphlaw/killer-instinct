@@ -3,7 +3,10 @@
  * of the caller or execution of the selected script. */
 #include "core/ai/cpu_ai_data.h"
 #include "core/ai/cpu_ai_selector.h"
+#include "core/ai/cpu_ai_controls.h"
+#include "core/combat/combat.h"
 #include <assert.h>
+#include <string.h>
 #include <stdio.h>
 
 static unsigned char ram[0x800000];
@@ -35,6 +38,77 @@ static uint16_t seen[sizeof ram];
 static uint16_t categories[41], windows[41];
 static uint16_t owners[40], offsets[256], actions[256];
 static unsigned records, extent, per_root[12], low_edges[4];
+
+static uint16_t buttons[256], directions[256], chosen[64];
+static unsigned setups, draws, sites;
+
+static void control_setup(unsigned id, uint32_t pc, unsigned opcode) {
+    /* F7C0 setup through F900. Test each original record and each
+     * possible start of the non-wrapping F914 scan, including FF. */
+    unsigned direction = original(pc + 1, 1), duration = original(pc + 2, 1);
+    unsigned arg = original(pc + 3, 1), bit = 1u << (id - 1);
+    bool attacks = opcode == 1 || opcode == 4 || opcode == 39;
+    unsigned mask = attacks ? arg : 0;
+    unsigned trials = mask ? 16 : opcode == 26 ? 256 : 1;
+    ++sites;
+    directions[direction] |= bit;
+    if (attacks) {
+        if (!buttons[arg]) {
+            printf("button %u %u %08x\n", arg, id, pc);
+        }
+        buttons[arg] |= bit;
+    }
+    for (unsigned side = 0; side < 2; side++) {
+        for (unsigned start = 0; start < trials; start++) {
+            Choice choice = {.index = start};
+            KiCpuAiVmRecord record = {0};
+            for (unsigned i = 0; i < 4; i++) {
+                record.bytes[i] = (uint8_t)(pc >> (8 * i));
+            }
+            record.bytes[4] = (uint8_t)opcode;
+            KiCpuAiVmActor actor = {.facing = side ? 0xfe : 2};
+            KiCpuAiControlsContext ctx = {.record = &record,
+                                          .self = &actor,
+                                          .read_byte = ki_cpu_ai_data_read_byte,
+                                          .random = choose,
+                                          .random_context = &choice};
+            KiCpuAiControlsResult result = ki_cpu_ai_controls_setup(&ctx);
+            assert(result.status == KI_CPU_AI_CONTROLS_READY);
+            uint32_t held = (direction & 12u) << 4;
+            if (direction & 3u) {
+                held |= ((direction & 2u) != 0) != side ? 256u : 512u;
+            }
+            if (mask == 255) {
+                held |= 1;
+            }
+            unsigned pressed = 0;
+            if (mask) {
+                unsigned pos = start;
+                do {
+                    assert(pos < 256);
+                    pressed = original(0x8800f914u + pos++, 1) & (mask == 255 ? 1 : mask);
+                } while (!pressed);
+                assert(pressed < 64 && !(pressed & (pressed - 1)));
+                chosen[pressed] |= bit;
+            }
+            assert(choice.calls == (mask || opcode == 26));
+            draws += choice.calls;
+            assert(record.bytes[5] ==
+                   (opcode == 26 ? (uint8_t)((duration & start) + 2) : duration));
+            assert(record.bytes[14] == arg &&
+                   actor.cooldown == ((opcode == 11 || opcode == 15) ? arg : 0));
+            uint8_t raw[14] = {0};
+            memcpy(raw + 4 * side, record.bytes + 8, 4);
+            KiCommandHistory history = {.cursor = 255};
+            ki_combat_history_publish_raw(&history, raw);
+            assert(history.samples[side][255] == (held | (pressed << 16)));
+            assert(history.held[side] == held && history.pressed[side] == pressed &&
+                   !history.released[side]);
+            assert(!history.samples[1 - side][255] && !history.cursor && history.count == 1);
+            ++setups;
+        }
+    }
+}
 
 static void walk(unsigned id, uint32_t pc) {
     if (pc < 0x88000000u) {
@@ -110,6 +184,10 @@ static void walk(unsigned id, uint32_t pc) {
         return;
     }
     unsigned arg = original(pc + 1, 1);
+    if (op == 1 || op == 4 || (op >= 8 && op <= 11) || op == 15 || op == 26 ||
+        (op >= 37 && op <= 39)) {
+        control_setup(id, pc, op);
+    }
     if (op == 2 || op == 3) {
         offsets[arg] |= bit;
     }
@@ -208,6 +286,17 @@ int main(int argc, char **argv) {
     report("windows", windows, 41);
     report("offsets", offsets, 256);
     report("actions", actions, 256);
+    report("buttons", buttons, 256);
+    report("directions", directions, 256);
+    report("chosen", chosen, 64);
+    printf("control sites=%u setups=%u draws=%u\n", sites, setups, draws);
+    assert(sites == 1391 && setups == 19612 && draws == 17696);
+    for (unsigned i = 0; i < 64; ++i) {
+        bool single = i && !(i & (i - 1));
+        assert(chosen[i] == (single ? 0x7ff : 0));
+        assert(buttons[i] == ((single || !i) ? 0x7ff : 0));
+    }
+    assert(buttons[255] == 4);
     assert(records == 4007 && extent == 14007);
     for (unsigned i = 0; i < 256; ++i) {
         if (offsets[i]) {
