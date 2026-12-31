@@ -8,7 +8,7 @@ and their hashes.
 from contextlib import redirect_stdout
 import hashlib
 import io
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import struct
 import sys
 import tempfile
@@ -40,6 +40,25 @@ def chd_header(data_sha1, chd_sha1):
 
 
 class AssetDirectoryTest(unittest.TestCase):
+    def test_msys_make_paths(self):
+        root = PureWindowsPath("C:/ki")
+        with (
+            mock.patch.object(setup, "ROOT", root),
+            mock.patch.object(setup, "STAGED", root / "build/arcade/kinst"),
+            mock.patch.object(setup.os, "name", "nt"),
+            mock.patch.object(setup.shutil, "which", return_value=None),
+            mock.patch.object(setup.subprocess, "check_output", return_value="/c/ki\n"),
+            mock.patch.object(setup.subprocess, "run") as run,
+            redirect_stdout(io.StringIO()),
+        ):
+            setup.run_make([str(root / "assets/test"), f"ARCADE_DISK={root / 'disk'}"], {})
+            self.assertEqual(
+                run.call_args.args[0], ["make", "/c/ki/assets/test", "ARCADE_DISK=/c/ki/disk"]
+            )
+            self.assertEqual(
+                run.call_args.kwargs["env"]["ARCADE_ROM_DIR"], "/c/ki/build/arcade/kinst"
+            )
+
     def test_one_folder_for_arcade_and_optional_packs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve() / "KI Assets"

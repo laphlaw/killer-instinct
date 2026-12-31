@@ -131,6 +131,9 @@ clean:
 	rm -rf build/macos
 
 include tools/assets/arcade.mk
+ifneq ($(filter check-shadow-profile update-shadow-profile,$(MAKECMDGOALS)),)
+include platform/n64/mk/shadow_trails.mk
+endif
 arcade-program: $(ARCADE_PROGRAM)
 arcade-ram: $(ARCADE_RAM)
 

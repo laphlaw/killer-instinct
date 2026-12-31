@@ -2,7 +2,7 @@
 
 [N64 overview](README.md)
 
-Needs a [game build](../../BUILD.md#n64) and [Ares QA](testing.md). Run from repo root with a fresh `--output` dir per replay. For console runs, see [hardware.md](hardware.md#scripted-diagnostics).
+Needs a [game build](setup.md#build-the-game) and [Ares QA](testing.md). Run from repo root with a fresh `--output` dir per replay. For console runs, see [hardware.md](hardware.md#scripted-diagnostics).
 
 ## Projectile clashes
 

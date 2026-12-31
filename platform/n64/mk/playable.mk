@@ -11,7 +11,6 @@ include $(N64_INST)/include/n64.mk
 include $(N64)/mk/arenas.mk
 include $(N64)/mk/warnings.mk
 include $(ROOT)/tools/assets/arcade.mk
-include $(N64)/mk/shadow_trails.mk
 # RSP object symbols follow the local output basename. Use only the explicit
 # variant copies below, even when a compatibility source has that same name.
 vpath %.S
@@ -42,6 +41,11 @@ FLOAT_FLAGS := -fno-fast-math -frounding-math -ffp-contract=off
 SOURCE_PATH_FLAG := "-fmacro-prefix-map=$(ROOT)/=" "-fmacro-prefix-map=$(ROOT)/platform/n64/src/=" "-fmacro-prefix-map=$(ROOT)/core/=" \
     "-fmacro-prefix-map=$(ROOT)/runtime/=" "-fmacro-prefix-map=$(ROOT)/platform/n64/src/policy/game/=" \
     "-fmacro-prefix-map=$(ROOT)/platform/n64/third_party/="
+# The native CLI also builds SDK sources in a host-specific cache. Keep
+# __FILE__ in assertions identical across Windows, Linux and macOS.
+ifneq ($(strip $(KI_NATIVE_HELPERS)$(KI_MAC_BUNDLE)),)
+SOURCE_PATH_FLAG += "-fmacro-prefix-map=$(N64_SDK_ROOT)/=sdk/"
+endif
 N64_CFLAGS += -std=gnu2x $(addprefix -I,$(INCLUDES)) $(FLOAT_FLAGS) $(SOURCE_PATH_FLAG)
 N64_CXXFLAGS += -I$(DCS) $(addprefix -I,$(INCLUDES)) -I$(ROOT)/third_party/dcs \
     $(FLOAT_FLAGS) $(SOURCE_PATH_FLAG)
@@ -161,6 +165,7 @@ $(ROM).elf: $(or $(PLAYABLE_LINK_OBJECTS),$(OBJECTS))
 $(or $(PLAYABLE_LINK_OBJECTS),$(OBJECTS)): | $(ARCADE_GENERATED_HEADERS)
 
 # Explicit object/source pairs allow independently compiled render variants.
+shadow_trails.o: $(N64)/src/render/effects/shadow_trails.c $(N64)/assets/shadow_trail_profile.h
 math_compat.o: $(N64)/src/runtime/math_compat.c
 layered_stage_shared.o: $(ROOT)/runtime/layered_stage.c
 pitched_copy.o: $(N64)/src/render/display/pitched_copy.c
@@ -336,7 +341,11 @@ CPP_OBJECTS := audio.o audio_vadpcm.o DCSDecoder.o DCSDecoderNative.o
 SDK_VIDEO := $(LIBDRAGON_SRC)/src/video
 mpeg1/pl_mpeg/pl_mpeg.h: $(SDK_VIDEO)/pl_mpeg/pl_mpeg.h $(N64)/third_party/libdragon/mpeg1-chroma.patch
 	@mkdir -p $(@D)
+ifdef KI_MAC_BUNDLE
+	cp "$<" "$@"
+else
 	patch -s -f -F 0 -o "$@" "$<" < "$(word 2,$^)"
+endif
 mpeg1/mpeg1.c: $(SDK_VIDEO)/mpeg1.c
 	@mkdir -p $(@D)
 	cp "$<" "$@"

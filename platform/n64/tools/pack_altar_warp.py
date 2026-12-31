@@ -153,7 +153,9 @@ def pack(mkasset: Path, romfs: Path, arena: int = 12):
     name, view_capacity = WARP_ARENAS[arena]
     source = romfs / name / "cache.bin"
     with tempfile.TemporaryDirectory() as decoded:
-        subprocess.run([mkasset, "-c", "0", "-o", decoded, source], check=True, capture_output=True)
+        subprocess.run(
+            [mkasset, "-c", "0", "-o", decoded, source.as_posix()], check=True, capture_output=True
+        )
         bank = (Path(decoded) / source.name).read_bytes()
     header = struct.unpack_from(">16I", bank)
     cells = COLUMNS * ROWS

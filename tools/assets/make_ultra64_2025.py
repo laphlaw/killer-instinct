@@ -77,13 +77,17 @@ def render_original(rom_dir, samples, work):
     missing = [name for name in SOUND_ROMS if not (rom_dir / name).is_file()]
     if missing:
         raise SystemExit(f"{rom_dir} lacks the sound ROMs {', '.join(missing)}")
-    compiler = os.environ.get("CXX", "c++")
-    program = work / "render_dcs_cue"
-    sources = [RENDERER, DCS / "DCSDecoder.cpp", DCS / "DCSDecoderNative.cpp"]
-    subprocess.run(
-        [compiler, "-O2", "-std=c++17", f"-I{DCS}", *map(str, sources), "-o", str(program)],
-        check=True,
-    )
+    helpers = os.environ.get("KI_NATIVE_HELPERS")
+    if helpers:
+        program = Path(helpers) / "render_dcs_cue"
+    else:
+        compiler = os.environ.get("CXX", "c++")
+        program = work / "render_dcs_cue"
+        sources = [RENDERER, DCS / "DCSDecoder.cpp", DCS / "DCSDecoderNative.cpp"]
+        subprocess.run(
+            [compiler, "-O2", "-std=c++17", f"-I{DCS}", *map(str, sources), "-o", str(program)],
+            check=True,
+        )
     pcm = work / "original.pcm"
     subprocess.run(
         [str(program), str(rom_dir), str(COMMAND), str(VOLUME), str(samples), str(pcm)],

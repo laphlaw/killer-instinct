@@ -3,7 +3,9 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
+#ifndef KI_FRAME_EXPORT
 #include "build/generated/attract_overlay_data.h"
+#endif
 
 static unsigned le32(const uint8_t *p) {
     return p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24;
@@ -108,6 +110,7 @@ static int draw_scene(KiAttractMedia *s, unsigned scene, unsigned tick, uint16_t
     return 1;
 }
 
+#ifndef KI_FRAME_EXPORT
 static void scene_events(const KiAttractMedia *s, unsigned scene, unsigned tick, unsigned now,
                          KiSoundSink sink, void *ctx) {
     if ((s && !s->data) || !sink || scene == KI_ATTRACT_SCENES) {
@@ -128,12 +131,14 @@ static void scene_events(const KiAttractMedia *s, unsigned scene, unsigned tick,
         }
     }
 }
+#endif
 
 int ki_attract_media_draw(KiAttractMedia *s, unsigned cycle, unsigned tick, uint16_t *p) {
     unsigned scene = ki_attract_scene_at(cycle, &tick);
     return draw_scene(s, scene, tick, p);
 }
 
+#ifndef KI_FRAME_EXPORT
 void ki_attract_media_events(const KiAttractMedia *s, unsigned cycle, unsigned tick, unsigned now,
                              KiSoundSink sink, void *ctx) {
     unsigned scene = ki_attract_scene_at(cycle, &tick);
@@ -309,3 +314,4 @@ void ki_attract_sound_events(unsigned cycle, unsigned tick, unsigned now, KiSoun
     unsigned scene = ki_attract_scene_at(cycle, &tick);
     scene_events(NULL, scene, tick, now, sink, ctx);
 }
+#endif

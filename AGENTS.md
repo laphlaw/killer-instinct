@@ -51,4 +51,7 @@ Instructions for AI coding agents. People should read
   `$XDG_CONFIG_HOME/ki-port/` (or `~/.config/ki-port/` if that is unset),
   follow it for that machine's hardware, power and connection procedures.
 - Do not commit game data, files made from the arcade ROM, build outputs, or
-  paths to a home folder.
+  paths to a home folder. The sole exception for ROM-derived files is the
+  numeric pose identifiers, offsets and keep masks in
+  `platform/n64/assets/shadow_trail_profile.h`. Keep all calibration inputs,
+  executables and intermediate outputs private.

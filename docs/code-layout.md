@@ -11,7 +11,7 @@
 
 - Desktop game file list: [sources.mk](../platform/desktop/game/sources.mk).
 - Boundary check (`core/`, `runtime/`, N64 free of desktop code): [check_runtime_boundaries.py](../tools/dev/check_runtime_boundaries.py).
-- [tools](../tools): `assets` (extract/convert), `build` (package), `verify` (compare/measure), `dev` (repo checks), [ki-builder](../tools/ki-builder/) (GUI), [docker](../tools/docker/) (toolchain + ROM build). N64 tools live in [platform/n64/tools](../platform/n64/tools).
+- [tools](../tools): `assets` (extract/convert), `build` (package), `verify` (compare/measure), `dev` (repo checks), [ki-builder](builder-development.md#source-guide) (app, CLI and native setup), [docker](../tools/docker/) (toolchain + ROM build). N64 tools live in [platform/n64/tools](../platform/n64/tools).
 
 ## Includes
 
@@ -76,4 +76,4 @@ Under [platform/n64/src/diagnostics](../platform/n64/src/diagnostics), compiling
 
 ## Verification
 
-Start with `gmake test-unit`. See [Testing](testing.md), [arcade reference suite](../tests/reference/README.md), and [Build](../BUILD.md).
+Start with `gmake test-unit`. See [Testing](testing.md), [arcade reference suite](../tests/reference/README.md), and the [PC](../BUILD.md) and [N64](../N64.md) build guides.

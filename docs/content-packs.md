@@ -9,6 +9,12 @@ Optional music, announcer, and KI2 stage packs live under [content/packs](../con
 | `graphics/ki-enhanced` | "Crazy" and "Godlike" combo labels | KI1 arcade ROM (always built) |
 | `stages/ki2` | 13 KI2 stages (desktop) | Killer Instinct 2 v1.4 arcade ROM (`--ki2-rom-dir`) |
 
+## N64 with KI Builder
+
+Place either or both [announcer recordings](../N64.md#announcer-recordings)
+in the same folder as your arcade files. The app and CLI detect them automatically.
+Desktop soundtracks and KI2 stages are skipped.
+
 ## Make the packs
 
 Drop your files into these gitignored folders (or set `ASSET_DIR` per [BUILD.md](../BUILD.md#make-the-assets)). Subfolders, arbitrary filenames, and `.zip` archives all work; Docker mounts `sources/` read-only:

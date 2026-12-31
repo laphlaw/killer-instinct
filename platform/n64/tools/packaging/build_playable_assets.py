@@ -132,8 +132,9 @@ def compress(mkasset, source, destination, level, window):
     packed, unpacked = work / "packed", work / "check"
     packed.mkdir()
     unpacked.mkdir()
-    run(mkasset, "-c", level, "-w", window, "-o", packed, staged)
-    run(mkasset, "-c", 0, "-o", unpacked, packed / destination.name)
+    # mkasset identifies the basename by looking for a forward slash.
+    run(mkasset, "-c", level, "-w", window, "-o", packed, staged.as_posix())
+    run(mkasset, "-c", 0, "-o", unpacked, (packed / destination.name).as_posix())
     assert (unpacked / destination.name).read_bytes() == raw, destination
     (packed / destination.name).replace(destination)
     shutil.rmtree(work)
@@ -197,7 +198,8 @@ def build_dcs_streams(work):
 
 def make_audio(generated, romfs, work):
     """Write logpcm/ and gym-native-audio.bin; return the bank and table headers."""
-    program = build_dcs_streams(work / "dcs")
+    helpers = os.environ.get("KI_NATIVE_HELPERS")
+    program = Path(helpers) / "dcs_streams" if helpers else build_dcs_streams(work / "dcs")
     roms = generated / "audio"
     windows = work / "windows"
     windows.mkdir()
@@ -322,7 +324,7 @@ def main():
     run(args.mkdfs, outputs["assets.dfs"], romfs)
     for name, text in tables.items():
         outputs[name] = work / name
-        outputs[name].write_text(text)
+        outputs[name].write_text(text, newline="\n")
     assert sorted(outputs) == sorted(OUTPUTS)
     problems = check(romfs, outputs)
     if problems:

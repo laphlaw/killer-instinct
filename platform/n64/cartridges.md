@@ -8,9 +8,11 @@
 
 ### One-time EEPROM 16K setup
 
-1. Build `gmake -j8 n64 N64_EVERDRIVE_V25=1` and copy `build/n64-game/Killer-Instinct-ED-v2.5.z64` to the SD card.
+1. Select **EverDrive 64 v2.5** in [KI Builder](../../N64.md#ui) or use `--target everdrive` in the [CLI](../../N64.md#options). Copy `Killer-Instinct-ED-v2.5.z64` to the SD card.
 2. Add `Q7=2` on its own line in `ED64/save_db.txt` (maps ROM ID `Q7` to EEPROM 16K).
 3. In the EverDrive menu, confirm **ROM Info** shows `Q7` and `EEP16K` (`ED` means the SummerCart build — renaming does not change the internal ID).
+
+For a [manual Make build](setup.md#build-the-game), use `gmake -j8 n64 N64_EVERDRIVE_V25=1`. The ROM goes in `build/n64-game/`.
 
 ### Ending a session
 
@@ -22,9 +24,11 @@
 
 Set up `sc64menu.n64` per the [SummerCart startup guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md). Power off the N64 before removing/inserting the SD card. Copy the verified `Killer-Instinct.z64` (FMVs embedded) to the SD root.
 
+If the menu hangs after selection, see [tested menu versions and the optional patch](#tested-summercart64-compatibility).
+
 ### Copy a selectable ROM to the SD card
 
-Start from a ROM and matching Ares receipt ([BUILD.md](../../BUILD.md#n64)).
+Start from a ROM and matching Ares receipt ([developer build](setup.md#build-the-game)).
 
 - **SD reader:** Power off N64, mount card, copy ROM to a staging file, verify with `cmp` or SHA-256, rename to `/Killer-Instinct.z64`, eject, and reinsert.
 - **SummerCart USB cable (console powered off):** Find port with `sc64deployer list` if needed, then hold the console lock:
@@ -104,3 +108,16 @@ v1.0.1 reads v1.0.0 saves. Back up your save before replacing the ROM:
 
 - `/menu/`, `/saves/`: SummerCart menu and saves.
 - `/Killer-Instinct-64-assets/diagnostics/`: KI performance logs.
+
+## Tested SummerCart64 compatibility
+
+On a physical N64 with SummerCart64 firmware **v2.20.2**, we saw these results.
+
+- Stock **N64FlashcartMenu v0.4.0** hung after selecting the ROM.
+- **v0.4.0 with [PR #526](https://github.com/n64brew/N64FlashcartMenu/pull/526)** launched normally.
+
+If your game already launches, keep your current menu. If it hangs, try the patched menu.
+
+1. Choose **Docker** if the method selector is present, select **SummerCart64**, expand **Optional Features**, and check **Include patched SummerCart64 menu (v0.4.0)**.
+2. Click **Build**. Builder downloads the [official v0.4.0 menu](https://github.com/n64brew/N64FlashcartMenu/releases/tag/V0.4.0), verifies size and SHA-256, and compiles the [patched `sc64menu.n64`](https://github.com/n64brew/N64FlashcartMenu/commit/1933f3efe74a3169b1cf3f5859ea22a97b84046c) beside `Killer-Instinct.z64`.
+3. Power off the N64, back up the SD card's existing `sc64menu.n64`, and copy both output files to the SD root. (KI Builder never writes to your SD card or modifies cartridge firmware.)

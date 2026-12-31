@@ -123,6 +123,10 @@ static int locate(unsigned scene, unsigned *cycle_out, unsigned *tick_out) {
  return 0;
 }
 int main(int argc, char **argv) {
+#ifdef KI_FRAME_EXPORT
+ extern int load_scene_data(void);
+ if (!load_scene_data()) return 22;
+#endif
  if (argc != 3) return 2;
  FILE *f = fopen(argv[1], "rb"); if (!f) return 3;
  if (fseek(f, 0, SEEK_END)) return 4;
@@ -193,6 +197,10 @@ static const KiEndingSceneInfo *locate(unsigned id, unsigned *boss_out, unsigned
  return NULL;
 }
 int main(int argc, char **argv) {
+#ifdef KI_FRAME_EXPORT
+ extern int load_scene_data(void);
+ if (!load_scene_data()) return 22;
+#endif
  if (argc != 5) return 2;
  size_t bytes, art_bytes, ui_bytes;
  void *data = load(argv[1], &bytes), *art = load(argv[2], &art_bytes), *ui = load(argv[3], &ui_bytes);
@@ -325,6 +333,34 @@ def dca_record(compressed: bytes, raw_frame_bytes: int, window_kib: int = 8) -> 
     return header + bytes(len(header) & 1) + compressed
 
 
+# Pin the approved movie bytes and timeline together, including all placements,
+# frame counts, clocks and character routes. No inventory paths enter the hash.
+TIMELINES = {
+    "attract": "2608356cc4ea2d5515564daa5967106f67bf1a966a5f024fb8a3c4f622a67e06",
+    "ending": "3dc62e16aff229005082435cb00fcaaaf7beaaaa9ecb2dde7af26509f9fab59d",
+}
+
+
+def frame_metadata(kind, inventory, movie_hash):
+    fields = "id asset segments frames cadence hold x y".split()
+    if kind == "ending":
+        fields.extend(("x1", "y1", "clear"))
+    if len(inventory["scenes"]) != (38 if kind == "ending" else 16):
+        raise ValueError("unexpected scene count")
+    words = [scene[field] for scene in inventory["scenes"] for field in fields]
+    if kind == "ending":
+        if len(inventory["lists"]) != 11:
+            raise ValueError("unexpected ending route count")
+        for row in inventory["lists"]:
+            if not 1 <= len(row) <= 6:
+                raise ValueError("invalid ending route")
+            words.extend([len(row), *row, *([0] * (6 - len(row)))])
+    data = struct.pack(f"<{len(words)}I", *words)
+    if digest(bytes.fromhex(movie_hash) + data) != TIMELINES[kind]:
+        raise ValueError(f"unrecognized {kind} movie or timeline")
+    return data
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -408,6 +444,13 @@ def main() -> None:
             private = work / name
             private.write_bytes(data)
             text_assets.append(private)
+    helpers = os.environ.get("KI_NATIVE_HELPERS")
+    metadata = None
+    if helpers and (attract or ending):
+        report = ROOT / f"build/asset-reports/{args.kind}-movies-inventory.json"
+        contents = report.read_bytes()
+        identities[str(report)] = digest(contents)
+        metadata = frame_metadata(args.kind, json.loads(contents), identities[str(source)])
     # Compile immutable private snapshots, retaining the actual consumed source bytes.
     oracle = work / "oracle"
     snapshot_sources = [
@@ -430,7 +473,9 @@ def main() -> None:
             "runtime/ending.h",
             "build/generated/ending_data.h",
         ]
-    if attract or ending:
+    if helpers:
+        snapshot_sources = []
+    elif attract or ending:
         # Selection includes the session and its transitive game headers. Ask
         # the host compiler for the full list before isolating the decoder.
         for source_file in ("runtime/selection.c", "runtime/selection_art.c"):
@@ -455,11 +500,11 @@ def main() -> None:
     driver.write_text(ENDING_DRIVER if ending else ATTRACT_DRIVER if attract else DRIVER)
     commands: list[list[str]] = []
 
-    def run(command: list[str | Path], log: str) -> str:
+    def run(command: list[str | Path], log: str, data=None) -> str:
         words = [str(word) for word in command]
         commands.append(words)
         with (work / log).open("w") as stream:
-            result = subprocess.run(words, stdout=stream, stderr=subprocess.STDOUT)
+            result = subprocess.run(words, input=data, stdout=stream, stderr=subprocess.STDOUT)
         details = (work / log).read_text()
         if result.returncode:
             print(details, file=sys.stderr)
@@ -488,9 +533,17 @@ def main() -> None:
         decoder_sources.append(oracle / "runtime/ending.c")
     if attract or ending:
         decoder_sources += [oracle / "runtime/selection.c", oracle / "runtime/selection_art.c"]
-    run([*common, driver, *decoder_sources, "-o", work / "decode"], "decode-build.log")
+    if helpers:
+        decoder = Path(helpers) / f"decode-{args.kind}"
+        if os.name == "nt":
+            decoder = decoder.with_suffix(".exe")
+        manifest = Path(helpers) / "manifest.json"
+        identities[str(manifest)] = digest(manifest.read_bytes())
+    else:
+        decoder = work / "decode"
+        run([*common, driver, *decoder_sources, "-o", decoder], "decode-build.log")
     raw_path = work / f"{args.kind}-be.raw"
-    oracle_log = run([work / "decode", private_source, *text_assets, raw_path], "decode.log")
+    oracle_log = run([decoder, private_source, *text_assets, raw_path], "decode.log", metadata)
     if (
         f"clips={characters} frames={frames} raw_frame_bytes={raw_frame_bytes} endian=big passed=1"
         not in oracle_log
@@ -523,11 +576,14 @@ def main() -> None:
     ]
     sdk_identities = {str(sdk / path): digest((sdk / path).read_bytes()) for path in sdk_relative}
     library = work / ("sdk-lz4.dylib" if sys.platform == "darwin" else "sdk-lz4.so")
-    shared_flags = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
-    run(
-        [args.cc, "-O2", *shared_flags, sdk / "tools/common/lz4_compress.c", "-o", library],
-        "lz4-build.log",
-    )
+    if helpers:
+        library = Path(helpers) / library.name
+    else:
+        shared_flags = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
+        run(
+            [args.cc, "-O2", *shared_flags, sdk / "tools/common/lz4_compress.c", "-o", library],
+            "lz4-build.log",
+        )
     codec = SdkLz4(library, args.window_kib)
     raw = raw_path.read_bytes()
     if len(raw) != frames * raw_frame_bytes:
@@ -674,7 +730,7 @@ def main() -> None:
         "source_snapshot_identities": snapshot_identities,
         "builder_sha256": digest(Path(__file__).read_bytes()),
         "driver_sha256": digest(driver.read_bytes()),
-        "decoder_binary_sha256": digest((work / "decode").read_bytes()),
+        "decoder_binary_sha256": digest(decoder.read_bytes()),
         "compressor_binary_sha256": digest(library.read_bytes()),
         "oracle_raw_bytes": len(raw),
         "oracle_raw_sha256": digest(raw),

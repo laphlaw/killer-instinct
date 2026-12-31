@@ -278,7 +278,6 @@ static const KiComboGlyph ki_combo_ready[KI_COMBO_READY_COUNT] = {{0}};
 
 # Headers that the N64 game build writes to its output folder.
 N64_GAME = {
-    "shadow_trail_profile.h": "static const uint32_t shadow_index[] = {0};\nstatic const uint8_t shadow_records[] = {0};\n",
     "arcade_join_prompt.h": """
 static const uint8_t ki_hud_press_start[16] = {0};
 """,

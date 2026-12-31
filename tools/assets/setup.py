@@ -72,6 +72,7 @@ DISK = ARCADE / "kinst.raw"
 KI2_STAGED = ARCADE / "kinst2"
 KI2_DISK = ARCADE / "kinst2.raw"
 VENV = ROOT / "build/asset-python"
+VENV_PYTHON = "Scripts/python.exe" if os.name == "nt" else "bin/python3"
 # The Enhanced narration made from another --year-clip, to listen to.
 YEAR_CANDIDATE = ARCADE / "ultra64-2025-candidate.wav"
 YEAR_CLIP = ROOT / "content/audio/ultra64/year-2025.mp3"
@@ -381,13 +382,25 @@ def python_packages():
     """Create build/asset-python with the pinned packages, once per requirements change."""
     if sys.version_info < MIN_PYTHON:
         raise SetupError(f"Python {'.'.join(map(str, MIN_PYTHON))} or newer is required.")
-    python = VENV / "bin/python3"
+    if "KI_MAC_BUNDLE" in os.environ:
+        bundle = Path(os.environ["KI_MAC_BUNDLE"])
+        stamp = bundle / "requirements.sha256"
+        if (
+            Path(sys.prefix) != bundle
+            or stamp.read_text().strip() != hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()
+        ):
+            raise SetupError("Bundled Python or pinned package requirements do not match.")
+        return Path(sys.executable)
+    python = VENV / VENV_PYTHON
     stamp = VENV / "requirements.sha256"
     wanted = hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()
     if python.is_file() and stamp.is_file() and stamp.read_text().strip() == wanted:
         return python
     print(f"Installing Python packages in {VENV.relative_to(ROOT)}")
     subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
+    if os.name == "nt" and not python.with_name("python3.exe").exists():
+        # Make recipes invoke python3, while the Windows venv supplies python.exe.
+        shutil.copyfile(python, python.with_name("python3.exe"))
     subprocess.run(
         [str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
         + ["-r", str(REQUIREMENTS)],
@@ -415,7 +428,7 @@ def n64_streams_ready(directory, catalog):
     return True
 
 
-def check_tools(targets):
+def check_tools(targets, *, check_ffmpeg=True):
     """Return a list of missing or unsuitable programs."""
     problems = []
     make = shutil.which("gmake") or shutil.which("make")
@@ -426,9 +439,29 @@ def check_tools(targets):
         match = re.search(r"GNU Make (\d+)\.(\d+)", version)
         if not match or tuple(map(int, match.groups())) < (4, 3):
             problems.append(f"{make} is not GNU Make 4.3 or newer.")
-    if shutil.which(os.environ.get("CXX", "c++")) is None:
+    if targets == ("n64",) and os.environ.get("KI_NATIVE_HELPERS"):
+        for name in ("dcs_streams", "render_dcs_cue"):
+            if os.name == "nt":
+                name += ".exe"
+            if not os.access(Path(os.environ["KI_NATIVE_HELPERS"]) / name, os.X_OK):
+                problems.append(f"Missing native helper {name}")
+    elif shutil.which(os.environ.get("CXX", "c++")) is None:
         problems.append("A C and C++ compiler is required.")
-    ffmpeg = shutil.which("ffmpeg")
+    if check_ffmpeg:
+        problems.extend(check_media_tool(shutil.which("ffmpeg")))
+    if "n64" in targets:
+        sdk = Path(os.environ.get("N64_SDK_ROOT", Path.home() / ".local/share/libdragon"))
+        inst = Path(os.environ.get("N64_INST", sdk / "sdk"))
+        if not (inst / "include/n64.mk").is_file():
+            problems.append(
+                f"The N64 SDK is missing at {inst}. Run python3 tools/setup_n64.py or set "
+                "N64_SDK_ROOT. See platform/n64/setup.md#local-prerequisites."
+            )
+    return problems
+
+
+def check_media_tool(ffmpeg):
+    problems = []
     if ffmpeg is None:
         problems.append(f"FFmpeg {FFMPEG_VERSION} with libx264 is required for the FMVs.")
     else:
@@ -445,26 +478,24 @@ def check_tools(targets):
         for codec in ("libx264", "mpeg1video"):
             if codec not in encoders:
                 problems.append(f"{ffmpeg} lacks the {codec} encoder.")
-    if "n64" in targets:
-        sdk = Path(os.environ.get("N64_SDK_ROOT", Path.home() / ".local/share/libdragon"))
-        inst = Path(os.environ.get("N64_INST", sdk / "sdk"))
-        if not (inst / "include/n64.mk").is_file():
-            problems.append(
-                f"The N64 SDK is missing at {inst}. Run python3 tools/setup_n64.py or set "
-                "N64_SDK_ROOT. See platform/n64/setup.md#local-prerequisites."
-            )
     return problems
 
 
 def run_make(arguments, env):
     make = shutil.which("gmake") or "make"
+    if os.name == "nt":
+        # MSYS Make compares targets literally against $(abspath ...).
+        root = subprocess.check_output(["cygpath", "-u", ROOT], text=True).strip()
+        arguments = [arg.replace(str(ROOT), root).replace("\\", "/") for arg in arguments]
+        env = dict(env, ARCADE_ROM_DIR=f"{root}/{STAGED.relative_to(ROOT).as_posix()}")
     print("$", "gmake", *arguments)
     subprocess.run([make, *arguments], cwd=ROOT, env=env, check=True)
 
 
 def run_python(arguments, env):
     print("$", "python3", *arguments)
-    subprocess.run([str(VENV / "bin/python3"), *arguments], cwd=ROOT, env=env, check=True)
+    python = sys.executable if "KI_MAC_BUNDLE" in env else str(VENV / VENV_PYTHON)
+    subprocess.run([python, *arguments], cwd=ROOT, env=env, check=True)
 
 
 def gaps(targets):

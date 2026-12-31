@@ -6,7 +6,11 @@ typedef struct {
     unsigned id, asset, segments, frames, cadence, hold, x, y;
 } KiAttractScene;
 
+#ifdef KI_FRAME_EXPORT
+extern KiAttractScene ki_attract_scenes[16];
+#else
 #include "build/generated/attract_data.h"
+#endif
 
 typedef struct {
     const uint8_t *data;

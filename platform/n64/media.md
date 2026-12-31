@@ -22,7 +22,7 @@ Fighter banks read `kinst.raw` and the main RAM snapshot ([BUILD.md](../../BUILD
 
 ## Cartridge media
 
-Built by [setup.py](../../BUILD.md#make-the-assets) and verified against [cart64_fmv_catalog.json](tools/packaging/cart64_fmv_catalog.json):
+Built by [setup.py](setup.md#build-the-game) and verified against [cart64_fmv_catalog.json](tools/packaging/cart64_fmv_catalog.json):
 
 - **Cart64 FMV streams** (`build/n64-media/streams` from `assets/generated/selection`): deterministic across Intel/ARM (omits x264 version tag). Force re-encode: `gmake n64-cart64-fmv-media N64_FMV_FRAMES="$PWD/assets/generated/selection"`. Reuse elsewhere: `N64_FMV_STREAMS=/abs/path`.
 - **MPEG-1 attract/versus streams:** encoded from `attract-frames.bin` and `selection-frames.bin` (reuse via `N64_FMV_ATTRACT_MPEG1` / `N64_FMV_VERSUS_MPEG1`). Eyedol's victory movie is also extracted and encoded automatically.
@@ -34,6 +34,9 @@ Built by [setup.py](../../BUILD.md#make-the-assets) and verified against [cart64
 Optional KI (2013) Ultra Combo (`assets/generated/audio/ultra-combo.wav`) and Combo Breaker (`combo-breaker.wav`) clips — independent of the full desktop pack ([content-packs.md](../../docs/content-packs.md)). Enable via **Options → Audio → Announcer → KI (2013)** (default: Original; menu row hidden if neither is packed).
 
 - Encoded via FFmpeg as mono IMA ADPCM at 15,625 Hz (≤ 32 KiB each). Missing clips fall back to arcade audio.
+
+[KI Builder](../../N64.md#announcer-recordings) scans the folder you select. The following overrides apply to manual developer builds.
+
 - With [`ASSET_DIR`](../../BUILD.md#make-the-assets), setup stages recordings automatically (takes precedence over `git config`, while `N64_ANNOUNCER_DIR` takes top priority).
 - Without `ASSET_DIR`, require both across worktrees (fails build if missing):
 

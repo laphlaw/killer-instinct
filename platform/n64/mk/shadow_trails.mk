@@ -1,8 +1,10 @@
-# Run the calibration fights on the build host. The generated pose decisions and
-# the local game assets used to produce them stay in the build directory.
+# Developer-only calibration. Playable builds read the checked-in table directly.
+ROOT := $(CURDIR)
+N64 := $(ROOT)/platform/n64
+SHADOW_TABLE := $(N64)/assets/shadow_trail_profile.h
 SHADOW_HOST_CC ?= cc
 SHADOW_TOOLS := $(N64)/tools/shadow_trails
-SHADOW_OUT := .shadow-profile
+SHADOW_OUT := build/shadow-profile
 SHADOW_SOURCES := $(SHADOW_TOOLS)/profile.c $(addprefix $(ROOT)/core/,game/game.c game/state.c \
     combat/combat.c combat/commands.c simulation/simulation.c simulation/animation.c \
     effects/effects.c render/palette_commands.c audio/character_sound.c \
@@ -31,5 +33,9 @@ $(SHADOW_OUT)/shadow_trail_profile.h: $(SHADOW_TOOLS)/build_profile.py $(SHADOW_
 	python3 "$<" "$@.tmp" $(SHADOW_OUT)/profile $(SHADOW_BANKS)
 	mv "$@.tmp" "$@"
 
-shadow_trails.o: LOCAL_FLAGS += -iquote $(SHADOW_OUT)
-shadow_trails.o: $(N64)/src/render/effects/shadow_trails.c $(SHADOW_OUT)/shadow_trail_profile.h
+.PHONY: check-shadow-profile update-shadow-profile
+check-shadow-profile: $(SHADOW_OUT)/shadow_trail_profile.h
+	cmp "$<" "$(SHADOW_TABLE)"
+
+update-shadow-profile: $(SHADOW_OUT)/shadow_trail_profile.h
+	cp "$<" "$(SHADOW_TABLE)"

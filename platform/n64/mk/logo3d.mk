@@ -8,7 +8,9 @@ OPENING_DSOS := $(addprefix opening-root/opening/,$(addsuffix .dso,$(OPENING_LOG
 $(T3D_DIR)/build/libt3d.a: $(N64)/mk/sdk.mk $(T3D_PATCH) $(T3D_SRC)/Makefile
 	rm -rf "$(T3D_DIR)" && mkdir -p "$(T3D_DIR)"
 	cp -R $(T3D_SRC)/Makefile $(T3D_SRC)/src "$(T3D_DIR)/"
+ifndef KI_MAC_BUNDLE
 	cd "$(T3D_DIR)" && patch -s -f -p1 -F 0 < "$(T3D_PATCH)"
+endif
 	$(MAKE) -C "$(T3D_DIR)" build/libt3d.a
 
 OPENING_CFLAGS = $(N64_CFLAGS) -G 0 -DN64_DSO -I$(T3D_DIR)/src \

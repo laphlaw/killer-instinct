@@ -1,7 +1,7 @@
 #include "core/effects/effects.h"
 #include <stdint.h>
 
-#include "shadow_trail_profile.h"
+#include "assets/shadow_trail_profile.h"
 
 /* Each index entry pairs a 20-bit pose key with a 12-bit byte offset.
  * The final entry is just the end offset, excluded from the search. */

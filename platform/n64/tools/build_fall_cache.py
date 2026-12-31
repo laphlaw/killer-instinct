@@ -10,7 +10,13 @@ Its single DCA5 level1 record uses the existing pinned SDK32KiB lossless codec.
 No ROM, emulator, shared game code or source packet is changed.
 """
 
-import argparse, hashlib, json, os, shutil, struct, subprocess, sys
+import argparse
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
 from pathlib import Path
 from build_movie_cache import SdkLz4, dca_record, sdk_buffer_bytes
 from n64_sdk import LIBDRAGON_SRC
@@ -100,21 +106,32 @@ def main():
         "-I" + str(ROOT / "platform/desktop/macos"),
         "-I" + str(ROOT),
     ]
-    objects = []
-    for i, p in enumerate(sources):
-        obj = work / f"{i}.o"
-        run(
-            [a.cc, *flags, "-MMD", "-MF", obj.with_suffix(".d"), "-c", p, "-o", obj],
-            "compile-" + str(i),
-        )
-        objects.append(obj)
-        for dep in obj.with_suffix(".d").read_text().replace("\\\n", " ").split(":", 1)[1].split():
-            path = Path(dep)
-            path = path if path.is_absolute() else ROOT / path
-            pins.setdefault(str(path), identity(path))
-    object_pins = {str(p): identity(p) for p in objects}
-    exe = work / "export"
-    run([a.cc, "-fsanitize=address,undefined", *objects, "-lm", "-o", exe], "link")
+    helpers = os.environ.get("KI_NATIVE_HELPERS")
+    if helpers:
+        exe = Path(helpers) / ("export-fall.exe" if os.name == "nt" else "export-fall")
+        manifest = Path(helpers) / "manifest.json"
+        pins[str(manifest)] = identity(manifest)
+        compiler = json.loads(manifest.read_text())["compiler"]
+        object_pins = {}
+    else:
+        compiler = run([a.cc, "--version"], "compiler")
+        objects = []
+        for i, p in enumerate(sources):
+            obj = work / f"{i}.o"
+            run(
+                [a.cc, *flags, "-MMD", "-MF", obj.with_suffix(".d"), "-c", p, "-o", obj],
+                "compile-" + str(i),
+            )
+            objects.append(obj)
+            for dep in (
+                obj.with_suffix(".d").read_text().replace("\\\n", " ").split(":", 1)[1].split()
+            ):
+                path = Path(dep)
+                path = path if path.is_absolute() else ROOT / path
+                pins.setdefault(str(path), identity(path))
+        object_pins = {str(p): identity(p) for p in objects}
+        exe = work / "export"
+        run([a.cc, "-fsanitize=address,undefined", *objects, "-lm", "-o", exe], "link")
     binary = identity(exe)
     raw_path = work / "fall-be.raw"
     text = run(
@@ -124,17 +141,20 @@ def main():
     )
     assert "raw_bytes=480640" in text
     library = work / ("sdk-lz4.dylib" if sys.platform == "darwin" else "sdk-lz4.so")
-    run(
-        [
-            a.cc,
-            "-O2",
-            *(["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]),
-            sdk / "tools/common/lz4_compress.c",
-            "-o",
-            library,
-        ],
-        "compressor-build",
-    )
+    if helpers:
+        library = Path(helpers) / library.name
+    else:
+        run(
+            [
+                a.cc,
+                "-O2",
+                *(["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]),
+                sdk / "tools/common/lz4_compress.c",
+                "-o",
+                library,
+            ],
+            "compressor-build",
+        )
     codec = SdkLz4(library, 32)
     raw = raw_path.read_bytes()
     assert len(raw) == 480640
@@ -184,7 +204,7 @@ def main():
         "record_bytes": len(record),
         "output_capacity": capacity,
         "header_words": words,
-        "compiler": run([a.cc, "--version"], "compiler"),
+        "compiler": compiler,
         # ZIP downloads and Docker build contexts have no Git metadata.
         "source_commit": (
             subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()

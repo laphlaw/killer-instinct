@@ -2,11 +2,11 @@
 
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import wave
+from pathlib import Path
 
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "content/packs/voices/ki-enhanced/sources.json"
@@ -64,14 +64,18 @@ def stage(folder, clips):
             raise ValueError(f"{SLOTS[slot]} changed after selection. Choose the file again.")
 
 
-def convert(slot, path, output):
+def convert(slot, path, output, *, portable=False, env=None):
     # Bound decoding just beyond the limit so lengthy recordings are rejected,
     # never silently cut to fit. Only read the selected file through stdin.
     limit = REFERENCES[slot]["frames"]
+    # Even with SIMD disabled, float resampling rounds differently on ARM
+    # and x86. Specify the computation format as well as the PCM output.
+    filters = ["-af", f"aresample={RATE}:tsf=dblp:ochl=mono:osf=s16"] if portable else []
     with path.open("rb") as source:
         result = subprocess.run(
             [
                 "ffmpeg",
+                *(["-cpuflags", "0"] if portable else []),
                 "-v",
                 "error",
                 "-xerror",
@@ -83,6 +87,7 @@ def convert(slot, path, output):
                 "pipe:0",
                 "-map",
                 "0:a:0",
+                *filters,
                 "-ac",
                 "1",
                 "-ar",
@@ -94,6 +99,8 @@ def convert(slot, path, output):
                 "pipe:1",
             ],
             stdin=source,
+            check=False,
+            env=env,
             capture_output=True,
             timeout=30,
         )

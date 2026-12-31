@@ -70,7 +70,7 @@ Physical N64 scanout and other arenas are pending.
 
 ## Reproduce
 
-Build the ROM ([BUILD.md](../../../../BUILD.md#n64)) and Ares QA ([testing.md](../../testing.md)), then run from repo root with a fresh output dir:
+Build the ROM ([developer build](../../setup.md#build-the-game)) and Ares QA ([testing.md](../../testing.md)), then run from repo root with a fresh output dir:
 
 ```sh
 python3 platform/n64/tests/performance/no_mercy.py build build/no-mercy-run

@@ -1,0 +1,7 @@
+c50c0e7f9cb188980e2cc97e4537626b1672441815587f1eab69d2a1bfbef5d2 https://mirrors.kernel.org/gnu/binutils/binutils-2.45.tar.xz https://ftp.gnu.org/gnu/binutils/binutils-2.45.tar.xz
+e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e https://mirrors.kernel.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz
+0c166a39e1bf0951dfafcd68949fe0e4b6d3658081d6282f39aeefc6310f2f13 https://sourceware.org/pub/newlib/newlib-4.4.0.20231231.tar.gz
+a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+3dc31b8e1b18329e42d5dfbf84dd55e15c59b61569a2ab246f61497d9592f727 https://libisl.sourceforge.io/isl-0.28.tar.xz https://sourceforge.net/projects/libisl/files/isl-0.28.tar.xz/download
+91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931 https://mirrors.kernel.org/gnu/mpc/mpc-1.4.1.tar.xz https://ftp.gnu.org/gnu/mpc/mpc-1.4.1.tar.xz
+b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01 https://mirrors.kernel.org/gnu/mpfr/mpfr-4.2.2.tar.xz https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz

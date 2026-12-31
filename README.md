@@ -2,35 +2,36 @@
 
 A native port of the arcade game Killer Instinct for macOS, Linux, Windows and... yes, the Nintendo Ultra 64.
 
-To build a playable game, you need your own Killer Instinct v1.5d arcade files (MAME's `kinst` set).
+## Quick Start
 
-## Quick start
+The KI Builder CLI and UI **only build N64 ROMs**. To build the game for macOS, Windows or Linux, follow the [PC port build guide](BUILD.md).
 
-- **Nintendo 64:** Use the **[KI Builder UI](tools/ki-builder/README.md)** to compile an N64 ROM on macOS or Windows (on Linux or CLI, use [Docker](DOCKER.md)).
-- **Desktop (macOS, Linux, Windows):** Build natively with [BUILD.md](BUILD.md). Support for desktop ports in the KI Builder UI is coming later.
+1. [Download KI Builder](tools/ki-builder/README.md#download) for your platform and extract it.
+2. Put your Killer Instinct v1.5d arcade files (`kinst.zip` and `kinst.chd`) in one folder and copy the folder’s path.
+3. **Optional** — For the [KI 2013 announcer](N64.md#announcer-recordings), put your recordings in that same folder.
+4. Open a terminal in the extracted folder and run the command for your platform using your arcade folder’s path.
 
-## Guides
+**Mac/Linux**
 
-### Building
+```sh
+./KI-Builder-CLI --target summercart --assets "/path/to/arcade_roms"
+```
 
-| Guide | Covers |
-| --- | --- |
-| [Build instructions](BUILD.md) | Asset setup and native builds for macOS, Linux, Windows and N64 |
-| [KI Builder](tools/ki-builder/README.md) | Desktop app for building an N64 ROM on macOS and Windows x64 |
-| [Docker build guide](DOCKER.md) | Command-line Docker builds for macOS, Windows and Linux |
-| [N64 on Mac](N64.md) · [N64 on Windows](N64-Windows.md) | Native N64 build guides without Docker |
-| [Nintendo 64 guide](platform/n64/README.md) | Cartridges, save backups, settings, rendering, SDK setup and testing |
-| [Content packs](docs/content-packs.md) | Optional soundtrack, KI (2013) announcer and KI2 stages |
+**Windows (PowerShell)**
 
-### Development
+```powershell
+.\KI-Builder-CLI.exe --target summercart --assets "C:\path\to\arcade_roms"
+```
 
-| Guide | Covers |
-| --- | --- |
-| [Contributing](CONTRIBUTING.md) | Environment setup, unit tests, formatting and pull requests |
-| [Code layout](docs/code-layout.md) | Where to find simulation, combat, rendering and audio code |
-| [Glossary](docs/glossary.md) | Arcade terms and game state |
-| [Testing](docs/testing.md) | Test levels, commands and requirements |
-| [Releasing](RELEASING.md) | Local release verification, tagging and publishing |
+For **EverDrive 64 v2.5**, replace `summercart` with `everdrive` and follow the [save setup](platform/n64/cartridges.md#save-on-an-everdrive-64-v25).
+
+If you prefer a UI, it’s included in the [KI Builder download](tools/ki-builder/README.md#download).
+
+See the [full N64 build guide](N64.md) for requirements and options.
+
+## PC Port
+
+Follow the [native PC port build guide](BUILD.md) for macOS, Windows and Linux.
 
 ## License
 
@@ -42,3 +43,5 @@ which keeps its own license. See
 
 Killer Instinct is a trademark of its owners. This project is not affiliated
 with or endorsed by them.
+
+[Contributing](CONTRIBUTING.md)

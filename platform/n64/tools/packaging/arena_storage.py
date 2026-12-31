@@ -209,7 +209,9 @@ def prepare_stage_caches(filesystem, mkasset, zstd):
     def pack(path):
         with tempfile.TemporaryDirectory() as work:
             subprocess.run(
-                [mkasset, "-c", "0", "-o", work, path], check=True, stdout=subprocess.DEVNULL
+                [mkasset, "-c", "0", "-o", work, path.as_posix()],
+                check=True,
+                stdout=subprocess.DEVNULL,
             )
             raw = (Path(work) / path.name).read_bytes()
         if raw.startswith(b"KIGC"):

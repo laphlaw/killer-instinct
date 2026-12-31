@@ -5,6 +5,11 @@ on:
     paths:
       - 'tools/ki-builder/**'
       - 'tools/docker/**'
+      - 'ki-build'
+      - 'ki-build.cmd'
+      - 'tests/tools/test_builder_methods.py'
+      - 'tests/tools/test_native_setup.py'
+      - 'tests/tools/test_native_windows.py'
       - 'tests/tools/test_docker_builder.py'
       - 'compose.yaml'
       - 'version.mk'
@@ -29,7 +34,24 @@ jobs:
         with:
           python-version: '3.13'
       - name: Test input staging and source verification
-        run: python tests/tools/test_docker_builder.py
+        run: python -m unittest discover -s tests/tools -p "test_*builder*.py"
+
+      - name: Package Linux x64 UI and CLI
+        run: |
+          python -m pip install -r tools/ki-builder/requirements.txt
+          python tools/ki-builder/package_builder.py
+          cd build/builder/dist
+          ./KI-Builder-CLI --help
+          ./KI-Builder-CLI --method docker --check
+          tar czf KI-Builder-Linux-x64.tar.gz KI-Builder-UI KI-Builder-CLI
+          sha256sum KI-Builder-Linux-x64.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KI-Builder-Linux-x64
+          path: |
+            build/builder/dist/KI-Builder-Linux-x64.tar.gz
+            build/builder/dist/SHA256SUMS
+          if-no-files-found: error
 
   windows:
     name: Package Windows x64 beta
@@ -47,20 +69,30 @@ jobs:
       - name: Install packaging tools
         run: python -m pip install -r tools/ki-builder/requirements.txt
       - name: Test Windows input staging and source verification
-        run: python tests/tools/test_docker_builder.py
+        run: |
+          python -m unittest discover -s tests/tools -p "test_*builder*.py"
+          if ($LASTEXITCODE) { throw 'Builder tests failed' }
+          python -m unittest discover -s tests/tools -p "test_native_windows.py"
+          if ($LASTEXITCODE) { throw 'Windows setup tests failed' }
+          python tests/tools/test_native_setup.py NativeSetupTest.test_concurrent_launchers_share_one_install
       - name: Package the Windows app
         run: python tools/ki-builder/package_builder.py
       - name: Verify launcher and pinned source download
         working-directory: build/builder/dist
         run: |
-          $app = Start-Process -FilePath "$PWD/KI-Builder.exe" -ArgumentList '--check-package' -Wait -PassThru
+          $app = Start-Process -FilePath "$PWD/KI-Builder-UI.exe" -ArgumentList '--check-package' -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "Launcher check failed ($($app.ExitCode))" }
-          $hash = (Get-FileHash KI-Builder.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  KI-Builder.exe" | Set-Content SHA256SUMS -Encoding ascii
+          .\KI-Builder-CLI.exe --help
+          if ($LASTEXITCODE) { throw 'CLI startup failed' }
+          'KI-Builder-UI.exe','KI-Builder-CLI.exe' | ForEach-Object {
+            $hash = (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $_"
+          } | Set-Content SHA256SUMS -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: KI-Builder-Windows-x64
           path: |
-            build/builder/dist/KI-Builder.exe
+            build/builder/dist/KI-Builder-UI.exe
+            build/builder/dist/KI-Builder-CLI.exe
             build/builder/dist/SHA256SUMS
           if-no-files-found: error

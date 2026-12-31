@@ -60,6 +60,23 @@ Camera selects a stored view; motion maps (8 steps per map, [arena_catalog.h](sr
 - **Shadows & effects ([shadow_spans.inc](src/render/fighters/raw_fighters/shadow_spans.inc)):** ground shadow spans; separate passes for frost, glow, embers, hit particles. Opaque full-screen flashes skip background and fighters.
 - **HUD ([hud_painter.c](src/render/hud/hud_painter.c)):** batched draws, cached combo-text glyphs; stays visible during flashes.
 
+## Shadow trail calibration
+
+Playable builds read the [shadow trail table](assets/shadow_trail_profile.h)
+directly. It tells the renderer which afterimages to keep for a given sequence
+of fighter poses. Building a ROM does not replay fights.
+
+After changing pose numbering, trail selection or the calibration fights,
+prepare the N64 assets following the [developer setup](setup.md#build-the-game). From the repo root,
+run `gmake check-shadow-profile` to compare the calibrated result with the
+checked-in table. If the change is intentional, run `gmake update-shadow-profile`
+and review the diff. Both commands use a host C compiler and cache their work
+under `build/shadow-profile/`.
+
+Only the numeric pose identifiers, record offsets and keep masks in this header
+are covered by the [repository exception](../../CONTRIBUTING.md). Keep the
+profiler, inputs and intermediate results out of commits.
+
 ## Opening and loading screens
 
 - [arcade_opening.c](src/frontend/media/arcade_opening.c) loads Rare, Nintendo, Ultra 64, and KI 3D logos one at a time via Tiny3D; other movies stream from cartridge ([cart64_movies.c](src/frontend/media/cart64_movies.c)).

@@ -1,4 +1,4 @@
-"""File picker and live Docker build log for the N64 cartridge targets."""
+"""File picker and live build log for the N64 cartridge targets."""
 
 from http.client import HTTPException
 from pathlib import Path
@@ -16,6 +16,7 @@ import asset_folder
 from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path
 import builder_source
 import game_releases
+import mac_tools
 from builder_version import LABEL as BUILDER_VERSION
 import docker_setup
 from docker_session import DockerSession
@@ -81,6 +82,13 @@ def apply_theme(root):
         foreground=[("disabled", MUTED)],
     )
     style.map("Build.TButton", background=[("disabled", PANEL), ("active", "#a1f6de")])
+    style.layout("Method.TRadiobutton", style.layout("TButton"))
+    style.configure("Method.TRadiobutton", background=PANEL, padding=(16, 7), anchor="center")
+    style.map(
+        "Method.TRadiobutton",
+        background=[("selected", ACCENT), ("active", "#31445f")],
+        foreground=[("disabled", MUTED), ("selected", BG)],
+    )
     style.configure(
         "TCombobox",
         arrowcolor=TEXT,
@@ -252,6 +260,15 @@ def confirm_quit(root):
     return choice
 
 
+def last_method():
+    try:
+        if (ROOT / "build/method.txt").read_text().strip() == "docker":
+            return "docker"
+    except (OSError, ValueError):
+        pass
+    return "native"
+
+
 class Window:
     def __init__(self, root, check_releases=True):
         self.root = root
@@ -277,6 +294,23 @@ class Window:
         view.grid(sticky="nsew")
         view.columnconfigure(1, weight=1)
         view.rowconfigure(11, weight=1)
+        self.method = tk.StringVar(value=last_method())
+        ttk.Label(view, text="Build method").grid(row=0, column=0, sticky="w")
+        methods = ttk.Frame(view)
+        methods.grid(row=0, column=1, columnspan=3, sticky="ew", padx=(10, 0))
+        for name in ("native", "docker"):
+            button = ttk.Radiobutton(
+                methods,
+                text=name.title(),
+                value=name,
+                variable=self.method,
+                command=self.change_method,
+                style="Method.TRadiobutton",
+            )
+            button.pack(side="left", fill="x", expand=True, padx=(0, 3))
+            self.controls.append(button)
+        self.method_hint = ttk.Label(view, style="Hint.TLabel", wraplength=580)
+        self.method_hint.grid(row=3, column=0, columnspan=4, sticky="w", pady=(9, 0))
         ttk.Label(view, text="Build for").grid(row=1, column=0, sticky="w", pady=(7, 14))
         self.target = ttk.Combobox(view, values=list(TARGETS), state="readonly", width=38)
         self.target.current(0)
@@ -348,13 +382,13 @@ class Window:
         self.include_menu = tk.BooleanVar(value=False)
         self.menu_row = ttk.Frame(view)
         self.menu_row.grid(row=9, column=0, columnspan=4, sticky="w", pady=(7, 0))
-        menu_check = ttk.Checkbutton(
+        self.menu_check = ttk.Checkbutton(
             self.menu_row,
             text="Include patched SummerCart64 menu (v0.4.0)",
             variable=self.include_menu,
         )
-        menu_check.pack(side="left")
-        self.controls.append(menu_check)
+        self.menu_check.pack(side="left")
+        self.controls.append(self.menu_check)
         audio_help(
             self.menu_row,
             (
@@ -417,6 +451,14 @@ class Window:
     def toggle_features(self):
         self.set_features_visible(not self.features_visible)
 
+    def change_method(self):
+        try:
+            (ROOT / "build").mkdir(parents=True, exist_ok=True)
+            (ROOT / "build/method.txt").write_text(self.method.get())
+        except OSError:
+            pass  # A read-only preference directory shouldn't block a build.
+        self.refresh()
+
     def set_features_visible(self, visible):
         self.features_visible = visible
         self.features.configure(text=("▼" if visible else "▶") + "  OPTIONAL FEATURES")
@@ -430,8 +472,14 @@ class Window:
 
     def refresh_menu(self):
         summer = TARGETS[self.target.get()][0] == "summercart"
-        if not summer:
+        docker = self.method.get() == "docker"
+        if not summer or not docker:
             self.include_menu.set(False)
+        self.menu_check.configure(
+            state="normal" if docker else "disabled",
+            text="Include patched SummerCart64 menu (v0.4.0)"
+            + ("" if docker else " · Docker only"),
+        )
         if self.features_visible and summer:
             self.menu_row.grid()
         else:
@@ -475,6 +523,13 @@ class Window:
 
     def refresh(self):
         self.refresh_menu()
+        if self.method.get() == "docker":
+            hint = "Uses Docker Compose. You can set up Docker when you start the build."
+        elif sys.platform == "darwin":
+            hint = "Builds on your Mac without Docker. First use needs Homebrew and Apple’s command line tools."
+        else:
+            hint = "Downloads and reuses build tools on this computer. No Docker required."
+        self.method_hint.configure(text=hint)
         for slot, check in self.voice_checks.items():
             available = self.selection is not None and slot in self.selection.voices
             check.configure(state="normal" if available else "disabled")
@@ -507,6 +562,8 @@ class Window:
         folder = str(rom.parent if rom else ROOT / "output")
         if sys.platform == "win32":
             command = ["explorer.exe", "/select,", str(rom)] if rom else ["explorer.exe", folder]
+        elif sys.platform == "linux":
+            command = ["xdg-open", folder]
         else:
             command = ["open", "-R", str(rom)] if rom else ["open", folder]
         try:
@@ -517,16 +574,38 @@ class Window:
             )
 
     def build(self):
-        if self.scanning or self.selection is None:
+        if self.job or self.scanning or self.checking_release or self.selection is None:
             return
-        session = self.session or DockerSession(
-            docker_path(), lambda *event: self.events.put(event)
-        )
+        method = self.method.get()
+        mac_install = []
+        if method == "native" and sys.platform == "darwin":
+            try:
+                mac_install = mac_tools.install_command()
+            except ValueError as exc:
+                messagebox.showerror("Mac build tools", str(exc), parent=self.root)
+                return
+            if mac_install and not messagebox.askyesno(
+                "Install Mac build tools?",
+                "Install these packages with Homebrew before building?\n\n" + " ".join(mac_install),
+                parent=self.root,
+            ):
+                return
+        if method == "docker" and not self.session:
+            docker = docker_path()
+            if not docker:
+                dialog = tk.Toplevel(self.root)
+                dialog.transient(self.root)
+                install_prompt(dialog, self.build)
+                dialog.grab_set()
+                return
+            self.session = DockerSession(docker, lambda *event: self.events.put(event))
         job = Build(
             self.target.get(),
             self.selection.arcade,
-            session.send,
-            session,
+            lambda *event: self.events.put(event),
+            self.session if method == "docker" else None,
+            method=method,
+            mac_install=mac_install,
             voices={
                 slot: clip
                 for slot, clip in self.selection.voices.items()
@@ -536,10 +615,9 @@ class Window:
             include_menu=self.include_menu.get(),
             release=self.release,
         )
-        self.session = session
         self.job = job
         self.open.grid_remove()
-        self.status.configure(text="Checking Docker and Compose…", foreground=TEXT)
+        self.status.configure(text=f"Preparing {method.title()} build…", foreground=TEXT)
         self.build_details.grid(row=11, column=0, columnspan=4, sticky="nsew")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
@@ -574,7 +652,7 @@ class Window:
                 "Cancel the build? The window will stay open until cleanup finishes.",
             ):
                 self.cancel()
-        elif self.session is None:
+        elif self.session is None or sys.platform == "linux":
             self.root.destroy()
         elif not self.closing:
             self.closing = True
@@ -660,7 +738,7 @@ class Window:
         self.root.after(100, self.poll)
 
 
-def install_prompt(root):
+def install_prompt(root, resume):
     package = docker_setup.installer()
     cancel = Event()
     events = Queue()
@@ -687,12 +765,8 @@ def install_prompt(root):
 
     def check():
         if docker_path():
-            root.unbind("<Escape>")
-            panel.destroy()
-            root.resizable(True, True)
-            root.geometry("")
-            Window(root)
-            root.tk.call("tk::PlaceWindow", root, "center")
+            root.destroy()
+            resume()
         else:
             root.after(2000, check)
 
@@ -759,7 +833,7 @@ def install_prompt(root):
     root.protocol("WM_DELETE_WINDOW", quit_setup)
     root.title(f"KI Builder {BUILDER_VERSION}")
     root.resizable(False, False)
-    apply_theme(root)
+    root.configure(bg=BG)
     panel = ttk.Frame(root, padding=(28, 24))
     panel.pack()
     ttk.Label(panel, text="Killer Instinct Builder", font=("TkDefaultFont", 20, "bold")).pack(
@@ -769,7 +843,7 @@ def install_prompt(root):
         panel,
         style="Hint.TLabel",
         wraplength=300,
-        text="Docker is needed for the compilation process. This is a one time setup.",
+        text="Set up Docker for this build, or go back and choose Native.",
     )
     description.pack(anchor="w", pady=(0, 14))
     meter = ttk.Progressbar(panel, length=300, maximum=100)
@@ -782,7 +856,7 @@ def install_prompt(root):
         command=install,
     )
     guide.pack(side="right")
-    quit_button = ttk.Button(actions, text="Quit", command=quit_setup, padding=(16, 9))
+    quit_button = ttk.Button(actions, text="Back", command=quit_setup, padding=(16, 9))
     quit_button.pack(side="right", padx=(0, 8))
     guide.bind("<Return>", lambda _: guide.invoke())
     guide.focus_set()
@@ -792,26 +866,34 @@ def install_prompt(root):
 
 
 def main():
-    if sys.platform not in ("darwin", "win32"):
-        sys.exit("KI Builder requires macOS or Windows.")
+    if sys.platform not in ("darwin", "win32", "linux"):
+        sys.exit("KI Builder requires macOS, Windows or Linux.")
     root = tk.Tk()
-    check_package = sys.argv[1:] == ["--check-package"]
-    if not check_package and not docker_path():
-        install_prompt(root)
-        root.mainloop()
-        return
-
+    check_package = sys.argv[1:] in (["--check-package"], ["--check-package", "--offline"])
+    if check_package:
+        root.withdraw()
     window = Window(root, check_releases=not check_package)
     if check_package:
         import tempfile
+
+        import native_source
         from builder_source import RELEASE, checkout
 
         root.update()
         assert window.target.get() in TARGETS
+        for method in ("docker", "native"):
+            window.method.set(method)
+            window.refresh()
+            assert window.menu_check.instate(["disabled"]) == (method == "native")
         root.destroy()
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
-            source = checkout(work, work, RELEASE, lambda *_: None, Event())
+            offline = "--offline" in sys.argv
+            source = checkout(
+                ROOT if offline else work, work, RELEASE, lambda *_: None, Event(), offline=offline
+            )
             assert (source / "compose.yaml").is_file()
+            native_source.prepare(source, RELEASE)
+            assert (source / ".ki-native.zip").is_file()
         return
     root.mainloop()
