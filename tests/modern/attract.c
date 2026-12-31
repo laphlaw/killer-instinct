@@ -29,7 +29,34 @@ static void idle(void) {
     assert(s.phase == KI_SESSION_ATTRACT_MOVIE);
 }
 
+static void check_movie_timing(void) {
+    /* Default v1.5d cold boot, measured in vblanks from the first scene. */
+    static const unsigned motion[] = {253, 442, 226, 246, 291, 238, 228, 183, 243, 300};
+    assert(ki_attract_arcade_demo_tick(0, 0) == 4300);
+    assert(ki_attract_scene_frame_tick(3, 209) == 449);
+    assert(ki_attract_scene_frame_tick(5, 91) == 200); /* Title sound cue. */
+    for (unsigned scene = 0; scene < KI_ATTRACT_SCENES; ++scene) {
+        unsigned frames = ki_attract_scenes[scene].frames;
+        if (scene >= 6) {
+            unsigned span = motion[scene - 6];
+            assert(ki_attract_story_step(scene, span - 1) == frames - 1);
+            assert(ki_attract_story_step(scene, span) == frames);
+            assert(ki_attract_story_step(scene, span + 2) == frames + 1);
+        }
+        for (unsigned frame = 0; frame < frames; ++frame) {
+            unsigned tick = ki_attract_scene_frame_tick(scene, frame);
+            assert(ki_attract_scene_frame(scene, tick) == frame + 1);
+            if (frame) {
+                assert(ki_attract_scene_frame(scene, tick - 1) == frame);
+            }
+        }
+        unsigned last = ki_attract_arcade_scene_ticks(0, scene) - 1;
+        assert(ki_attract_scene_frame(scene, last) == frames);
+    }
+}
+
 int main(void) {
+    check_movie_timing();
     init();
     ki_session_start_attract(&s);
     assert(s.phase == KI_SESSION_ATTRACT_MOVIE && s.phase_ticks == 0 && s.attract_cycle == 0 &&
