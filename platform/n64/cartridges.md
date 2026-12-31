@@ -8,9 +8,11 @@
 
 ### One-time EEPROM 16K setup
 
-1. Build `gmake -j8 n64 N64_EVERDRIVE_V25=1` and copy `build/n64-game/Killer-Instinct-ED-v2.5.z64` to the SD card.
+1. Select **EverDrive 64 v2.5** in [KI Builder](../../tools/ki-builder/README.md) or use `--target everdrive` in the [CLI](../../docs/native-builder.md). Copy `Killer-Instinct-ED-v2.5.z64` to the SD card.
 2. Add `Q7=2` on its own line in `ED64/save_db.txt` (maps ROM ID `Q7` to EEPROM 16K).
 3. In the EverDrive menu, confirm **ROM Info** shows `Q7` and `EEP16K` (`ED` means the SummerCart build — renaming does not change the internal ID).
+
+For a [manual Make build](../../BUILD.md#n64), use `gmake -j8 n64 N64_EVERDRIVE_V25=1`. The ROM goes in `build/n64-game/`.
 
 ### Ending a session
 
@@ -21,6 +23,8 @@
 ## Install on a SummerCart64
 
 Set up `sc64menu.n64` per the [SummerCart startup guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md). Power off the N64 before removing/inserting the SD card. Copy the verified `Killer-Instinct.z64` (FMVs embedded) to the SD root.
+
+If the menu hangs after selection, see [tested menu versions and the optional patch](../../tools/ki-builder/README.md#tested-summercart64-compatibility).
 
 ### Copy a selectable ROM to the SD card
 

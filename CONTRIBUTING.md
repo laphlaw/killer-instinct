@@ -2,6 +2,10 @@
 
 See [RELEASING.md](RELEASING.md) for releases.
 
+For a playable N64 ROM, start with [KI Builder](tools/ki-builder/README.md) or
+[the CLI](docs/native-builder.md). For changes to Builder itself, see
+[Builder development](docs/builder-development.md).
+
 ## Set up
 
 Needs GNU Make 4.3+, a C compiler, and Python 3.12+.

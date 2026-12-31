@@ -2,12 +2,43 @@
 
 A native port of the arcade game Killer Instinct for macOS, Linux, Windows and... yes, the Nintendo Ultra 64.
 
-To build a playable game, you need your own Killer Instinct v1.5d arcade files (MAME's `kinst` set).
-
 ## Quick start
 
-- **Nintendo 64:** Use the **[KI Builder UI](tools/ki-builder/README.md)** to compile an N64 ROM on macOS or Windows (on Linux or CLI, use [Docker](DOCKER.md)).
-- **Desktop (macOS, Linux, Windows):** Build natively with [BUILD.md](BUILD.md). Support for desktop ports in the KI Builder UI is coming later.
+You'll need your own Killer Instinct v1.5d arcade files. Put `kinst.zip` and
+`kinst.chd` (or `kinst.raw`) together in one folder.
+
+### Build a Nintendo 64 ROM
+
+**Prefer an app?** [Download KI Builder Beta 6](tools/ki-builder/README.md#download)
+for macOS or Windows x64. This release requires Docker. To use the app without
+Docker, [run it from source](tools/ki-builder/README.md#run-from-source).
+
+**Prefer the command line?** Follow the [first-time setup](docs/native-builder.md#requirements),
+then run one command from your Git clone. Replace the example path with your folder.
+
+**macOS or Linux** (Mac requires Apple's Command Line Tools and Homebrew)
+
+```sh
+./ki-build --assets "/path/to/KI Assets"
+```
+
+**Windows x64 (PowerShell)**
+
+```powershell
+.\ki-build.cmd --assets "C:\KI Assets"
+```
+
+The first run sets up the tools. You'll find `Killer-Instinct.z64` in
+`build/native/` for SummerCart64 or Ares. Add `--target everdrive` for
+EverDrive 64 v2.5. Builds run natively by default. Add `--method docker`
+to use Docker.
+
+[Build options](docs/native-builder.md#options) · [Play on N64](platform/n64/README.md#build-and-play)
+
+### Play on a computer
+
+Start with [desktop asset setup](BUILD.md#make-the-assets), then build for [macOS](BUILD.md#macos),
+[Linux](BUILD.md#linux) or [Windows](BUILD.md#windows).
 
 ## Guides
 
@@ -16,9 +47,10 @@ To build a playable game, you need your own Killer Instinct v1.5d arcade files (
 | Guide | Covers |
 | --- | --- |
 | [Build instructions](BUILD.md) | Asset setup and native builds for macOS, Linux, Windows and N64 |
-| [KI Builder](tools/ki-builder/README.md) | Desktop app for building an N64 ROM on macOS and Windows x64 |
-| [Docker build guide](DOCKER.md) | Command-line Docker builds for macOS, Windows and Linux |
-| [N64 on Mac](N64.md) · [N64 on Windows](N64-Windows.md) | Native N64 build guides without Docker |
+| [KI Builder](tools/ki-builder/README.md) | N64 app, arcade files, cartridge selection and troubleshooting |
+| [KI Builder CLI](docs/native-builder.md) | System requirements, options and offline builds |
+| [Docker Compose](DOCKER.md) | Build directly with Compose |
+| [N64 on Mac](N64.md) · [N64 on Windows](N64-Windows.md) | First-time setup and manual developer builds |
 | [Nintendo 64 guide](platform/n64/README.md) | Cartridges, save backups, settings, rendering, SDK setup and testing |
 | [Content packs](docs/content-packs.md) | Optional soundtrack, KI (2013) announcer and KI2 stages |
 

@@ -1,16 +1,31 @@
-# Build N64 ROM on Windows (WSL 2)
+# Build an N64 ROM on Windows
 
-> Not yet tested end-to-end on Windows. Prefer Docker? See [DOCKER.md](DOCKER.md).
+For a graphical app, see [KI Builder](tools/ki-builder/README.md).
+The Beta 6 download requires Docker. The steps below use Native.
 
-Builds a single `.z64` with embedded FMVs using Ubuntu in WSL 2. Console play requires an 8 MiB Expansion Pak and a flash cartridge.
+## First build
 
-## 1. Arcade files
+1. Use 64-bit PowerShell on Windows x64. You can build directly without WSL.
+2. Put your Killer Instinct v1.5d `kinst.zip` and `kinst.chd` (or `kinst.raw`) in `C:\kinst`.
+3. [Clone the repository](docs/native-builder.md#build-from-a-checkout) into a short path without spaces. From that folder, run
 
-Create `C:\kinst` with your Killer Instinct v1.5d set:
-- `kinst.zip` (`ki-l15d.u98` + 8 sound ROMs, zipped or loose)
-- `kinst.chd` or `kinst.raw`
+```powershell
+.\ki-build.cmd --assets "C:\kinst"
+```
 
-## 2. Install Ubuntu in WSL 2
+The first run downloads Python, the N64 compiler and other tools. Allow
+several GB of free space. Keep the [tool cache](docs/native-builder.md#setup-and-reuse)
+in a path without spaces. Your arcade files folder can contain spaces.
+
+Find your ROM in `build/native/`. The default is SummerCart64 or Ares.
+For EverDrive 64 v2.5, add `--target everdrive` to the command.
+
+[Build options](docs/native-builder.md#options) · [Install the ROM](platform/n64/README.md#build-and-play)
+
+<details>
+<summary>Optional developer build with Make in WSL 2</summary>
+
+This separate Ubuntu workflow has not been tested end to end.
 
 In an Administrator PowerShell (skip if Ubuntu 26.04 is already installed):
 
@@ -19,8 +34,6 @@ wsl --install -d Ubuntu-26.04
 ```
 
 Restart if prompted, then open **Ubuntu 26.04** and create a Linux user. See [Ubuntu WSL docs](https://ubuntu.com/wsl/docs/stable/howto/install-ubuntu-wsl2/) if that version isn't found.
-
-## 3. Install tools and prepare assets
 
 In Ubuntu (`/mnt/c/kinst` maps to `C:\kinst`):
 
@@ -35,15 +48,7 @@ python3 tools/setup_n64.py -j4
 python3 tools/assets/setup.py --rom-dir /mnt/c/kinst --target n64
 ```
 
-Wait for **All assets are ready**. If an older build failed with `AssertionError: selection-04`, run `git pull --ff-only` and re-run `setup.py`.
-
-## 4. Build and install
-
-Test the ROM in [Ares](https://ares-emu.net/) first. Power off the N64 before removing/inserting the SD card.
-
-### SummerCart64
-
-> Tested on SummerCart64 firmware v2.20.2. Stock N64FlashcartMenu v0.4.0 hung after selection; v0.4.0 with [PR #526](https://github.com/n64brew/N64FlashcartMenu/pull/526) launched normally. If you need a patched `sc64menu.n64`, see [Tested SummerCart64 compatibility](tools/ki-builder/README.md#tested-summercart64-compatibility) and back up your existing menu first.
+Wait for **All assets are ready**, then build in Ubuntu.
 
 ```bash
 source build/asset-python/bin/activate
@@ -51,18 +56,6 @@ make -j4 n64
 explorer.exe "$(wslpath -w "$PWD/build/n64-game")"
 ```
 
-1. Copy `Killer-Instinct.z64` to the SD card root next to `sc64menu.n64` ([SummerCart menu setup](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md)).
-2. Launch `Killer-Instinct.z64` from the SummerCart menu.
+For EverDrive 64 v2.5, add `N64_EVERDRIVE_V25=1` to the Make command.
 
-### EverDrive 64 v2.5
-
-```bash
-source build/asset-python/bin/activate
-make -j4 n64 N64_EVERDRIVE_V25=1
-explorer.exe "$(wslpath -w "$PWD/build/n64-game")"
-```
-
-1. Copy `Killer-Instinct-ED-v2.5.z64` to the SD card.
-2. Add `Q7=2` on its own line in `ED64\save_db.txt` once.
-3. In the EverDrive menu, verify **ROM Info** shows **Q7** and **EEP16K** (if it shows **ED**, you built the SummerCart variant — renaming does not change the header).
-4. **To keep saves:** wait 10 seconds after saving, hold **Reset** for 2–3 seconds, and wait for the EverDrive menu before powering off.
+</details>

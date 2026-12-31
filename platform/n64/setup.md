@@ -2,7 +2,9 @@
 
 [N64 overview](README.md)
 
-For flash cartridge builds without manual SDK setup, see [KI Builder](../../tools/ki-builder/README.md), [Docker](../../DOCKER.md), [N64 on Mac](../../N64.md), or [N64 on Windows](../../N64-Windows.md).
+For a playable ROM, use [KI Builder](../../tools/ki-builder/README.md) or
+[the CLI](../../docs/native-builder.md). They prepare their own tools.
+The steps below install a separate SDK for development with Make.
 
 ## Local prerequisites
 

@@ -1,31 +1,56 @@
 # Releasing
 
-Game and Builder releases are independent. Starting with Beta 5, packaged Builders automatically pick the highest published stable game tag (`vX.Y.Z`); a game release needs no new Builder unless the Docker interface changes.
+Merging a PR updates the repository. Downloads change when you publish a release. Choose one release track.
 
-Run from a clean Mac checkout of `laphlaw/killer-instinct`.
+| Change | Version to update | What to publish |
+| --- | --- | --- |
+| Game | `KI_VERSION` in [version.mk](version.mk) | [Stable game release](#publish-the-game) with tag `vX.Y.Z` |
+| Downloadable app or CLI | `BUILD` in [builder_version.py](tools/ki-builder/builder_version.py) | [Builder release](#publishing-a-builder-update) with the app and CLI for each platform |
+| Repository CLI only | No release required | Users can run the updated script from their Git clone |
 
-## 1. Choose the release commit
+Since Beta 5, packaged Builders select the highest published stable game
+version. A Builder update can still build game v1.0.1 using its
+[compatibility files](docs/builder-development.md#game-source-selection).
+For later games, keep the native scripts and Docker interface compatible
+or ship a compatible Builder first.
 
-1. Set `KI_VERSION` in [version.mk](version.mk) (no leading `v`) and merge to `main`.
-2. Verify clean tree and unused tag:
+## Choose the release commit
+
+Update the version for the chosen track and merge to `main`. For Builder,
+increment `BUILD` for each release. Leave `version.mk` alone for Builder-only
+changes. Use `BETA = True` for a prerelease (`ki-builder-vX.Y.Z-beta.N`)
+or `False` for a stable Builder (`ki-builder-vX.Y.Z`).
+
+Start in a clean Mac checkout of `laphlaw/killer-instinct`.
 
 ```sh
 git fetch origin main --tags
 git switch --detach origin/main
 git status --short
 git log -1 --oneline
-tag="v$(awk '$1 == "KI_VERSION" {print $3}' version.mk)"
-echo "$tag"
-git tag --list "$tag"
 ```
 
-Both `git status --short` and `git tag --list "$tag"` must be empty. (Resuming a tag: `git switch --detach "$tag"` and skip tagging. Never move a published tag.)
+Choose **one** tag in the same shell.
+
+```sh
+# Game
+tag="v$(awk '$1 == "KI_VERSION" {print $3}' version.mk)"
+```
+
+```sh
+# Builder
+tag="$(PYTHONPATH=tools/ki-builder python3 -c 'import builder_version; print(builder_version.TAG)')"
+```
+
+Check `echo "$tag"`. Both `git status --short` and `git tag --list "$tag"`
+must be empty. To resume an existing release, use `git switch --detach "$tag"`
+and skip tagging. Never move a published tag.
 
 ## Verify the release
 
 Run release CI locally on a clean Mac checkout for both game and Builder releases. Do not dispatch or wait for GitHub Actions for release verification.
 
-Prerequisites: prepared assets/toolchains ([BUILD.md](BUILD.md)), Docker + Compose running, [Ares QA](platform/n64/testing.md), and `RELEASE_INPUTS` pointing to an asset folder with v1.5d ROMs + both verified KI 2013 clips (`ANN_ComboUltra_1.wav`, `ANN_ComboBreaker.wav`).
+You'll need prepared assets and tools ([BUILD.md](BUILD.md)), Docker + Compose running, [Ares QA](platform/n64/testing.md), and `RELEASE_INPUTS` pointing to an asset folder with v1.5d ROMs + both verified KI 2013 clips (`ANN_ComboUltra_1.wav`, `ANN_ComboBreaker.wav`).
 
 ```sh
 gmake check-format
@@ -38,9 +63,11 @@ RELEASE_INPUTS="/path/to/inputs" gmake verify-release
 N64 E2E covers local P1 vs P2, Arcade ladder transitions, Practice including TJ Combo challenges, and the Eyedol ending through credits skip. The N64 checks also verify startup settings, size, [all 11 ladder VS movies against their timing baseline](platform/n64/testing.md#ladder-vs-playback) and fight performance in Ares.
 
 - Optional extra desktop checks: `make verify-linux`, `make verify-windows`.
-- Keep `build/verification/release.json` and `build/builder/rom-check.json` on the Mac; tagging and Builder packaging check them against `HEAD`. Hardware testing is separate.
+- Keep `build/verification/release.json` and `build/builder/rom-check.json` on the Mac. Tagging and Builder packaging check them against `HEAD`. Hardware testing is separate.
 
-## 2. Tag and publish the game
+## Tag the verified commit
+
+Run this once for the tag you selected above.
 
 ```sh
 python3 tools/ki-builder/verify_release.py --check &&
@@ -48,25 +75,24 @@ git tag -a "$tag" -m "Killer Instinct $tag" HEAD &&
 git push origin "refs/tags/$tag"
 ```
 
+## Publish the game
+
 1. In [GitHub Releases](https://github.com/laphlaw/killer-instinct/releases), publish a stable release for `vX.Y.Z` (Builder ignores bare tags, drafts, prereleases, and Builder tags). Never attach game data.
 2. Reopen KI Builder and confirm the Build button shows the new version.
 3. If a Docker interface change breaks older Builders, ship a compatible Builder first and set its integer `BUILD` in `tools/ki-builder/minimum-build.txt`.
 
 ## Publishing a Builder update
 
-1. Update [builder_version.py](tools/ki-builder/builder_version.py) (`BUILD` increments every release; `BETA = True` → prerelease tag `ki-builder-vX.Y.Z-beta.N`, `BETA = False` → stable). `version.mk` stays untouched for Builder-only fixes.
-2. Run [Verify the release](#verify-the-release) on that commit, then tag once:
+After [local release verification](#verify-the-release) and tagging, package
+the same commit on each OS. Keep automatic PR checks enabled. Only use a
+package from a PR if its commit matches the verified tag exactly.
+Keep ROMs, user files, tool caches and private compiler bundles out of all downloads.
 
-```sh
-tag="$(PYTHONPATH=tools/ki-builder python3 -c 'import builder_version; print(builder_version.TAG)')"
-python3 tools/ki-builder/verify_release.py --check &&
-git tag -a "$tag" -m "$tag" HEAD &&
-git push origin "refs/tags/$tag"
-```
+### Build and verify the Mac app and CLI
 
-### Build and verify the Mac app
-
-Needs universal2 Python 3.13 with Tk on the clean tag checkout:
+Use universal2 Python 3.13 with Tk on the clean tag checkout. The packaging
+script generates an app-only ZIP. For release, put the app and CLI in
+one ZIP and verify both after extraction.
 
 ```sh
 (
@@ -80,34 +106,70 @@ Needs universal2 Python 3.13 with Tk on the clean tag checkout:
   GITHUB_REF="refs/tags/$tag" python3 tools/ki-builder/package_builder.py
   cd build/builder/dist
   verify=$(mktemp -d)
-  ditto -x -k KI-Builder-macOS.zip "$verify"
-  app="$verify/KI-Builder.app"
-  lipo "$app/Contents/MacOS/KI-Builder" -verify_arch arm64 x86_64
+  mkdir "$verify/package"
+  ditto KI-Builder.app "$verify/package/KI-Builder.app"
+  cp ki-build "$verify/package/"
+  ditto -c -k --norsrc "$verify/package" "$verify/KI-Builder-macOS.zip"
+  ditto -x -k "$verify/KI-Builder-macOS.zip" "$verify/unpacked"
+  app="$verify/unpacked/KI-Builder.app"
+  cli="$verify/unpacked/ki-build"
+  cmp ki-build "$cli"
+  for exe in "$app/Contents/MacOS/KI-Builder" "$cli"; do
+    lipo "$exe" -verify_arch arm64 x86_64
+  done
   codesign --verify --deep --strict "$app"
+  codesign --verify --strict "$cli"
+  "$cli" --help
   "$app/Contents/MacOS/KI-Builder" --check-package
-  shasum -a 256 KI-Builder-macOS.zip > SHA256SUMS
+  cp "$verify/KI-Builder-macOS.zip" KI-Builder-macOS.zip
+)
+```
+
+### Windows and Linux
+
+Follow [local packaging](docs/builder-development.md#packaging) on each host
+from the same commit. In `build/builder/dist/`, archive just the app and CLI.
+
+**Windows x64 (PowerShell)**
+
+```powershell
+Compress-Archive -LiteralPath KI-Builder.exe,ki-build.exe -DestinationPath KI-Builder-Windows-x64.zip
+```
+
+**Linux x86-64**
+
+```sh
+tar czf KI-Builder-Linux-x64.tar.gz KI-Builder ki-build
+```
+
+### Publish and verify downloads
+
+Confirm the version in the app and `build/builder/release.json`. Extract
+each archive and test the packaged app and CLI with a manual build using [your private inputs](tools/ki-builder/README.md).
+Check the selected stable game version and output files. The Mac release
+suite checks the Docker ROMs, so verify Native separately.
+
+Collect the following files in `build/builder/dist/` on the Mac and generate
+one checksum list from the repository root.
+
+```sh
+(
+  set -e
+  cd build/builder/dist
+  shasum -a 256 KI-Builder-macOS.zip KI-Builder-Windows-x64.zip KI-Builder-Linux-x64.tar.gz > SHA256SUMS
   shasum -a 256 -c SHA256SUMS
 )
 ```
 
-Verify the header version and `build/builder/release.json`, and run a manual E2E build ([KI Builder](tools/ki-builder/README.md#download)).
-
-### Publish and verify both apps
-
-Place the matching-commit `KI-Builder.exe` (from automatic PR artifact or [.github/workflows/rom-builder.yml](.github/workflows/rom-builder.yml)) in `build/builder/dist/` beside `KI-Builder-macOS.zip`:
-
-```sh
-(cd build/builder/dist && shasum -a 256 KI-Builder-macOS.zip KI-Builder.exe > SHA256SUMS)
-```
-
-Attach `KI-Builder-macOS.zip`, `KI-Builder.exe`, and `SHA256SUMS` to the GitHub release (mark betas as prerelease), then verify public downloads:
+Attach those three archives and `SHA256SUMS` to the Builder release. Mark betas
+as prereleases. Verify the public downloads against the local files.
 
 ```sh
 (
   set -e
   url="https://github.com/laphlaw/killer-instinct/releases/download/$tag"
   check=$(mktemp -d)
-  for file in KI-Builder-macOS.zip KI-Builder.exe SHA256SUMS; do
+  for file in KI-Builder-macOS.zip KI-Builder-Windows-x64.zip KI-Builder-Linux-x64.tar.gz SHA256SUMS; do
     curl -q -fsSL "$url/$file" -o "$check/$file"
     cmp "build/builder/dist/$file" "$check/$file"
   done
@@ -116,4 +178,7 @@ Attach `KI-Builder-macOS.zip`, `KI-Builder.exe`, and `SHA256SUMS` to the GitHub 
 )
 ```
 
-In a follow-up PR to `main`, update the download URLs in [tools/ki-builder/README.md](tools/ki-builder/README.md#download) (and remove beta labels for stable). Keep `KI-Builder-macOS.zip` consistent.
+In a follow-up PR, update the [Builder downloads](tools/ki-builder/README.md#download)
+and the [quick start](README.md#quick-start). Check for references to the
+previous release with `git grep -n 'Beta 6' -- '*.md'`. Update platform
+availability, build methods and prerequisites to match the published files.

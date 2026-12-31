@@ -2,26 +2,21 @@
 
 ## KI Builder (recommended for N64)
 
-The [KI Builder UI](tools/ki-builder/README.md) and [CLI](docs/native-builder.md)
-in this checkout offer **Native** (default) and **Docker** on macOS, Windows
-x64 and Linux. Choose the asset folder and build. The window remembers the
-method. The published Beta 6 downloads still use Docker.
+Use the [app](tools/ki-builder/README.md) or [one command](docs/native-builder.md)
+to build from a folder containing `kinst.zip` and `kinst.chd` (or `kinst.raw`).
+KI Builder prepares the assets and tools for you. The [published Beta 6 app](tools/ki-builder/README.md#download)
+uses Docker. From a Git clone, both the app and CLI default to Native.
 
-```sh
-./ki-build --assets "/path/to/KI Assets"
-./ki-build --method docker --assets "/path/to/KI Assets"
-```
-
-On Windows use `.\ki-build.cmd` with the same options in PowerShell.
-Windows and Linux x86-64 download a verified N64 GCC 16 toolchain for native
-builds. Native Mac builds download a private Python and compile a private
-FFmpeg on first use. Apple Silicon also builds GCC locally. See the [host prerequisites](docs/native-builder.md)
-or the [Docker guide](DOCKER.md).
+For a playable ROM you can stop there. The rest of this guide covers desktop
+builds and manual development using Make.
 
 ## Native builds
 
-Run commands from the repo root with GNU Make 4.3+ (`gmake` on macOS, `make` on Linux).
-For step-by-step native N64 flash cartridge guides, see [N64 on Mac](N64.md) or [N64 on Windows](N64-Windows.md).
+For **desktop**, [prepare the assets](#make-the-assets) and follow the steps for
+[macOS](#macos), [Linux](#linux) or [Windows](#windows). For **N64 development**,
+follow [the manual SDK and build instructions](#n64).
+
+Run these targets from the repo root with GNU Make 4.3+ (`gmake` on macOS, `make` on Linux).
 
 | Target | Command | Output |
 | --- | --- | --- |
@@ -77,7 +72,7 @@ mkdir -p "$config_dir"
 cp -n local.example.toml "$config_dir/local.toml"
 ```
 
-Root build commands, `gmake setup`, `gmake check-assets`, `gmake verify-release`, and the SummerCart uploader read `local.toml` automatically. Wrap other commands that read env vars:
+Make targets such as `gmake setup`, `gmake check-assets` and `gmake verify-release` read `local.toml` automatically, as does the SummerCart uploader. KI Builder takes its game files from the folder you select. Wrap other commands that read environment variables as follows.
 
 ```sh
 python3 tools/local_config.py -- gmake test-reference
@@ -95,6 +90,8 @@ python3 tools/local_config.py -- gmake arcade-program arcade-ram
 ```
 
 ## N64
+
+For a regular ROM build, use [KI Builder](tools/ki-builder/README.md). The following steps use a developer SDK and write to `build/n64-game/`.
 
 Self-contained 64 MiB ROM with embedded FMVs, full No Mercy / Humiliation frames, and half-width timeout reactions. Requires an 8 MiB Expansion Pak.
 

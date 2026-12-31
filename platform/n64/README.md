@@ -4,9 +4,12 @@ Self-contained 64 MiB ROM with embedded FMVs and arcade audio. Console play requ
 
 ## Build and play
 
-- **GUI:** [KI Builder](../../tools/ki-builder/README.md) (macOS, Windows x64)
-- **Docker CLI:** [DOCKER.md](../../DOCKER.md) (macOS, Windows, Linux)
-- **Native builds:** [Mac](../../N64.md) · [Windows (WSL)](../../N64-Windows.md) · [BUILD.md](../../BUILD.md#n64)
+Use [KI Builder](../../tools/ki-builder/README.md) or [the CLI](../../docs/native-builder.md).
+From source, both offer Native and Docker on macOS, Windows x64 and Linux.
+The downloadable Beta 6 app requires Docker on macOS and Windows x64.
+
+Test the ROM in [Ares](https://ares-emu.net/) first. Power off the N64 before
+inserting or removing an SD card.
 
 | Target | ROM | Setup |
 | --- | --- | --- |

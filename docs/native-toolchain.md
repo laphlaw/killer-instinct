@@ -1,6 +1,11 @@
 # What a standalone N64 builder needs
 
-This is a feasibility study of the [native prototype](native-builder.md) on Apple Silicon at game commit `4328d955`. The goal is a user who can supply arcade files but cannot run a VM. Keep the supported Docker path while proving a native package on a machine without developer tools.
+This document records early experiments, including private bundles that contain
+a compiler. For current instructions see [KI Builder](native-builder.md) or
+[Builder development](builder-development.md). The [redistribution audit](mac-bundle-license-audit.md)
+covers the private Mac bundle.
+
+This is a feasibility study of the native prototype on Apple Silicon at game commit `4328d955`. The goal is a user who can supply arcade files but cannot run a VM. Keep the supported Docker path while proving a native package on a machine without developer tools.
 
 **Keep the MIPS compiler for now.** It lets the existing game consume private tables exactly as it does today. Focus first on removing the need for a user-installed compiler on the host computer. That work does not require changing the N64 memory layout.
 
@@ -116,4 +121,144 @@ of helpers, even for documentation-only changes.
 
 Keep the existing game link and packer. Prepare reviewed host helpers and the patched SDK once per supported platform, then generate all private data and compile the N64 executable locally. Run the same CLI from the GUI. Keep Ares for developer verification. It is unnecessary for ordinary ROM assembly.
 
-Before adopting this path, test with no Xcode tools, Homebrew, system Python or network access, using an ordinary account. Validate both cartridges and audio variants. Windows also needs native executables, working shell rules or replacements, DLL discovery, and staging without privileged symlinks. Linux needs a tested runtime baseline. A successful Mac comparison settles none of those platform questions.
+The private bundle trial covered one Mac. The current Builder instead prepares
+tools on each host. See [native tool setup and platform tests](builder-development.md#native-tools)
+for Windows, Linux and macOS. The following prototype instructions apply only to the private bundles.
+
+
+## Private Apple Silicon CLI with bundled compiler
+
+Keep this prototype private pending redistribution review. From a prepared
+CLI folder, run
+
+```sh
+./ki-build --assets "/path/to/KI Assets"
+```
+
+The first run downloads the [pinned libdragon and Tiny3D sources](../tools/ci/n64-sdk.txt)
+directly from GitHub. It checks each archive's SHA-256 before extraction,
+builds libdragon with the included N64 GCC, verifies the resulting library
+and applies the port's patches. Tiny3D builds as part of the ROM. The default
+is SummerCart64 with the 2025 intro and any recognized KI 2013 calls.
+The ROM goes to the current directory unless you set `--output`.
+
+To prepare the SDK separately and then build without network access, run
+
+```sh
+./ki-build --setup
+./ki-build --offline --assets "/path/to/KI Assets" --target everdrive --year original
+```
+
+Use `--cache DIR` on both commands to change the default
+`~/Library/Caches/ki-build`. Keep the CLI and cache paths free of spaces.
+The SDK cache contains no game inputs. It links to tools in this CLI folder,
+so moving the folder requires setup again. A failed first install leaves no
+published SDK. A damaged cache stops the build. Choose another cache directory
+to rebuild it. The local receipt detects accidental changes.
+
+### Prepare this CLI as a developer
+
+Use the developer prerequisites below and a Git commit containing the
+first-run CLI. From the checkout, run
+
+```sh
+python3 tools/ki-builder/native_helpers.py
+python3 tools/ki-builder/mac_bundle.py --bootstrap --output build/KI-CLI
+./build/KI-CLI/ki-build --help
+```
+
+The assembler takes its game and CLI sources from Git HEAD. It still packages
+Python, wheels, GCC, native SDK utilities, Make, FFmpeg, chdman, libraries
+and KI helpers. It excludes the installed N64 SDK libraries and sources,
+including the older SDK copy in the developer compiler's sysroot. Setup
+uses macOS curl, install and patch. The SDK's native utilities are already
+compiled, so setup only needs the N64 cross-compiler.
+
+The first-run library must match the reference after
+`mips64-elf-objcopy -D -g` removes debug paths and normalizes archive
+metadata. The game recognizes that exact second hash for fast triangle
+submission. Recheck both hashes against the same SDK when changing pins.
+Source downloads can fail closed if GitHub regenerates the compressed
+archives. Verify the revisions and contents before updating checksums.
+
+## Offline Apple Silicon bundle
+
+Use the `ki-build` file **inside the prepared folder**. Keep the entire folder
+together in a path without spaces. This command writes the private ROM to the
+current directory by default.
+
+```sh
+./build/KI-Mac/ki-build --assets "/path/to/KI Assets" --output build/my-rom
+```
+
+The launcher clears inherited settings and uses the bundled Python, NumPy,
+SciPy, Pillow, GNU Make, FFmpeg, chdman, prebuilt helpers, sanitizer runtime,
+compression libraries and N64 cross-toolchain. It copies a snapshot of the
+game source into a disposable workspace under the system temporary directory.
+It needs ordinary macOS system libraries, the shell and a short list of base
+utilities linked under `bin/`. The SDK patches have already been applied.
+The launcher does not install packages, consult Git or use the user's SDK.
+The optional `--ares` check still needs an external QA build of Ares.
+
+### Local verification
+
+On Apple Silicon, a SummerCart64 build of `5d348c0` with both optional calls
+and the 2025 intro ran under a macOS sandbox with networking disabled.
+It denied reads from Homebrew, the installed Python framework, Xcode, the
+developer SDK under the home directory, the checkout's helpers and its wheels.
+The launcher used its own tools directory as PATH. The 259 DragonFS files
+matched the earlier native ROM byte for byte. The program was 64 bytes smaller
+with the neutral SDK paths. A separate headless Ares boot reported 41,528 bytes
+free. This covers one Mac and one cartridge configuration.
+
+### Prepare a private bundle
+
+With the developer prerequisites below, a framework build of Python matching
+the local wheels, Apple developer tools and the pinned SDK installed, run
+
+```sh
+python3 tools/ki-builder/native_helpers.py
+python3 tools/ki-builder/mac_bundle.py --output build/KI-Mac
+```
+
+Choose a new destination for each preparation. The [assembler](../tools/ki-builder/mac_bundle.py)
+uses the current Git commit, local wheels and installed tools. It relocates
+the native libraries, signs changed files locally and checks their links.
+It maps paths in game assertions to a fixed SDK prefix, so the executable
+can differ from a checkout build. Keep this prototype private pending
+redistribution review, signing and clean-machine testing.
+
+### Manual preparation for the bundle prototypes
+
+The bundle assemblers use the [developer SDK](../platform/n64/setup.md#local-prerequisites).
+Before assembling either bundle, prepare its wheels and helpers. Repeat after
+changing the commit, SDK or Python interpreter.
+
+```sh
+python3 -m pip download --only-binary=:all: -r tools/assets/requirements.txt -d build/native-wheels
+python3 tools/ki-builder/native_helpers.py
+```
+
+## Where the engine depends on private data
+
+[build-n64.sh](../tools/docker/build-n64.sh) runs conversion, setup, Make and atomic publication inside a disposable container. [native_build.py](../tools/ki-builder/native_build.py) provides that isolation with a Git archive and an environment allowlist. [asset_folder.py](../tools/ki-builder/asset_folder.py) repacks nine identified chips and selects a disk by content. [setup.py](../tools/assets/setup.py) checks the extracted disk, generates the program and RAM snapshots, and drives asset and movie creation. Explicit voice mode prevents secondary discovery even when no clips were selected.
+
+**Keep the entire current ELF private.** Stripping and compressing it preserves its loadable data. Removing DragonFS alone would miss the following inputs.
+
+| Producer | Compiled consumers and separation work |
+| --- | --- |
+| [Arcade rules](../tools/assets/arcade.mk) and [core tables](../tools/assets/core_tables.mk) | Combat and command data enter `core/combat/combat.c` and `commands.c`. Fighter streams, hit effects and HUD tables enter renderers. Split type definitions from initialized data and audit constants folded into instructions. |
+| [Playable assets](../platform/n64/tools/packaging/build_playable_assets.py) | The verified bundle includes VADPCM and log PCM tables, HUD spans, peaks, palette and Thunder glow data. The RSP assembly itself includes `storm_hud_peak_palette.inc`. Moving C arrays alone misses this path. |
+| [Cartridge packer](../platform/n64/tools/packaging/cart64_fmv.py) | Packing fighter banks and gym pages also writes `cartridge_cinematics.h` and `gym_audio_blocks.h`. The [playable link](../platform/n64/mk/playable.mk) consumes those layout-dependent offsets via the game policy header and gym decoder. Generate binary indices together with the payloads. |
+| [Opening rules](../platform/n64/mk/opening.mk) | Review linked code, logo modules, externs and the matching `.msym` separately. Include host helpers in the audit. The default developer [movie cache generation](../platform/n64/tools/build_movie_cache.py) compiles decoders against generated headers. The CLI loads validated timelines into prebuilt frame exporters. |
+
+On a clean EverDrive build at `4328d955`, compiler dependency files confirmed that `combat.o`, `fighters.o` and `state.o` all read the cartridge cinematics header. They also exposed CPU AI, attract overlays, records UI, ending and victory audio dependencies. Running `mips64-elf-nm -S --size-sort` on the private ELF showed read-only symbols including `hit_defs`, `ki_fighter_groups`, `ki_hud_press_start` and `gym_blocks`. These are starting points for an audit. A dependency alone does not establish which bytes survived optimization.
+
+The two optional calls already cross a useful boundary. [announcer.py](../tools/ki-builder/announcer.py) rechecks hashes, limits decoded duration and emits mono 31,250 Hz WAVs. The cartridge packer applies −8.25 dB for Ultra Combo and −9.25 dB for Combo Breaker, then writes 15,625 Hz IMA ADPCM in 256-byte blocks, at most 32 KiB per file. [Playback](../platform/n64/src/audio/ultra64_voice.c) checks each path independently. The optional 2025 voice is a different asset, `ultra64-voice.ulaw`. The playable manifest accepts both narration variants.
+
+## Checks for a future precompiled engine
+
+1. Start with one generated table such as the gym block directory. Specify a versioned big-endian layout with counts, bounds and alignment. Compare every decoded entry against the private reference. Measure resident memory and DMA cost before moving larger tables. Avoid a second resident copy.
+2. Build engine and host tools in an empty, asset-denied workspace. Audit compiler dependencies, assembly includes, link maps, initialized sections, embedded resources, symbols and paths. Require reproducible engine bytes independent of private inputs. A matching hash across voice options alone cannot establish this. Package only reviewed files and check redistribution terms for tools and bundled media.
+3. Replace build-time compiler invocations with audited host binaries accepting data. Bundle a private runtime, dependencies, codecs, CHD reader, compression libraries and SDK packaging utilities per OS. Windows still needs replacements for POSIX Make, symlinks and shell assumptions. Give the CLI and GUI one pipeline with a matched engine and asset format version.
+4. Preserve [final assembly](../platform/n64/tools/packaging/pack_game_rom.py), including 256-byte alignment, the empty 4 KiB page at 0x03800000, the 0x03FE0000 byte ceiling and EverDrive Q7 header. Check the exact output in Ares against the 28 KiB boot heap floor and compare gameplay and media against the reference before distribution.
