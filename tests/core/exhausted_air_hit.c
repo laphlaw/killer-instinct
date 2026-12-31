@@ -24,7 +24,11 @@ int main(void) {
                         g.combat.vitals[v].life_q8 = empty ? 0 : 30720;
                         g.combat.vitals[v].second_bar = bar;
                         g.combat.commands[v].stun = stun ? 105 : 0;
-                        apply_hit(&g.combat, NULL, &g.simulation, slot, 82, NULL);
+                        uint8_t response[2] = {0};
+                        KiCombatHooks hooks = {.contact_response = response};
+                        apply_hit(&g.combat, &hooks, &g.simulation, slot, 82, NULL);
+                        assert(response[0] == elevated &&
+                               response[1] == (elevated ? empty ? 0xf0 : 20 : 0));
                         assert(g.combat.hit_event.damage_q8 > 0);
                         if (empty && elevated) {
                             assert(g.combat.players[v].reaction == 19);

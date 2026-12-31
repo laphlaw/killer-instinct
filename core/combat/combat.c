@@ -650,7 +650,9 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                                       ? (KiActorCommands){.attack_class = projectile->attack_class,
                                                           .attack_slot = projectile->attack_slot}
                                       : runtime->commands[player];
-        if (attack_contacts_victim(runtime, simulation, hit, &physical, &command)) {
+        uint8_t *response =
+            hooks && (!hooks->match_clock || *hooks->match_clock) ? hooks->contact_response : NULL;
+        if (attack_contacts_victim(runtime, simulation, hit, &physical, &command, response)) {
             /* 091f4–091fc: the last clock byte has to reach zero before
              * contact is suppressed. Attack lifetime still advances above. */
             if (hooks && hooks->match_clock && !*hooks->match_clock) {

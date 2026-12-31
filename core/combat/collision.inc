@@ -85,13 +85,22 @@ static const int16_t *fighter_hurt_polygon(const KiCombatRuntime *runtime, unsig
 
 static int attack_contacts_victim(const KiCombatRuntime *runtime, const KiSimulation *simulation,
                                   const KiAttack *hit, const KiFighter *attacker_fighter,
-                                  const KiActorCommands *attacker_commands) {
+                                  const KiActorCommands *attacker_commands, uint8_t *response) {
     unsigned victim = 1 - hit->credit;
     const KiFighter *victim_fighter = &simulation->fighters[victim];
     const KiActorCommands *defender_commands = &runtime->commands[victim];
-    if ((!runtime->breaker_force && !attacker_commands->attack_class) ||
+    if ((!response && !runtime->breaker_force && !attacker_commands->attack_class) ||
         runtime->vitals[victim].defeated || runtime->players[victim].reaction == 37) {
         return 0;
+    }
+    /* 08D98 can bypass geometry. 09220 clears the pair before the
+     * breaker and class checks, even if no damage is applied. */
+    if (!hit->life && hit->owner < 2 && response &&
+        (runtime->breaker_force || runtime->announcer.ultra_mode == 1 || runtime->finishing.type)) {
+        response[0] = response[1] = 0;
+        if (!runtime->breaker_force && !attacker_commands->attack_class) {
+            return 0;
+        }
     }
     if (!hit->life && hit->owner < 2 && runtime->breaker_force) {
         return 1;
@@ -210,6 +219,12 @@ static int attack_contacts_victim(const KiCombatRuntime *runtime, const KiSimula
                                  victim_polygons[j * 2], victim_polygons[j * 2 + 1],
                                  victim_polygons[l * 2], victim_polygons[l * 2 + 1])) {
                 continue;
+            }
+            if (response) {
+                response[0] = response[1] = 0;
+            }
+            if (!runtime->breaker_force && !attacker_commands->attack_class) {
+                return 0;
             }
             if (runtime->breaker_force) {
                 return 1;
@@ -385,6 +400,11 @@ KI_ALWAYS_INLINE void hit_select_reaction(KiHit *h) {
             response = hit_defs[h->character][response[21] & 127];
         }
         reaction = response[21];
+        if (h->hooks && h->hooks->contact_response) {
+            /* 098A4/098B0. Each air redirect replaces the response byte. */
+            h->hooks->contact_response[0] = 1;
+            h->hooks->contact_response[1] = (uint8_t)reaction;
+        }
     } else if (reaction != 255 && h->hit_count >= 2) {
         reaction = response[22];
     } else if (reaction != 255 && victim_fighter->crouching) {
@@ -461,6 +481,9 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
     h->exhausted_air_hit = damage > prior_life && h->high && h->reaction == 20;
     if (h->exhausted_air_hit) {
         h->reaction = 18;
+        if (h->hooks && h->hooks->contact_response) {
+            h->hooks->contact_response[1] = 0xf0; /* 09D1C */
+        }
     }
     runtime->hit_event = (KiHitEvent){
         runtime->hit_event.serial + 1, attacker, victim, h->hit_type, damage, victim_fighter->x_q8,
