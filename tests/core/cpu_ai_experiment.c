@@ -1323,6 +1323,34 @@ static void arcade_hit_freeze(const uint8_t *bank, FILE *trace) {
 
 /* Hold the interpreter on a timed wait and supply BF separately. F6 is
  * the frame low half at dispatch, before the global post-actor increment. */
+static uint32_t idle_draw(void *context) {
+    unsigned *calls = context;
+    assert(*calls < 2);
+    return (*calls)++ ? 4u : 12u;
+}
+
+static void arcade_idle(const uint8_t *bank) {
+    KiGame game;
+    reset_arcade(&game, KI_CHARACTER_CINDER, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM);
+    game.animation[0].script_active = game.animation[1].script_active = 0;
+    KiGame before = game;
+    unsigned calls = 0;
+    KiCombatRawActorHooks actors = {.idle_random = idle_draw, .idle_context = &calls};
+    uint8_t input[14] = {0};
+    assert(!ki_game_step_raw_actors(&game, bank, 0, input, (int[2]){0}, NULL, NULL, NULL, NULL,
+                                    NULL, &actors));
+    assert(!calls && !memcmp(&game, &before, sizeof game));
+    assert(ki_game_step_raw_actors(&game, bank, 0, input, NULL, NULL, NULL, NULL, NULL, NULL,
+                                   &actors));
+    assert(calls == 2 && game.animation[0].idle_variant == 2 &&
+           game.animation[1].idle_variant == 1);
+    game.animation[1].script_active = 0;
+    game.combat.freeze_ticks = 1;
+    assert(ki_game_step_raw_actors(&game, bank, 1, input, NULL, NULL, NULL, NULL, NULL, NULL,
+                                   &actors));
+    assert(calls == 2);
+}
+
 static void arcade_action_clock(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; slot++) {
         for (unsigned frame = 0xffff; frame <= 0x10000; frame++) {
@@ -1540,9 +1568,29 @@ static void arcade_adapter(const uint8_t *bank, FILE *trace) {
     assert(ki_arcade_ai_begin_bout(&e, &g, &eye, hud74_read, &r));
     unsigned eye_draws = e.draws;
     KiTickInput heal = {0};
+    KiGame initial = g;
+    KiArcadeAi first = e;
+    /* Keep both actors inside a pose to isolate the no-draw interrupt.
+     * Also check the original fresh idle entries below. */
+    for (unsigned p = 0; p < 2; ++p) {
+        g.animation[p].script_active = 1;
+        g.animation[p].timer_q8 = 512;
+    }
     assert(ki_arcade_ai_step(&e, &g, bank, &heal, NULL, NULL) &&
            e.last_decision.stage == KI_CPU_AI_ENGINE_INTERRUPT && e.draws == eye_draws &&
            r.calls == 32);
+    r.calls = 0;
+    r.game = &initial;
+    assert(ki_arcade_ai_step(&first, &initial, bank, &heal, NULL, NULL));
+    assert(first.last_decision.stage == KI_CPU_AI_ENGINE_INTERRUPT &&
+           first.draws == eye_draws + 2 && r.calls == 32);
+    uint32_t idle_rng = e.rng_state;
+    for (unsigned p = 0; p < 2; ++p) {
+        uint32_t draw =
+            ki_cpu_ai_random_advance(&idle_rng, e.experimental_count + (p + 1) * 0x12345u);
+        assert(initial.animation[p].idle_variant == ((draw >> 2) & 3u));
+    }
+    assert(first.rng_state == idle_rng);
     /* Missing actual HUD input retains exact partial command stores and stops
      * before AI, physical sampling or native stepping, even on the new profile. */
     reset_arcade(&g, KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO, 0);
@@ -1955,6 +2003,7 @@ int main(int argc, char **argv) {
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
+    arcade_idle(bank);
     arcade_action_clock(bank, trace);
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);

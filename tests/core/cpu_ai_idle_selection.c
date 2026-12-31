@@ -118,6 +118,7 @@ static void fixture(const char *directory, uint32_t roots[12]) {
         KiAnimationIdleSelection r = select_idle(&c);
         assert(r.status == KI_ANIMATION_IDLE_SELECTED && r.source_address == 0 &&
                r.data_address == 0);
+        assert(ki_animation_idle_variant(native, word) == index);
         assert(r.random_word == word && r.root == root && r.script == script && r.index == index);
         assert(r.next_source_pc == 0x880067a8u && c.calls == 1 && c.committed == 1 &&
                c.shared == word && c.reads == 4);

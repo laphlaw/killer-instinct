@@ -15,6 +15,8 @@ typedef struct {
     void *random_context;
     KiSoundSink sound;
     void *sound_context;
+    const KiCombatRawActorHooks *actors;
+    int idle_choice[2];
 } TickContext;
 
 static void on_hit(void *u, const KiSimulation *s, unsigned a, unsigned v, const uint8_t *r,
@@ -201,7 +203,12 @@ static void on_order(void *u, unsigned a, unsigned p) {
 
 static unsigned on_idle_entry(void *u, unsigned p, const KiFighter *f) {
     TickContext *c = u;
-    return ki_animation_idle_entry(&c->game->animation[p], p, f);
+    unsigned entry = ki_animation_idle_entry(&c->game->animation[p], p, f);
+    if (entry && c->actors && c->actors->idle_random) {
+        uint32_t draw = c->actors->idle_random(c->actors->idle_context);
+        c->idle_choice[p] = (int)ki_animation_idle_variant(f->character, draw);
+    }
+    return entry;
 }
 
 void ki_game_reset(KiGame *g) {
@@ -645,7 +652,7 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
                          const int choices[2], KiParticleRandom rng, void *u, KiSoundSink sound,
                          void *sound_context, const KiCombatAiHintHooks *ai_hints,
                          KiCombatRawActorHooks *raw_actors) {
-    TickContext context = {g, bank, rng, u, sound, sound_context};
+    TickContext context = {g, bank, rng, u, sound, sound_context, raw_actors, {-1, -1}};
     KiCombatHooks hooks = {.context = &context,
                            .hit = on_hit,
                            .motion = on_motion,
@@ -704,7 +711,8 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
     ki_combat_announcer_tick(&g->combat, &hooks, s, g->hud.timer || g->hud.timer_fraction);
     ++g->hud.tick;
     for (unsigned p = 0; p < 2; ++p) {
-        ki_animation_tick_choice(&g->animation[p], p, &s->fighters[p], choices ? choices[p] : -1);
+        ki_animation_tick_choice(&g->animation[p], p, &s->fighters[p],
+                                 choices ? choices[p] : context.idle_choice[p]);
         KiHudPlayer *h = &g->hud.players[p];
         const KiVitalState *v = &g->combat.vitals[p];
         h->life_q8 = v->life_q8;
@@ -846,9 +854,9 @@ static bool step_raw_actors(KiGame *g, const uint8_t *bank, uint32_t tick,
                             const KiCombatAiHintHooks *ai_hints,
                             KiCombatRawActorHooks *raw_actors) {
     if (!input14 || tick != g->simulation.tick ||
-        (raw_actors &&
-         ((raw_actors->slots & ~3u) || (raw_actors->geometry != KI_RAW_GEOMETRY_LEGACY &&
-                                        raw_actors->geometry != KI_RAW_GEOMETRY_PREPARED))) ||
+        (raw_actors && ((choices && raw_actors->idle_random) || (raw_actors->slots & ~3u) ||
+                        (raw_actors->geometry != KI_RAW_GEOMETRY_LEGACY &&
+                         raw_actors->geometry != KI_RAW_GEOMETRY_PREPARED))) ||
         (ki_combat_ai_hints_checked(ai_hints) &&
          (!ki_combat_ai_hints_ready(ai_hints, true) || !raw_actors || raw_actors->slots != 3u))) {
         return false;

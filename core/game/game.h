@@ -191,7 +191,8 @@ bool ki_game_step_raw(KiGame *, const uint8_t *bank, uint32_t tick, const uint8_
                       const int choices[2], KiParticleRandom, void *, KiSoundSink, void *);
 /* ki_game_step_raw, with the selected actors run by the recovered arcade
  * actor code after vertical motion, using the hint and RNG hooks. A bad
- * tick, choice or slot mask fails before any write. If an actor reaches code
+ * tick, choice or slot mask fails before any write. Supply either explicit
+ * idle choices or the idle draw callback, never both. If an actor reaches code
  * that is not modelled, this returns false after the input, life and
  * physics work already done, before the other actors, collisions and HUD
  * clocks. Check raw_actors->results; do not retry the tick or fall back to

@@ -7,6 +7,15 @@
 #include "simulation.h"
 #include "core/ai/cpu_ai.h"
 
+/* The index is a bit mask of the draw, including Cinder's 0 or 2
+ * selection. The compact script bank has the same counts as 06764. */
+static inline unsigned ki_animation_idle_variant(unsigned character, uint32_t draw) {
+    unsigned mask = character == KI_CHARACTER_CINDER      ? 2u
+                    : character == KI_CHARACTER_SABREWULF ? 1u
+                                                          : 3u;
+    return (draw >> 2) & mask;
+}
+
 /* Reads the actor's +00 byte or the arcade's idle tables. width is 1 (LBU) or
  * 4 (little-endian LW); false means no value. It reads only those, not
  * arbitrary actor memory. */

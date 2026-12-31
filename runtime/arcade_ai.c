@@ -862,6 +862,8 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         };
         KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
                                         .stamp_actions = true,
+                                        .idle_random = experimental_random,
+                                        .idle_context = s,
                                         .geometry = KI_RAW_GEOMETRY_LEGACY};
         /* Eyedol's READY idle script exits on the first walking input.
          * The CPU publishes that input now, and the next tick moves him. */
