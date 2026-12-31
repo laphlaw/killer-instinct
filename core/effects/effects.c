@@ -912,6 +912,16 @@ static void rooftop_blood_horizontal(KiEffect *e) {
     e->speed = emitter_signed16(speed > e->decay ? speed - e->decay : 0);
 }
 
+/* 04D90. The constructor impulse replaces speed on the first move only.
+ * A second 04188 follows the floor test, without horizontal decay. */
+static void trail_move(KiEffect *e, bool rooftop) {
+    unsigned amount = (uint16_t)(e->impulse ? e->impulse : e->speed);
+    e->impulse = 0;
+    int x = (int)amount * e->dx, z = (int)amount * e->dz;
+    e->x += rooftop ? rooftop_delta(x) : x >> 8;
+    e->z += rooftop ? rooftop_delta(z) : z >> 8;
+}
+
 static int32_t project(KiEffect *e, const KiSimulation *s) {
     int32_t out[3] = {e->sx, e->sy, 0};
     ki_simulation_project_point(s, e->x, e->y, e->z, out);
@@ -1379,7 +1389,8 @@ static KiEffectVmResult vm(KiEffectsState *ctx, const uint8_t *bank, unsigned ac
         }
         switch (p[1]) {
         case 11: {
-            int32_t height = e->type == 17 && rooftop_effects(s) ? e->shadow_height : e->y;
+            int32_t height =
+                (e->type == 29 || (e->type == 17 && rooftop_effects(s))) ? e->shadow_height : e->y;
             if (height > p[3] * 256 || e->vy >= 0) {
                 e->pc -= p[2];
             } else {
@@ -1742,7 +1753,37 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
             emit_with_random(ctx, bank, i, s, ry, rs, ra);
             continue;
         }
-        if (e->type == 26) {
+        if (e->type == 29) {
+            if (!e->pc) {
+                script_init(ctx, bank, e);
+                if (!e->type) {
+                    continue;
+                }
+            }
+            bool rooftop = rooftop_effects(s);
+            trail_move(e, rooftop);
+            if (e->speed < 0) {
+                e->speed = -e->speed;
+                e->dx = -e->dx;
+                e->dz = -e->dz;
+            }
+            if (!e->shadow_height && e->frame) {
+                e->speed = 0;
+            }
+            e->vy -= e->gravity;
+            e->y += e->vy;
+            int ground = ki_simulation_ground_at(s, e->x, e->z, 0);
+            if (e->y <= ground) {
+                e->y = ground;
+                e->vy = -1536;
+            }
+            e->shadow_height = e->y - ground;
+            trail_move(e, rooftop);
+            if (vm(ctx, bank, i, s, sound, sound_context, suppression) == KI_EFFECT_VM_TERMINAL) {
+                memset(e, 0, sizeof(*e));
+                continue;
+            }
+        } else if (e->type == 26) {
             int amount = e->impulse ? e->impulse : (uint16_t)e->speed;
             e->impulse = 0;
             e->x += (amount * e->dx) >> 8;
@@ -1811,7 +1852,7 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
             }
         }
         if (e->type == 17 || e->type == 21 || e->type == 26 || e->type == 18 || e->type == 30 ||
-            e->type == 31 || e->type == 32 || e->type == 22) {
+            e->type == 31 || e->type == 32 || e->type == 22 || e->type == 29) {
             project(e, s);
         }
     }
@@ -1832,7 +1873,7 @@ void ki_effects_project(KiEffectsState *ctx, const KiSimulation *s) {
         if (ctx->actors[i].type == 17 || ctx->actors[i].type == 21 || ctx->actors[i].type == 26 ||
             ctx->actors[i].type == 18 || ctx->actors[i].type == 30 || ctx->actors[i].type == 31 ||
             ctx->actors[i].type == 32 || ctx->actors[i].type == 22 || ctx->actors[i].type == 23 ||
-            ctx->actors[i].type == 24) {
+            ctx->actors[i].type == 24 || ctx->actors[i].type == 29) {
             project(&ctx->actors[i], s);
             /* 0120C skips the scale conversion for fixed-size scenery. */
             if ((ctx->actors[i].type == 23 || ctx->actors[i].type == 24) && ctx->actors[i].style) {

@@ -325,7 +325,7 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
             }
             continue;
         }
-        if ((e->type != 17 && e->type != 21 && e->type != 26) || !e->frame) {
+        if ((e->type != 17 && e->type != 21 && e->type != 26 && e->type != 29) || !e->frame) {
             continue;
         }
         uint64_t extra_start = KI_RENDER_FX_BEGIN(KI_RENDER_FX_TRANSIENT, e->type == 17   ? 0
@@ -338,11 +338,18 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
                 g = &ki_effect_groups[n];
             }
         }
+        const uint8_t *base = bank;
+        KiEffectGroup trail;
+        if (e->type == 29 && e->group == 62) {
+            base = ki_sabrewulf_trail_group;
+            trail = (KiEffectGroup){62, 0, sizeof ki_sabrewulf_trail_group, base[2]};
+            g = &trail;
+        }
         if (!g || e->frame > g->frames) {
             ++ki_hit_effects_errors;
             continue;
         }
-        const uint8_t *raw = bank + g->offset;
+        const uint8_t *raw = base + g->offset;
         unsigned offset = render_le32(raw + 4 + e->frame * 4);
         if (offset >= g->bytes) {
             continue;
@@ -360,6 +367,9 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
         KiHitEffectVisual v = {e->sx, e->sy, sx, sy, e->facing, e->type == 21 || e->type == 26};
         const uint16_t *pal = (e->type == 21 || e->type == 26) ? flash_palette[e->palette % 14]
                                                                : blood_palette[e->palette == 69];
+        if (e->type == 29) {
+            pal = ki_sabrewulf_trail_palette;
+        }
         if (e->type == 17 && e->palette == 72 && e->victim < 2 &&
             s->fighters[e->victim].character == KI_CHARACTER_RIPTOR) {
             pal = ki_riptor_blood_palette;

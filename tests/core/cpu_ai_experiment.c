@@ -1380,14 +1380,34 @@ static void arcade_trail(const uint8_t *bank, FILE *trace) {
         KiCombatHooks hooks = {.ai_hints = &ai};
         apply_hit(&g.combat, &hooks, &g.simulation, slot, 1, NULL);
         assert(e.trail_ticks[slot] == 200 && !e.trail_ticks[1 - slot]);
-        sabrewulf_trail_draws(&ai, slot, 0, 4);
+        KiEffectsState pool;
+        ki_effects_reset(&pool);
+        hooks.effects = &pool;
+        hooks.effect_bank = bank;
+        KiCombatActorContext actor = {.hooks = &hooks, .runtime = &g.combat};
+        g.combat.commands[slot].charge_count = 0;
+        sabrewulf_trail(&actor, &g.simulation, slot, 4);
+        assert(!pool.actors[2].type);
         assert(draws == 1 && e.trail_ticks[slot] == 199);
-        sabrewulf_trail_draws(&ai, slot, 0, 0);
+        sabrewulf_trail(&actor, &g.simulation, slot, 0);
         assert(draws == 3 && e.trail_ticks[slot] == 198);
         e.trail_ticks[slot] = 1;
-        sabrewulf_trail_draws(&ai, slot, 0, 0);
+        sabrewulf_trail(&actor, &g.simulation, slot, 0);
         assert(draws == 4 && !e.trail_ticks[slot]);
-        sabrewulf_trail_draws(&ai, slot, 1, 0);
+        assert(pool.actors[2].type == 29 && pool.actors[2].script == 1 && !pool.actors[3].type);
+        g.combat.commands[slot].charge_count = 1;
+        sabrewulf_trail(&actor, &g.simulation, slot, 0);
+        assert(pool.actors[3].type == 29 && pool.actors[3].script == 15 && !pool.actors[4].type);
+        ki_effects_tick(&pool, bank, &g.simulation);
+        assert(pool.actors[2].group == 1 && pool.actors[2].frame == 7);
+        assert(pool.actors[3].group == 62 && pool.actors[3].frame == 11);
+        assert(pool.actors[3].y == 0x4200 - 432 && pool.actors[3].vy == -432);
+        assert(pool.order[0] == 3 && pool.order[1] == 2);
+        for (unsigned i = 0; i < 63; ++i) {
+            ki_effects_tick(&pool, bank, &g.simulation);
+        }
+        assert(!pool.active && !pool.errors);
+        g.combat.commands[slot].charge_count = 0;
         assert(draws == 6);
         e.trail_ticks[slot] = 200;
         arcade_continuation(&e, &g, bank, trace);

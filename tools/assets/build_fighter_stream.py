@@ -457,7 +457,9 @@ def build(ram_path, disk_path, manifest_path=None):
         "#include <stdint.h>",
         f"#define KI_FIGHTER_ASSET_VERSION {VERSION}",
         f"#define KI_FIGHTER_ASSET_CHARACTERS {len(CHARACTERS)}",
-        "typedef struct { uint32_t offset,bytes; uint16_t frames,actual_group; uint32_t body_rle,additive_rle; } KiFighterGroup;",
+        # The N64 retains both 11 x 200 tables. Keep each record at 16 bytes
+        # so the actor scripts and the combo bank fit together at boot.
+        "typedef struct { uint32_t offset,bytes; uint16_t frames,actual_group,body_rle,additive_rle; } KiFighterGroup;",
     ]
     for name, all_entries in [
         ("ki_fighter_groups", groups),
@@ -467,6 +469,7 @@ def build(ram_path, disk_path, manifest_path=None):
         for entries in all_entries:
             h.append("{")
             for g in entries:
+                assert g.get("body_rle", 0) in (0, 1) and g.get("additive_rle", 0) in (0, 1)
                 h.append(
                     " {%d,%d,%d,%d,%d,%d},"
                     % (

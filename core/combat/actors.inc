@@ -1092,7 +1092,9 @@ static void actor_motion_tail(KiCombatActorContext *actor_context, KiSimulation 
         }
         ki_simulation_move(simulation, player,
                            (motion * (fighter->motion_rate ? fighter->motion_rate : 208)) >> 8);
-        ki_simulation_clip_viewport(simulation, player);
+        if (fighter->character != KI_CHARACTER_SABREWULF) {
+            ki_simulation_clip_viewport(simulation, player);
+        }
     }
 }
 
@@ -1181,8 +1183,10 @@ static void boss_death_tick(KiCombatRuntime *runtime, const KiCombatHooks *hooks
 
 /* 03C90..03CB8 and B080..B0B8. Sabrewulf samples the shared RNG even
  * with no trail. Only an eligible trail takes the second draw. */
-static void sabrewulf_trail_draws(const KiCombatAiHintHooks *ai, unsigned player, unsigned charges,
-                                  unsigned flags) {
+static void sabrewulf_trail(KiCombatActorContext *ctx, const KiSimulation *s, unsigned player,
+                            unsigned flags) {
+    const KiCombatAiHintHooks *ai = ctx->hooks->ai_hints;
+    unsigned charges = ctx->runtime->commands[player].charge_count;
     if (!ai || !ai->trail_ticks || ki_combat_ai_hints_checked(ai)) {
         return;
     }
@@ -1192,7 +1196,43 @@ static void sabrewulf_trail_draws(const KiCombatAiHintHooks *ai, unsigned player
     }
     uint32_t choice = ai->random(ai->random_context);
     if (!(choice & 15) && (*ticks || charges) && !(flags & 4)) {
-        (void)ai->random(ai->random_context);
+        uint32_t draw = ai->random(ai->random_context);
+        KiEffectsState *effects = ctx->hooks->effects;
+        if (!effects || !ctx->hooks->effect_bank) {
+            return;
+        }
+        /* B0B8..B1E8. Allocation follows the draw even at capacity.
+         * Type 29 uses palette 41 and either the charged or contact script. */
+        const KiFighter *f = &s->fighters[player];
+        KiEffect *e = &effects->actors[ki_effects_allocate(effects)];
+        e->type = 29;
+        e->palette = 41;
+        e->facing = f->facing;
+        e->x = f->x_q8;
+        e->z = 68608 + f->depth_q8;
+        e->y = f->elevation_q8 + 0x1000;
+        unsigned offset = 47 + (draw & 3);
+        if (!(flags & 1)) {
+            e->y += 0x3200;
+            if (f->shadow_height_q8) {
+                e->y += 0x1000;
+                offset -= 8;
+            }
+        }
+        e->impulse = offset << 8;
+        projectile_pair_axis(s, player, true, &e->dx, &e->dz);
+        if (flags & 2) {
+            e->speed = (int16_t)((uint32_t)f->velocity_x_q8 * (uint32_t)f->facing) >> 1;
+        } else if (ctx->runtime->players[player].group == 1) {
+            e->speed = (ctx->runtime->input.held[player] & 512 ? 256 : -256) * f->facing;
+        }
+        e->vy = f->shadow_height_q8 ? -768 : -384;
+        e->gravity = 48;
+        e->script = *ticks ? 1 : 15;
+        if (*ticks) {
+            e->y -= 0xc00;
+            e->stretch_x = e->stretch_y = 0xa00;
+        }
     }
 }
 
@@ -1237,8 +1277,8 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
         ++actor_context->runtime->boss_death_ticks;
     }
     if (actor_context->hooks && simulation->fighters[player].character == KI_CHARACTER_SABREWULF) {
-        sabrewulf_trail_draws(actor_context->hooks->ai_hints, player,
-                              actor_context->runtime->commands[player].charge_count, flags);
+        sabrewulf_trail(actor_context, simulation, player,
+                        actor_context->runtime->players[player].flags);
     }
     if (actor_context->hooks && actor_context->hooks->ambient) {
         actor_context->hooks->ambient(actor_context->hooks->context, simulation,

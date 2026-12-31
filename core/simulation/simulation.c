@@ -167,7 +167,12 @@ static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput input
                                     (fighter->motion_rate ? fighter->motion_rate : 208),
                                 8));
             }
-            ki_simulation_clip_viewport(simulation, i);
+            /* B0C4 copies the jumping fighter before 020E0 clips the world
+             * position. finalize_actor performs that clip after the callback. */
+            if (fighter->character != KI_CHARACTER_SABREWULF ||
+                fighter->animation != KI_ANIM_JUMP) {
+                ki_simulation_clip_viewport(simulation, i);
+            }
             fighter->animation_tick =
                 fighter->animation == prior_animation ? fighter->animation_tick + 1 : 0;
             goto actor_done;

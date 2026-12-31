@@ -186,6 +186,8 @@ def hit_effects_data():
         f"#define KI_FX_BYTES {len(HIT_EFFECT_TABLES) * HIT_EFFECT_TABLE_BYTES}u",
         "typedef struct { unsigned group, offset, bytes, frames; } KiEffectGroup;",
         "static const KiEffectGroup ki_effect_groups[1] = {0};",
+        "static const unsigned char ki_sabrewulf_trail_group[8] = {0};",
+        "static const unsigned short ki_sabrewulf_trail_palette[128] = {0};",
         "static const unsigned short ki_riptor_blood_palette[128] = {0};",
         "typedef struct { unsigned source, offset, bytes; } KiEffectSourceSpan;",
         "static const unsigned ki_effect_anatomy_sources[12] = {0};",
@@ -222,7 +224,7 @@ typedef struct {
 typedef struct {{
     uint32_t offset, bytes;
     uint16_t frames, actual_group;
-    uint32_t body_rle, additive_rle;
+    uint16_t body_rle, additive_rle;
 }} KiFighterGroup;
 static const KiFighterGroup ki_fighter_groups[KI_FIGHTER_ASSET_CHARACTERS][200] = {{0}};
 static const KiFighterGroup ki_fighter_character_effect_groups[KI_FIGHTER_ASSET_CHARACTERS][200] = {{0}};
