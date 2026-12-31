@@ -46,6 +46,8 @@ $(OUT)/music_track.o: $(ROOT)/platform/desktop/game/music_track.cpp | $(OUT)
 	$(CC) -std=c++17 -O2 -g $(KI_CXX_WARNINGS) $(DESKTOP_INCLUDES) -MMD -MP -c "$<" -o "$@"
 $(OUT)/DCSDecoder.o $(OUT)/DCSDecoderNative.o: $(OUT)/%.o: $(ROOT)/third_party/dcs/%.cpp | $(OUT)
 	$(CC) -std=c++17 -O2 -ffp-contract=off -MMD -MP -c "$<" -o "$@"
+$(OUT)/arcade_ai.o: CFLAGS += -I$(ROOT)/core
+$(OUT)/arcade_ai.o: $(ROOT)/build/generated/audio_data.h
 $(addprefix $(OUT)/,$(addsuffix .o,$(DESKTOP_C))): $(OUT)/%.o: %.c | $(OUT)
 	$(CC) $(CFLAGS) -MMD -MP -c "$<" -o "$@"
 $(OUT)/posix_system.o $(OUT)/title_break.o $(OUT)/controls.o $(OUT)/ui_canvas.o: $(OUT)/%.o: $(ROOT)/platform/desktop/shared/%.c | $(OUT)

@@ -331,7 +331,7 @@ rsp_chicago_rooftop_tv.S: $(N64)/src/arenas/chicago_rooftop/rsp_chicago_rooftop_
 	@cp $< $@
 
 # The generated sample table and the vendored decoder name headers by folder.
-audio.o: LOCAL_FLAGS += -I$(ROOT)/core
+audio.o arcade_ai.o: LOCAL_FLAGS += -I$(ROOT)/core
 DCSDecoderNative.o: LOCAL_FLAGS += -I$(N64)/src/audio
 
 include $(N64)/mk/opening.mk

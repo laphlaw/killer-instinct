@@ -109,6 +109,7 @@ $(BUILD_DIR)/projected_stage_shared.o: $(ROOT)/runtime/projected_stage.c
 	$(N64_CC) $(N64_CFLAGS) -MMD -MP -c "$<" -o "$@"
 $(BUILD_DIR)/fall_scene_shared.o: $(ROOT)/runtime/fall_scene.c
 	$(N64_CC) $(N64_CFLAGS) -MMD -MP -c "$<" -o "$@"
+$(BUILD_DIR)/arcade_ai.o: N64_CFLAGS += -I$(ROOT)/core
 $(BUILD_DIR)/arcade_ai.o: $(ROOT)/platform/n64/src/runtime/arcade_ai.c $(ROOT)/runtime/arcade_ai.c
 	$(N64_CC) $(N64_CFLAGS) -MMD -MP -c "$<" -o "$@"
 # Exact consume after bounded immutable Huffman lookahead; Mac defaults unchanged.

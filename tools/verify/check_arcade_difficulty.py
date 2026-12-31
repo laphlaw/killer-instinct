@@ -9,7 +9,7 @@ import tempfile
 
 def run(app, root, setting, active, cadence=90):
     # Selection, ladder skip, then a neutral loss or a forward + fierce kick probe.
-    ticks = 1000 if active else 3000
+    ticks = 1000 if active else 3300
     replay = root / "replay"
     trace = root / "ai"
     words = [0] * ticks

@@ -48,7 +48,7 @@ def check_reset(text):
 
 
 def retry(app, root, side):
-    words = [[0, 0] for _ in range(5200)]
+    words = [[0, 0] for _ in range(6500)]
     for tick in (12, 32, 52, 72):
         words[tick][side] = 1024
     for tick in (100, 2800, 3000):
@@ -67,7 +67,7 @@ def next_opponent(app, root):
     for tick in (20, 70, 140):
         words[tick] = (16, 0)
     for tick in range(195, len(words)):
-        words[tick] = (2 | (512 if tick % 13 < 3 else 0), 0)
+        words[tick] = (2 | (512 if tick % 10 < 3 else 0), 0)
     text, _ = play(app, root, words, "--arcade")
     assert text.count("winner=0 source_A1=1 adjustment=05") == 1
     assert "progression=1 operator=2 level=23 adjustment=05" in text

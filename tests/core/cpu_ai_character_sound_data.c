@@ -1,6 +1,7 @@
 #include "core/audio/character_sound.h"
 #include "core/audio/character_sound_data.h"
-#include "audio_data.h"
+#include "runtime/arcade_sound.h"
+#include "core/simulation/simulation.h"
 #include <stddef.h>
 #include <limits.h>
 _Static_assert(sizeof(KiAudioEntry) == 6 && offsetof(KiAudioEntry, count) == 4,
@@ -118,9 +119,54 @@ static KiCharacterSoundResult execute(Context *c) {
                                              read32, read16, c, random_checked, c);
 }
 
+typedef struct {
+    uint32_t value;
+    unsigned draws, events;
+    KiSoundEvent output;
+} Presentation;
+
+static uint32_t variant(void *u) {
+    Presentation *p = u;
+    ++p->draws;
+    return p->value;
+}
+
+static void present(void *u, const KiSoundEvent *event) {
+    Presentation *p = u;
+    ++p->events;
+    p->output = *event;
+}
+
+/* Compare the compact runtime path on complete original rows only.
+ * Stopped cases inject missing reads into the checked provider. */
+static void runtime_sound(const Case *c, KiCharacterSoundResult result) {
+    if (result.status == KI_CHARACTER_SOUND_STOPPED) {
+        return;
+    }
+    KiSoundEvent event = {77, 1234, c->f[1], ki_character_native(c->f[0]), c->f[2], 0, 5};
+    assert(event.character < KI_CHARACTER_COUNT);
+    for (unsigned muted = 0; muted < 2; ++muted) {
+        Presentation p = {.value = c->f[15]};
+        KiArcadeSound audio = {variant, &p, muted ? NULL : present, &p};
+        arcade_sound(&audio, &event);
+        assert(p.draws == result.successful_draws);
+        assert(p.events == (!muted && result.status == KI_CHARACTER_SOUND_SELECTED));
+        if (p.events) {
+            assert(p.output.direct && p.output.value == result.selected_command);
+            assert(p.output.tick == event.tick && p.output.source == event.source &&
+                   p.output.character == event.character && p.output.side == event.side &&
+                   p.output.suppression == event.suppression);
+            arcade_sound(&audio, &p.output);
+            assert(p.events == 2 && p.draws == 1 && p.output.value == result.selected_command);
+        }
+    }
+}
+
 static void one(unsigned i) {
     Context c = context(i), pre = c;
-    compare(execute(&c), c.c);
+    KiCharacterSoundResult result = execute(&c);
+    compare(result, c.c);
+    runtime_sound(c.c, result);
     assert(c.next == c.c->f[16] && c.shared == c.c->f[15]);
     assert(c.requests <= 1);
     /* Restore every caller-owned provider field, not just the shared word. */

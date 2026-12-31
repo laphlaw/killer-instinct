@@ -13,6 +13,8 @@ $(OBJ):
 $(OBJECTS): $(SDL_HOST)/sources.mk
 $(addprefix $(OBJ)/,$(addsuffix .o,$(CORE_NAMES))): $(OBJ)/%.o: %.c | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c "$<" -o "$@"
+$(OBJ)/arcade_ai.o: CFLAGS += -I$(ROOT)/core
+$(OBJ)/arcade_ai.o: $(ROOT)/build/generated/audio_data.h
 $(addprefix $(OBJ)/,$(addsuffix .o,$(DESKTOP_C))): $(OBJ)/%.o: %.c | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c "$<" -o "$@"
 $(addprefix $(OBJ)/,$(addsuffix .o,$(DESKTOP_CXX))): $(OBJ)/%.o: %.cpp | $(OBJ)

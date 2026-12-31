@@ -1,6 +1,7 @@
 /* Runs arcade CPU bouts against the native game state and emits diagnostic traces. */
 #include "arcade_ai.h"
 #include "session.h"
+#include "arcade_sound.h"
 #include "core/ai/cpu_ai_lifecycle.h"
 #include "core/ai/cpu_ai_data.h"
 #include "core/platform_policy.h"
@@ -692,6 +693,11 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     if (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1]) {
         return stop(s, "nonneutral_session_input", 0, 0);
     }
+    KiArcadeSound audio = {experimental_random, s, sound, sound_context};
+    if (s->arcade_profile) {
+        sound = arcade_sound;
+        sound_context = &audio;
+    }
     uint8_t quiet[14] = {0};
     for (unsigned p = 0; p < 2; ++p) {
         uint16_t released = (uint16_t)word(g->cpu_ai_output + p * 4);
@@ -866,8 +872,9 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
             (held == 0x100u || held == 0x200u)) {
             actors.ready_walk_slots = 1u << cpu;
         }
+        KiArcadeSound audio = {experimental_random, s, sound, sound_context};
         stepped = ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL,
-                                          sound, sound_context, &hints, &actors);
+                                          arcade_sound, &audio, &hints, &actors);
     } else {
         stepped = ki_game_step_raw(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL, sound,
                                    sound_context);
