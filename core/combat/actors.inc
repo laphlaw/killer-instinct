@@ -925,7 +925,19 @@ static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimu
     const KiCombatHooks *hooks = actor_context->hooks;
     const KiInput *input = actor_context->input;
     KiFighter *fighter = &simulation->fighters[player];
-    if ((actor_context->landing_crouch & (1u << player)) && !fighter->shadow_height_q8 &&
+    /* 037CC tests the new mask after the landing prefix. Only the
+     * attack path at 037E4 tests residual height. */
+    bool free_landing =
+        fighter->animation == KI_ANIM_LANDING &&
+        actor_context->prior_animation[player] == KI_ANIM_JUMP &&
+        !runtime->players[player].active && !fighter->forced_control &&
+        !runtime->vitals[player].defeated && !runtime->guards[player].active &&
+        fighter->character != KI_CHARACTER_EYEDOL && input[player].down &&
+        !(actor_context->landing_input & (1u << player)) &&
+        !((runtime->input.pressed[player] | runtime->input.released[player]) & 63) &&
+        !runtime->commands[player].pending;
+    if ((free_landing ||
+         ((actor_context->landing_crouch & (1u << player)) && !fighter->shadow_height_q8)) &&
         (fighter->action_mask & 128)) {
         /* 032dc clamps the last positive height before 037bc tests held Down.
          * Selecting against the previous height delays an open landing VM by one
@@ -936,6 +948,11 @@ static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimu
         }
         fighter->animation = KI_ANIM_CROUCH;
         fighter->motion_controls = false;
+        if (free_landing) {
+            /* The simulation already ran its movement pass as landing.
+             * 039E8 still advances the walk phase on the new crouch. */
+            ki_simulation_crouch_input(fighter, input[player].direction);
+        }
     }
     if (actor_context->landing_input & (1u << player)) {
         /* The free landing has started; stop the old air script before

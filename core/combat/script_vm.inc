@@ -794,6 +794,12 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
     if (entry == VM_NATIVE && !state->reaction && state->air &&
         (!fighter->airborne || fighter->animation == KI_ANIM_LANDING)) {
         finish_action(runtime, hooks, simulation, fighter, state, player, input->down);
+        if (fighter->animation == KI_ANIM_LANDING && !state->active) {
+            /* The free landing script takes over from the retired air
+             * normal. Publish the same flags as actor_landing_entry. */
+            state->flags = 4;
+            state->hurt = 1;
+        }
         VM_RETURN();
     }
     ++state->age;
