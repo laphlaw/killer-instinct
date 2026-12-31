@@ -347,29 +347,49 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_air(KiCpuAiTimedContext *ctx, KiCpuAiV
                                               const KiCpuAiVmActor *self,
                                               const KiCpuAiVmActor *opponent, uint8_t opcode,
                                               uint32_t handler) {
+    KiCpuAiCycles *cycles = ctx->cycles;
     bool mode = opcode == 37;
+    if (opcode == 38) {
+        ki_cpu_ai_cycles_span(cycles, 0x880103b8u, 0x880103d0u,
+                              (opponent->flags & 0xc0u) == 0x40u ? 0x880103d0u : 0x880103ecu);
+    }
     if (opcode == 38 && (opponent->flags & 0xc0u) == 0x40u) {
+        ki_cpu_ai_cycles_span(cycles, 0x880103d0u, 0x880103e0u,
+                              record->bytes[5] >= 3 ? 0x880103e0u : 0x880103e8u);
         if (record->bytes[5] >= 3) {
+            ki_cpu_ai_cycles_span(cycles, 0x880103e0u, 0x880103e8u, 0x880103e8u);
             record->bytes[5] = 3;
         }
         mode = true;
     }
+    if (mode) {
+        ki_cpu_ai_cycles_span(cycles, 0x880103e8u, 0x880103ecu, 0x880103ecu);
+    }
     if (!ctx->self_threat_ticks) {
         return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x880103ecu);
     }
+    ki_cpu_ai_cycles_span(cycles, 0x880103ecu, 0x880103f8u,
+                          *ctx->self_threat_ticks ? 0x88010450u : 0x880103f8u);
     if (*ctx->self_threat_ticks) {
         return generated(ctx, handler);
     }
-    if (((int32_t)record->bytes[0x0e] << 8) < opponent->height) {
+    bool high = ((int32_t)record->bytes[0x0e] << 8) < opponent->height;
+    ki_cpu_ai_cycles_span(cycles, 0x880103f8u, 0x88010410u, high ? 0x88010448u : 0x88010410u);
+    if (high) {
         return low_cached(ctx, handler);
     }
-    if (!opponent->height) {
-        return advance(record, handler);
+    ki_cpu_ai_cycles_span(cycles, 0x88010410u, 0x88010418u,
+                          opponent->height ? 0x88010418u : 0x88010384u);
+    if (opponent->height) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010418u, 0x88010428u,
+                              opponent->velocity_y >= -511 ? 0x88010448u : 0x88010428u);
+        if (opponent->velocity_y >= -511) {
+            return low_cached(ctx, handler);
+        }
+        ki_cpu_ai_cycles_span(cycles, 0x88010428u, 0x88010430u, mode ? 0x88010384u : 0x88010430u);
     }
-    if (opponent->velocity_y >= -511) {
-        return low_cached(ctx, handler);
-    }
-    if (mode) {
+    if (!opponent->height || mode) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
         return advance(record, handler);
     }
     if (self->height) {
@@ -565,9 +585,8 @@ KI_ALWAYS_INLINE uint32_t timed_handler(KiCpuAiTimedContext *ctx, const KiCpuAiV
     if (qualified5) {
         assert(dispatch_cursor); /* The caller's local, not shared state. */
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3c8u, 0x8800f3dcu, 0x8800f3dcu);
-        /* F3DC: existing typed immutable cell5 maps original F6E4 exactly.
-         * No new byte-reader/assets dependency or guessed handler fallback. */
-        handler = timed_handlers[5];
+        /* F3DC reads the wait handler before loading its cursor. */
+        handler = timed_handlers[opcode];
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3dcu, 0x8800f3e0u, 0x8800f3e0u);
         *dispatch_cursor = word(record->bytes); /* F3E0, where the arcade loads it. */
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3e0u, 0x8800f3ecu, handler);
@@ -577,7 +596,8 @@ KI_ALWAYS_INLINE uint32_t timed_handler(KiCpuAiTimedContext *ctx, const KiCpuAiV
             *dispatch_cursor = word(record->bytes); /* Other opcodes retain eager local behavior. */
         }
         handler = opcode < 40 ? timed_handlers[opcode] : 0;
-        if ((opcode >= 1 && opcode <= 3) || opcode == 9 || opcode == 39) {
+        if ((opcode >= 1 && opcode <= 3) || (opcode >= 8 && opcode <= 10) || opcode == 15 ||
+            (opcode >= 37 && opcode <= 39)) {
             ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3c8u, 0x8800f3ecu, handler);
         } else {
             ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f3dcu);
@@ -595,7 +615,9 @@ static KiCpuAiTimedResult timed(KiCpuAiTimedContext *ctx, bool observe5,
     KiCpuAiVmActor *self = &vm->actors[vm->self_slot];
     KiCpuAiVmActor *opponent = &vm->actors[1u - vm->self_slot];
     uint8_t opcode = record->bytes[4];
-    bool qualified5 = observe5 && opcode == 5;
+    bool qualified5 = observe5 && (opcode == 5 || (ctx->cycles && ctx->cycles->extended_history &&
+                                                   (opcode == 35 || opcode == 36)));
+    KiCpuAiCycles *cycles = ctx->cycles;
     uint32_t handler = timed_handler(ctx, record, opcode, observe5, qualified5, dispatch_cursor);
     switch (opcode) {
     case 13:
@@ -624,22 +646,38 @@ static KiCpuAiTimedResult timed(KiCpuAiTimedContext *ctx, bool observe5,
         return timed_direct(vm, handler);
     case 7:
         return timed_window(ctx, record, handler);
-    case 8:
-        if (vm->globals.distance <
-            (int32_t)(((unsigned)record->bytes[0x0e] + ctx->opponent_size) << 8)) {
+    case 8: {
+        bool near = vm->globals.distance <
+                    (int32_t)(((unsigned)record->bytes[0x0e] + ctx->opponent_size) << 8);
+        ki_cpu_ai_cycles_span(cycles, 0x8800ffc8u, 0x8800fff0u, near ? 0x88010384u : 0x8800fff0u);
+        if (near) {
+            ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
             return advance(record, handler);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800fff0u, 0x8800fff8u, 0x88010270u);
         return cached(ctx, handler);
+    }
     case 9:
         return timed_objects(ctx, vm, record, handler);
-    case 10:
-        if (((int32_t)record->bytes[0x0e] << 8) < opponent->height ||
-            opponent->velocity_y >= -511) {
+    case 10: {
+        bool high = ((int32_t)record->bytes[0x0e] << 8) < opponent->height;
+        ki_cpu_ai_cycles_span(cycles, 0x8800ff98u, 0x8800ffb0u, high ? 0x88010270u : 0x8800ffb0u);
+        if (!high) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ffb0u, 0x8800ffc0u,
+                                  opponent->velocity_y >= -511 ? 0x88010270u : 0x8800ffc0u);
+        }
+        if (high || opponent->velocity_y >= -511) {
             return cached(ctx, handler);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800ffc0u, 0x8800ffc8u, 0x88010384u);
+        ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
         return advance(record, handler);
+    }
     case 15:
+        ki_cpu_ai_cycles_span(cycles, 0x88010394u, 0x880103a4u,
+                              opponent->flags & 0x40u ? 0x88010384u : 0x880103a4u);
         if (opponent->flags & 0x40u) {
+            ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
             return advance(record, handler);
         }
         if (!ctx->self_threat_ticks) {
@@ -655,16 +693,26 @@ static KiCpuAiTimedResult timed(KiCpuAiTimedContext *ctx, bool observe5,
     case 26:
         return cached(ctx, handler);
     case 35:
-        if (self->command_gate && (self->command_gate == record->bytes[0x16] ||
-                                   self->command_gate == record->bytes[0x17])) {
-            return cached(ctx, handler);
+        ki_cpu_ai_cycles_span(cycles, 0x8801033cu, 0x88010348u,
+                              self->command_gate ? 0x88010348u : 0x88010360u);
+        if (self->command_gate) {
+            for (unsigned i = 0; i < 2; i++) {
+                uint32_t pc = 0x88010348u + 12 * i;
+                bool match = self->command_gate == record->bytes[0x16 + i];
+                ki_cpu_ai_cycles_span(cycles, pc, pc + 12, match ? 0x88010270u : pc + 12);
+                if (match) {
+                    return cached(ctx, handler);
+                }
+            }
         }
         return timed_wait5(ctx, vm, record, self, qualified5, mask50, dispatch_cursor, handler);
     case 36:
+        ki_cpu_ai_cycles_span(cycles, 0x88010328u, 0x88010334u,
+                              self->height ? 0x88010270u : 0x88010334u);
         if (self->height) {
             return cached(ctx, handler);
         }
-        /* Grounded36 enters the exact5 rule, not another timer phase. */
+        ki_cpu_ai_cycles_span(cycles, 0x88010334u, 0x8801033cu, 0x88010360u);
         return timed_wait5(ctx, vm, record, self, qualified5, mask50, dispatch_cursor, handler);
     case 5:
         return timed_wait5(ctx, vm, record, self, qualified5, mask50, dispatch_cursor, handler);

@@ -43,8 +43,11 @@ static KiCpuAiControlsResult finish(KiCpuAiVmRecord *record, uint32_t cursor, ui
     store_word(record, 8, controls); /* f900 */
     record->bytes[5] = timer;        /* f908 jump delay slot */
     store_word(record, 0, cursor);   /* f3c4; stop before timed dispatch. */
-    ki_cpu_ai_cycles_span(cycles, record->bytes[4] == 5 ? 0x8800f8fcu : 0x8800f8f8u, 0x8800f90cu,
-                          0x8800f3c4u);
+    ki_cpu_ai_cycles_span(cycles,
+                          !clear_counters                                   ? 0x8800f900u
+                          : record->bytes[4] == 5 || record->bytes[4] == 36 ? 0x8800f8fcu
+                                                                            : 0x8800f8f8u,
+                          0x8800f90cu, 0x8800f3c4u);
     ki_cpu_ai_cycles_span(cycles, 0x8800f3c4u, 0x8800f3c8u, 0x8800f3c8u);
     return (KiCpuAiControlsResult){KI_CPU_AI_CONTROLS_READY, 0x8800f3c8u, 0};
 }
@@ -54,9 +57,6 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
     KiCpuAiVmRecord *record = context->record;
     uint32_t cursor = cursor_word(record);
     uint8_t opcode = record->bytes[4];
-    if (opcode != 1 && opcode != 4 && opcode != 5 && opcode != 39 && (opcode < 8 || opcode > 10)) {
-        ki_cpu_ai_cycles_missing(context->cycles, 0x8800f7c0u);
-    }
     KiCpuAiControlsResult failure;
     if (opcode == 35) {
         uint8_t first, timer, second;
@@ -69,6 +69,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
             return failure;
         }
         record->bytes[0x16] = second; /* Both source stores target the same byte. */
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f780u, 0x8800f7a0u, 0x8800f900u);
         return finish(record, cursor + 4u, 0, timer, false, context->cycles);
     }
     if (opcode == 5 || opcode == 36) {
@@ -111,10 +112,14 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
         return failure;
     }
     uint32_t controls = 0;
-    if (mode == 1) {
-        ki_cpu_ai_cycles_span(context->cycles, 0x8800f7b0u, 0x8800f7b8u, 0x8800f7c4u);
+    if (mode) {
+        uint32_t start = mode == 1   ? 0x8800f7b0u
+                         : mode == 2 ? 0x8800f7b8u
+                         : mode == 3 ? 0x8800f778u
+                                     : 0x8800f770u;
+        ki_cpu_ai_cycles_span(context->cycles, start, start + 8u, 0x8800f7c4u);
     }
-    ki_cpu_ai_cycles_span(context->cycles, mode == 1 ? 0x8800f7c4u : 0x8800f7c0u, 0x8800f7d8u,
+    ki_cpu_ai_cycles_span(context->cycles, mode ? 0x8800f7c4u : 0x8800f7c0u, 0x8800f7d8u,
                           (direction & 3u) ? 0x8800f7d8u : 0x8800f800u);
     if (direction & 3u) {
         bool negative_selector = (direction & 2u) != 0;
@@ -150,18 +155,26 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
     }
 
     ki_cpu_ai_cycles_span(context->cycles, 0x8800f820u, 0x8800f82cu, 0x8800f878u);
-    ki_cpu_ai_cycles_span(context->cycles, 0x8800f878u, 0x8800f884u, 0x8800f894u);
+    ki_cpu_ai_cycles_span(context->cycles, 0x8800f878u, 0x8800f884u,
+                          mode == 3 ? 0x8800f884u : 0x8800f894u);
     uint32_t timer = duration;
     if (mode == 3) {
         uint32_t draw;
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f884u, 0x8800f88cu, 0x88005bdcu);
         if (!random_word(context, &draw, 0x8800f884u, &failure)) {
             return failure;
         }
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f88cu, 0x8800f894u, 0x8800f894u);
         timer = ((uint32_t)duration & draw) + 2u;
     }
     record->bytes[0x0e] = last; /* f89c delay slot, before mode0's RNG. */
-    ki_cpu_ai_cycles_span(context->cycles, 0x8800f894u, 0x8800f8a8u,
-                          mode == 1 ? 0x8800f8f8u : 0x8800f8a8u);
+    if (mode == 2) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f894u, 0x8800f8a0u, 0x8800f90cu);
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f90cu, 0x8800f914u, 0x8800f8f8u);
+    } else {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f894u, 0x8800f8a8u,
+                              mode ? 0x8800f8f8u : 0x8800f8a8u);
+    }
     if (mode == 2) {
         context->self->cooldown = last; /* f910 */
     } else if (mode == 0) {
@@ -182,6 +195,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
                 return failure;
             }
             uint32_t address = 0x8800f914u + (draw & 15u);
+            ki_cpu_ai_cycles_span(context->cycles, 0x8800f8c8u, 0x8800f8d8u, 0x8800f8d8u);
             uint8_t selected;
             do {
                 if (!read_byte(context, address, &selected, 0x8800f8d8u, &failure)) {
@@ -189,7 +203,10 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
                 }
                 ++address;
                 selected &= mask;
+                ki_cpu_ai_cycles_span(context->cycles, 0x8800f8d8u, 0x8800f8ecu,
+                                      selected ? 0x8800f8ecu : 0x8800f8d8u);
             } while (!selected);
+            ki_cpu_ai_cycles_span(context->cycles, 0x8800f8ecu, 0x8800f8f8u, 0x8800f8f8u);
             controls += (uint32_t)selected << 16;
         }
     }

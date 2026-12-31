@@ -32,6 +32,7 @@ static uint32_t choose(void *opaque) {
 /* Walk both predicate edges. Reselection retains the current character
  * rather than mixing all eleven roots into a character's graph. */
 static uint16_t seen[sizeof ram];
+static uint16_t categories[41], windows[41];
 static uint16_t owners[40], offsets[256], actions[256];
 static unsigned records, extent, per_root[12], low_edges[4];
 
@@ -93,6 +94,9 @@ static void walk(unsigned id, uint32_t pc) {
     }
     seen[index] |= bit;
     ++per_root[id];
+    if (!owners[op]) {
+        printf("witness %u %u %08x\n", op, id, pc);
+    }
     owners[op] |= bit;
     if (!op) {
         /* F29C and F368 can inspect the byte after a terminal opcode,
@@ -112,8 +116,14 @@ static void walk(unsigned id, uint32_t pc) {
     if (op == 6 || op == 12) {
         actions[arg] |= bit;
     }
+    if (op == 7) {
+        unsigned next = original(pc + 2, 1);
+        assert(next == 5);
+        windows[next] |= bit;
+    }
     if (op == 13) {
-        assert(arg && arg <= 40);
+        assert(arg == 3 || arg == 5 || arg == 18 || arg == 19);
+        categories[arg] |= bit;
         if (arg == 40) {
             walk(id, 0x88034f34u);
         } else {
@@ -194,6 +204,8 @@ int main(int argc, char **argv) {
     }
     puts("");
     report("ops", owners, 40);
+    report("categories", categories, 41);
+    report("windows", windows, 41);
     report("offsets", offsets, 256);
     report("actions", actions, 256);
     assert(records == 4007 && extent == 14007);
