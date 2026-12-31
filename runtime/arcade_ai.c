@@ -680,8 +680,11 @@ static bool admit_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
     return true;
 }
 
-bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
-                             const KiTickInput *input, KiSoundSink sound, void *sound_context) {
+static bool arcade_ai_game_step(KiArcadeAi *, KiGame *, const uint8_t *, const KiTickInput *,
+                                KiSoundSink, void *);
+
+static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
+                         KiSoundSink sound, void *sound_context, bool session) {
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
@@ -692,11 +695,6 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     s->called_slots = 0;
     if (input->held[0] || input->held[1] || input->pressed[0] || input->pressed[1]) {
         return stop(s, "nonneutral_session_input", 0, 0);
-    }
-    KiArcadeSound audio = {experimental_random, s, sound, sound_context};
-    if (s->arcade_profile) {
-        sound = arcade_sound;
-        sound_context = &audio;
     }
     uint8_t quiet[14] = {0};
     for (unsigned p = 0; p < 2; ++p) {
@@ -709,12 +707,33 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     memcpy(g->cpu_ai_output, quiet, 14);
     unsigned cpu = arcade_cpu_side(s);
     s->before_BF = s->queued_BF = g->combat.commands[cpu].queued_action;
-    KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
-                                    .stamp_actions = s->arcade_profile,
-                                    .geometry = KI_RAW_GEOMETRY_LEGACY};
-    if (!ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL, sound,
-                                 sound_context, NULL, &actors)) {
-        return stop(s, "native_quiet_raw_step", 0, 0);
+    if (session && s->arcade_profile && input->tick < KI_SESSION_CPU_START) {
+        /* Fresh READY starts both scripts at PC zero. The scene reset
+         * can also seed warmed-up poses for standalone combat replays. */
+        if (!input->tick) {
+            for (unsigned p = 0; p < 2; ++p) {
+                if (!g->combat.players[p].active) {
+                    g->animation[p].script_active = 0;
+                    g->animation[p].timer_q8 = 0;
+                }
+            }
+        }
+        if (!arcade_ai_game_step(s, g, bank, input, sound, sound_context)) {
+            return stop(s, "native_ready_raw_step", 0, 0);
+        }
+    } else {
+        KiArcadeSound audio = {experimental_random, s, sound, sound_context};
+        if (s->arcade_profile) {
+            sound = arcade_sound;
+            sound_context = &audio;
+        }
+        KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
+                                        .stamp_actions = s->arcade_profile,
+                                        .geometry = KI_RAW_GEOMETRY_LEGACY};
+        if (!ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL,
+                                     sound, sound_context, NULL, &actors)) {
+            return stop(s, "native_quiet_raw_step", 0, 0);
+        }
     }
     ++s->frame_clock; /* 1518..1530, after both actor passes. */
     s->after_BF = g->combat.commands[cpu].queued_action;
@@ -734,6 +753,16 @@ bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         }
     }
     return true;
+}
+
+bool ki_arcade_ai_step_quiet(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
+                             const KiTickInput *input, KiSoundSink sound, void *sound_context) {
+    return step_neutral(s, g, bank, input, sound, sound_context, false);
+}
+
+bool ki_arcade_ai_step_inactive(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
+                                const KiTickInput *input, KiSoundSink sound, void *sound_context) {
+    return step_neutral(s, g, bank, input, sound, sound_context, true);
 }
 
 /* The experimental post-HUD74 palette phase. False when it stops. */

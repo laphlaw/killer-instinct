@@ -26,7 +26,7 @@ static bool step_original_cpu(KiTickInput *record) {
     }
     return fight ? ki_arcade_ai_step(&original_cpu, &game, ki_hit_effects_bank(), record,
                                      optional_audio_event, NULL)
-                 : ki_arcade_ai_step_quiet(&original_cpu, &game, ki_hit_effects_bank(), record,
+                 : ki_arcade_ai_step_inactive(&original_cpu, &game, ki_hit_effects_bank(), record,
                                            optional_audio_event, NULL);
 }
 

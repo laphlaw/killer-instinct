@@ -1890,7 +1890,7 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
             cpuFightTick
                 ? ki_arcade_ai_step(driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
                                     ki_desktop.audioEnabled ? combatAudio : NULL, NULL)
-                : ki_arcade_ai_step_quiet(driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
+                : ki_arcade_ai_step_inactive(driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
                                           ki_desktop.audioEnabled ? combatAudio : NULL, NULL);
         if (!stepped) {
             ki_desktop.paused = true;

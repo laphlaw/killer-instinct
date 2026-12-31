@@ -91,6 +91,20 @@ static void advance(KiArcadeAi *e, KiGame *g, bool active) {
     assert(!sounds);
 }
 
+static void ready_draws(Reader r) {
+    KiGame g;
+    KiArcadeAi e;
+    init(&g, &e, &r, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 3);
+    for (unsigned tick = 0; tick < 80; ++tick) {
+        unsigned before = e.draws;
+        KiTickInput in = {.tick = tick};
+        assert(ki_arcade_ai_step_inactive(&e, &g, bank, &in, sound, NULL));
+        assert(!e.called_slots && !e.calls && !e.ticks && !r.calls && !sounds);
+        assert(e.frame_clock == tick + 1 && g.simulation.tick == tick + 1);
+        assert(e.draws > before && (tick || e.draws == 3));
+    }
+}
+
 static void run(Reader template, unsigned a, unsigned b, unsigned stage) {
     KiGame g, restored, noise;
     KiArcadeAi e, re, ne;
@@ -333,6 +347,7 @@ int main(int argc, char **argv) {
         }
         free(data);
     }
+    ready_draws(r);
     run(r, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10);
     run(r, KI_CHARACTER_SPINAL, KI_CHARACTER_THUNDER, 6);
     run(r, KI_CHARACTER_GLACIUS, KI_CHARACTER_FULGORE, 3);

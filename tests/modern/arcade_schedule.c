@@ -48,8 +48,8 @@ static void step(Run *r) {
     bool active = ki_session_cpu_active(&r->session, in.tick);
     assert(ki_session_step_arcade_clock(&r->session, &r->game, keys, keys, false, false, out));
     assert(!out[0] && !out[1]);
-    assert((active ? ki_arcade_ai_step : ki_arcade_ai_step_quiet)(&r->ai, &r->game, bank, &in, NULL,
-                                                                  NULL));
+    assert((active ? ki_arcade_ai_step : ki_arcade_ai_step_inactive)(&r->ai, &r->game, bank, &in,
+                                                                     NULL, NULL));
     assert(r->ai.frame_clock == in.tick + 1);
     for (unsigned p = 0; p < 2; p++) {
         uint16_t stamp = r->game.combat.commands[p].action_tick;

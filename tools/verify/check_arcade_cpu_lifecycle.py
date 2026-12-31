@@ -51,9 +51,17 @@ def retry(app, root, side):
     words = [[0, 0] for _ in range(7600)]
     for tick in (12, 32, 52, 72):
         words[tick][side] = 1024
-    for tick in (100, 3320, 3520):
-        words[tick][side] = 2048
-    for tick in (200, 300, 500, 3420, 3640, 3720):
+    words[100][side] = 2048
+    for tick in (200, 300, 500):
+        words[tick][side] = 16
+    # Measure the first Continue prompt on the same neutral opening.
+    # A fixed Start can fall in combat or buy a new game after expiry.
+    _, opening = play(app, root, words[:4200], "--arcade", "--cabinet")
+    prompt = re.search(r"MAC_SESSION tick=(\d+) phase=continue ", opening)
+    assert prompt
+    start = int(prompt[1]) + 20
+    words[start][side] = 2048
+    for tick in (start + 100, start + 320, start + 400):
         words[tick][side] = 16
     text, log = play(app, root, words, "--arcade", "--cabinet")
     assert f"input_player={side + 1} continuing=1" in log
@@ -67,7 +75,7 @@ def next_opponent(app, root):
     for tick in (20, 70, 140):
         words[tick] = (16, 0)
     for tick in range(195, len(words)):
-        words[tick] = (6 | (512 if tick % 6 < 3 else 0), 0)
+        words[tick] = (6 | (512 if tick % 8 < 3 else 0), 0)
     text, _ = play(app, root, words, "--arcade")
     assert text.count("winner=0 source_A1=1 adjustment=05") == 1
     assert "progression=1 operator=2 level=23 adjustment=05" in text

@@ -137,7 +137,11 @@ bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRe
  * scheduling authority is not established by this experimental phase. */
 bool ki_arcade_ai_step(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                        KiSoundSink, void *sound_context);
-/* Session READY/result continuation: native combat/history advance once with
+/* Session ticks outside the decision window. During READY the fighters
+ * consume the shared idle and ambient draws even before AI can act. */
+bool ki_arcade_ai_step_inactive(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
+                                KiSoundSink, void *sound_context);
+/* Isolated neutral continuation: native combat/history advance once with
  * neutral controls and actual release edges, without AI, palette phase or AI
  * random draws. Input must be physically neutral. Existing engine counters and
  * last decision are retained. Same fixed-domain/latched-stop contract as step;
