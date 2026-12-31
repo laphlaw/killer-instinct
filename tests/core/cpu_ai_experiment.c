@@ -1213,6 +1213,39 @@ static void arcade_ready_bats(const uint8_t *bank, FILE *trace) {
     fprintf(stderr, "ARCADE_READY_BATS_PASS both_slots ticks_0_32_64 opening_walk\n");
 }
 
+static void palette_halfword_neighbors(void) {
+    for (unsigned slot = 0; slot < 2; slot++) {
+        for (unsigned reaction = 0; reaction < 3; reaction++) {
+            KiGame g;
+            /* Jago reaction 42 uses SB at both offsets. */
+            unsigned ch = reaction == 1 ? KI_CHARACTER_SABREWULF : KI_CHARACTER_JAGO;
+            reset_arcade(&g, slot ? KI_CHARACTER_COMBO : ch, slot ? ch : KI_CHARACTER_COMBO,
+                         KI1_STAGE_BOXING_GYM);
+            KiCombatState *state = &g.combat.players[slot];
+            state->active = 1;
+            state->script = reaction ? word(reaction_defs[ch][42]) : action_defs[ch][111].script;
+            state->timer_q8 = 0;
+            KiActorCommands *owner = &g.combat.commands[slot];
+            owner->body_palette = 13;
+            owner->hits = 7;
+            g.combat.vitals[slot].second_bar = 1;
+            g.combat.commands[1 - slot].hits = 9;
+            g.combat.vitals[1 - slot].second_bar = 1;
+            KiInput input = {0};
+            KiCombatHooks hooks = {0};
+            KiCombatVmResult result;
+            advance_fighter_script_run(&g.combat, &hooks, &g.simulation, slot, &input, false, NULL,
+                                       &result);
+            assert(result.status == KI_COMBAT_VM_RETURNED && state->frame);
+            assert(owner->hits == (reaction == 1 ? 0u : 7u));
+            assert(g.combat.vitals[slot].second_bar == (reaction != 0));
+            assert(owner->body_palette == (reaction ? 37u : 13u));
+            assert(g.combat.commands[1 - slot].hits == 9 &&
+                   g.combat.vitals[1 - slot].second_bar == 1);
+        }
+    }
+}
+
 static void bat_selection_expiry(void) {
     KiGame g;
     reset_arcade(&g, KI_CHARACTER_SABREWULF, KI_CHARACTER_EYEDOL, KI1_STAGE_BOXING_GYM);
@@ -2272,6 +2305,7 @@ int main(int argc, char **argv) {
     session_quiet(bank, trace);
     arcade_timing(bank, trace);
     arcade_ready_bats(bank, trace);
+    palette_halfword_neighbors();
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);

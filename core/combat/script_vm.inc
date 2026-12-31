@@ -1281,6 +1281,15 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                  * scripts must also retain the high word across SH 0682C. */
                 vm_group34_store(runtime, player, opcode, operand_x, operand_y);
             }
+            /* 0682C stores a zero-extended byte with SH. Sabrewulf's
+             * reaction 42 writes +8C/8D and Jago action 111 writes +8E/8F.
+             * The byte form at 06D30 preserves the adjacent counter. */
+            if (operand_x == 0x8c) {
+                runtime->commands[player].body_palette = operand_y;
+            }
+            if (operand_x == 0x8e && opcode == 1) {
+                runtime->vitals[player].second_bar = 0;
+            }
             if (operand_x == 0x94) {
                 state->glow = operand_y;
             }
