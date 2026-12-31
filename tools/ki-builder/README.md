@@ -2,22 +2,21 @@
 
 ## Download
 
-**KI Builder 1.0.1 Beta 9** includes `KI-Builder-UI` for the graphical app and `KI-Builder-CLI` for the terminal.
+**KI Builder 1.0.1 Beta 10** includes `KI-Builder-UI` for the graphical app and `KI-Builder-CLI` for the terminal.
 
-- [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.9/KI-Builder-macOS.zip)
-- [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.9/KI-Builder-Windows-x64.zip)
-- [Linux x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.9/KI-Builder-Linux-x64.tar.gz)
+- [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.10/KI-Builder-macOS.zip)
+- [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.10/KI-Builder-Windows-x64.zip)
+- [Linux x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.10/KI-Builder-Linux-x64.tar.gz)
 
-[Release notes](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.9) · [Checksums](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.9/SHA256SUMS) · [N64 build guide](../../N64.md)
+[Release notes](https://github.com/laphlaw/killer-instinct/releases/tag/ki-builder-v1.0.1-beta.10) · [Checksums](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.10/SHA256SUMS) · [N64 build guide](../../N64.md)
 
 [Builder development](../../docs/builder-development.md) · [Releasing](../../RELEASING.md#publishing-a-builder-update)
 
-## Joey N64 on Windows (source build)
+## Joey N64 on Windows
 
 Use this with the tested **rewritable Conker reproduction board** only. It needs a
 BennVenn Joey in Z64 mode, 64 MiB S29GL flash (ID 017E), CIC-6105 and 2 KiB
-EEPROM. The controls are in Windows builds from this checkout. The Beta 9
-downloads above predate this feature.
+EEPROM. Available in KI Builder Beta 10 or later on Windows x64.
 
 ### Flash an existing ROM
 
