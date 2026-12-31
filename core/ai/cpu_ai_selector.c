@@ -69,6 +69,8 @@ static bool random_index(KiCpuAiSelectorContext *ctx, uint32_t count, uint32_t s
     } else if (source == 0x8800f564u) {
         /* Adaptive DIVU at F56C, independently timed through the next controls draw. */
         ki_cpu_ai_cycles_charge(ctx->cycles, 0x8800f56cu, 0x8800f570u, 0x8800f570u, 35);
+    } else if (source == 0x8800f4ecu) {
+        ki_cpu_ai_cycles_charge(ctx->cycles, 0x8800f4f4u, 0x8800f4f8u, 0x8800f4f8u, 35);
     } else {
         ki_cpu_ai_cycles_missing(ctx->cycles, source + 8u);
     }
@@ -153,7 +155,8 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
             } else if (unused) {
                 ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f564u, 0x8800f56cu, 0x88005bdcu);
             } else {
-                ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f4d4u);
+                ki_cpu_ai_cycles_span(ctx->cycles, attempt ? 0x8800f4ecu : 0x8800f4d4u, 0x8800f4f4u,
+                                      0x88005bdcu);
             }
             if (!random_index(ctx, count, unused ? 0x8800f564u : 0x8800f4ecu, &index, &error)) {
                 return error;
@@ -178,14 +181,29 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
                 }
             } else {
                 int average = 0;
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f4f8u, 0x8800f514u,
+                                      uses ? 0x8800f514u : 0x8800f528u);
                 if (uses) {
                     uint8_t *score = state_byte(ctx->shared, address, 0x8800f514u, &error);
                     if (!score) {
                         return error;
                     }
                     average = signed_byte(*score) / (int)uses;
+                    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f514u, 0x8800f518u, 0x8800f518u);
+                    ki_cpu_ai_cycles_charge(ctx->cycles, 0x8800f518u, 0x8800f51cu, 0x8800f51cu, 35);
+                    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f51cu, 0x8800f528u, 0x8800f528u);
                 }
                 accepted = average - best + 3 >= 0;
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f528u, 0x8800f538u,
+                                      accepted ? 0x8800f5b0u : 0x8800f538u);
+                if (!accepted) {
+                    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f538u, 0x8800f544u,
+                                          attempt == 99 ? 0x8800f544u : 0x8800f4ecu);
+                    if (attempt == 99) {
+                        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f544u, 0x8800f54cu, 0x8800f598u);
+                        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f598u, 0x8800f5a0u, 0x88005bdcu);
+                    }
+                }
             }
             if (accepted) {
                 break;

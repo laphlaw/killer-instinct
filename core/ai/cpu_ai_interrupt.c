@@ -404,12 +404,21 @@ KI_ALWAYS_INLINE bool interrupt_cooldown(KiCpuAiInterruptContext *ctx, KiCpuAiCy
     (void)masked50;
     ki_cpu_ai_cycles_span(cycles, 0x8800f0a0u, 0x8800f0a8u, 0x8800f0a8u);
     int32_t self_height = self->height;
-    profile_branch(cycles, 0x8800f0a8u, 0x8800f0b4u, 0x8800f0b4u, 0x8800f0acu, !self_height);
+    if (self_height && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f0a8u, 0x8800f0b4u, 0x8800f214u);
+    } else {
+        profile_branch(cycles, 0x8800f0a8u, 0x8800f0b4u, 0x8800f0b4u, 0x8800f0acu, !self_height);
+    }
     if (self_height) {
         return false;
     }
     int32_t opponent_height = opponent->height;
-    profile_branch(cycles, 0x8800f0b4u, 0x8800f0c0u, 0x8800f0c0u, 0x8800f0b8u, !opponent_height);
+    if (opponent_height && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f0b4u, 0x8800f0c0u, 0x8800f214u);
+    } else {
+        profile_branch(cycles, 0x8800f0b4u, 0x8800f0c0u, 0x8800f0c0u, 0x8800f0b8u,
+                       !opponent_height);
+    }
     if (opponent_height) {
         return false;
     }
