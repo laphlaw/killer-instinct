@@ -5,7 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +19,21 @@ from windows import bootstrap
 
 
 class WindowsBootstrapTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "requires Windows directory junctions")
+    def test_spaced_profile_uses_temporary_make_paths_and_persistent_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory).resolve() / "Test User" / "cache"
+            cache.mkdir(parents=True)
+            args = SimpleNamespace(cache=cache)
+            with ExitStack() as stack:
+                bootstrap.build_paths(args, stack, Path(os.environ["ProgramData"]))
+                work = args.work_parent
+                self.assertEqual(args.cache.resolve(), cache)
+                self.assertEqual(native_setup.build_path(args.cache, args), work / "cache")
+                (args.cache / "tool").write_bytes(b"cached")
+            self.assertFalse(work.exists())
+            self.assertEqual((cache / "tool").read_bytes(), b"cached")
+
     def test_lock_covers_sdk_and_python_packages(self):
         pins = {}
         for line in bootstrap.LOCK.read_text().splitlines():
@@ -140,7 +155,7 @@ class WindowsBootstrapTest(unittest.TestCase):
             redirect_stdout(StringIO()),
         ):
             base = Path(directory)
-            args = SimpleNamespace(cache=base, toolchain=base, dist=base / "dist")
+            args = SimpleNamespace(cache=base, toolchain=base, dist=base / "dist", work_parent=base)
             with self.assertRaisesRegex(ValueError, "Missing MSYS shasum"):
                 native_setup.check(args)
             (base / "tools").mkdir()

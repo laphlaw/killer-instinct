@@ -123,6 +123,9 @@ and selects the reference LZ4 and Zstandard DLLs for ROM packing.
 
 The launcher checks downloads on every invocation, uses a private tool
 search path and leaves installed software and persistent settings alone.
+If the checkout or cache path contains spaces, the launcher builds in a
+private temporary directory under `%ProgramData%`. A temporary directory
+junction gives Make a path without spaces to the same cache.
 Windows processes still have normal user access to the filesystem and
 network. The Linux filesystem and network sandbox is Linux-specific.
 Upstream packages can disappear or change, including the prerelease GCC

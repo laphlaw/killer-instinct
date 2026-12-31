@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -119,8 +121,8 @@ def check(args):
     for name in modules:
         if importlib.util.find_spec(name) is None:
             problems.append(f"Install the Python {name} module.")
-    for path in (ROOT, args.cache, args.toolchain):
-        if path and any(c.isspace() for c in str(path.resolve())):
+    for path in (getattr(args, "work_parent", ROOT), args.cache, args.toolchain):
+        if path and any(c.isspace() for c in str(build_path(path, args))):
             problems.append("Keep the checkout, cache and compiler in paths without spaces.")
             break
     if not shutil.which("chdman"):
@@ -130,7 +132,7 @@ def check(args):
     # Validate the checkout or verified release before a long compiler build.
     native_helpers.revision()
     if args.toolchain:
-        prefix = args.toolchain.resolve()
+        prefix = build_path(args.toolchain, args)
         if uses_gcc16(prefix, system):
             setup_n64.check_toolchain(prefix, gcc_version="16.2.0", binutils_version="2.45")
         else:
@@ -138,29 +140,67 @@ def check(args):
     return system, cpu
 
 
+def build_path(path, args):
+    # Resolving a temporary Windows junction would put spaces back into Make.
+    return path.absolute() if hasattr(args, "work_parent") else path.resolve()
+
+
 def key(*inputs):
     return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:16]
 
 
-def cached(dest, label, offline, create):
-    receipt = dest / "receipt.json"
-    if dest.exists():
+@contextmanager
+def install_lock(dest):
+    # The OS releases the lock on close, including when a build is cancelled.
+    if os.name == "nt":
+        import msvcrt
+
+        path = dest.with_name(dest.name + ".lock")
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_TEMPORARY)
+        with os.fdopen(fd, "r+b") as lock:
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except PermissionError:
+                    time.sleep(0.25)
+            yield
+    else:
+        import fcntl
+
+        fd = os.open(dest.parent, os.O_RDONLY)
         try:
-            recorded = json.loads(receipt.read_text())
-        except (ValueError, FileNotFoundError):
-            recorded = None
-        if recorded is None or recorded != native_sdk.inventory(dest):
-            raise ValueError(f"Damaged {label} cache at {dest}. Choose another --cache directory.")
-        print(f"Using cached {label}", flush=True)
-        return dest
-    if offline:
-        raise ValueError(f"Missing cached {label}. Run ki-build --setup without --offline first.")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
-        stage = Path(temp) / "stage"
-        create(stage)
-        (stage / "receipt.json").write_text(json.dumps(native_sdk.inventory(stage), indent=2))
-        stage.rename(dest)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+
+def cached(dest, label, offline, create):
+    if not dest.exists():
+        if offline:
+            raise ValueError(
+                f"Missing cached {label}. Run ki-build --setup without --offline first."
+            )
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with install_lock(dest):
+            if not dest.exists():
+                with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+                    stage = Path(temp) / "stage"
+                    create(stage)
+                    receipt = stage / "receipt.json"
+                    receipt.write_text(json.dumps(native_sdk.inventory(stage), indent=2))
+                    stage.rename(dest)
+                return dest
+    # Another launcher may have finished installing while we waited.
+    receipt = dest / "receipt.json"
+    try:
+        recorded = json.loads(receipt.read_text())
+    except (ValueError, FileNotFoundError):
+        recorded = None
+    if recorded is None or recorded != native_sdk.inventory(dest):
+        raise ValueError(f"Damaged {label} cache at {dest}. Choose another --cache directory.")
+    print(f"Using cached {label}", flush=True)
     return dest
 
 
@@ -228,7 +268,7 @@ def compiler(cache, system, cpu, args):
         return prefix
     if args.toolchain:
         # The explicit prefix already passed the host check.
-        return args.toolchain.resolve()
+        return build_path(args.toolchain, args)
     if system == "Darwin" and cpu == "arm64":
         version = key(
             *(
@@ -310,7 +350,7 @@ def download_wheels(dest):
 
 def prepare(args):
     system, cpu = check(args)
-    cache = args.cache.resolve() / f"{system.lower()}-{cpu}"
+    cache = build_path(args.cache, args) / f"{system.lower()}-{cpu}"
     make = shutil.which("gmake") or shutil.which("make")
     media_bin = mac_media(cache, args.offline) if system == "Darwin" else None
     prefix = compiler(cache, system, cpu, args)
@@ -318,7 +358,7 @@ def prepare(args):
     isolated = (system, cpu) == ("Linux", "x86_64")
     gcc16 = isolated or uses_gcc16(prefix, system)
     expected = GCC16_LIBDRAGON if gcc16 else native_sdk.LIBDRAGON
-    sdk_key = key(str(prefix), setup_n64.SOURCES, native_sdk.ARCHIVES, expected, TOOLS)
+    sdk_key = key(str(prefix.resolve()), setup_n64.SOURCES, native_sdk.ARCHIVES, expected, TOOLS)
     sdk = cached(
         cache / f"sdk-{sdk_key}",
         "N64 SDK",
@@ -350,7 +390,9 @@ def prepare(args):
         cache / f"helpers-{commit}",
         "KI helpers",
         args.offline,
-        lambda dest: native_helpers.prepare(dest, sdk=sdk),
+        lambda dest: native_helpers.prepare(
+            dest, sdk=sdk, work_parent=getattr(args, "work_parent", None)
+        ),
     )
     native_helpers.verify(helpers, commit, sdk=sdk)
     return Installation(sdk, prefix, helpers, wheels, flags, media_bin)

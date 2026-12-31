@@ -1,5 +1,6 @@
 """Check the checkout CLI without downloading or compiling anything."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 import hashlib
 from io import StringIO
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -119,6 +121,30 @@ class NativeSetupTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "interrupted"):
             setup.cached(self.cache, "SDK", False, fail)
         self.assertEqual(list(self.cache.parent.iterdir()), [])
+
+    def test_concurrent_launchers_share_one_install(self):
+        started, waiting = Event(), Event()
+        lock = setup.install_lock
+
+        def install(dest):
+            dest.mkdir()
+            started.set()
+            self.assertTrue(waiting.wait(5))
+            (dest / "tool").write_bytes(b"complete")
+
+        def second_lock(dest):
+            waiting.set()
+            return lock(dest)
+
+        with ThreadPoolExecutor(2) as pool:
+            first = pool.submit(setup.cached, self.cache, "SDK", False, install)
+            self.assertTrue(started.wait(5))
+            with mock.patch.object(setup, "install_lock", side_effect=second_lock):
+                other = pool.submit(setup.cached, self.cache, "SDK", False, self.fail)
+                self.assertEqual(first.result(timeout=10), self.cache)
+                self.assertEqual(other.result(timeout=10), self.cache)
+        self.assertEqual((self.cache / "tool").read_bytes(), b"complete")
+        self.assertEqual(list(self.cache.parent.iterdir()), [self.cache])
 
     def test_compiler_route(self):
         with (

@@ -163,6 +163,7 @@ class Build:
                             self.publish(rom, work)
                             result = ("ready", str(self.output))
         except (
+            ImportError,
             OSError,
             RuntimeError,
             ValueError,

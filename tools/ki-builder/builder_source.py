@@ -84,9 +84,14 @@ MENU_SIZE = 3_309_568
 
 
 def open_download(url, *, timeout=45):
-    import certifi
+    if FROZEN:
+        import certifi
 
-    context = ssl.create_default_context(cafile=certifi.where())
+        context = ssl.create_default_context(cafile=certifi.where())
+    else:
+        # The Windows checkout launcher uses isolated Python with the system
+        # trust store. It has no third-party packages on the Docker path.
+        context = ssl.create_default_context()
     return urllib.request.urlopen(url, timeout=timeout, context=context)
 
 

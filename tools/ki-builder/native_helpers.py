@@ -198,9 +198,9 @@ def export_source(work, commit):
     archive.unlink()
 
 
-def prepare(destination=None, *, sdk=None):
+def prepare(destination=None, *, sdk=None, work_parent=None):
     commit = revision()
-    build = ROOT / "build"
+    build = work_parent or ROOT / "build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as temp:
         work = Path(temp)

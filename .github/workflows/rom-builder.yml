@@ -8,6 +8,8 @@ on:
       - 'ki-build'
       - 'ki-build.cmd'
       - 'tests/tools/test_builder_methods.py'
+      - 'tests/tools/test_native_setup.py'
+      - 'tests/tools/test_native_windows.py'
       - 'tests/tools/test_docker_builder.py'
       - 'compose.yaml'
       - 'version.mk'
@@ -67,7 +69,12 @@ jobs:
       - name: Install packaging tools
         run: python -m pip install -r tools/ki-builder/requirements.txt
       - name: Test Windows input staging and source verification
-        run: python -m unittest discover -s tests/tools -p "test_*builder*.py"
+        run: |
+          python -m unittest discover -s tests/tools -p "test_*builder*.py"
+          if ($LASTEXITCODE) { throw 'Builder tests failed' }
+          python -m unittest discover -s tests/tools -p "test_native_windows.py"
+          if ($LASTEXITCODE) { throw 'Windows setup tests failed' }
+          python tests/tools/test_native_setup.py NativeSetupTest.test_concurrent_launchers_share_one_install
       - name: Package the Windows app
         run: python tools/ki-builder/package_builder.py
       - name: Verify launcher and pinned source download

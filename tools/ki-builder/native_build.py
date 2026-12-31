@@ -109,6 +109,7 @@ def build(args, bundle=None):
         voices = choose_voices(selection.voices, args.voices)
         if bundle and getattr(args, "cache", None):
             prepare_sdk(args, bundle)
+        parent = None
         if not bundle:
             import native_setup
 
@@ -118,9 +119,9 @@ def build(args, bundle=None):
                         "Install chdman to use this CHD, or supply the extracted disk."
                     )
             install = native_setup.prepare(args)
-            (ROOT / "build").mkdir(exist_ok=True)
+            parent = getattr(args, "work_parent", ROOT / "build")
+            parent.mkdir(exist_ok=True)
         print("KI 2013 recordings:", ", ".join(voices) or "none", flush=True)
-        parent = None if bundle else ROOT / "build"
         with tempfile.TemporaryDirectory(prefix="ki-", dir=parent) as directory:
             work = Path(directory)
             env = environment(work, args.year)

@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,7 +53,10 @@ def fetch(downloads, digest, url, offline):
                 check=True,
             )
             verify(part, digest, name)
-            part.replace(path)
+            try:
+                part.rename(path)
+            except FileExistsError:
+                verify(path, digest, name)
     return name, path
 
 
@@ -155,11 +159,34 @@ def install(stage, files, run, revisions):
     )
 
 
+def build_paths(args, stack, program_data):
+    """Keep Make's paths space-free, even when the Windows profile has spaces."""
+    cache = args.cache.resolve()
+    args.cache = cache
+    if not any(c.isspace() for c in str(cache) + str(HERE)):
+        return
+
+    # Python 3.14 creates temporary directories with a private Windows ACL.
+    # Only the disposable working tree lives here. The persistent cache stays
+    # in its requested location, exposed through a short-lived junction.
+    if any(c.isspace() for c in str(program_data)):
+        raise ValueError("Windows needs a ProgramData directory without spaces.")
+    work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ki-", dir=program_data)))
+    args.work_parent = work
+    if any(c.isspace() for c in str(cache)):
+        import _winapi
+
+        alias = work / "cache"
+        _winapi.CreateJunction(str(cache), str(alias))
+        stack.callback(alias.rmdir)
+        args.cache = alias
+
+
 def prepare(args):
     import native_setup
 
     run = Path(sys.executable).parent.parent
-    base = args.cache.resolve() / "windows-x86_64"
+    base = args.cache / "windows-x86_64"
     # The first entry is the interpreter already verified by PowerShell.
     entries = LOCK.read_text().splitlines()[1:]
     print("Checking pinned Windows downloads")
@@ -176,13 +203,14 @@ def prepare(args):
         lambda stage: install(stage, files, run, native_setup.setup_n64.SOURCES.values()),
     )
     os.environ.update(environment(run, host))
-    args.cache = args.cache.resolve() / version
+    args.cache = args.cache / version
     args.toolchain = host
     args.dist = host / "dist"
 
 
 if __name__ == "__main__":
     elapsed = int(sys.argv.pop(1)) / 1000
+    program_data = Path(os.environ["ProgramData"]).resolve()
     run = Path(sys.executable).parent.parent
     env = environment(run, run)
     os.environ.clear()
@@ -190,4 +218,10 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent))
     import native_build
 
-    native_build.main(prepare_host=prepare, bootstrap_seconds=elapsed)
+    with ExitStack() as stack:
+
+        def prepare_host(args):
+            build_paths(args, stack, program_data)
+            prepare(args)
+
+        native_build.main(prepare_host=prepare_host, bootstrap_seconds=elapsed)

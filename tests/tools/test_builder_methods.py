@@ -18,6 +18,7 @@ import builder_source
 import native_build
 import native_helpers
 import native_source
+import builder_version
 
 
 class Methods(unittest.TestCase):
@@ -34,6 +35,37 @@ class Methods(unittest.TestCase):
 
     def send(self, *event):
         self.events.append(event)
+
+    def test_builder_tag_matches_downloads(self):
+        downloads = (
+            Path(builder_version.__file__).with_name("README.md").read_text(encoding="utf-8")
+        )
+        self.assertIn(f"/releases/download/{builder_version.TAG}/", downloads)
+        self.assertIn(f"KI Builder {builder_version.LABEL}", downloads)
+
+    def test_checkout_menu_download_uses_system_trust_without_certifi(self):
+        with (
+            mock.patch.object(builder_source, "FROZEN", False),
+            mock.patch.dict(sys.modules, certifi=None),
+            mock.patch.object(builder_source.ssl, "create_default_context") as context,
+            mock.patch.object(builder_source.urllib.request, "urlopen") as open_url,
+        ):
+            builder_source.open_download(builder_source.MENU_URL)
+        context.assert_called_once_with()
+        open_url.assert_called_once_with(
+            builder_source.MENU_URL, timeout=45, context=context.return_value
+        )
+
+    def test_missing_download_dependency_reports_error_to_window(self):
+        job = builder.Build(self.target, self.inputs, self.send, include_menu=True)
+        with (
+            mock.patch.object(job, "check"),
+            mock.patch.object(
+                builder_source, "open_download", side_effect=ImportError("missing dependency")
+            ),
+        ):
+            job.run()
+        self.assertEqual(self.events[-1], ("error", "missing dependency"))
 
     def test_shared_native_cache_is_independent_of_game_source(self):
         home = self.root / "home"

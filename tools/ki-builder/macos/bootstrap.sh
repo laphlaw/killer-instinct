@@ -22,6 +22,7 @@ cache=$HOME/KI-Builder/build/ki-build-cache
 offline=0
 check=0
 action=
+toolchain=
 args=("$@")
 while (($#)); do
     option=${1%%=*}
@@ -36,6 +37,7 @@ while (($#)); do
             [[ -n $value && $value != --* ]] || fail "$option requires a value."
             case $option in
                 --cache) cache=$value ;;
+                --toolchain) toolchain=$value ;;
                 --assets) [[ -d $value ]] || fail '--assets must be a directory.' ;;
                 --method) [[ $value == native ]] || fail 'Choose --method native or docker.' ;;
             esac ;;
@@ -69,7 +71,43 @@ done
 base=$cache/darwin-$machine
 archive=$base/downloads/$hash.tar.gz
 if ((check)) && [[ ! -f $archive ]]; then
+    # No downloads or system Python for a first-run preflight. Match the
+    # prerequisites checked by native_setup once private Python is available.
     xcode-select -p >/dev/null || fail 'Install Apple Command Line Tools first.'
+    xcrun --find clang >/dev/null || fail 'Install Apple Command Line Tools first.'
+    if [[ $machine == arm64 ]]; then brew=/opt/homebrew; else brew=/usr/local; fi
+    export PATH="$brew/opt/texinfo/bin:$brew/bin:$PATH"
+    [[ $here != *[[:space:]]* && $toolchain != *[[:space:]]* ]] || fail 'Keep the checkout and compiler in paths without spaces.'
+    [[ -e $here/../../../.git || -f $here/../../../.ki-native.zip ]] || fail 'Run from a Git checkout.'
+    if [[ -n $toolchain ]]; then
+        prefix=$toolchain/bin/mips64-elf
+        [[ -x $prefix-gcc && -x $prefix-g++ && -x $prefix-ld &&
+           -f $toolchain/mips64-elf/lib/libc.a ]] || fail 'Missing N64 compiler or runtime in --toolchain.'
+        [[ $("$prefix-gcc" -dumpmachine) == mips64-elf ]] || fail 'Expected a mips64-elf compiler.'
+        case $("$prefix-gcc" -dumpfullversion) in
+            14.2.0) binutils=2.44 ;;
+            16.2.0) binutils=2.45 ;;
+            *) fail 'Expected N64 GCC 14.2.0 or 16.2.0.' ;;
+        esac
+        version=$("$prefix-ld" --version)
+        [[ ${version%%$'\n'*} == *" $binutils" ]] || fail "Expected Binutils $binutils."
+        grep -Fq '#define _NEWLIB_VERSION "4.4.0"' "$toolchain/mips64-elf/include/_newlib_version.h" ||
+            fail 'Expected Newlib 4.4.0.'
+    else
+        for tool in gsed makeinfo clang clang++ codesign install_name_tool lipo; do
+            command -v "$tool" >/dev/null || fail "Missing $tool. See N64.md for Mac prerequisites."
+        done
+    fi
+    for tool in brew gmake pkg-config otool git tar bash curl patch cc c++ install shasum; do
+        command -v "$tool" >/dev/null || fail "Missing $tool. See N64.md for Mac prerequisites."
+    done
+    gmake --version | awk 'NR == 1 && /^GNU Make / {
+        split($3, v, "."); valid = v[1] > 4 || (v[1] == 4 && v[2] >= 3)
+    } END { exit !valid }' || fail 'Install GNU Make 4.3 or newer.'
+    for lib in lz4 zstd; do
+        [[ -f $brew/opt/$lib/lib/lib$lib.dylib ]] || fail "Run brew install $lib."
+    done
+    command -v chdman >/dev/null || echo 'CHD input requires chdman. Run brew install rom-tools.'
     echo "Tool cache: $cache"
     echo 'Mac bootstrap checks passed. Run --setup to prepare private Python and FFmpeg.'
     exit

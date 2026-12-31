@@ -18,6 +18,28 @@ import native_setup
 
 
 class MacToolsTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin", "requires Mac launcher")
+    def test_empty_cache_preflight_rejects_missing_toolchain(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            result = subprocess.run(
+                [
+                    "/bin/sh",
+                    ROOT / "ki-build",
+                    "--check",
+                    "--offline",
+                    "--cache",
+                    root,
+                    "--toolchain",
+                    root / "missing",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Missing N64 compiler", result.stderr)
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_homebrew_does_not_supply_python_or_ffmpeg(self):
         with (
             tempfile.TemporaryDirectory() as directory,

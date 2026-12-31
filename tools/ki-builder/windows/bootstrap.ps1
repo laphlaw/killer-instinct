@@ -67,9 +67,6 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
         if ($LASTEXITCODE) { throw 'Docker Compose is required.' }
         exit 0
     }
-    if ($method -eq 'native' -and ($repo -match '\s' -or $cache -match '\s')) {
-        throw 'Keep the checkout and cache in paths without spaces.'
-    }
     if ($args -contains '--check') {
         Write-Output "Tool cache: $cache"
         Write-Output 'Windows x86-64 bootstrap checks passed'
@@ -90,8 +87,14 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
         if ($LASTEXITCODE) { throw 'Python download failed.' }
         if ((Get-FileHash -LiteralPath "$run\python.zip").Hash -ne $hash) { throw 'Python SHA-256 mismatch.' }
         [IO.Directory]::CreateDirectory("$base\downloads") | Out-Null
-        [IO.File]::Move("$run\python.zip", $package)
-    } elseif ((Get-FileHash -LiteralPath $package).Hash -ne $hash) {
+        try {
+            [IO.File]::Move("$run\python.zip", $package)
+        } catch [IO.IOException] {
+            # Another launcher may have published the identical download first.
+            if (!(Test-Path -LiteralPath $package)) { throw }
+        }
+    }
+    if ((Get-FileHash -LiteralPath $package).Hash -ne $hash) {
         throw 'Cached Python SHA-256 mismatch. Choose a different --cache directory.'
     }
     & "$env:SystemRoot\System32\tar.exe" -xf $package -C $run tools
