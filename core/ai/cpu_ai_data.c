@@ -23,3 +23,7 @@ bool ki_cpu_ai_data_read_byte(void *context, uint32_t address, uint8_t *value) {
 const int32_t (*ki_cpu_ai_castle_actors(void))[6] {
     return ki_cpu_ai_castle_setup;
 }
+
+const int32_t (*ki_cpu_ai_lava_actors(void))[6] {
+    return ki_cpu_ai_lava_setup;
+}

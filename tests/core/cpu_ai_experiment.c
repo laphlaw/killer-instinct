@@ -1166,6 +1166,24 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
     }
 }
 
+static void arcade_ready_lava(const uint8_t *bank, FILE *trace) {
+    KiGame g;
+    reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, KI1_STAGE_LAVA_BRIDGE);
+    KiArcadeAi e;
+    ki_arcade_ai_new_seeded_run(&e, 1747089122u, trace);
+    KiArcadeAiBout bout = {
+        KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, KI1_STAGE_LAVA_BRIDGE, {13, 0, 0}};
+    Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+    assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+    KiTickInput in = {0};
+    assert(ki_arcade_ai_step_inactive(&e, &g, bank, &in, NULL, NULL));
+    const KiSimulation *s = &g.simulation;
+    assert(s->fighters[0].x_q8 == s->camera_x_q8 - 96 * 256);
+    assert(s->fighters[1].x_q8 == s->camera_x_q8 + 96 * 256);
+    assert(s->target_x_q8 == s->camera_x_q8 && s->target_x_q8 != 264 * 256);
+    assert(!ki_cpu_ai_native_lava_setup(&g));
+}
+
 static void arcade_ready_bats(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; ++slot) {
         unsigned human = slot ? KI_CHARACTER_EYEDOL : KI_CHARACTER_SABREWULF;
@@ -2318,6 +2336,7 @@ int main(int argc, char **argv) {
     eyedol_hud_phase(bank, trace);
     session_quiet(bank, trace);
     arcade_timing(bank, trace);
+    arcade_ready_lava(bank, trace);
     arcade_ready_bats(bank, trace);
     palette_halfword_neighbors();
     bat_selection_expiry();
