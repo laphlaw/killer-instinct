@@ -498,7 +498,7 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
                       0x8800f634u + opcode * 4u);
     }
     put_word(record->bytes, local_pc); /* f3b8, only for nonzero known dispatch. */
-    if (opcode == 1 || opcode == 4 || opcode == 7) {
+    if (opcode == 1 || opcode == 4 || opcode == 7 || opcode == 39) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
                               opcode == 7 ? 0x8800faf0u : 0x8800f7c0u);
     } else if (opcode >= 27 && opcode <= 29) {

@@ -54,7 +54,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
     KiCpuAiVmRecord *record = context->record;
     uint32_t cursor = cursor_word(record);
     uint8_t opcode = record->bytes[4];
-    if (opcode != 1 && opcode != 4 && opcode != 5 && (opcode < 8 || opcode > 10)) {
+    if (opcode != 1 && opcode != 4 && opcode != 5 && opcode != 39 && (opcode < 8 || opcode > 10)) {
         ki_cpu_ai_cycles_missing(context->cycles, 0x8800f7c0u);
     }
     KiCpuAiControlsResult failure;

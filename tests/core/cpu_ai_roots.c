@@ -95,6 +95,14 @@ static void walk(unsigned id, uint32_t pc) {
     ++per_root[id];
     owners[op] |= bit;
     if (!op) {
+        /* F29C and F368 can inspect the byte after a terminal opcode,
+         * including the shared category 40 program. */
+        uint8_t following;
+        if (!ki_cpu_ai_data_read_byte(NULL, pc + 1, &following)) {
+            fprintf(stderr, "missing terminal lookahead %08x\n", pc + 1);
+            assert(false);
+        }
+        assert(following == original(pc + 1, 1));
         return;
     }
     unsigned arg = original(pc + 1, 1);

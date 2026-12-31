@@ -90,7 +90,7 @@ KiCpuAiSelectorResult ki_cpu_ai_select(KiCpuAiSelectorContext *ctx) {
     ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f400u, 0x8800f42cu,
                           category == 40 ? 0x8800f42cu : 0x8800f438u);
     if (category == 40) {
-        ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f42cu);
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f42cu, 0x8800f438u, 0x8800f620u);
         return (KiCpuAiSelectorResult){KI_CPU_AI_SELECTOR_OK, 0x88034f34u, 0, 0};
     }
 

@@ -192,13 +192,24 @@ static KiCpuAiTimedResult timed39(KiCpuAiTimedContext *ctx, uint32_t handler) {
     if (!ctx->opponent_finish) {
         return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x8801047cu);
     }
+    KiCpuAiCycles *cycles = ctx->cycles;
+    ki_cpu_ai_cycles_span(cycles, 0x8801047cu, 0x88010488u,
+                          *ctx->opponent_finish ? 0x88010488u : 0x88010384u);
+    if (*ctx->opponent_finish) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010488u, 0x88010494u,
+                              opponent->danger ? 0x88010494u : 0x88010384u);
+    }
     if (!*ctx->opponent_finish || !opponent->danger) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
         return advance(vm->record, handler);
     }
     if (!ctx->opponent_danger_ticks) {
         return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x88010494u);
     }
+    ki_cpu_ai_cycles_span(cycles, 0x88010494u, 0x880104a4u,
+                          *ctx->opponent_danger_ticks < 80 ? 0x88010384u : 0x880104a4u);
     if (*ctx->opponent_danger_ticks < 80) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
         return advance(vm->record, handler);
     }
     uint32_t pair = 0x8801059au + (uint32_t)self->character * 2u;
@@ -209,14 +220,19 @@ static KiCpuAiTimedResult timed39(KiCpuAiTimedContext *ctx, uint32_t handler) {
         return stop;
     }
     int32_t delta = arithmetic_shift8(vm->globals.distance) - ((int32_t)range - size);
+    ki_cpu_ai_cycles_span(cycles, 0x880104a4u, 0x880104ecu, delta >= 0 ? 0x88010270u : 0x880104ecu);
     if (delta >= 0) {
         return cached(ctx, handler);
     }
+    ki_cpu_ai_cycles_span(cycles, 0x880104ecu, 0x880104f8u, delta < -8 ? 0x880104f8u : 0x88010510u);
     if (delta < -8) {
         if (!ctx->self_boundary_hold) {
             return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x880104f8u);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x880104f8u, 0x88010504u,
+                              *ctx->self_boundary_hold ? 0x88010384u : 0x88010504u);
         if (*ctx->self_boundary_hold) {
+            ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
             return advance(vm->record, handler);
         }
         return emit(ctx, handler, word(vm->record->bytes + 8) ^ 0x300u);
@@ -561,7 +577,7 @@ KI_ALWAYS_INLINE uint32_t timed_handler(KiCpuAiTimedContext *ctx, const KiCpuAiV
             *dispatch_cursor = word(record->bytes); /* Other opcodes retain eager local behavior. */
         }
         handler = opcode < 40 ? timed_handlers[opcode] : 0;
-        if ((opcode >= 1 && opcode <= 3) || opcode == 9) {
+        if ((opcode >= 1 && opcode <= 3) || opcode == 9 || opcode == 39) {
             ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3c8u, 0x8800f3ecu, handler);
         } else {
             ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f3dcu);

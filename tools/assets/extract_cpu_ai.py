@@ -22,7 +22,8 @@ BASE = 0x88000000
 IMAGE_BYTES = 8 * 1024 * 1024
 BANKS = (
     ("roots", 0x88033D9C, 0x88033DCC),
-    ("shared_category40", 0x88034F34, 0x88034F39),
+    # Include the policy lookahead after opcode 39 exits through the terminator.
+    ("shared_category40", 0x88034F34, 0x88034F3A),
     # F29C also reads the byte following Eyedol's final terminal opcode.
     ("strategy_envelope", 0x8807E70C, 0x880849F4),
 )
