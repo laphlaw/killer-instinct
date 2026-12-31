@@ -2,6 +2,19 @@
  * is one little-endian word. Never deserialize C pointers or struct padding. */
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+static int binary_input(void) {
+#ifdef _WIN32
+    /* The timeline may contain 0x1a and CRLF, both special in text mode. */
+    return _setmode(_fileno(stdin), _O_BINARY) != -1;
+#else
+    return 1;
+#endif
+}
 
 static unsigned word(void) {
     unsigned char b[4];
@@ -17,6 +30,7 @@ static unsigned word(void) {
 KiAttractScene ki_attract_scenes[KI_ATTRACT_SCENES];
 
 int load_scene_data(void) {
+    if (!binary_input()) return 0;
     for (unsigned i = 0; i < KI_ATTRACT_SCENES; ++i) {
         KiAttractScene *s = &ki_attract_scenes[i];
         s->id = word();
@@ -42,6 +56,7 @@ KiEndingSceneInfo ki_ending_scenes[KI_ENDING_SCENES];
 unsigned ki_ending_lists[KI_ENDING_CHARACTERS][7];
 
 int load_scene_data(void) {
+    if (!binary_input()) return 0;
     for (unsigned i = 0; i < KI_ENDING_MOVIE_CLIPS; ++i) {
         KiEndingSceneInfo *s = i < 6 ? &ki_boss_scenes[i] : &ki_ending_scenes[i - 6];
         s->id = word();

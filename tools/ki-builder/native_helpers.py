@@ -8,6 +8,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,6 +109,12 @@ def compile_programs(folder, work):
     # Assertions retain __FILE__. Keep the disposable checkout out of the binary.
     source = Path(os.path.relpath(work / "fall.c", ROOT))
     source.write_text(falls.DRIVER)
+    # MinGW GCC does not ship the ASan/UBSan runtimes.
+    checks = (
+        ["-ftrapv"]
+        if os.name == "nt"
+        else ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    )
     subprocess.run(
         [
             cc,
@@ -116,8 +123,7 @@ def compile_programs(folder, work):
             "-fno-fast-math",
             "-ffp-contract=off",
             "-frounding-math",
-            "-fsanitize=address,undefined",
-            "-fno-sanitize-recover=all",
+            *checks,
             source,
             "runtime/fall_scene.c",
             "runtime/movie.c",
@@ -164,7 +170,19 @@ def revision():
 def export_source(work, commit):
     archive = work / "source.tar"
     subprocess.run(["git", "archive", "-o", archive, commit], cwd=ROOT, check=True)
-    subprocess.run(["tar", "-xf", archive], cwd=work, check=True)
+    if os.name == "nt":
+        # Windows normally needs extra privileges to recreate Git symlinks.
+        with tarfile.open(archive) as source:
+            source.extractall(
+                work, members=(m for m in source if m.isfile() or m.isdir()), filter="data"
+            )
+            for member in source.getmembers():
+                if member.issym():
+                    link = tarfile.data_filter(member, work)
+                    dest = work / link.name
+                    shutil.copyfile(dest.parent / link.linkname, dest)
+    else:
+        subprocess.run(["tar", "-xf", archive], cwd=work, check=True)
     archive.unlink()
 
 

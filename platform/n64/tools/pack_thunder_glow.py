@@ -83,7 +83,7 @@ def pack(mkasset: Path, romfs: Path, header: Path):
             source = work / f"pose-{pose}.bin"
             source.write_bytes(raw)
             subprocess.run(
-                [mkasset, "-c", "1", "-w", "64", "-o", compressed, source],
+                [mkasset, "-c", "1", "-w", "64", "-o", compressed, source.as_posix()],
                 check=True,
                 capture_output=True,
             )
@@ -105,7 +105,9 @@ def pack(mkasset: Path, romfs: Path, header: Path):
             block = record[(index + 1) & ~1 :]
             assert values[:2] == [len(block), len(raw)] and 0 < len(block) < len(raw)
             subprocess.run(
-                [mkasset, "-c", "0", "-o", decoded, encoded], check=True, capture_output=True
+                [mkasset, "-c", "0", "-o", decoded, encoded.as_posix()],
+                check=True,
+                capture_output=True,
             )
             assert (decoded / source.name).read_bytes() == raw
             rows[start] = (frame_bit, len(data), len(block), len(raw))

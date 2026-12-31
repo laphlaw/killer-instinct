@@ -41,7 +41,9 @@ FLOAT_FLAGS := -fno-fast-math -frounding-math -ffp-contract=off
 SOURCE_PATH_FLAG := "-fmacro-prefix-map=$(ROOT)/=" "-fmacro-prefix-map=$(ROOT)/platform/n64/src/=" "-fmacro-prefix-map=$(ROOT)/core/=" \
     "-fmacro-prefix-map=$(ROOT)/runtime/=" "-fmacro-prefix-map=$(ROOT)/platform/n64/src/policy/game/=" \
     "-fmacro-prefix-map=$(ROOT)/platform/n64/third_party/="
-ifdef KI_MAC_BUNDLE
+# The native CLI also builds SDK sources in a host-specific cache. Keep
+# __FILE__ in assertions identical across Windows, Linux and macOS.
+ifneq ($(strip $(KI_NATIVE_HELPERS)$(KI_MAC_BUNDLE)),)
 SOURCE_PATH_FLAG += "-fmacro-prefix-map=$(N64_SDK_ROOT)/=sdk/"
 endif
 N64_CFLAGS += -std=gnu2x $(addprefix -I,$(INCLUDES)) $(FLOAT_FLAGS) $(SOURCE_PATH_FLAG)

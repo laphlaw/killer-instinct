@@ -17,7 +17,7 @@ else:
     from notices import collect
 
 HERE = Path(__file__).resolve().parent
-NAME = "n64-gcc-14.2.0-macos-arm64-r1"
+NAME = "n64-gcc-16.2.0-macos-arm64-r1"
 TARGET = "mips64-elf"
 MATH = ("libgmp.10.dylib", "libisl.23.dylib", "libmpfr.6.dylib", "libmpc.3.dylib")
 TOOLS = (
@@ -63,7 +63,7 @@ def normalize_prefix(path, work):
     # search logic. Keep them out of a user-writable temporary directory.
     # Same length preserves Mach-O, archive and DWARF offsets.
     original = os.fsencode(work)
-    generic = b"/opt/n64-gcc/14.2.0-darwin-r1"
+    generic = b"/opt/n64-gcc/16.2.0-darwin-r1"
     if len(original) != len(generic) or work.parent != Path("/private/tmp"):
         raise ValueError("Use the build directory created by build.sh")
     data = path.read_bytes()
@@ -114,9 +114,9 @@ def binaries(work, root):
         rel = Path(TARGET) / "bin" / tool
         relocate(prefix / rel, root / rel, root, math)
     for name in ("cc1", "cc1plus", "collect2", "liblto_plugin.so", "lto-wrapper", "lto1", "g++-mapper-server"):
-        rel = Path("libexec/gcc") / TARGET / "14.2.0" / name
+        rel = Path("libexec/gcc") / TARGET / "16.2.0" / name
         relocate(prefix / rel, root / rel, root, math)
-    for folder in ("lib/gcc/mips64-elf/14.2.0", "mips64-elf/include", "mips64-elf/lib"):
+    for folder in ("lib/gcc/mips64-elf/16.2.0", "mips64-elf/include", "mips64-elf/lib"):
         for path in files(prefix / folder):
             rel = path.relative_to(prefix)
             if "plugin" in rel.parts or "install-tools" in rel.parts:

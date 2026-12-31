@@ -5,6 +5,7 @@ import argparse
 import ctypes
 import hashlib
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -316,9 +317,15 @@ def libdragon_slice_hint(video):
 def pack_combo_voice(source, output, gain_db):
     # Store mono IMA WAV blocks without the RIFF container. The game's DAC
     # plays them at 15625 Hz, and each block can be read with one PI DMA.
+    portable = bool(os.environ.get("KI_NATIVE_HELPERS"))
+    filters = f"volume={gain_db}dB"
+    if portable:
+        # Use the same precision as the CLI's initial resampling pass.
+        filters += ":precision=double,aresample=15625:tsf=dblp:osf=s16"
     payload = subprocess.check_output(
         [
             "ffmpeg",
+            *(["-cpuflags", "0"] if portable else []),
             "-nostdin",
             "-v",
             "error",
@@ -327,7 +334,7 @@ def pack_combo_voice(source, output, gain_db):
             "-map",
             "0:a:0",
             "-af",
-            f"volume={gain_db}dB",
+            filters,
             "-ac",
             "1",
             "-ar",
@@ -389,7 +396,8 @@ def package(args):
         pack_desert_fall(filesystem)
         decoded_title = root / "cabinet-title.bin"
         subprocess.run(
-            [args.mkasset, "-c", "0", "-o", root, filesystem / decoded_title.name], check=True
+            [args.mkasset, "-c", "0", "-o", root, (filesystem / decoded_title.name).as_posix()],
+            check=True,
         )
         pack_title_storm(filesystem, decoded_title.read_bytes())
         (filesystem / "ending-metadata.bin").write_bytes(metadata)
@@ -417,11 +425,13 @@ def package(args):
         # The decoder loads U10 in full at boot.
         asset = filesystem / "audio/u10-l1"
         with tempfile.TemporaryDirectory(dir=tmp) as work:
-            subprocess.run([args.mkasset, "-c", "1", "-w", "64", "-o", work, asset], check=True)
+            subprocess.run(
+                [args.mkasset, "-c", "1", "-w", "64", "-o", work, asset.as_posix()], check=True
+            )
             copy = Path(work) / asset.name
             raw = asset.read_bytes()
             asset.write_bytes(copy.read_bytes())
-            subprocess.run([args.mkasset, "-c", "0", "-o", work, asset], check=True)
+            subprocess.run([args.mkasset, "-c", "0", "-o", work, asset.as_posix()], check=True)
             assert copy.read_bytes() == raw
         if args.finisher_replays:
             (filesystem / "finisher-replays.bin").write_bytes(args.finisher_replays.read_bytes())

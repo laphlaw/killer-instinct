@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build from unmodified distribution archives, without installing system packages.
+# Build from verified distribution archives, without installing system packages.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 cd "${1:-$here/distfiles}"
@@ -49,17 +49,30 @@ common=(--prefix="$prefix" --target="$target" --disable-nls --disable-werror
         --with-mpc="$math" --with-isl="$math")
 mkdir -p build-binutils build-gcc build-newlib
 if [[ ! -f binutils.done ]]; then
-    unpack binutils-2.44
+    unpack binutils-2.45
     (cd build-binutils
-     ../binutils-2.44/configure "${common[@]}" --with-cpu=mips64vr4300
+     ../binutils-2.45/configure "${common[@]}" --with-cpu=mips64vr4300 --enable-targets=mips64-sgi-irix6
      make -j"$jobs"
      make install-strip)
     touch binutils.done
 fi
 if [[ ! -f gcc.done ]]; then
-    unpack gcc-14.2.0
+    unpack gcc-16.2.0
+    # Match RealityDevKit's VR4300 driver defaults, including when GCC
+    # builds its own runtime and Newlib. Only the o64 libraries are needed.
+    header=gcc-16.2.0/gcc/config/mips/elf.h
+    if ! grep -q KI_VR4300_DEFAULTS "$header"; then
+        cat >> "$header" <<'EOF'
+
+/* KI_VR4300_DEFAULTS: N64 target configuration added by the KI builder. */
+#undef DRIVER_SELF_SPECS
+#define DRIVER_SELF_SPECS \
+    "%{march=vr4300:%{!mno-fix4300:%{!mfix4300:-mfix4300}}}", \
+    MIPS_ARCH_FLOAT_SPEC, BASE_DRIVER_SELF_SPECS
+EOF
+    fi
     (cd build-gcc
-     ../gcc-14.2.0/configure "${common[@]}" --with-arch=vr4300 --with-tune=vr4300 \
+     ../gcc-16.2.0/configure "${common[@]}" --with-arch=vr4300 --with-tune=vr4300 \
          --enable-languages=c,c++ --without-headers --disable-libssp --disable-multilib \
          --disable-shared --with-gcc --with-newlib --disable-win32-registry
      make -j"$jobs" all-gcc
@@ -70,11 +83,20 @@ if [[ ! -f gcc.done ]]; then
 fi
 if [[ ! -f newlib.done ]]; then
     unpack newlib-4.4.0.20231231
+    # Newlib deduplicates object names from right to left, then expects
+    # awk to emit them in input order. macOS awk iterates sparse arrays
+    # in hash order, changing the archive order and linked ROM addresses.
+    rules=newlib-4.4.0.20231231/newlib/Makefile.in
+    sed -i 's/for (i in objs)/for (i = 1; i <= NF; ++i) if (i in objs)/' "$rules"
+    grep -Fq 'for (i = 1; i <= NF; ++i) if (i in objs)' "$rules"
+    # Match newlib.h in the pinned Linux and Windows GCC 16.2 binaries.
+    # C99 format extensions change the printf/scanf objects in the ROM.
     (cd build-newlib
      CC_FOR_TARGET="$target-gcc" CFLAGS_FOR_TARGET="-DHAVE_ASSERT_FUNC -O2 -fpermissive" \
         ../newlib-4.4.0.20231231/configure --prefix="$prefix" --target="$target" \
         --with-cpu=mips64vr4300 --disable-multilib --disable-libssp --disable-werror \
-        --enable-newlib-io-c99-formats --enable-newlib-multithread --enable-newlib-retargetable-locking
+        --disable-newlib-io-c99-formats --enable-newlib-io-long-long \
+        --enable-newlib-multithread --enable-newlib-retargetable-locking
      make -j"$jobs"
      make install)
     touch newlib.done

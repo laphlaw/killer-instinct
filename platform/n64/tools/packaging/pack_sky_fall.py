@@ -77,19 +77,19 @@ def pack_sky_fall(original, sdk, work):
     raw_dir = work / "raw"
     raw_dir.mkdir()
     packed.write_bytes(record)
-    subprocess.run([sdk, "-c", "0", "-o", raw_dir, packed], check=True)
+    subprocess.run([sdk, "-c", "0", "-o", raw_dir, packed.as_posix()], check=True)
     raw = (raw_dir / packed.name).read_bytes()
     if len(raw) != WIDTH * ROWS * 2 or fnv(raw) != image_hash:
         raise ValueError(f"Invalid Sky fall backdrop pixels {original}")
     atlas = raw_dir / "sky-fall-atlas.bin"
     indexed = indexed_backdrop(raw)
     atlas.write_bytes(indexed)
-    subprocess.run([sdk, "-c", "2", "-w", "32", "-o", work, atlas], check=True)
+    subprocess.run([sdk, "-c", "2", "-w", "32", "-o", work, atlas.as_posix()], check=True)
     packed_atlas = work / atlas.name
     replacement = packed_atlas.read_bytes()
     if len(replacement) >= len(cache):
         raise ValueError("Indexed Sky fall must fit in the existing cache footprint")
-    subprocess.run([sdk, "-c", "0", "-o", raw_dir, packed_atlas], check=True)
+    subprocess.run([sdk, "-c", "0", "-o", raw_dir, packed_atlas.as_posix()], check=True)
     if atlas.read_bytes() != indexed:
         raise ValueError("Indexed Sky fall did not survive its compression round trip")
     original.write_bytes(replacement)

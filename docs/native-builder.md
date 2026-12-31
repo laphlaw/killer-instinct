@@ -17,6 +17,16 @@ From the repository root, try the following commands. The check is optional.
 
 Use the [same folder as Builder](../BUILD.md#make-the-assets). The default is
 SummerCart64, the 2025 intro and each recognized KI 2013 recording.
+After saving the ROM, `ki-build` prints its SHA-256 and the elapsed build time in hours,
+minutes and seconds. This includes any downloads and setup performed by
+that invocation. Separately installed prerequisites are outside the timer.
+
+To compare native builds, use the same Git revision, input files, cartridge,
+intro year and voice selection. Compare the printed SHA-256 of the whole
+ROM. The GCC 16 builds use the same pinned SDK and optimization settings.
+The CLI maps SDK paths in assertions to `sdk/` and uses double precision
+with CPU optimizations disabled in both FFmpeg voice resampling passes.
+These settings keep local paths and processor-specific rounding out of the ROM.
 
 ### Linux x86-64
 
@@ -52,10 +62,8 @@ Use separate QA for Ares.
   Python 3.14, FFmpeg 8.0.1, x264 revision 3222 and chdman. The `pool/`
   entries come from the `resolute` main and universe package indexes at
   `archive.ubuntu.com/ubuntu`. The three PyPI wheels match the
-  [asset requirements](../tools/assets/requirements.txt). The private FFmpeg
-  launcher sets `-cpuflags 0` for both announcer conversions, matching the
-  movie pipeline. CPU-specific rounding changed the packed audio even at the
-  same FFmpeg version. Existing validation, including movie hashes, still runs.
+  [asset requirements](../tools/assets/requirements.txt). Existing validation,
+  including movie hashes, still runs.
 
 ### Other host prerequisites
 
@@ -67,19 +75,27 @@ folder can contain spaces. Allow several GB for temporary compiler files.
 
 - Apple Silicon uses Xcode Command Line Tools and Homebrew. The compiler
   recipe expects Make, GNU sed and Texinfo under the default Homebrew prefix
-  (`brew install make gnu-sed texinfo`). It builds GCC and its math libraries
+  (`brew install make gnu-sed texinfo`). It builds GCC 16.2.0, Binutils 2.45,
+  Newlib 4.4.0 and the compiler's math libraries
   locally from [verified sources](../tools/ki-builder/toolchain/sources.txt).
 - Linux ARM64 uses the [existing toolchain recipe](../tools/setup_n64.py) and its
   [host prerequisites](../platform/n64/setup.md#local-prerequisites).
   Install the Python venv and pip packages as well. This path needs Linux testing.
-- Windows is experimental. Use `python ki-build --check --toolchain DIR` in
-  an MSYS2 UCRT64 shell, with a native N64 compiler installed separately.
-  Use the same Python command and compiler option with `--assets`.
-  Host tool compatibility and a complete Windows ROM build are unverified.
+- Windows x86-64 is experimental. Use native Windows Python and the MSYS2
+  UCRT64 host compiler with MSYS Make and `cygpath`. Use
+  `python ki-build --check --toolchain DIR` and then
+  `python ki-build --assets "C:\KI Assets" --toolchain DIR`. Supply the
+  directory containing `bin/mips64-elf-gcc.exe`. Windows also supports
+  RealityDevKit GCC 16.2.0 with Binutils 2.45 and Newlib 4.4.0, using the
+  same compiled library hash and boot memory adjustment as Linux x86-64.
+  Keep MSYS Make first on PATH, including in child processes. The Windows
+  toolchain archive also contains a native `make.exe`.
 - Intel Macs also require an explicit compiler for now.
 
-On these other hosts, `--toolchain DIR` selects a prefix containing
-`bin/mips64-elf-gcc`, G++ 14.2.0, Binutils 2.44 and Newlib 4.4.0.
+The standard `--toolchain DIR` option selects a prefix containing
+`bin/mips64-elf-gcc`, G++ and Newlib 4.4.0. Use GCC 16.2.0 with Binutils
+2.45 for cross-platform comparisons. GCC 14.2.0 with Binutils 2.44 remains
+available for older installations and produces a different executable.
 The CLI checks these versions. It ignores the developer SDK and local asset settings.
 
 ### Setup and reuse

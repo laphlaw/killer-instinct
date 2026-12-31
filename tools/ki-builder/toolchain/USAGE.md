@@ -1,7 +1,7 @@
-# GCC 14.2.0 for N64 on Apple Silicon
+# GCC 16.2.0 for N64 on Apple Silicon
 
 This is a stand-alone C/C++ cross-compiler for the VR4300, with GNU Binutils
-2.44 and Newlib 4.4.0.20231231. Use macOS 26 or later on Apple Silicon.
+2.45 and Newlib 4.4.0.20231231. Use macOS 26 or later on Apple Silicon.
 The build has a single big-endian configuration. No game, libdragon SDK,
 graphics library, package manager, emulator or system compiler is included.
 See [notices and corresponding source](NOTICES.md).

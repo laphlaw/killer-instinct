@@ -1,6 +1,7 @@
 #!/bin/bash
 # Minimal host bootstrap. All compilers and asset tools run inside the private root.
 set -euo pipefail
+SECONDS=0
 umask 077
 export PATH=/usr/bin:/bin
 unset BASH_ENV ENV LD_LIBRARY_PATH LD_PRELOAD TAR_OPTIONS
@@ -104,14 +105,6 @@ cat > "$root/usr/bin/shasum" <<'SH'
 exec sha256sum "$3"
 SH
 chmod +x "$root/usr/bin/shasum"
-# Use the same portable FFmpeg code paths for both announcer resampling passes
-# as for the cartridge movies. SIMD rounding can change the final ADPCM bytes.
-mv "$root/usr/bin/ffmpeg" "$root/usr/bin/ffmpeg-bin"
-cat > "$root/usr/bin/ffmpeg" <<'SH'
-#!/bin/sh
-exec /usr/bin/ffmpeg-bin -cpuflags 0 "$@"
-SH
-chmod +x "$root/usr/bin/ffmpeg"
 # Ubuntu's pip imports the system CA bundle even during an offline venv install.
 mkdir -p "$root/etc/ssl/certs"
 cat "$root"/usr/share/ca-certificates/mozilla/*.crt > "$root/etc/ssl/certs/ca-certificates.crt"
@@ -155,4 +148,9 @@ if [[ $action == --assets ]]; then
     mv -fT -- "$pending" "$output/${roms[0]##*/}"
     pending=
     echo "Ready: $output/${roms[0]##*/}"
+    checksum=$(sha256sum < "$output/${roms[0]##*/}")
+    echo "SHA-256: ${checksum%% *}"
+    elapsed=$SECONDS
+    printf 'Build time: %02d:%02d:%02d (hh:mm:ss)\n' \
+        "$((elapsed / 3600))" "$((elapsed / 60 % 60))" "$((elapsed % 60))"
 fi

@@ -5,29 +5,29 @@ import shutil
 
 # Include the additional license versions supplied in the original releases.
 EXTRA = {
-    "gcc-14.2.0": (
+    "gcc-16.2.0": (
         "gcc/COPYING", "gcc/COPYING3", "gcc/COPYING.LIB", "gcc/COPYING3.LIB",
         "libcody/LICENSE", "libiberty/COPYING.LIB", "libstdc++-v3/include/pstl/LICENSE.txt",
         "include/COPYING", "include/COPYING3",
     ),
-    "binutils-2.44": (
+    "binutils-2.45": (
         "bfd/COPYING", "gas/COPYING", "include/COPYING", "include/COPYING3",
         "libiberty/COPYING.LIB",
     ),
     "newlib-4.4.0.20231231": ("include/COPYING", "newlib/libc/posix/COPYRIGHT"),
 }
 HEADERS = {
-    "gcc-14.2.0": ("gcc/gcc.cc", "libgcc/libgcc2.c", "libstdc++-v3/include/std/vector"),
-    "binutils-2.44": ("binutils/version.c",),
+    "gcc-16.2.0": ("gcc/gcc.cc", "libgcc/libgcc2.c", "libstdc++-v3/include/std/vector"),
+    "binutils-2.45": ("binutils/version.c",),
     "gmp-6.3.0": ("gmp-h.in",),
     "mpfr-4.2.2": ("src/mpfr.h",),
     "mpc-1.4.1": ("src/mpc.h",),
 }
 # Scope the supplementary scan to tool and library code, excluding tests and docs.
 TREES = {
-    "gcc-14.2.0": ("gcc", "libgcc", "libstdc++-v3", "libiberty", "libcpp", "libbacktrace",
+    "gcc-16.2.0": ("gcc", "libgcc", "libstdc++-v3", "libiberty", "libcpp", "libbacktrace",
                    "libcody", "libdecnumber", "include", "lto-plugin"),
-    "binutils-2.44": ("bfd", "libctf", "libiberty", "include", "gas", "ld", "opcodes",
+    "binutils-2.45": ("bfd", "libctf", "libiberty", "include", "gas", "ld", "opcodes",
                       "libsframe", "binutils"),
     "newlib-4.4.0.20231231": ("newlib/libc", "newlib/libm", "libgloss"),
     "isl-0.28": (".",),
@@ -83,7 +83,7 @@ def collect(work, dest, archives):
         notices = file_notices(project)
         if notices:
             (dest / name / "Additional-notices.txt").write_bytes(notices)
-    for required in ("gcc-14.2.0/COPYING.RUNTIME", "gcc-14.2.0/COPYING3",
+    for required in ("gcc-16.2.0/COPYING.RUNTIME", "gcc-16.2.0/COPYING3",
                      "newlib-4.4.0.20231231/COPYING.NEWLIB",
                      "newlib-4.4.0.20231231/COPYING.LIBGLOSS"):
         if not (dest / required).is_file():

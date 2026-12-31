@@ -1,15 +1,19 @@
 """Check the native handoff without an SDK, emulator or private inputs."""
 
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/ki-builder"))
 import native_build as native  # noqa: E402
@@ -35,6 +39,81 @@ def make_helpers(folder, sdk):
 
 
 class NativeBuildTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg")
+    def test_portable_voice_bytes(self):
+        tools = Path(__file__).resolve().parents[2] / "platform/n64/tools"
+        with mock.patch.object(sys, "path", [str(tools), str(tools / "packaging"), *sys.path]):
+            import cart64_fmv
+
+        # Synthetic 24-bit stereo input exercises both resampling passes.
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ, KI_NATIVE_HELPERS="test"),
+        ):
+            root = Path(directory)
+            source = root / "input.wav"
+            with wave.open(str(source), "wb") as audio:
+                audio.setparams((2, 3, 44100, 0, "NONE", "not compressed"))
+                audio.writeframes(hashlib.shake_256(b"voice resampling test").digest(6 * 4410))
+            native.announcer.convert("combo-breaker", source, root, portable=True)
+            output = root / "combo-breaker.adpcm"
+            cart64_fmv.pack_combo_voice(root / "combo-breaker.wav", output, -9.25)
+            self.assertEqual(
+                hashlib.sha256(output.read_bytes()).hexdigest(),
+                "95ed916d4e33bc21047f9e3290fbb71e7349f3e90d64011dd6dfc513e55f328e",
+            )
+
+    def test_build_time_includes_setup_and_publication(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(sys, "argv", ["ki-build", "--assets", "."]),
+            mock.patch.object(sys, "stdout", new_callable=io.StringIO) as output,
+            mock.patch.dict(os.environ, KI_LINUX_SANDBOX="0"),
+            mock.patch.object(native.time, "monotonic", return_value=10.0) as clock,
+            mock.patch.object(native, "build") as build,
+        ):
+            rom = Path(folder) / "result.z64"
+
+            def publish_rom(args, bundle):
+                clock.return_value = 3733.9
+                rom.write_bytes(b"complete rom")
+                return rom
+
+            build.side_effect = publish_rom
+            native.main()
+            self.assertEqual(
+                output.getvalue(),
+                f"Ready: {rom}\nSHA-256: {hashlib.sha256(b'complete rom').hexdigest()}\n"
+                "Build time: 01:02:03 (hh:mm:ss)\n",
+            )
+            output.seek(0)
+            output.truncate()
+            os.environ["KI_LINUX_SANDBOX"] = "1"
+            native.main()
+            self.assertEqual(output.getvalue(), "")
+
+    def test_windows_source_export_copies_symlink_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            archive = work / "source.tar"
+            with tarfile.open(archive, "w") as source:
+                link = tarfile.TarInfo("tools/alias.py")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "sub/tool.py"
+                source.addfile(link)
+                target = tarfile.TarInfo("tools/sub/tool.py")
+                target.size = 4
+                source.addfile(target, io.BytesIO(b"test"))
+            with (
+                mock.patch.object(helpers, "os", SimpleNamespace(name="nt")),
+                mock.patch.object(helpers.subprocess, "run"),
+            ):
+                helpers.export_source(work, "test")
+            alias = work / "tools/alias.py"
+            self.assertFalse(alias.is_symlink())
+            self.assertEqual(alias.read_bytes(), b"test")
+            self.assertFalse(archive.exists())
+
     def test_reject_mismatched_helpers(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory) / "helpers"

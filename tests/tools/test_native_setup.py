@@ -127,8 +127,9 @@ class NativeSetupTest(unittest.TestCase):
             mock.patch.object(setup.setup_n64, "check_toolchain") as check,
             mock.patch.object(setup, "cached", side_effect=lambda path, _, offline, fn: fn(path)),
         ):
-            setup.compiler(self.cache, "Darwin", "arm64", self.args)
+            prefix = setup.compiler(self.cache, "Darwin", "arm64", self.args)
             mac.assert_called_once()
+            check.assert_called_once_with(prefix, gcc_version="16.2.0", binutils_version="2.45")
             setup.compiler(self.cache, "Linux", "arm64", self.args)
             linux.assert_called_once()
             self.args.toolchain = self.cache
@@ -151,6 +152,42 @@ class NativeSetupTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "wrong version"):
                 setup.compiler(self.cache, "Linux", "x86_64", self.args)
             build.assert_not_called()
+
+    def test_windows_gcc16_uses_verified_sdk_and_windows_wheels(self):
+        prefix = self.cache / "compiler"
+        gcc = prefix / "bin/mips64-elf-gcc.exe"
+        gcc.parent.mkdir(parents=True)
+        gcc.touch()
+        self.args.toolchain = prefix
+        with (
+            mock.patch.object(setup, "host", return_value=("Windows", "x86_64")),
+            mock.patch.dict(os.environ, MSYSTEM="UCRT64"),
+            mock.patch.object(setup.asset_setup, "check_tools", return_value=[]),
+            mock.patch.object(setup.shutil, "which", return_value="/bin/test"),
+            mock.patch.object(setup.subprocess, "run", return_value=SimpleNamespace(returncode=0)),
+            mock.patch.object(setup.native_helpers, "revision", return_value="test"),
+            mock.patch.object(setup.native_helpers, "verify"),
+            mock.patch.object(setup.setup_n64, "output", return_value="16.2.0"),
+            mock.patch.object(setup.setup_n64, "check_toolchain") as check,
+            mock.patch.object(setup, "build_sdk") as build,
+            mock.patch.object(setup, "cached", side_effect=lambda path, *args: path) as cache,
+            redirect_stdout(StringIO()),
+        ):
+            install = setup.prepare(self.args)
+            check.assert_called_once_with(
+                prefix.resolve(), gcc_version="16.2.0", binutils_version="2.45"
+            )
+            cache.call_args_list[0].args[3](self.cache / "stage")
+            self.assertEqual(build.call_args.kwargs["expected"], setup.GCC16_LIBDRAGON)
+            self.assertFalse(build.call_args.kwargs["isolated"])
+            self.assertEqual(
+                install.make_flags,
+                (
+                    "--eval=movie_zstd.o: OBJECT_OPT := -Os",
+                    f"N64_SDK_ROOT={install.sdk.as_posix()}",
+                ),
+            )
+            self.assertEqual(install.wheels.parent, self.cache.resolve() / "windows-x86_64")
 
     def test_linux_lock_matches_sdk_and_asset_pins(self):
         lock = ROOT / "tools/ki-builder/linux/downloads.lock"

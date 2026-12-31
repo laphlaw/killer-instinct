@@ -1,10 +1,16 @@
 # Rebuild the Apple Silicon N64 toolchain
 
-This recipe builds GCC and G++ 14.2.0, Binutils 2.44 and Newlib
+This recipe builds GCC and G++ 16.2.0, Binutils 2.45 and Newlib
 4.4.0.20231231 for `mips64-elf`. It includes the source of all four
 non-system macOS libraries used by the packaged compiler. It never copies an
 installed SDK or compiler. The [runtime guide](USAGE.md) explains how to use
 the extracted binary. See [NOTICES.md](NOTICES.md) for the license inventory.
+
+The recipe configures the same VR4300 multiply workaround and hardware
+floating-point defaults used by RealityDevKit for the o64 ABI. Stock GCC
+16.2.0 without these defaults produces a different libdragon archive.
+The Newlib configuration follows the shipped Linux and Windows headers.
+It supports long long integers and omits the optional C99 format extensions.
 
 ## Rebuild from the source archive
 

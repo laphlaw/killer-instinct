@@ -476,6 +476,11 @@ def check_tools(targets):
 
 def run_make(arguments, env):
     make = shutil.which("gmake") or "make"
+    if os.name == "nt":
+        # MSYS Make compares targets literally against $(abspath ...).
+        root = subprocess.check_output(["cygpath", "-u", ROOT], text=True).strip()
+        arguments = [arg.replace(str(ROOT), root).replace("\\", "/") for arg in arguments]
+        env = dict(env, ARCADE_ROM_DIR=f"{root}/{STAGED.relative_to(ROOT).as_posix()}")
     print("$", "gmake", *arguments)
     subprocess.run([make, *arguments], cwd=ROOT, env=env, check=True)
 

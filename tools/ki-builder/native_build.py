@@ -2,12 +2,14 @@
 
 import argparse
 from contextlib import closing
+import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import announcer
 import asset_folder
@@ -157,7 +159,9 @@ def build(args, bundle=None):
             stage_input(disk, inputs / "disk")
             announcer.stage(work / "clips", voices)
             for slot in voices:
-                announcer.convert(slot, work / "clips" / slot, work / "assets/generated/audio")
+                announcer.convert(
+                    slot, work / "clips" / slot, work / "assets/generated/audio", portable=True
+                )
 
             def run(*command):
                 subprocess.run(command, cwd=work, env=env, check=True)
@@ -247,10 +251,16 @@ def main(bundle=None):
                 native_setup.prepare(args)
                 print("Ready to build")
             return
+        started = time.monotonic()
         rom = build(args, bundle)
         # The Linux launcher publishes the staged file outside the sandbox.
         if os.environ.get("KI_LINUX_SANDBOX") != "1":
             print("Ready:", rom)
+            with rom.open("rb") as stream:
+                print("SHA-256:", hashlib.file_digest(stream, "sha256").hexdigest())
+            minutes, seconds = divmod(int(time.monotonic() - started), 60)
+            hours, minutes = divmod(minutes, 60)
+            print(f"Build time: {hours:02d}:{minutes:02d}:{seconds:02d} (hh:mm:ss)")
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"ki-build: {error}\n")
 

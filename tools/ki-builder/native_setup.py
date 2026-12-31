@@ -19,7 +19,7 @@ from tools import setup_n64
 
 ROOT = native_helpers.ROOT
 LINUX_DIST = Path("/dist")
-LINUX_LIBDRAGON = "9c9062e199f00de86330f3e63e0cbafa9c7c29ba0eef99da5d9e051a5a14a66f"
+GCC16_LIBDRAGON = "9c9062e199f00de86330f3e63e0cbafa9c7c29ba0eef99da5d9e051a5a14a66f"
 RECIPE = Path(__file__).parent / "toolchain"
 TOOLS = "mkasset mkdfs n64dso n64dso-extern n64dso-msym n64elfcompress n64sym n64tool ed64romconfig"
 
@@ -42,6 +42,11 @@ def host():
     if system not in {"Darwin", "Linux", "Windows"} or cpu not in {"arm64", "x86_64"}:
         raise ValueError(f"Unsupported build host: {system} {cpu}")
     return system, cpu
+
+
+def uses_gcc16(prefix, system):
+    gcc = prefix / ("bin/mips64-elf-gcc.exe" if system == "Windows" else "bin/mips64-elf-gcc")
+    return gcc.is_file() and setup_n64.output(gcc, "-dumpfullversion") == "16.2.0"
 
 
 def check(args):
@@ -69,12 +74,14 @@ def check(args):
                 "lipo",
             ]
         elif not args.toolchain:
-            problems.append("Intel Macs need --toolchain DIR with mips64-elf GCC 14.2.0.")
+            problems.append("Intel Macs need --toolchain DIR with mips64-elf GCC 14.2.0 or 16.2.0.")
     elif system == "Windows":
         if os.environ.get("MSYSTEM") != "UCRT64":
             problems.append("Use an MSYS2 UCRT64 shell for the experimental Windows build.")
         if not args.toolchain:
-            problems.append("Windows needs --toolchain DIR with native mips64-elf GCC 14.2.0.")
+            problems.append(
+                "Windows needs --toolchain DIR with native mips64-elf GCC 14.2.0 or 16.2.0."
+            )
     elif isolated:
         tools.remove("curl")
         tools.append("chdman")
@@ -109,7 +116,11 @@ def check(args):
     # Check the source is a Git checkout before a long compiler build.
     native_helpers.revision()
     if args.toolchain:
-        setup_n64.check_toolchain(args.toolchain.resolve())
+        prefix = args.toolchain.resolve()
+        if uses_gcc16(prefix, system):
+            setup_n64.check_toolchain(prefix, gcc_version="16.2.0", binutils_version="2.45")
+        else:
+            setup_n64.check_toolchain(prefix)
     return system, cpu
 
 
@@ -149,7 +160,7 @@ def mac_compiler(dest):
         downloads = work / "distfiles"
         subprocess.run([sys.executable, RECIPE / "fetch.py", downloads], check=True)
         log = dest.parent.parent / "gcc-build.log"
-        print(f"Compiling N64 GCC 14.2.0. This takes several minutes. Log: {log}", flush=True)
+        print(f"Compiling N64 GCC 16.2.0. This takes several minutes. Log: {log}", flush=True)
         with log.open("w") as stream:
             subprocess.run(
                 ["/bin/bash", RECIPE / "build.sh", downloads],
@@ -179,6 +190,7 @@ def compiler(cache, system, cpu, args):
             )
         )
         prefix = cached(cache / f"gcc-{version}", "N64 compiler", args.offline, mac_compiler)
+        setup_n64.check_toolchain(prefix, gcc_version="16.2.0", binutils_version="2.45")
     elif system == "Linux":
         version = key(native_helpers.digest(ROOT / "tools/ci/n64-toolchain.sha256"))
         prefix = cached(
@@ -187,13 +199,13 @@ def compiler(cache, system, cpu, args):
             args.offline,
             lambda dest: setup_n64.build_toolchain(dest, min(os.cpu_count() or 1, 8)),
         )
+        setup_n64.check_toolchain(prefix)
     else:
         raise ValueError("This host requires --toolchain DIR.")
-    setup_n64.check_toolchain(prefix)
     return prefix
 
 
-def build_sdk(dest, prefix, make, *, isolated=False):
+def build_sdk(dest, prefix, make, *, isolated=False, expected=native_sdk.LIBDRAGON):
     for repo in native_sdk.ARCHIVES:
         revision = setup_n64.SOURCES[repo]
         target = dest / "src" / repo.split("/")[1]
@@ -223,7 +235,6 @@ def build_sdk(dest, prefix, make, *, isolated=False):
         check=True,
     )
     setup_n64.check_sdk(sdk)
-    expected = LINUX_LIBDRAGON if isolated else native_sdk.LIBDRAGON
     native_sdk.normalize(dragon, lib, prefix / "bin", dest.parent, expected=expected)
 
 
@@ -254,19 +265,25 @@ def prepare(args):
     make = shutil.which("gmake") or shutil.which("make")
     prefix = compiler(cache, system, cpu, args)
     isolated = (system, cpu) == ("Linux", "x86_64")
-    expected = LINUX_LIBDRAGON if isolated else native_sdk.LIBDRAGON
+    gcc16 = isolated or uses_gcc16(prefix, system)
+    expected = GCC16_LIBDRAGON if gcc16 else native_sdk.LIBDRAGON
     sdk_key = key(str(prefix), setup_n64.SOURCES, native_sdk.ARCHIVES, expected, TOOLS)
     sdk = cached(
         cache / f"sdk-{sdk_key}",
         "N64 SDK",
         args.offline,
-        lambda dest: build_sdk(dest, prefix, make, isolated=isolated),
+        lambda dest: build_sdk(dest, prefix, make, isolated=isolated, expected=expected),
     )
     flags = ()
-    if isolated:
-        wheels = LINUX_DIST
+    if gcc16:
         # GCC 16 otherwise leaves only 20,784 bytes free at boot, below the 28 KiB floor.
         flags = ("--eval=movie_zstd.o: OBJECT_OPT := -Os",)
+    if system == "Windows":
+        # Keep forward slashes through local_config and recursive MSYS Make.
+        # The Tiny3D recipe uses this path in shell commands.
+        flags += (f"N64_SDK_ROOT={sdk.as_posix()}",)
+    if isolated:
+        wheels = LINUX_DIST
     else:
         wheel_key = key(
             sys.implementation.cache_tag,

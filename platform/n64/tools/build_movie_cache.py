@@ -535,6 +535,8 @@ def main() -> None:
         decoder_sources += [oracle / "runtime/selection.c", oracle / "runtime/selection_art.c"]
     if helpers:
         decoder = Path(helpers) / f"decode-{args.kind}"
+        if os.name == "nt":
+            decoder = decoder.with_suffix(".exe")
         manifest = Path(helpers) / "manifest.json"
         identities[str(manifest)] = digest(manifest.read_bytes())
     else:

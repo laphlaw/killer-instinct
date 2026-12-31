@@ -15,7 +15,7 @@ def compression_library(name, override=None):
         import shutil
 
         for dll in (f"lib{name}.dll", f"lib{name}-1.dll"):
-            if path := shutil.which(dll):
+            if path := shutil.which(dll, mode=os.F_OK):
                 return path
         raise SystemExit(f"Install the MSYS2 UCRT64 {name} package.")
     if sys.platform != "darwin":
