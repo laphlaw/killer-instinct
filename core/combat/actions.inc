@@ -641,8 +641,11 @@ static void begin_reaction(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     runtime->guards[player].active = runtime->guards[player].selection =
         runtime->guards[player].guard_class = 0;
     runtime->guards[player].block_script = 0;
-    /* 06598–0666c preserves painter order; reaction setup is not action setup. */
-    (void)hooks;
+    /* 065DC stores descriptor byte 4 as a halfword. Its high byte
+     * clears hit_action below. 065E4 uses byte 5 for the current group. */
+    if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+        runtime->base_group[player] = definition[4];
+    }
     runtime->commands[player].previous_reaction = runtime->commands[player].hit_action =
         runtime->commands[player].links = runtime->commands[player].combo = 0;
     runtime->commands[player].attack = runtime->commands[player].defense = 0;

@@ -1611,6 +1611,20 @@ static void arcade_groups(const uint8_t *bank) {
         advance_fighter_script(&g.combat, NULL, &g.simulation, side, &(KiInput){0});
         assert(!state->error && state->script == 0x8807d9a0u);
         assert(state->group == 0xa5b60022u && g.combat.base_group[side] == 0x41);
+
+        for (unsigned jump = 0; jump < 2; ++jump) {
+            reset_arcade(&g, side ? KI_CHARACTER_COMBO : KI_CHARACTER_SABREWULF,
+                         side ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+            uint8_t inputs[14] = {0};
+            inputs[4 * side] = jump ? 64 : 128;
+            for (unsigned t = 0; t < 12; t++) {
+                assert(ki_game_step_raw_actors(&g, bank, t, inputs, NULL, NULL, NULL, NULL, NULL,
+                                               NULL, &actors));
+                assert(g.combat.base_group[side] == (jump ? 28 : 11));
+                assert(state->group == g.simulation.fighters[side].motion_group);
+            }
+            assert(state->group == (jump ? 28 : 10));
+        }
     }
 }
 

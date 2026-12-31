@@ -771,6 +771,18 @@ static void cinder_accelerate(KiFighter *fighter, const KiCombatState *state, in
     }
 }
 
+/* Free motion runs outside the combat VM. The jump and crouch entries
+ * still execute 06514/06518 before the motion script changes +34. */
+static void motion_descriptor(KiCombatActorContext *ctx, unsigned player,
+                              const KiActionDef *definition) {
+    KiCombatRuntime *runtime = ctx->runtime;
+    runtime->players[player].flags = definition->flags;
+    if (ctx->hooks && ctx->hooks->raw_actors && ctx->hooks->raw_actors->stamp_actions) {
+        runtime->base_group[player] = (uint8_t)definition->group;
+        runtime->players[player].group = definition->group;
+    }
+}
+
 static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation *simulation,
                                unsigned player) {
     KiCombatRuntime *runtime = actor_context->runtime;
@@ -784,7 +796,7 @@ static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation
                                              simulation); /* Crouch action11 enters 03838/03848. */
         if (!runtime->players[player].active) {
             /* Fresh free crouch also takes the 063fc descriptor publication. */
-            runtime->players[player].flags = action_defs[fighter->character][11].flags;
+            motion_descriptor(actor_context, player, &action_defs[fighter->character][11]);
             runtime->players[player].script = crouch_free_scripts[fighter->character];
         }
     }
@@ -825,8 +837,8 @@ static void actor_jump_entry(KiCombatActorContext *actor_context, KiSimulation *
                                                           : 1;
         if (!runtime->players[player].active) {
             /* 063fc/06558 publishes the selected jump descriptor's actor2c. */
-            runtime->players[player].flags =
-                action_defs[fighter->character][commands->action].flags;
+            motion_descriptor(actor_context, player,
+                              &action_defs[fighter->character][commands->action]);
         }
         commands->priority = commands->attack_class = commands->combo = commands->pending =
             commands->links = commands->defense = 0;
@@ -1141,10 +1153,15 @@ static void actor_after_action(void *context, KiSimulation *simulation, unsigned
     const KiFighter *f = &simulation->fighters[player];
     if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions &&
         !(actor_context->raw_completed & (1u << player)) && !runtime->players[player].active &&
-        !f->frozen && !f->action_visual &&
-        (f->animation == KI_ANIM_FORWARD || f->animation == KI_ANIM_BACKWARD)) {
-        runtime->base_group[player] = 1;
-        runtime->players[player].group = 1;
+        !f->frozen && !f->action_visual) {
+        if (f->animation == KI_ANIM_FORWARD || f->animation == KI_ANIM_BACKWARD) {
+            runtime->base_group[player] = 1;
+            runtime->players[player].group = 1;
+        } else if (f->animation >= KI_ANIM_CROUCH) {
+            /* A crouch return or landing can begin on the final action
+             * tick. Its script updates +34 without selecting a new base. */
+            vm_group34_store(runtime, player, 1, 0x34, f->motion_group);
+        }
     }
 }
 
