@@ -173,5 +173,5 @@ as prereleases. Verify the public downloads against the local files.
 ```
 
 When publishing, confirm that the [Builder download page](tools/ki-builder/README.md#download)
-links to the three platform archives and checksums. Verify that the [Quick Start](README.md#quick-start)
+links to the three platform archives and checksums. Verify that the [Quick Start](README.md#quick-start----compiling-for-n64)
 and [N64 build guide](N64.md) work with the extracted packages.
