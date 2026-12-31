@@ -22,7 +22,7 @@ command for your platform with your folder's path.
 
 The ROM goes in `build/native/`.
 
-[Download the KI Builder UI](tools/ki-builder/README.md#download)
+You can also build the ROM using a graphical interface. [Download KI Builder](tools/ki-builder/README.md#download).
 
 ## Build guides
 
