@@ -262,6 +262,15 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_flag_branch(KiCpuAiInitialContext 
         }
         /* fc58 rereads lock and height after the draw and level read. */
     }
+    if (opcode == 34) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fc38u, 0x8800fc48u,
+                              vm->globals.danger_lock ? 0x8800fc28u : 0x8800fc48u);
+        if (vm->globals.danger_lock) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fc28u, 0x8800fc38u, 0x8800f394u);
+        } else {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fc48u, 0x8800fc58u, 0x8800fc98u);
+        }
+    }
     if (opcode == 21 || opcode == 31 || opcode == 34) {
         if (vm->globals.danger_lock) {
             return pointer_branch(context, local_pc, false, 0);
@@ -280,20 +289,26 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_flag_branch(KiCpuAiInitialContext 
         return *failure;
     }
     bool taken = masked == expected && context->level >= operand;
-    if (opcode == 32) {
-        ki_cpu_ai_cycles_span(cycles, 0x8800fbc0u, 0x8800fbccu, 0x8800fc50u);
-        ki_cpu_ai_cycles_span(cycles, 0x8800fc50u, 0x8800fc58u, 0x8800fc98u);
+    uint32_t start = 0x8800fc74u;
+    if (opcode == 19 || opcode == 20) {
+        start = 0x8800fc7cu;
+        uint32_t pc = opcode == 19 ? 0x8800fbccu : 0x8800fbe4u;
+        ki_cpu_ai_cycles_span(cycles, pc, pc + 12, start);
+    } else if (current) {
+        start = 0x8800fc98u;
+        if (opcode != 34) {
+            uint32_t pc = opcode == 32 ? 0x8800fbc0u : 0x8800fbd8u;
+            ki_cpu_ai_cycles_span(cycles, pc, pc + 12, 0x8800fc50u);
+            ki_cpu_ai_cycles_span(cycles, 0x8800fc50u, 0x8800fc58u, start);
+        }
     }
-    if (opcode == 31 || opcode == 21 || opcode == 32) {
-        ki_cpu_ai_cycles_span(cycles, opcode == 32 ? 0x8800fc98u : 0x8800fc74u, 0x8800fcb0u,
-                              masked == expected ? 0x8800fcb0u : 0x8800f394u);
-        if (masked == expected) {
-            ki_cpu_ai_cycles_span(cycles, 0x8800fcb0u, 0x8800fcc4u,
-                                  taken ? 0x8800fcc4u : 0x8800f394u);
-        }
-        if (taken) {
-            ki_cpu_ai_cycles_span(cycles, 0x8800fcc4u, 0x8800fcccu, 0x8800f394u);
-        }
+    ki_cpu_ai_cycles_span(cycles, start, 0x8800fcb0u,
+                          masked == expected ? 0x8800fcb0u : 0x8800f394u);
+    if (masked == expected) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fcb0u, 0x8800fcc4u, taken ? 0x8800fcc4u : 0x8800f394u);
+    }
+    if (taken) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fcc4u, 0x8800fcccu, 0x8800f394u);
     }
     return pointer_branch(context, local_pc, taken, 0x8800fcc8u);
 }
@@ -342,10 +357,15 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_level_branch(KiCpuAiInitialContext
 KI_ALWAYS_INLINE KiCpuAiInitialResult initial_hint_wait(KiCpuAiInitialContext *context,
                                                         uint32_t local_pc,
                                                         KiCpuAiInitialResult *failure) {
+    KiCpuAiCycles *cycles = context->cycles;
     if (!context->self_hint) {
+        ki_cpu_ai_cycles_missing(cycles, 0x8800fd28u);
         return result(KI_CPU_AI_INITIAL_UNSUPPORTED_STATE, local_pc, 0x8800fd28u, 0);
     }
-    if (context->self_hint->delay == 1) {
+    bool waiting = context->self_hint->delay == 1;
+    ki_cpu_ai_cycles_span(cycles, 0x8800fd28u, 0x8800fd38u, waiting ? 0x8800fd38u : 0x8800fd68u);
+    if (waiting) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fd38u, 0x8800fd3cu, 0x8800fd3cu);
         uint8_t category = context->self_hint->category; /* fd38, once. */
         static const uint32_t sources[] = {0x8800fd3cu, 0x8800fd48u, 0x8800fd54u};
         for (unsigned i = 0; i < 3; ++i) {
@@ -354,11 +374,18 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_hint_wait(KiCpuAiInitialContext *c
                             failure)) {
                 return *failure;
             }
+            uint32_t end = sources[i] + 12;
+            ki_cpu_ai_cycles_span(cycles, sources[i], end,
+                                  operand == category ? 0x8800fd60u
+                                  : i == 2            ? 0x8800fd68u
+                                                      : end);
             if (operand == category) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800fd60u, 0x8800fd68u, 0x8800f3ecu);
                 return result(KI_CPU_AI_INITIAL_RETURN_WAIT, local_pc, 0x8800f3ecu, 0);
             }
         }
     }
+    ki_cpu_ai_cycles_span(cycles, 0x8800fd68u, 0x8800fd70u, 0x8800f394u);
     return result(KI_CPU_AI_INITIAL_CONTINUE, local_pc + 4u, 0x8800f394u, 0);
 }
 
@@ -519,11 +546,12 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
         [5] = 0x8800f7a0u,  [6] = 0x8800f3c4u,  [7] = 0x8800faf0u,  [8] = 0x8800f7b0u,
         [9] = 0x8800f7b0u,  [10] = 0x8800f7b0u, [11] = 0x8800f7b8u, [12] = 0x8800f3c4u,
         [13] = 0x8800ff7cu, [14] = 0x8800fb50u, [15] = 0x8800f7b8u, [16] = 0x8800fae0u,
-        [17] = 0x8800fb88u, [18] = 0x8800fb9cu, [21] = 0x8800fc58u, [22] = 0x8800fcccu,
-        [23] = 0x8800fd14u, [24] = 0x8800fcdcu, [26] = 0x8800f778u, [27] = 0x8800fd70u,
-        [28] = 0x8800fd90u, [29] = 0x8800fdd0u, [30] = 0x8800fde0u, [31] = 0x8800fbf0u,
-        [32] = 0x8800fbc0u, [35] = 0x8800f780u, [36] = 0x8800f7a0u, [37] = 0x8800f770u,
-        [38] = 0x8800f770u, [39] = 0x8800f7c0u};
+        [17] = 0x8800fb88u, [18] = 0x8800fb9cu, [19] = 0x8800fbccu, [20] = 0x8800fbe4u,
+        [21] = 0x8800fc58u, [22] = 0x8800fcccu, [23] = 0x8800fd14u, [24] = 0x8800fcdcu,
+        [25] = 0x8800fd28u, [26] = 0x8800f778u, [27] = 0x8800fd70u, [28] = 0x8800fd90u,
+        [29] = 0x8800fdd0u, [30] = 0x8800fde0u, [31] = 0x8800fbf0u, [32] = 0x8800fbc0u,
+        [33] = 0x8800fbd8u, [34] = 0x8800fc38u, [35] = 0x8800f780u, [36] = 0x8800f7a0u,
+        [37] = 0x8800f770u, [38] = 0x8800f770u, [39] = 0x8800f7c0u};
     if (targets[opcode]) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, targets[opcode]);
     } else {

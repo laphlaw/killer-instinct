@@ -1182,7 +1182,61 @@ static void recorded_reference(const char *path) {
     fclose(file);
 }
 
+static void flag_and_wait_cycles(void) {
+    Fixture f;
+    const unsigned ops[] = {19, 20, 33, 34};
+    for (unsigned j = 0; j < 4; ++j) {
+        unsigned op = ops[j];
+        for (unsigned branch = 0; branch < (op == 34 ? 4u : 3u); ++branch) {
+            initialize(&f, op);
+            uint8_t expected = op == 19 ? 64 : op == 34 ? 128 : 0;
+            uint8_t value = branch ? expected : expected ^ 128;
+            put_word(f.record.bytes + 16, op < 21 ? value : 255);
+            f.actors[1].flags = op < 21 ? 255 : value;
+            f.vm.globals.danger_lock = branch == 3;
+            f.initial.level = branch == 2 ? 13 : 12;
+            memory_byte(&f.memory, CODE + 1, 13);
+            memory_word(&f.memory, CODE + 4, ROOT);
+            KiCpuAiCycles cycles = {0};
+            f.initial.cycles = &cycles;
+            ki_cpu_ai_cycles_begin(&cycles, 0x8800f394u);
+            KiCpuAiInitialResult r = ki_cpu_ai_initial_step(&f.initial, CODE);
+            ki_cpu_ai_cycles_finish(&cycles, 0x8800f394u);
+            assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+            unsigned base = op < 21 ? 28 : op == 33 ? 23 : 26;
+            assert(cycles.elapsed_cycles == (branch == 3 ? 20
+                                                         : base + (branch == 2 ? 7
+                                                                   : branch    ? 5
+                                                                               : 0)));
+            assert(r.status == KI_CPU_AI_INITIAL_CONTINUE &&
+                   r.next_pc == (branch == 2 ? ROOT : CODE + 8));
+            assert(f.read_count == (branch == 3 ? 1u : branch == 2 ? 6u : 2u));
+        }
+    }
+    for (unsigned match = 0; match <= 4; ++match) {
+        initialize(&f, 25);
+        f.hint.delay = match ? 1 : 0;
+        f.hint.category = match;
+        for (unsigned i = 1; i <= 3; i++) {
+            memory_byte(&f.memory, CODE + i, i);
+        }
+        KiCpuAiCycles cycles = {0};
+        f.initial.cycles = &cycles;
+        ki_cpu_ai_cycles_begin(&cycles, 0x8800f394u);
+        KiCpuAiInitialResult r = ki_cpu_ai_initial_step(&f.initial, CODE);
+        bool wait = match && match <= 3;
+        ki_cpu_ai_cycles_finish(&cycles, wait ? 0x8800f3ecu : 0x8800f394u);
+        assert(cycles.status == KI_CPU_AI_CYCLES_COMPLETE);
+        unsigned reads = match == 4 ? 3 : match;
+        assert(cycles.elapsed_cycles == 18 + (match != 0) + 3 * reads);
+        assert(f.read_count == 1 + reads);
+        assert(r.status == (wait ? KI_CPU_AI_INITIAL_RETURN_WAIT : KI_CPU_AI_INITIAL_CONTINUE));
+        assert(r.next_pc == (wait ? CODE : CODE + 4));
+    }
+}
+
 int main(int argc, char **argv) {
+    flag_and_wait_cycles();
     prefix_and_local_cursor();
     pointer_branches();
     random_branch_order();
