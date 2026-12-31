@@ -111,6 +111,10 @@ def menu_filesystem(cancel):
         raise RuntimeError(
             "SummerCart64 menu download failed. Check your connection and retry."
         ) from exc
+    return verified_menu_filesystem(stock)
+
+
+def verified_menu_filesystem(stock):
     if len(stock) != MENU_SIZE or hashlib.sha256(stock).hexdigest() != MENU_SHA256:
         raise ValueError("SummerCart64 menu v0.4.0 failed verification. Build stopped.")
     # The pinned release stores N64FlashcartMenu.dfs at this exact offset.

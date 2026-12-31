@@ -16,7 +16,7 @@ import builder_source
 import game_releases
 import native_source
 from build_progress import BuildProgress
-from builder_paths import tool_cache
+from builder_paths import MENU_NAME, publish_outputs, tool_cache
 from docker_session import DockerSession
 from docker_setup import FLAGS as PROCESS_FLAGS, docker_path, external_env
 
@@ -25,7 +25,6 @@ TARGETS = {
     "Nintendo 64  /  SummerCart64 v2.20.2": ("summercart", "Killer-Instinct.z64"),
     "Nintendo 64  /  EverDrive 64 v2.5": ("everdrive", "Killer-Instinct-ED-v2.5.z64"),
 }
-MENU_NAME = "sc64menu.n64"
 
 
 def prepare(folder, arcade_files):
@@ -66,8 +65,8 @@ class Build:
     ):
         if method not in ("native", "docker"):
             raise ValueError("Choose Native or Docker.")
-        if method == "native" and include_menu:
-            raise ValueError("The patched SummerCart64 menu requires Docker.")
+        if action and include_menu:
+            raise ValueError("The patched SummerCart64 menu requires a ROM build.")
         if action and (method != "native" or action not in ("--setup", "--check")):
             raise ValueError("Only Native supports host checks and SDK setup here.")
         self.mac_install = mac_install
@@ -139,7 +138,9 @@ class Build:
                         game_releases.remember(ROOT / "cache", release)
                     if not self.cancel.is_set() and self.method == "native":
                         source = source.rename(work / "src")
-                        native_source.prepare(source, release)
+                        native_source.prepare(
+                            source, release, include_menu=self.menu_output is not None
+                        )
                 if self.action and not self.cancel.is_set():
                     self.native(source, work / "inputs")
                     if not self.cancel.is_set():
@@ -151,7 +152,7 @@ class Build:
                         folder = work / "inputs"
                     prepare(folder, self.arcade_files)
                     announcer.stage(folder / "sources/selected-voices", self.voices)
-                    if self.menu_output and not self.cancel.is_set():
+                    if self.menu_output and self.method == "docker" and not self.cancel.is_set():
                         self.build_menu(source, work)
                     if not self.cancel.is_set():
                         if self.method == "native":
@@ -181,41 +182,10 @@ class Build:
 
     def publish(self, rom, work):
         """Install the ROM last so a failed menu update cannot replace a working game."""
-        self.output.parent.mkdir(parents=True, exist_ok=True)
-        if rom.stat().st_dev != self.output.parent.stat().st_dev:
-            # Keep publication atomic even for an output directory on another drive.
-            with tempfile.TemporaryDirectory(dir=self.output.parent) as tmp:
-                stage = Path(tmp)
-                shutil.copyfile(rom, stage / rom.name)
-                if self.menu_output:
-                    shutil.copytree(work / "patched", stage / "patched")
-                self.publish(stage / rom.name, stage)
-            return
-        menu = self.menu_output
-        if not menu:
-            rom.replace(self.output)
-            return
-
-        # Keep the previous menu outside temporary storage until both moves succeed.
-        backup = None
-        if menu.is_file() or menu.is_symlink():
-            backup = menu.replace(menu.with_name(f".{menu.name}.{self.name}.bak"))
-        installed = False
-        try:
-            (work / "patched" / MENU_NAME).replace(menu)
-            installed = True
-            rom.replace(self.output)
-        except OSError:
-            if backup:
-                backup.replace(menu)
-            elif installed:
-                menu.unlink()
-            raise
-        if backup:
-            try:
-                backup.unlink()
-            except OSError as exc:
-                self.send("log", f"Could not remove the previous menu at {backup}: {exc}\n")
+        menu = None
+        if self.menu_output:
+            menu = (rom.parent if self.method == "native" else work / "patched") / MENU_NAME
+        publish_outputs(rom, self.output, menu, lambda message: self.send("log", message))
 
     def build_menu(self, source, work):
         self.send("status", "Downloading and verifying SummerCart64 menu v0.4.0…")
@@ -348,6 +318,8 @@ class Build:
                 str(output.parent),
             ]
         )
+        if self.menu_output:
+            command.append("--include-menu")
         if self.offline:
             command.append("--offline")
         self.progress.advance(4, "Checking native tools…")
@@ -355,7 +327,7 @@ class Build:
 
         def observe(line):
             nonlocal error
-            if line.startswith("Ready:"):
+            if line.startswith(("Ready:", "Menu:")):
                 self.progress.advance(99, "Finishing the build…")
                 return
             self.send("log", line)

@@ -472,14 +472,9 @@ class Window:
 
     def refresh_menu(self):
         summer = TARGETS[self.target.get()][0] == "summercart"
-        docker = self.method.get() == "docker"
-        if not summer or not docker:
+        if not summer:
             self.include_menu.set(False)
-        self.menu_check.configure(
-            state="normal" if docker else "disabled",
-            text="Include patched SummerCart64 menu (v0.4.0)"
-            + ("" if docker else " · Docker only"),
-        )
+        self.menu_check.configure(state="normal" if summer else "disabled")
         if self.features_visible and summer:
             self.menu_row.grid()
         else:
@@ -884,7 +879,7 @@ def main():
         for method in ("docker", "native"):
             window.method.set(method)
             window.refresh()
-            assert window.menu_check.instate(["disabled"]) == (method == "native")
+            assert window.menu_check.instate(["!disabled"])
         root.destroy()
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)

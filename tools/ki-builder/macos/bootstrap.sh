@@ -22,6 +22,8 @@ cache=$HOME/KI-Builder/build/ki-build-cache
 offline=0
 check=0
 action=
+menu=0
+target=summercart
 toolchain=
 args=("$@")
 while (($#)); do
@@ -37,6 +39,7 @@ while (($#)); do
             [[ -n $value && $value != --* ]] || fail "$option requires a value."
             case $option in
                 --cache) cache=$value ;;
+                --target) target=$value ;;
                 --toolchain) toolchain=$value ;;
                 --assets) [[ -d $value ]] || fail '--assets must be a directory.' ;;
                 --method) [[ $value == native ]] || fail 'Choose --method native or docker.' ;;
@@ -58,15 +61,18 @@ Usage: ./ki-build [--method native|docker] (--check | --setup | --assets DIR) [-
                   [--toolchain DIR] [--ares FILE]
 
 Native builds cache private tools in ~/KI-Builder/build/ki-build-cache/.
-The patched SummerCart64 menu requires Docker. Default output is build/native/.
+Use --include-menu with SummerCart64. Default output is build/native/.
 HELP
             exit 0 ;;
-        --include-menu) fail '--include-menu requires --method docker.' ;;
+        --include-menu) menu=1 ;;
         *) fail "Unknown option $1. See ./ki-build --help." ;;
     esac
     shift
 done
 [[ -n $action ]] || fail 'See ./ki-build --help.'
+if ((menu)) && [[ $action != --assets || $target != summercart ]]; then
+    fail '--include-menu requires a SummerCart64 ROM build.'
+fi
 [[ -n $cache && $cache != *[[:space:]]* ]] || fail 'Choose a cache path without spaces.'
 base=$cache/darwin-$machine
 archive=$base/downloads/$hash.tar.gz

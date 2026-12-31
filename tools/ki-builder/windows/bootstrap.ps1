@@ -26,6 +26,7 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
     $method = 'native'
     $methodSet = $false
     $actions = 0
+    $target = 'summercart'
     for ($i = 0; $i -lt $args.Count; $i++) {
         $option, $value = $args[$i] -split '=', 2
         if ($option -in '--check','--setup','--assets') { $actions++ }
@@ -35,6 +36,7 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
         }
         if ($null -eq $value) { $value = $args[++$i] }
         if (!$value -or $value.StartsWith('--')) { throw "$option requires a value." }
+        if ($option -eq '--target') { $target = $value }
         if ($option -eq '--cache') { $cache = $value }
         if ($option -eq '--method') {
             if ($methodSet) { throw 'Choose only one build method.' }
@@ -57,8 +59,8 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
     if ($method -eq 'docker' -and ($args -contains '--offline' -or $args -contains '--setup')) {
         throw '--offline and --setup are available for native builds only.'
     }
-    if ($args -contains '--include-menu' -and ($method -ne 'docker' -or $args -contains '--check')) {
-        throw '--include-menu requires a SummerCart64 ROM build with --method docker.'
+    if ($args -contains '--include-menu' -and ($target -cne 'summercart' -or $args -contains '--check' -or $args -contains '--setup')) {
+        throw '--include-menu requires a SummerCart64 ROM build.'
     }
     if ($method -eq 'docker' -and $args -contains '--check') {
         $docker = Get-Command docker.exe -CommandType Application -ErrorAction SilentlyContinue

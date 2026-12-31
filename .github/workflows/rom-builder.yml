@@ -20,6 +20,31 @@ permissions:
   contents: read
 
 jobs:
+  native-menu:
+    name: Build patched SummerCart64 menu on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile the menu with the pinned Linux toolchain
+        run: |
+          mkdir -p build/menu/{downloads,dist}
+          cd build/menu
+          tools=../../tools/ki-builder
+          grep '/gcc-toolchain-mips64-x86_64.deb$' "$tools/linux/downloads.lock" |
+            xargs -n2 bash -p "$tools/linux/fetch.sh" downloads dist 0
+          dpkg-deb -x dist/gcc-toolchain-mips64-x86_64.deb toolchain
+          bash -p "$tools/menu/fetch.sh" downloads/menu 0
+          PYTHONPATH="$tools" python3 - <<'PYTHON'
+          from pathlib import Path
+          import native_menu
+          work = Path.cwd()
+          filesystem = native_menu.sources(work / "downloads/menu", work / "src")
+          native_menu.compile_menu(work / "src", work / "toolchain/opt/libdragon", filesystem)
+          PYTHON
+
   compose:
     runs-on: ubuntu-latest
     steps:

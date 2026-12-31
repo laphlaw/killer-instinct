@@ -14,7 +14,7 @@ from pathlib import Path
 import announcer
 import asset_folder
 import native_helpers
-from builder_paths import tool_cache
+from builder_paths import MENU_NAME, publish_outputs, tool_cache
 
 ROOT = Path(__file__).resolve().parents[2]
 ROMS = {"summercart": "Killer-Instinct.z64", "everdrive": "Killer-Instinct-ED-v2.5.z64"}
@@ -51,16 +51,6 @@ def environment(work, year):
         PIP_NO_CACHE_DIR="1",
     )
     return env
-
-
-def publish(rom, output):
-    output.mkdir(parents=True, exist_ok=True)
-    destination = output / rom.name
-    with tempfile.TemporaryDirectory(dir=output) as stage:
-        copy = Path(stage) / rom.name
-        shutil.copyfile(rom, copy)
-        copy.replace(destination)
-    return destination
 
 
 def check_boot(run, rom, ares):
@@ -156,6 +146,11 @@ def build(args, bundle=None):
             native_helpers.verify(helpers, commit, None if bundle else install.sdk)
             env["KI_NATIVE_HELPERS"] = str(helpers)
             print(f"Using prebuilt helpers for {commit[:12]}", flush=True)
+            menu = None
+            if not bundle and args.include_menu:
+                import native_menu
+
+                menu = native_menu.build(args, install.compiler, work)
             inputs = work / "inputs"
             inputs.mkdir()
             roms, disk = selection.arcade
@@ -194,7 +189,9 @@ def build(args, bundle=None):
             rom = game / ROMS[args.target]
             if args.ares:
                 check_boot(run, rom, args.ares.resolve())
-            return publish(rom, args.output)
+            destination = args.output / rom.name
+            publish_outputs(rom, destination, menu)
+            return destination
 
 
 def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
@@ -228,7 +225,7 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
     if not bundle:
         parser.add_argument("--method", choices=("native", "docker"), default="native")
         parser.add_argument(
-            "--include-menu", action="store_true", help="patched SummerCart64 menu (Docker only)"
+            "--include-menu", action="store_true", help="also build the patched SummerCart64 menu"
         )
         if managed:
             parser.add_argument(
@@ -270,12 +267,8 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
         parser.error("Choose only one build method")
     if args.assets is not None and not args.assets.is_dir():
         parser.error("--assets must be a directory")
-    if (
-        not bundle
-        and args.include_menu
-        and (args.method != "docker" or args.target != "summercart" or not args.assets)
-    ):
-        parser.error("--include-menu requires a SummerCart64 ROM build with --method docker")
+    if not bundle and args.include_menu and (args.target != "summercart" or not args.assets):
+        parser.error("--include-menu requires a SummerCart64 ROM build")
     try:
         if (
             not bundle
@@ -316,6 +309,8 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
             rom = build(args, bundle)
         # The Linux launcher publishes the staged file outside the sandbox.
         if os.environ.get("KI_LINUX_SANDBOX") != "1":
+            if not bundle and args.include_menu:
+                print("Menu:", rom.with_name(MENU_NAME))
             print("Ready:", rom)
             with rom.open("rb") as stream:
                 print("SHA-256:", hashlib.file_digest(stream, "sha256").hexdigest())

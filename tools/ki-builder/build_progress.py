@@ -63,6 +63,8 @@ class BuildProgress:
                 ("Extracting verified Windows", "Preparing the Windows tools…"),
                 ("Building pinned libdragon", "Building the N64 SDK…"),
                 ("Using cached N64 SDK", "Checking cached build tools…"),
+                ("Preparing patched SummerCart64", "Checking the SummerCart64 menu files…"),
+                ("Compiling patched SummerCart64", "Building the patched SummerCart64 menu…"),
             ):
                 if line.startswith(marker):
                     self.send("status", message)

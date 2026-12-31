@@ -12,6 +12,8 @@ cache=
 output=$repo/build/native
 offline=0
 action=
+menu=0
+target=summercart
 method=
 args=()
 
@@ -40,7 +42,7 @@ HELP
                 [[ ${2:-} == native ]] || fail "Choose --method native or docker."
                 shift
             fi ;;
-        --include-menu) fail "--include-menu requires a SummerCart64 ROM build with --method docker." ;;
+        --include-menu) menu=1; args+=("$1") ;;
         --check|--setup) set_action "$1" ;;
         --offline) offline=1; args+=("$1") ;;
         --assets|--cache|--output|--target|--year|--voices|--assets=*|--cache=*|--output=*|--target=*|--year=*|--voices=*)
@@ -55,6 +57,7 @@ HELP
             case $flag in
                 --assets) set_action "$flag"; assets=$value ;;
                 --cache) cache=$value ;;
+                --target) target=$value; args+=("$flag" "$value") ;;
                 --output) output=$value ;;
                 *) args+=("$flag" "$value") ;;
             esac ;;
@@ -65,6 +68,9 @@ HELP
 done
 
 [[ -n $action ]] || fail "See ./ki-build --help."
+if ((menu)) && [[ $action != --assets || $target != summercart ]]; then
+    fail '--include-menu requires a SummerCart64 ROM build.'
+fi
 for tool in bwrap bsdtar curl sha256sum xargs realpath mktemp; do
     command -v "$tool" >/dev/null || fail "Missing $tool. See docs/native-builder.md."
 done
@@ -91,7 +97,7 @@ cache=$cache/linux-x86_64
 mkdir -p "$cache/downloads" "$repo/build"
 temp=$(mktemp -d "$cache/.run.XXXXXXXX")
 cleanup() {
-    if [[ -n ${pending:-} ]]; then rm -f -- "$pending"; fi
+    if [[ -n ${pending:-} ]]; then rm -f -- "$pending" "$pending.menu"; fi
     rm -rf -- "$temp"
 }
 pending=
@@ -133,6 +139,11 @@ sandbox+=(--ro-bind "$root" / --proc /proc --dev /dev --tmpfs /tmp
     --setenv KI_LINUX_SANDBOX 1
     --ro-bind "$repo" /src --bind "$temp/work" /src/build
     --ro-bind "$temp/files" /dist --bind "$sdk" /cache --chdir /src)
+if ((menu)); then
+    /bin/bash -p "$here/../menu/fetch.sh" "$cache/menu" "$offline"
+    mkdir "$temp/files/menu"
+    sandbox+=(--ro-bind "$cache/menu" /dist/menu)
+fi
 # A linked checkout's .git file points outside the read-only checkout mount.
 if [[ -f $repo/.git ]]; then
     read -r label gitdir < "$repo/.git"
@@ -160,7 +171,29 @@ if [[ $action == --assets ]]; then
     [[ ${#roms[@]} == 1 && -f ${roms[0]} ]] || fail "Expected one completed ROM."
     pending=$(mktemp "$output/.ki-build.XXXXXXXX")
     cp -- "${roms[0]}" "$pending"
-    mv -fT -- "$pending" "$output/${roms[0]##*/}"
+    if ((menu)); then
+        # Do not mount the user's output directory inside the sandbox.
+        previous=
+        dest="$output/sc64menu.n64"
+        [[ -s $temp/out/sc64menu.n64 ]] || fail "Expected a completed SummerCart64 menu."
+        cp -- "$temp/out/sc64menu.n64" "$pending.menu"
+        if [[ -f $dest || -L $dest ]]; then
+            previous=$pending.previous
+            mv -T -- "$dest" "$previous"
+        fi
+        if ! mv -fT -- "$pending.menu" "$dest" || ! mv -fT -- "$pending" "$output/${roms[0]##*/}"; then
+            if [[ -n $previous ]]; then
+                mv -fT -- "$previous" "$dest"
+            elif [[ ! -e $pending.menu ]]; then
+                rm -f -- "$dest"
+            fi
+            fail "Could not install the menu and ROM."
+        fi
+        if [[ -n $previous ]]; then rm -f -- "$previous"; fi
+        echo "Menu: $dest"
+    else
+        mv -fT -- "$pending" "$output/${roms[0]##*/}"
+    fi
     pending=
     echo "Ready: $output/${roms[0]##*/}"
     checksum=$(sha256sum < "$output/${roms[0]##*/}")

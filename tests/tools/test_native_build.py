@@ -192,6 +192,7 @@ class NativeBuildTest(unittest.TestCase):
                 voices="none",
                 year="2025",
                 target="everdrive",
+                include_menu=False,
                 ares=root / "ares",
             )
             destination = root / "Killer-Instinct-ED-v2.5.z64"
