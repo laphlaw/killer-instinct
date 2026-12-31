@@ -7,16 +7,19 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 You'll need your own Killer Instinct v1.5d arcade files. Put `kinst.zip` and
 `kinst.chd` (or `kinst.raw`) together in one folder.
 
-### Build a Nintendo 64 ROM
+### Nintendo 64 ROM
 
-**Prefer an app?** [Download KI Builder Beta 6](tools/ki-builder/README.md#download)
-for macOS or Windows x64. This release requires Docker. To use the app without
-Docker, [run it from source](tools/ki-builder/README.md#run-from-source).
+#### Build via UI
 
-**Prefer the command line?** Follow the [first-time setup](docs/native-builder.md#requirements),
-then run one command from your Git clone. Replace the example path with your folder.
+Open [KI Builder](tools/ki-builder/README.md), select your cartridge, choose
+your arcade files folder and click **Build**.
 
-**macOS or Linux** (Mac requires Apple's Command Line Tools and Homebrew)
+#### Build via CLI
+
+Follow the [first-time setup](docs/native-builder.md#requirements), then run
+the command for your platform from the repository root.
+
+**macOS or Linux**
 
 ```sh
 ./ki-build --assets "/path/to/KI Assets"
@@ -28,17 +31,16 @@ then run one command from your Git clone. Replace the example path with your fol
 .\ki-build.cmd --assets "C:\KI Assets"
 ```
 
-The first run sets up the tools. You'll find `Killer-Instinct.z64` in
-`build/native/` for SummerCart64 or Ares. Add `--target everdrive` for
-EverDrive 64 v2.5. Builds run natively by default. Add `--method docker`
-to use Docker.
+The CLI saves the ROM in `build/native/`. It builds natively for SummerCart64
+or Ares by default. Add `--target everdrive` for EverDrive 64 v2.5 or
+`--method docker` to use Docker.
 
 [Build options](docs/native-builder.md#options) · [Play on N64](platform/n64/README.md#build-and-play)
 
-### Play on a computer
+### Native Desktop Ports
 
-Start with [desktop asset setup](BUILD.md#make-the-assets), then build for [macOS](BUILD.md#macos),
-[Linux](BUILD.md#linux) or [Windows](BUILD.md#windows).
+[Prepare the assets](BUILD.md#make-the-assets), then build for [macOS](BUILD.md#macos),
+[Windows](BUILD.md#windows) or [Linux](BUILD.md#linux).
 
 ## Guides
 
