@@ -110,6 +110,74 @@ static void control_setup(unsigned id, uint32_t pc, unsigned opcode) {
     }
 }
 
+static unsigned tested, waits, cursors, tables;
+static uint32_t permission_lists[12][24];
+static unsigned capacities[12];
+
+static void load_permissions(void) {
+    for (unsigned id = 1; id <= 11; ++id) {
+        uint32_t table = original(0x88033d44u + 4 * id, 4);
+        assert(original(table, 4) == table);
+        unsigned span = original(table + 4, 4) - table;
+        assert(!(span & 3) && span >= 15 * 4 && span <= 23 * 4);
+        capacities[id] = span / 4;
+        for (unsigned i = 0; i < capacities[id]; i++) {
+            permission_lists[id][i] = original(table + 4 * i, 4);
+            ++tables;
+        }
+    }
+    assert(tables == 209);
+}
+
+static void check_permissions(unsigned id, uint32_t pc, unsigned opcode, uint8_t action) {
+    ++cursors;
+    for (unsigned index = 0; index < capacities[id]; index++) {
+        uint32_t list = permission_lists[id][index];
+        bool listed = false;
+        for (unsigned i = 0;; i++) {
+            assert(i < 256);
+            unsigned value = original(list + i, 1);
+            if (!value) {
+                break;
+            }
+            if (value == action) {
+                listed = true;
+            }
+        }
+        /* Bit 6 retains a gate across reaction. Bit 7 inverts the
+         * membership test. Gate zero bypasses even the self-pointer. */
+        for (unsigned flags = 0; flags <= 192; flags += 64) {
+            unsigned gate = flags | index;
+            bool allow = !gate || (listed != !!(gate & 128));
+            for (unsigned retry = 169; retry <= 170; retry++) {
+                KiCpuAiVmRecord record = {0};
+                for (unsigned b = 0; b < 4; b++) {
+                    record.bytes[b] = (uint8_t)(pc >> (8 * b));
+                }
+                record.bytes[4] = (uint8_t)opcode;
+                record.bytes[5] = 9;
+                record.bytes[0x19] = (uint8_t)retry;
+                KiCpuAiVmActor actors[2] = {
+                    {.character = (uint8_t)id, .action_mask = 63, .command_gate = (uint8_t)gate},
+                    {0}};
+                KiCpuAiVmDirectContext ctx = {
+                    .actors = actors, .record = &record, .read_byte = ki_cpu_ai_data_read_byte};
+                KiCpuAiVmResult result = ki_cpu_ai_vm_direct(&ctx);
+                bool wait = !allow && retry == 169;
+                assert(result.status == (wait ? KI_CPU_AI_VM_WAIT : KI_CPU_AI_VM_QUEUED));
+                assert(actors[0].queued_action == (wait ? 0 : action));
+                assert(record.bytes[0x19] == (wait ? 170 : 0) && record.bytes[5] == (wait ? 9 : 0));
+                uint32_t cursor = pc + (wait ? 0u : 2u);
+                for (unsigned b = 0; b < 4; b++) {
+                    assert(record.bytes[b] == (uint8_t)(cursor >> (8 * b)));
+                }
+                ++tested;
+                waits += wait;
+            }
+        }
+    }
+}
+
 static void walk(unsigned id, uint32_t pc) {
     if (pc < 0x88000000u) {
         assert(pc >= 1 && pc <= 3);
@@ -192,6 +260,7 @@ static void walk(unsigned id, uint32_t pc) {
         offsets[arg] |= bit;
     }
     if (op == 6 || op == 12) {
+        check_permissions(id, pc, op, (uint8_t)arg);
         actions[arg] |= bit;
     }
     if (op == 7) {
@@ -236,6 +305,7 @@ int main(int argc, char **argv) {
     FILE *f = fopen(argv[1], "rb");
     assert(f && fread(ram, 1, sizeof ram, f) == sizeof ram);
     assert(fgetc(f) == EOF && !ferror(f) && !fclose(f));
+    load_permissions();
     unsigned total = 0, low = 0;
     for (unsigned id = 1; id <= 11; ++id) {
         uint32_t root = original(0x88033d9cu + 4 * id, 4);
@@ -290,6 +360,8 @@ int main(int argc, char **argv) {
     report("directions", directions, 256);
     report("chosen", chosen, 64);
     printf("control sites=%u setups=%u draws=%u\n", sites, setups, draws);
+    assert(cursors == 326 && tested == 50200 && waits == 12373);
+    printf("permissions fields=%u cursors=%u tested=%u waits=%u\n", tables, cursors, tested, waits);
     assert(sites == 1391 && setups == 19612 && draws == 17696);
     for (unsigned i = 0; i < 64; ++i) {
         bool single = i && !(i & (i - 1));
