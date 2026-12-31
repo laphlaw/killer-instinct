@@ -536,9 +536,10 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
                                     .threat_ticks = (uint8_t)guard->ticks};
     }
     const KiFighter *opponent_fighter = &simulation->fighters[other_slot];
-    uint16_t opponent28 = (uint16_t)(mirrored ? (uint32_t)opponent_fighter->velocity_x_q8 *
-                                                    (uint32_t)opponent_fighter->facing
-                                              : (uint32_t)opponent_fighter->velocity_x_q8);
+    /* The legacy snapshot adapter already supplies raw +28. Live
+     * arcade actors use world motion on flat stages as well. */
+    uint16_t opponent28 = mirrored || arcade_pool ? ki_cpu_ai_actor_velocity(opponent_fighter)
+                                                  : (uint16_t)opponent_fighter->velocity_x_q8;
     uint16_t opponent92 = (uint16_t)combat->vitals[other_slot].danger_ticks;
     KiCpuAiObjectsContext objects = {.record = &game->cpu_ai_state.records[self_slot],
                                      .opponent_size = &shared->opponent_size,
@@ -570,7 +571,7 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
         combat->commands[slot].queued_action = actor->queued_action;
         combat->commands[slot].received_metadata = actor->received_metadata;
         int facing = actor->facing == 2u ? 1 : -1;
-        if (mirrored && facing != fighter->facing) {
+        if ((mirrored || arcade_pool) && facing != fighter->facing) {
             fighter->velocity_x_q8 = native_signed_word(0u - (uint32_t)fighter->velocity_x_q8);
         }
         fighter->facing = facing;

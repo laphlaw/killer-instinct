@@ -10,6 +10,12 @@
 #include "cpu_ai_interrupt.h"
 #include "cpu_ai_engine.h"
 
+/* In a running game the simulation stores signed world motion. The
+ * timed handler at 100D4 reads a facing-relative signed halfword. */
+static inline uint16_t ki_cpu_ai_actor_velocity(const KiFighter *fighter) {
+    return (uint16_t)((uint32_t)fighter->velocity_x_q8 * (uint32_t)fighter->facing);
+}
+
 /* Fresh Castle Interior CPU bout, after removal of preview projectiles. */
 bool ki_cpu_ai_native_castle_setup(KiGame *);
 
