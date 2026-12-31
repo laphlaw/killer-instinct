@@ -3,6 +3,7 @@
 
 #include "core/ai/cpu_ai_vm.h"
 #include <assert.h>
+#include <stddef.h>
 
 static uint32_t record_cursor(const KiCpuAiVmRecord *record) {
     const uint8_t *b = record->bytes;
@@ -58,6 +59,11 @@ void ki_cpu_ai_vm_facing_point(KiCpuAiVmDirectContext *context) {
 }
 
 KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context) {
+    return ki_cpu_ai_vm_direct_with_cycles(context, NULL);
+}
+
+KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
+                                                KiCpuAiCycles *cycles) {
     assert(context && context->record && context->actors && context->self_slot < 2);
     KiCpuAiVmRecord *record = context->record;
     KiCpuAiVmActor *self = &context->actors[context->self_slot];
@@ -91,6 +97,10 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context) {
         return result(KI_CPU_AI_VM_WAIT, 0x8800f990u);
     }
 
+    /* Every early wait above precedes the only possible draw. Count the
+     * admitted path through the guards and the F9A0 gate branch. */
+    ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f9a8u,
+                          self->command_gate ? 0x8800f9a8u : 0x8800fa0cu);
     KiCpuAiVmResult failure;
     uint8_t action;
     if (!read_byte(context, cursor + 1u, &action, 0x8800f99cu, &failure)) {
@@ -104,6 +114,8 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context) {
                        0x8800f9d8u, &failure)) {
             return failure;
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800f9a8u, 0x8800f9dcu,
+                              self->command_gate < 0x80 ? 0x8800f9dcu : 0x8800f9f8u);
         bool allowed;
         for (;;) {
             uint8_t candidate;
@@ -113,21 +125,30 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context) {
             }
             ++list;
             if (self->command_gate < 0x80) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800f9dcu, 0x8800f9e8u,
+                                      candidate ? 0x8800f9e8u : 0x8800fac4u);
                 /* Include mode checks the zero sentinel before equality. */
                 if (!candidate) {
                     allowed = false;
                     break;
                 }
+                ki_cpu_ai_cycles_span(cycles, 0x8800f9e8u, 0x8800f9f0u,
+                                      candidate == action ? 0x8800f9f0u : 0x8800f9dcu);
                 if (candidate == action) {
+                    ki_cpu_ai_cycles_span(cycles, 0x8800f9f0u, 0x8800f9f8u, 0x8800fa0cu);
                     allowed = true;
                     break;
                 }
             } else {
+                ki_cpu_ai_cycles_span(cycles, 0x8800f9f8u, 0x8800fa04u,
+                                      candidate == action ? 0x8800fac4u : 0x8800fa04u);
                 /* Exclude mode checks equality first, including action0. */
                 if (candidate == action) {
                     allowed = false;
                     break;
                 }
+                ki_cpu_ai_cycles_span(cycles, 0x8800fa04u, 0x8800fa0cu,
+                                      candidate ? 0x8800f9f8u : 0x8800fa0cu);
                 if (!candidate) {
                     allowed = true;
                     break;
@@ -138,6 +159,8 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context) {
             /* 0xff increments to256 for the comparison, before the byte store. */
             unsigned retry = (unsigned)record->bytes[0x19] + 1u;
             record->bytes[0x19] = (uint8_t)retry;
+            ki_cpu_ai_cycles_span(cycles, 0x8800fac4u, 0x8800fad8u,
+                                  retry < 0xabu ? 0x8800fad8u : 0x8800fa0cu);
             if (retry < 0xabu) {
                 return result(KI_CPU_AI_VM_WAIT, 0x8800fad8u);
             }
@@ -149,6 +172,7 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context) {
         uint8_t opponent_state = 0x0c;
         if (!opponent->danger && !opponent->height && opponent->second_bar &&
             opponent->life < 0x2000) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800fa0cu, 0x8800fa70u, 0x88005bdcu);
             uint32_t draw;
             if (!ki_cpu_ai_random_request(context->random, context->random_checked,
                                           context->random_context, &draw)) {

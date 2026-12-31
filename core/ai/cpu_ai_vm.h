@@ -6,6 +6,7 @@
 #define KI_CPU_AI_VM_H
 
 #include "cpu_ai.h"
+#include "cpu_ai_cycles.h"
 
 /* The AI record of one slot at 0x88089cc8 + slot*0x20. Routines read fields
  * of several widths at overlapping offsets, so it is kept as raw bytes. */
@@ -83,6 +84,8 @@ typedef struct {
  * An UNSUPPORTED result stops partway: writes and draws made before the stop
  * remain, so do not treat it as success and do not retry. */
 KiCpuAiVmResult ki_cpu_ai_vm_direct(KiCpuAiVmDirectContext *context);
+KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
+                                                KiCpuAiCycles *cycles);
 
 /* 0x880058a0: turns the fighter toward the opponent. Shared by opcodes 6, 12
  * and initial opcode 16. Writes self +0x24/74/78 unless a signed check on the

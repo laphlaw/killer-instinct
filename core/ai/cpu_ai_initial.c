@@ -97,8 +97,12 @@ KI_ALWAYS_INLINE KiCpuAiInitialResult initial_actor_branch(KiCpuAiInitialContext
 
 /* 6/12: one direct VM leaf. */
 KI_ALWAYS_INLINE KiCpuAiInitialResult initial_direct(KiCpuAiVmDirectContext *vm,
-                                                     KiCpuAiVmRecord *record) {
-    KiCpuAiVmResult direct = ki_cpu_ai_vm_direct(vm);
+                                                     KiCpuAiVmRecord *record,
+                                                     KiCpuAiCycles *cycles) {
+    ki_cpu_ai_cycles_span(cycles, 0x8800f3c4u, 0x8800f3c8u, 0x8800f3c8u);
+    ki_cpu_ai_cycles_span(cycles, 0x8800f3c8u, 0x8800f3ecu,
+                          record->bytes[4] == 6 ? 0x8800f92cu : 0x8800f948u);
+    KiCpuAiVmResult direct = ki_cpu_ai_vm_direct_with_cycles(vm, cycles);
     KiCpuAiInitialStatus status;
     switch (direct.status) {
     case KI_CPU_AI_VM_WAIT:
@@ -512,13 +516,14 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
      * dispatch load boundary for unsupported timing. */
     static const uint32_t targets[40] = {
         [1] = 0x8800f7c0u,  [2] = 0x8800fb14u,  [3] = 0x8800fb1cu,  [4] = 0x8800f7c0u,
-        [5] = 0x8800f7a0u,  [7] = 0x8800faf0u,  [8] = 0x8800f7b0u,  [9] = 0x8800f7b0u,
-        [10] = 0x8800f7b0u, [11] = 0x8800f7b8u, [13] = 0x8800ff7cu, [14] = 0x8800fb50u,
-        [15] = 0x8800f7b8u, [16] = 0x8800fae0u, [17] = 0x8800fb88u, [18] = 0x8800fb9cu,
-        [21] = 0x8800fc58u, [22] = 0x8800fcccu, [23] = 0x8800fd14u, [24] = 0x8800fcdcu,
-        [26] = 0x8800f778u, [27] = 0x8800fd70u, [28] = 0x8800fd90u, [29] = 0x8800fdd0u,
-        [30] = 0x8800fde0u, [31] = 0x8800fbf0u, [32] = 0x8800fbc0u, [35] = 0x8800f780u,
-        [36] = 0x8800f7a0u, [37] = 0x8800f770u, [38] = 0x8800f770u, [39] = 0x8800f7c0u};
+        [5] = 0x8800f7a0u,  [6] = 0x8800f3c4u,  [7] = 0x8800faf0u,  [8] = 0x8800f7b0u,
+        [9] = 0x8800f7b0u,  [10] = 0x8800f7b0u, [11] = 0x8800f7b8u, [12] = 0x8800f3c4u,
+        [13] = 0x8800ff7cu, [14] = 0x8800fb50u, [15] = 0x8800f7b8u, [16] = 0x8800fae0u,
+        [17] = 0x8800fb88u, [18] = 0x8800fb9cu, [21] = 0x8800fc58u, [22] = 0x8800fcccu,
+        [23] = 0x8800fd14u, [24] = 0x8800fcdcu, [26] = 0x8800f778u, [27] = 0x8800fd70u,
+        [28] = 0x8800fd90u, [29] = 0x8800fdd0u, [30] = 0x8800fde0u, [31] = 0x8800fbf0u,
+        [32] = 0x8800fbc0u, [35] = 0x8800f780u, [36] = 0x8800f7a0u, [37] = 0x8800f770u,
+        [38] = 0x8800f770u, [39] = 0x8800f7c0u};
     if (targets[opcode]) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, targets[opcode]);
     } else {
@@ -530,7 +535,7 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
         return initial_actor_branch(context, vm, local_pc, opcode, &failure);
     case 6:
     case 12:
-        return initial_direct(vm, record);
+        return initial_direct(vm, record, context->cycles);
     case 1:
     case 4:
     case 5:

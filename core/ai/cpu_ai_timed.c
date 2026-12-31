@@ -253,8 +253,9 @@ static KiCpuAiTimedResult timed39(KiCpuAiTimedContext *ctx, uint32_t handler) {
 }
 
 /* 6/12: the direct-action routine. */
-KI_ALWAYS_INLINE KiCpuAiTimedResult timed_direct(KiCpuAiVmDirectContext *vm, uint32_t handler) {
-    KiCpuAiVmResult direct = ki_cpu_ai_vm_direct(vm);
+KI_ALWAYS_INLINE KiCpuAiTimedResult timed_direct(KiCpuAiVmDirectContext *vm, uint32_t handler,
+                                                 KiCpuAiCycles *cycles) {
+    KiCpuAiVmResult direct = ki_cpu_ai_vm_direct_with_cycles(vm, cycles);
     KiCpuAiTimedEvent event;
     switch (direct.status) {
     case KI_CPU_AI_VM_WAIT:
@@ -596,8 +597,8 @@ KI_ALWAYS_INLINE uint32_t timed_handler(KiCpuAiTimedContext *ctx, const KiCpuAiV
             *dispatch_cursor = word(record->bytes); /* Other opcodes retain eager local behavior. */
         }
         handler = opcode < 40 ? timed_handlers[opcode] : 0;
-        if ((opcode >= 1 && opcode <= 3) || (opcode >= 8 && opcode <= 10) || opcode == 15 ||
-            (opcode >= 37 && opcode <= 39)) {
+        if ((opcode >= 1 && opcode <= 3) || opcode == 6 || opcode == 12 ||
+            (opcode >= 8 && opcode <= 10) || opcode == 15 || (opcode >= 37 && opcode <= 39)) {
             ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3c8u, 0x8800f3ecu, handler);
         } else {
             ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f3dcu);
@@ -643,7 +644,7 @@ static KiCpuAiTimedResult timed(KiCpuAiTimedContext *ctx, bool observe5,
         return result(KI_CPU_AI_TIMED_RETURN, handler, 0x8800f3ecu);
     case 6:
     case 12:
-        return timed_direct(vm, handler);
+        return timed_direct(vm, handler, cycles);
     case 7:
         return timed_window(ctx, record, handler);
     case 8: {
