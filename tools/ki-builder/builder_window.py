@@ -408,6 +408,14 @@ class Window:
         self.start.grid(row=0, column=0, padx=(0, 8))
         self.stop = ttk.Button(actions, text="Cancel", command=self.cancel, state="disabled")
         self.stop.grid(row=0, column=1)
+        if sys.platform == "win32":
+            from joey_window import JoeyWindow
+
+            joey_button = ttk.Button(
+                actions, text="Joey N64…", command=lambda: JoeyWindow(root, ROOT / "output")
+            )
+            joey_button.grid(row=0, column=2, padx=(8, 0))
+            self.controls.append(joey_button)
         self.open = ttk.Button(actions, text="Open output folder", command=self.open_output)
         self.build_details = ttk.Frame(view)
         self.build_details.columnconfigure(0, weight=1)

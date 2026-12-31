@@ -11,6 +11,11 @@ Usage: ki-build.cmd [--method native|docker] (--check | --setup | --assets DIR) 
                     [--output DIR] [--target summercart|everdrive] [--year original|2025]
                     [--voices auto|none|both|ultra-combo|combo-breaker] [--include-menu] [--ares FILE]
 
+       ki-build.cmd --prepare-joey KI.z64 [--output DIR]
+       ki-build.cmd --flash-joey KI.z64 [--ares-tested SHA256] [--erase-eeprom]
+
+Joey requires one Conker 6105 repro. Flash accepts standard or prepared KI images.
+Confirm the overwrite interactively or supply the tested final Joey SHA-256.
 Windows x64. Check the host, prepare the private tools or build a ROM.
 Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults to build\native\.
 '@
@@ -29,9 +34,9 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
     $target = 'summercart'
     for ($i = 0; $i -lt $args.Count; $i++) {
         $option, $value = $args[$i] -split '=', 2
-        if ($option -in '--check','--setup','--assets') { $actions++ }
-        if ($option -in '--check','--setup','--offline','--include-menu') { continue }
-        if ($option -notin '--assets','--output','--cache','--year','--target','--voices','--ares','--method') {
+        if ($option -in '--check','--setup','--assets','--prepare-joey','--flash-joey') { $actions++ }
+        if ($option -in '--check','--setup','--offline','--include-menu','--erase-eeprom') { continue }
+        if ($option -notin '--prepare-joey','--flash-joey','--ares-tested','--assets','--output','--cache','--year','--target','--voices','--ares','--method') {
             throw "Unsupported option $option. See ki-build.cmd --help."
         }
         if ($null -eq $value) { $value = $args[++$i] }
@@ -47,7 +52,10 @@ Tools default to %USERPROFILE%\KI-Builder\build\ki-build-cache\. Output defaults
             throw '--assets must be a directory.'
         }
     }
-    if ($actions -ne 1) { throw 'Choose one of --check, --setup or --assets DIR.' }
+    if ($actions -ne 1) { throw 'Choose one build or Joey action.' }
+    if (($args -match '^--(erase-eeprom|ares-tested)(=|$)') -and !($args -match '^--flash-joey(=|$)')) {
+        throw '--erase-eeprom and --ares-tested require --flash-joey.'
+    }
     if (!$cache) {
         # bootstrap.py replaces USERPROFILE with a disposable directory.
         # Resolve the shared default before entering that environment.
