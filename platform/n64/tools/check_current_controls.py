@@ -42,6 +42,7 @@ def play(qa, report, only_specials, *, versus_only=False):
         qa.wait("KI_PERF ", lambda row: row["phase"] == 3 and row["frame"] % 60 == 46, timeout=30)
 
     def enter_match():
+        load_start = len(qa.lines)
         press("p1:start")
         ui(1)
         release()
@@ -63,6 +64,9 @@ def play(qa, report, only_specials, *, versus_only=False):
         selected = qa.wait("VERSUS_RANDOM_STAGE ")
         assert selected["stage"] in {*range(16), 20}, selected
         match = qa.wait("UI_MATCH ", timeout=120)
+        assert not any(line.startswith("LOAD_BADGE ") for line in qa.lines[load_start:]), (
+            "Unexpected loading logo before the fight"
+        )
         release()
         assert (match["stage"], match["cpu_mask"], match["character1"], match["character2"]) == (
             selected["stage"],

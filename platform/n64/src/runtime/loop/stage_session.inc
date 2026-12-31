@@ -46,8 +46,12 @@ static void load_stage_bank(KiN64ArenaRenderer *stage, unsigned next_arena,
     pump_game_audio();
     ki_crash_stage_open(path, next_arena, frontend.bank_bytes, ki_n64_audio_load_active());
     ki_n64_fighter_movie_workspace(true);
-    /* From a menu, spin over the fight it paused, not the menu. */
-    ki_n64_load_badge_begin(pause_backdrop_active ? pause_backdrop : NULL, load_badge_spare_frame);
+    /* Leave the VS portraits on screen for Arcade and two-player matches.
+     * Practice and combo trials run outside the frontend session. */
+    if (!frontend.active || ki_session_attract(&frontend.session)) {
+        ki_n64_load_badge_begin(pause_backdrop_active ? pause_backdrop : NULL,
+                                load_badge_spare_frame);
+    }
     if (!ki_n64_asset_load_stage(path, frontend.bank, frontend.bank_bytes, &n, preload)) {
         ki_n64_fatal("Cart64 arena decode failed: %s", path);
     }

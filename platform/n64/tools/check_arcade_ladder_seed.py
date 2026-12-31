@@ -36,6 +36,7 @@ def main():
             ares.wait("UI_STATE ", lambda state: state["phase"] == 1, timeout=90)
             ares.command("input release all")
             ares.command("input press a 200")
+            load_start = len(ares.lines)
             ares.wait("ARCADE_LADDER ", timeout=90)
             line = next(line for line in ares.lines if line.startswith("ARCADE_LADDER "))
             opponents = list(map(int, line.split("=")[1].split(",")))
@@ -56,6 +57,9 @@ def main():
             assert 0 < playback["max_interval_us"] < 45_000, playback
             assert audio_start["gaps"] == audio_end["gaps"], (audio_start, audio_end)
             match = ares.wait("UI_MATCH ", timeout=90)
+            assert not any(line.startswith("LOAD_BADGE ") for line in ares.lines[load_start:]), (
+                "Unexpected loading logo before the fight"
+            )
             assert match["character2"] == opponents[0] and match["cpu_mask"] == 2, match
             runs.append(
                 dict(
