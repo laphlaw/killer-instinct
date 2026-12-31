@@ -11,7 +11,7 @@ Optional music, announcer, and KI2 stage packs live under [content/packs](../con
 
 ## N64 with KI Builder
 
-Place either or both [announcer recordings](../tools/ki-builder/README.md#using-ki-builder)
+Place either or both [announcer recordings](../N64.md#announcer-recordings)
 in the same folder as your arcade files. The app and CLI detect them automatically.
 Desktop soundtracks and KI2 stages are skipped.
 

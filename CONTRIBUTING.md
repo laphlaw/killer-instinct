@@ -1,10 +1,8 @@
 # Contributing
 
-See [RELEASING.md](RELEASING.md) for releases.
+Build guides for the [Nintendo 64 port](N64.md) and [native PC port](BUILD.md).
 
-For a playable N64 ROM, start with [KI Builder](tools/ki-builder/README.md) or
-[the CLI](docs/native-builder.md). For changes to Builder itself, see
-[Builder development](docs/builder-development.md).
+[Code layout](docs/code-layout.md) · [Glossary](docs/glossary.md) · [Testing](docs/testing.md) · [Builder development](docs/builder-development.md) · [Releasing](RELEASING.md)
 
 ## Set up
 

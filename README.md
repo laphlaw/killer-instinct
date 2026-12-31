@@ -4,20 +4,9 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ## Quick start
 
-You'll need your own Killer Instinct v1.5d arcade files. Put `kinst.zip` and
-`kinst.chd` (or `kinst.raw`) together in one folder.
-
-### Nintendo 64 ROM
-
-#### Build via UI
-
-Open [KI Builder](tools/ki-builder/README.md), select your cartridge, choose
-your arcade files folder and click **Build**.
-
-#### Build via CLI
-
-Follow the [first-time setup](docs/native-builder.md#requirements), then run
-the command for your platform from the repository root.
+To build an N64 ROM, put your Killer Instinct v1.5d `kinst.zip` and `kinst.chd`
+(or `kinst.raw`) in one folder. From the root of your Git clone, run the
+command for your platform with your folder's path.
 
 **macOS or Linux**
 
@@ -31,40 +20,14 @@ the command for your platform from the repository root.
 .\ki-build.cmd --assets "C:\KI Assets"
 ```
 
-The CLI saves the ROM in `build/native/`. It builds natively for SummerCart64
-or Ares by default. Add `--target everdrive` for EverDrive 64 v2.5 or
-`--method docker` to use Docker.
+The ROM goes in `build/native/`.
 
-[Build options](docs/native-builder.md#options) · [Play on N64](platform/n64/README.md#build-and-play)
+[Download the KI Builder UI](tools/ki-builder/README.md#download)
 
-### Native Desktop Ports
+## Build guides
 
-[Prepare the assets](BUILD.md#make-the-assets), then build for [macOS](BUILD.md#macos),
-[Windows](BUILD.md#windows) or [Linux](BUILD.md#linux).
-
-## Guides
-
-### Building
-
-| Guide | Covers |
-| --- | --- |
-| [Build instructions](BUILD.md) | Asset setup and native builds for macOS, Linux, Windows and N64 |
-| [KI Builder](tools/ki-builder/README.md) | N64 app, arcade files, cartridge selection and troubleshooting |
-| [KI Builder CLI](docs/native-builder.md) | System requirements, options and offline builds |
-| [Docker Compose](DOCKER.md) | Build directly with Compose |
-| [N64 on Mac](N64.md) · [N64 on Windows](N64-Windows.md) | First-time setup and manual developer builds |
-| [Nintendo 64 guide](platform/n64/README.md) | Cartridges, save backups, settings, rendering, SDK setup and testing |
-| [Content packs](docs/content-packs.md) | Optional soundtrack, KI (2013) announcer and KI2 stages |
-
-### Development
-
-| Guide | Covers |
-| --- | --- |
-| [Contributing](CONTRIBUTING.md) | Environment setup, unit tests, formatting and pull requests |
-| [Code layout](docs/code-layout.md) | Where to find simulation, combat, rendering and audio code |
-| [Glossary](docs/glossary.md) | Arcade terms and game state |
-| [Testing](docs/testing.md) | Test levels, commands and requirements |
-| [Releasing](RELEASING.md) | Local release verification, tagging and publishing |
+- [Nintendo 64 port](N64.md)
+- [Native PC port](BUILD.md) (macOS, Windows and Linux)
 
 ## License
 
@@ -76,3 +39,5 @@ which keeps its own license. See
 
 Killer Instinct is a trademark of its owners. This project is not affiliated
 with or endorsed by them.
+
+[Contributing](CONTRIBUTING.md)

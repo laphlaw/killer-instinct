@@ -50,7 +50,7 @@ and skip tagging. Never move a published tag.
 
 Run release CI locally on a clean Mac checkout for both game and Builder releases. Do not dispatch or wait for GitHub Actions for release verification.
 
-You'll need prepared assets and tools ([BUILD.md](BUILD.md)), Docker + Compose running, [Ares QA](platform/n64/testing.md), and `RELEASE_INPUTS` pointing to an asset folder with v1.5d ROMs + both verified KI 2013 clips (`ANN_ComboUltra_1.wav`, `ANN_ComboBreaker.wav`).
+You'll need prepared [desktop assets](BUILD.md#make-the-assets) and [N64 tools and assets](platform/n64/setup.md), Docker + Compose running, [Ares QA](platform/n64/testing.md), and `RELEASE_INPUTS` pointing to an asset folder with v1.5d ROMs + both verified KI 2013 clips (`ANN_ComboUltra_1.wav`, `ANN_ComboBreaker.wav`).
 
 ```sh
 gmake check-format
@@ -145,7 +145,7 @@ tar czf KI-Builder-Linux-x64.tar.gz KI-Builder ki-build
 ### Publish and verify downloads
 
 Confirm the version in the app and `build/builder/release.json`. Extract
-each archive and test the packaged app and CLI with a manual build using [your private inputs](tools/ki-builder/README.md).
+each archive and test the packaged app and CLI with a manual build using [your private inputs](N64.md).
 Check the selected stable game version and output files. The Mac release
 suite checks the Docker ROMs, so verify Native separately.
 
@@ -179,6 +179,5 @@ as prereleases. Verify the public downloads against the local files.
 ```
 
 In a follow-up PR, update the [Builder downloads](tools/ki-builder/README.md#download)
-and the [quick start](README.md#quick-start). Check for references to the
-previous release with `git grep -n 'Beta 6' -- '*.md'`. Update platform
-availability, build methods and prerequisites to match the published files.
+and check that the [N64 build guide](N64.md) matches the published packages.
+Keep release numbers and download URLs on the download page.

@@ -1,7 +1,6 @@
 # KI Builder development
 
-To build a ROM, use the [app](../tools/ki-builder/README.md) or
-[command line](native-builder.md). These notes cover the Builder itself.
+To build a ROM, see the [N64 build guide](../N64.md). These notes cover the Builder itself.
 
 ## Packaging
 

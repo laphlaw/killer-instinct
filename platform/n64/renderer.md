@@ -67,7 +67,7 @@ directly. It tells the renderer which afterimages to keep for a given sequence
 of fighter poses. Building a ROM does not replay fights.
 
 After changing pose numbering, trail selection or the calibration fights,
-prepare the N64 assets following [BUILD.md](../../BUILD.md). From the repo root,
+prepare the N64 assets following the [developer setup](setup.md#build-the-game). From the repo root,
 run `gmake check-shadow-profile` to compare the calibrated result with the
 checked-in table. If the change is intentional, run `gmake update-shadow-profile`
 and review the diff. Both commands use a host C compiler and cache their work

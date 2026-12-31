@@ -1,6 +1,6 @@
 # Optional audio recordings
 
-With [KI Builder](../tools/ki-builder/README.md#using-ki-builder), put optional
+With [KI Builder](../N64.md#announcer-recordings), put optional
 announcer clips alongside your arcade files. The folders below are for manual
 asset setup and direct Docker Compose builds.
 

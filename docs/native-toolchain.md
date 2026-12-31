@@ -1,7 +1,7 @@
 # What a standalone N64 builder needs
 
 This document records early experiments, including private bundles that contain
-a compiler. For current instructions see [KI Builder](native-builder.md) or
+a compiler. For current instructions see [the N64 build guide](../N64.md) or
 [Builder development](builder-development.md). The [redistribution audit](mac-bundle-license-audit.md)
 covers the private Mac bundle.
 

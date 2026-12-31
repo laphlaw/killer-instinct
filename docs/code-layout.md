@@ -76,4 +76,4 @@ Under [platform/n64/src/diagnostics](../platform/n64/src/diagnostics), compiling
 
 ## Verification
 
-Start with `gmake test-unit`. See [Testing](testing.md), [arcade reference suite](../tests/reference/README.md), and [Build](../BUILD.md).
+Start with `gmake test-unit`. See [Testing](testing.md), [arcade reference suite](../tests/reference/README.md), and the [PC](../BUILD.md) and [N64](../N64.md) build guides.
