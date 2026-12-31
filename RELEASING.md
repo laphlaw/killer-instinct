@@ -19,7 +19,7 @@ or ship a compatible Builder first.
 Update the version for the chosen track and merge to `main`. For Builder,
 increment `BUILD` for each release. Leave `version.mk` alone for Builder-only
 changes. Use `BETA = True` for a prerelease (`ki-builder-vX.Y.Z-beta.N`)
-or `False` for a stable Builder (`ki-builder-vX.Y.Z`).
+or `False` for a stable Builder (`ki-builder-vX.Y.Z`). Update the [download links](tools/ki-builder/README.md#download) in the same PR.
 
 Start in a clean Mac checkout of `laphlaw/killer-instinct`.
 
@@ -178,6 +178,6 @@ as prereleases. Verify the public downloads against the local files.
 )
 ```
 
-In a follow-up PR, update the [Builder downloads](tools/ki-builder/README.md#download)
-and check that the [N64 build guide](N64.md) matches the published packages.
-Keep release numbers and download URLs on the download page.
+When publishing, confirm that the [Builder download page](tools/ki-builder/README.md#download)
+links to the three platform archives and checksums. Verify that the [Quick Start](README.md#quick-start)
+and [N64 build guide](N64.md) work with the extracted packages.

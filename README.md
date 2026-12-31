@@ -6,24 +6,24 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 I’m sure most of you are here to build KI for the N64. Here’s how to do it.
 
-1. Clone this repo and open a terminal in the `killer-instinct` folder.
+1. [Download KI Builder](tools/ki-builder/README.md#download) for your platform and extract it.
 2. Put your Killer Instinct v1.5d arcade files (`kinst.zip` and `kinst.chd`) in one folder and copy the folder’s path.
 3. **Optional** — For the [KI 2013 announcer](N64.md#announcer-recordings), put your recordings in that same folder.
-4. Run the command for your platform using your folder’s path.
+4. Open a terminal in the extracted folder and run the command for your platform using your arcade folder’s path.
 
-   **Mac/Linux**
+**Mac/Linux**
 
-   ```sh
-   ./ki-build --assets "/path/to/arcade_roms"
-   ```
+```sh
+./ki-build --assets "/path/to/arcade_roms"
+```
 
-   **Windows**
+**Windows (PowerShell)**
 
-   ```powershell
-   .\ki-build.cmd --assets "C:\path\to\arcade_roms"
-   ```
+```powershell
+.\ki-build.exe --assets "C:\path\to\arcade_roms"
+```
 
-If you prefer to build the ROM using a UI, [download KI Builder](tools/ki-builder/README.md#download).
+If you prefer a UI, it’s included in the [KI Builder download](tools/ki-builder/README.md#download).
 
 See the [full N64 build guide](N64.md) for requirements and options.
 
