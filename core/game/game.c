@@ -668,30 +668,32 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
                          void *sound_context, const KiCombatAiHintHooks *ai_hints,
                          KiCombatRawActorHooks *raw_actors) {
     TickContext context = {g, bank, rng, u, sound, sound_context, raw_actors, {-1, -1}};
-    KiCombatHooks hooks = {.context = &context,
-                           .hit = on_hit,
-                           .motion = on_motion,
-                           .order = on_order,
-                           .idle_entry = on_idle_entry,
-                           .effects = &g->effects,
-                           .effect_bank = bank,
-                           .sound = sound,
-                           .sound_context = sound_context,
-                           .ambient = on_ambient,
-                           .afterimage = on_afterimage,
-                           .finishing_locks = &g->cpu_ai_state.reserved[8],
-                           .finishing_victim = g->cpu_ai_state.selector.bytes,
-                           .match_clock = &g->match_clock,
-                           .ai_hints = ai_hints,
-                           .raw_actors = raw_actors,
-                           .read_625c = raw_actors ? raw_actors->read_625c : NULL,
-                           .read_625c_context = raw_actors ? raw_actors->read_625c_context : NULL,
-                           .read_logical49 = raw_actors ? raw_actors->read_logical49 : NULL,
-                           .read_logical49_context =
-                               raw_actors ? raw_actors->read_logical49_context : NULL,
-                           .read_vm_group34 = raw_actors ? raw_actors->read_vm_group34 : NULL,
-                           .vm_group34_context = raw_actors ? raw_actors->vm_group34_context : NULL,
-                           .sound_calls = raw_actors ? raw_actors->sound_calls : NULL};
+    KiCombatHooks hooks = {
+        .context = &context,
+        .hit = on_hit,
+        .motion = on_motion,
+        .order = on_order,
+        .idle_entry = on_idle_entry,
+        .effects = &g->effects,
+        .effect_bank = bank,
+        .sound = sound,
+        .sound_context = sound_context,
+        .ambient = on_ambient,
+        .afterimage = on_afterimage,
+        .finishing_locks = &g->cpu_ai_state.reserved[8],
+        .finishing_victim = g->cpu_ai_state.selector.bytes,
+        .fall_victim =
+            raw_actors && raw_actors->stamp_actions ? &g->cpu_ai_state.selector.bytes[0x18] : NULL,
+        .match_clock = &g->match_clock,
+        .ai_hints = ai_hints,
+        .raw_actors = raw_actors,
+        .read_625c = raw_actors ? raw_actors->read_625c : NULL,
+        .read_625c_context = raw_actors ? raw_actors->read_625c_context : NULL,
+        .read_logical49 = raw_actors ? raw_actors->read_logical49 : NULL,
+        .read_logical49_context = raw_actors ? raw_actors->read_logical49_context : NULL,
+        .read_vm_group34 = raw_actors ? raw_actors->read_vm_group34 : NULL,
+        .vm_group34_context = raw_actors ? raw_actors->vm_group34_context : NULL,
+        .sound_calls = raw_actors ? raw_actors->sound_calls : NULL};
     KiSimulation *s = &g->simulation;
     KI_GAME_CRASH_TICK(g, s, in, raw14);
     const bool sky = s->stage == KI1_STAGE_SKY_PLATFORM;

@@ -349,6 +349,8 @@ typedef struct {
     /* Opcode 73 also stores the victim ID at 0x9F18, the first byte
      * of the strategy selector. Borrow this byte only for this step. */
     uint8_t *finishing_victim;
+    /* Four borrowed selector bytes at 9F30, written on every hit. */
+    uint8_t *fall_victim;
     /* Optional match clock at arcade 0x84F8. The helper shared by opcodes 73
      * and 74 turns zero into one; actor timers read the whole word. NULL skips
      * that timer check. */

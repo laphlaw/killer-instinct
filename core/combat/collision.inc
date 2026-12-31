@@ -768,6 +768,14 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     const unsigned char *response = hit_defs[character][hit_type & 127];
     const bool fall_response =
         (int8_t)response[23] < 0; /* 09534 precedes absorption/guard/fallback. */
+    if (hooks && hooks->fall_victim) {
+        /* 09534/09544 publishes the original actor address before the
+         * stage or life gates. It persists until the next contact. */
+        uint32_t address = fall_response ? 0x8808bc00u + 256u * victim : 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            hooks->fall_victim[i] = (uint8_t)(address >> (8 * i));
+        }
+    }
     uint8_t blocked_response[32] = {0};
     KiHit hit = {.runtime = runtime,
                  .hooks = hooks,
