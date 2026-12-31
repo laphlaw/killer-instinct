@@ -300,6 +300,45 @@ static void report(const char *name, const uint16_t *values, unsigned count) {
     puts("");
 }
 
+/* F5E8 publishes an address, not a copy of the selected score. On the
+ * next eligible call EC84 ages the shared table before ED30 reads it.
+ * Exercise that ordering on every indexed selection with all four hit combinations. */
+static void feedback(const KiCpuAiSelectorState *state, unsigned category, unsigned index) {
+    KiCpuAiSelectorState expected = {0};
+    bool adaptive = category >= 3 && category != 40;
+    unsigned offset = category * 32 + 2 * index;
+    if (adaptive) {
+        assert(index < 16 && offset + 1 < 0x660);
+        uint32_t address = 0x88089f18u + offset;
+        for (unsigned j = 0; j < 4; ++j) {
+            expected.bytes[0x668 + j] = (uint8_t)(address >> (8 * j));
+        }
+        expected.bytes[0x66c] = 170;
+        expected.bytes[offset + 1] = 0x1c;
+    }
+    assert(!memcmp(&expected, state, sizeof expected));
+    if (!adaptive) {
+        return;
+    }
+    for (unsigned flags = 0; flags < 4; ++flags) {
+        KiCpuAiSelectorState current = *state;
+        current.bytes[0x66e] = 63;
+        current.bytes[offset] = 0xff;
+        current.bytes[offset + 1] = 0x10;
+        KiCpuAiSelectorState after = current;
+        after.bytes[0x66e] = 64;
+        after.bytes[0x66c] = 169;
+        /* The signed score ages from -1 to 0 before feedback. */
+        after.bytes[offset] = (uint8_t)((flags & 2 ? 8 : 0) - (flags & 1 ? 8 : 0));
+        if (flags) {
+            memset(after.bytes + 0x668, 0, 4);
+        }
+        assert(ki_cpu_ai_selector_maintain(&current, flags & 1 ? 0x20 : 0, flags & 2 ? 0x20 : 0)
+                   .status == KI_CPU_AI_SELECTOR_OK);
+        assert(!memcmp(&current, &after, sizeof after));
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     FILE *f = fopen(argv[1], "rb");
@@ -331,6 +370,7 @@ int main(int argc, char **argv) {
                 assert(record.bytes[0x18] == category && !record.bytes[0x19] &&
                        record.bytes[0x1a] == category);
                 assert(choice.calls == !common);
+                feedback(&state, category, i);
                 walk(id, expected);
                 if (!common) {
                     ++total;

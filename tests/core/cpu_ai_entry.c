@@ -96,11 +96,10 @@ static void ready(Fixture *f, uint8_t sample) {
 
 static void layout_and_history(void) {
     Fixture f;
-    const uint8_t starts[] = {127, 0, 6, 7, 126, 255};
     for (unsigned slot = 0; slot < 2; ++slot) {
-        for (unsigned i = 0; i < sizeof(starts); ++i) {
+        for (unsigned i = 0; i <= UINT8_MAX; ++i) {
             initialize(&f, slot);
-            f.cursors[slot] = starts[i];
+            f.cursors[slot] = (uint8_t)i;
             ready(&f, slot ? 0x1a : 0x95); /* No extra low-nibble mask. */
         }
         for (unsigned gate = 0; gate < 3; ++gate) {
