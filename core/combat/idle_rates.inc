@@ -1,10 +1,10 @@
 /* Per-bout animation rates (0x8800e568..e590); see
- * ki_combat_pair_rates_initialize_checked. Not yet called by the game.
+ * ki_combat_pair_rates_initialize_checked.
  * Private implementation included by ../combat.c. */
-KiCombatPairRatesResult
-ki_combat_pair_rates_initialize_checked(KiCombatRuntime *runtime, KiSimulation *simulation,
-                                        KiCombatRead625D read_625d /* meaning unknown */,
-                                        void *context) {
+KiCombatPairRatesResult ki_combat_pair_rates_initialize_checked(KiCombatRuntime *runtime,
+                                                                KiSimulation *simulation,
+                                                                KiCombatRead625D read_625d,
+                                                                void *context) {
     if (!runtime || !simulation) {
         return (KiCombatPairRatesResult){.status = KI_COMBAT_PAIR_RATES_BAD_CONTEXT,
                                          .source_address = 0x8800e568u};

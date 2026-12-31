@@ -500,6 +500,14 @@ void ki_arcade_ai_new_run(KiArcadeAi *s, FILE *trace) {
     ki_arcade_ai_new_seeded_run(s, 0, trace);
 }
 
+/* 02B8E0 clears 625D. Only the joint F45B/F45C selection sets it.
+ * Normal Arcade and attract have no paired speed selection. */
+static bool normal_pair_speed(void *context, uint8_t *mode) {
+    (void)context;
+    *mode = 0;
+    return true;
+}
+
 static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bout,
                               KiPaletteRead64 reader, void *context, bool endurance) {
     if (!s) {
@@ -544,6 +552,11 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
     axis_copy(&next, g, &axes);
     if (!ki_simulation_axis_original_flat_published(&axes, &published) || !published) {
         return stop(s, "initial_axis_unavailable", 0x88000854u, 0);
+    }
+    if (!endurance &&
+        ki_combat_pair_rates_initialize_checked(&g->combat, &g->simulation, normal_pair_speed, NULL)
+                .status != KI_COMBAT_PAIR_RATES_COMPLETE) {
+        return stop(s, "arcade_pair_rates", 0x8800e568u, 0x8808625du);
     }
     if (!endurance && g->combat.cpu_mask != 3 &&
         (bout->human_character == KI_CHARACTER_SABREWULF ||

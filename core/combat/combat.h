@@ -409,7 +409,7 @@ bool ki_combat_threat_crouch(const KiCombatRuntime *, const KiSimulation *, cons
                              unsigned defender);
 /* 0x8800e568..e590: sets both fighters' animation rates for a bout. Reads the
  * byte at 0x625D once, before any rate is stored. Facing (0x8800e560) and
- * health (0x8800e594 on) are left to the caller. Not yet called by the game. */
+ * health (0x8800e594 on) are left to the caller. */
 typedef bool (*KiCombatRead625D)(void *, uint8_t *);
 
 typedef enum {

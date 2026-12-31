@@ -1130,6 +1130,11 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
             KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR, {13, 0, 0}};
         Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
         assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        for (unsigned p = 0; p < 2; ++p) {
+            assert(g.combat.base_rate[p] == 0x00d000d0u);
+            assert(g.simulation.fighters[p].motion_rate == 208);
+            assert(g.simulation.fighters[p].script_rate == 208);
+        }
         SampleClock samples = {.repeat = test == 1};
         KiArcadeAiTiming time = {.frame = 10000,
                                  .epoch = 100,
