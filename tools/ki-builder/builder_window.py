@@ -17,7 +17,7 @@ from builder import Build, MENU_NAME, ROOT, TARGETS, docker_path
 import builder_source
 import game_releases
 import mac_tools
-from builder_version import LABEL as BUILDER_VERSION
+from builder_version import WINDOW_TITLE
 import docker_setup
 from docker_session import DockerSession
 
@@ -283,7 +283,7 @@ class Window:
         self.scanning = False
         self.narration_2025 = tk.BooleanVar(value=True)
         self.controls = []
-        root.title(f"KI Builder {BUILDER_VERSION}")
+        root.title(WINDOW_TITLE)
         root.protocol("WM_DELETE_WINDOW", self.close)
         if sys.platform == "darwin":
             root.createcommand("tk::mac::Quit", self.close)
@@ -831,7 +831,7 @@ def install_prompt(root, resume):
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", quit_setup)
-    root.title(f"KI Builder {BUILDER_VERSION}")
+    root.title(WINDOW_TITLE)
     root.resizable(False, False)
     root.configure(bg=BG)
     panel = ttk.Frame(root, padding=(28, 24))
