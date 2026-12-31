@@ -48,6 +48,30 @@ static void owners(void) {
     }
 }
 
+/* AI reads the retained integer +68. Rebuild it from the same-phase
+ * camera and actor coordinates, with no screen position from the capture.
+ * Contracted multiply-adds change the result even at ground level. */
+static void flat_projection(const uint8_t *ram, KiSimulation simulation) {
+    simulation.stage = ram[0x86238];
+    assert(simulation.stage == KI1_STAGE_CASTLE_INTERIOR ||
+           simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE);
+    simulation.camera_x_q8 = (int32_t)ram32(ram, 0x880861c0u);
+    simulation.camera_y_q8 = (int32_t)ram32(ram, 0x880861c4u);
+    for (unsigned p = 0; p < 2; ++p) {
+        uint32_t actor = 0x8808bc00u + 0x100 * p;
+        KiFighter *fighter = &simulation.fighters[p];
+        assert(!fighter->depth_q8 && !ram[actor - 0x88000000u + 0xf8]);
+        fighter->elevation_q8 = (int32_t)ram32(ram, actor + 12);
+        fighter->screen_x_q16 = fighter->screen_y_q16 = 0;
+    }
+    ki_simulation_project(&simulation);
+    for (unsigned p = 0; p < 2; ++p) {
+        uint32_t actor = 0x8808bc00u + 0x100 * p;
+        assert((uint32_t)simulation.fighters[p].screen_x_q16 == ram32(ram, actor + 0x68));
+        assert((uint32_t)simulation.fighters[p].screen_y_q16 == ram32(ram, actor + 0x6c));
+    }
+}
+
 static void natural(const char *path) {
     FILE *file = fopen(path, "rb");
     assert(file);
@@ -70,6 +94,7 @@ static void natural(const char *path) {
     assert(ctx.danger_lock == ram[0x88521] && ctx.result_ticks == ram[0x88523]);
     assert(ctx.world_axis_x == ram32(ram, 0x88087b4cu) &&
            ctx.world_axis_z == ram32(ram, 0x88087b50u));
+    flat_projection(ram, game.simulation);
 }
 
 int main(int argc, char **argv) {
