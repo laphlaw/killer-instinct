@@ -20,14 +20,14 @@ python3 -m pip install -r tools/ki-builder/requirements.txt
 python3 tools/ki-builder/package_builder.py
 ```
 
-Find the app (`KI-Builder.app` on macOS, `KI-Builder` on Linux) and separate
-`ki-build` executable in `build/builder/dist/`. The generated macOS ZIP
-contains only the app. Follow the [release steps](../RELEASING.md#build-and-verify-the-mac-app-and-cli)
-to include both executables in a single download.
+Find `KI-Builder-CLI` and the app (`KI-Builder-UI.app` on macOS or
+`KI-Builder-UI` on Linux) in `build/builder/dist/`. The generated
+`KI-Builder-macOS.zip` includes both. Follow the [release steps](../RELEASING.md#build-and-verify-the-mac-app-and-cli)
+to verify the archive.
 
 ### Windows x64
 
-Package locally in PowerShell (64-bit Python 3.13) to produce `KI-Builder.exe` and `ki-build.exe` under `build/builder/dist/`.
+Package locally in PowerShell (64-bit Python 3.13) to produce `KI-Builder-UI.exe` and `KI-Builder-CLI.exe` under `build/builder/dist/`.
 
 ```powershell
 py -3.13 -m venv build/builder-venv

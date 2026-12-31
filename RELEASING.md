@@ -91,8 +91,7 @@ Keep ROMs, user files, tool caches and private compiler bundles out of all downl
 ### Build and verify the Mac app and CLI
 
 Use universal2 Python 3.13 with Tk on the clean tag checkout. The packaging
-script generates an app-only ZIP. For release, put the app and CLI in
-one ZIP and verify both after extraction.
+script puts the app and CLI in one ZIP. Verify both after extraction.
 
 ```sh
 (
@@ -106,22 +105,17 @@ one ZIP and verify both after extraction.
   GITHUB_REF="refs/tags/$tag" python3 tools/ki-builder/package_builder.py
   cd build/builder/dist
   verify=$(mktemp -d)
-  mkdir "$verify/package"
-  ditto KI-Builder.app "$verify/package/KI-Builder.app"
-  cp ki-build "$verify/package/"
-  ditto -c -k --norsrc "$verify/package" "$verify/KI-Builder-macOS.zip"
-  ditto -x -k "$verify/KI-Builder-macOS.zip" "$verify/unpacked"
-  app="$verify/unpacked/KI-Builder.app"
-  cli="$verify/unpacked/ki-build"
-  cmp ki-build "$cli"
-  for exe in "$app/Contents/MacOS/KI-Builder" "$cli"; do
+  ditto -x -k KI-Builder-macOS.zip "$verify/unpacked"
+  app="$verify/unpacked/KI-Builder-UI.app"
+  cli="$verify/unpacked/KI-Builder-CLI"
+  cmp KI-Builder-CLI "$cli"
+  for exe in "$app/Contents/MacOS/KI-Builder-UI" "$cli"; do
     lipo "$exe" -verify_arch arm64 x86_64
   done
   codesign --verify --deep --strict "$app"
   codesign --verify --strict "$cli"
   "$cli" --help
-  "$app/Contents/MacOS/KI-Builder" --check-package
-  cp "$verify/KI-Builder-macOS.zip" KI-Builder-macOS.zip
+  "$app/Contents/MacOS/KI-Builder-UI" --check-package
 )
 ```
 
@@ -133,13 +127,13 @@ from the same commit. In `build/builder/dist/`, archive just the app and CLI.
 **Windows x64 (PowerShell)**
 
 ```powershell
-Compress-Archive -LiteralPath KI-Builder.exe,ki-build.exe -DestinationPath KI-Builder-Windows-x64.zip
+Compress-Archive -LiteralPath KI-Builder-UI.exe,KI-Builder-CLI.exe -DestinationPath KI-Builder-Windows-x64.zip
 ```
 
 **Linux x86-64**
 
 ```sh
-tar czf KI-Builder-Linux-x64.tar.gz KI-Builder ki-build
+tar czf KI-Builder-Linux-x64.tar.gz KI-Builder-UI KI-Builder-CLI
 ```
 
 ### Publish and verify downloads

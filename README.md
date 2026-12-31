@@ -4,7 +4,7 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ## Quick Start
 
-The `ki-build` command and KI Builder UI **only build N64 ROMs**. To build the game for macOS, Windows or Linux, follow the [PC port build guide](BUILD.md).
+The KI Builder CLI and UI **only build N64 ROMs**. To build the game for macOS, Windows or Linux, follow the [PC port build guide](BUILD.md).
 
 1. [Download KI Builder](tools/ki-builder/README.md#download) for your platform and extract it.
 2. Put your Killer Instinct v1.5d arcade files (`kinst.zip` and `kinst.chd`) in one folder and copy the folder’s path.
@@ -14,13 +14,13 @@ The `ki-build` command and KI Builder UI **only build N64 ROMs**. To build the g
 **Mac/Linux**
 
 ```sh
-./ki-build --target summercart --assets "/path/to/arcade_roms"
+./KI-Builder-CLI --target summercart --assets "/path/to/arcade_roms"
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-.\ki-build.exe --target summercart --assets "C:\path\to\arcade_roms"
+.\KI-Builder-CLI.exe --target summercart --assets "C:\path\to\arcade_roms"
 ```
 
 For **EverDrive 64 v2.5**, replace `summercart` with `everdrive` and follow the [save setup](platform/n64/cartridges.md#save-on-an-everdrive-64-v25).

@@ -2,7 +2,7 @@
 
 ## Download
 
-**KI Builder 1.0.1 Beta 7** includes the CLI and UI.
+**KI Builder 1.0.1 Beta 7** includes `KI-Builder-UI` for the graphical app and `KI-Builder-CLI` for the terminal.
 
 - [macOS](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.7/KI-Builder-macOS.zip)
 - [Windows x64](https://github.com/laphlaw/killer-instinct/releases/download/ki-builder-v1.0.1-beta.7/KI-Builder-Windows-x64.zip)

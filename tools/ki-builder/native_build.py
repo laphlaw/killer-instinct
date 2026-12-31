@@ -206,7 +206,7 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
         root = builder_source.ROOT
     bootstrap = not bundle or "KI_SDK_CACHE" in os.environ
     parser = argparse.ArgumentParser(
-        prog="ki-build",
+        prog=Path(sys.argv[0]).name if managed else "ki-build",
         description="Build a private N64 ROM from your arcade files.",
         allow_abbrev=False,
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -323,7 +323,7 @@ def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0, managed=False):
             hours, minutes = divmod(minutes, 60)
             print(f"Build time: {hours:02d}:{minutes:02d}:{seconds:02d} (hh:mm:ss)")
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
-        parser.exit(1, f"ki-build: {error}\n")
+        parser.exit(1, f"{parser.prog}: {error}\n")
 
 
 if __name__ == "__main__":

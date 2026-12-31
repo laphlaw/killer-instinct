@@ -4,9 +4,12 @@ import io
 import json
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
+from pathlib import Path
 
 import builder_version as app
 import native_source
@@ -15,16 +18,18 @@ from builder_source import ROOT, VERSION, digest
 
 OUT = ROOT / "build/builder"
 DIST = OUT / "dist"
+UI = "KI-Builder-UI"
+CLI = "KI-Builder-CLI"
 
 
-def windows_version():
+def windows_version(name):
     # PyInstaller's --version-file uses a numeric tuple and human-readable strings.
     numbers = (*map(int, app.VERSION.split(".")), app.BUILD)
     return f"""VSVersionInfo(
     ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, flags={2 if app.BETA else 0}),
     kids=[
         StringFileInfo([StringTable('040904B0', [
-            StringStruct('FileDescription', 'KI Builder'),
+            StringStruct('FileDescription', '{name.replace("-", " ")}'),
             StringStruct('ProductName', 'KI Builder'),
             StringStruct('FileVersion', '{app.LABEL}'),
             StringStruct('ProductVersion', '{app.LABEL}')
@@ -44,6 +49,20 @@ def version_mac_bundle(bundle):
     info.write_bytes(plistlib.dumps(metadata))
     # Updating Info.plist invalidates PyInstaller's ad hoc bundle signature.
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+
+
+def package_mac():
+    bundle = DIST / f"{UI}.app"
+    version_mac_bundle(bundle)
+    # Stage only the release files. PyInstaller also leaves an onedir tree in dist.
+    with tempfile.TemporaryDirectory(dir=OUT) as folder:
+        stage = Path(folder)
+        shutil.copytree(bundle, stage / bundle.name, symlinks=True)
+        shutil.copy2(DIST / CLI, stage / CLI)
+        subprocess.run(
+            ["ditto", "-c", "-k", "--norsrc", stage, DIST / "KI-Builder-macOS.zip"],
+            check=True,
+        )
 
 
 def main():
@@ -75,9 +94,7 @@ def main():
     native_source.package(ROOT, commit, OUT / native_source.COMPAT)
     flags = ["--windowed"]
     if sys.platform == "win32":
-        resource = OUT / "windows-version.txt"
-        resource.write_text(windows_version(), encoding="utf-8")
-        flags += ["--onefile", "--version-file", str(resource)]
+        flags += ["--onefile"]
     elif sys.platform == "darwin":
         flags += [
             "--onedir",
@@ -115,29 +132,20 @@ def main():
     if sys.platform == "darwin":
         cli_flags += ["--target-arch", "universal2"]
     for name, entry, options in [
-        ("KI-Builder", "main.py", flags),
-        ("ki-build", "builder_cli.py", cli_flags),
+        (UI, "main.py", flags),
+        (CLI, "builder_cli.py", cli_flags),
     ]:
+        if sys.platform == "win32":
+            resource = OUT / f"{name}-version.txt"
+            resource.write_text(windows_version(name), encoding="utf-8")
+            options += ["--version-file", str(resource)]
         subprocess.run(
             [*common, "--name", name, *options, str(ROOT / "tools/ki-builder" / entry)],
             cwd=ROOT,
             check=True,
         )
-    if sys.platform != "darwin":
-        return
-    version_mac_bundle(DIST / "KI-Builder.app")
-    subprocess.run(
-        [
-            "ditto",
-            "-c",
-            "-k",
-            "--norsrc",
-            "--keepParent",
-            str(DIST / "KI-Builder.app"),
-            str(DIST / "KI-Builder-macOS.zip"),
-        ],
-        check=True,
-    )
+    if sys.platform == "darwin":
+        package_mac()
 
 
 if __name__ == "__main__":

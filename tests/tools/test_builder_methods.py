@@ -43,6 +43,22 @@ class Methods(unittest.TestCase):
         self.assertIn(f"/releases/download/{builder_version.TAG}/", downloads)
         self.assertIn(f"KI Builder {builder_version.LABEL}", downloads)
 
+    def test_cli_help_uses_the_packaged_or_checkout_name(self):
+        for launcher, managed, expected in (
+            ("KI-Builder-CLI.exe", True, "KI-Builder-CLI.exe"),
+            ("KI-Builder-CLI", True, "KI-Builder-CLI"),
+            ("mac_tools.py", False, "ki-build"),
+        ):
+            with (
+                self.subTest(launcher=launcher),
+                mock.patch.object(sys, "argv", [str(self.root / launcher), "--help"]),
+                redirect_stdout(io.StringIO()) as output,
+                self.assertRaises(SystemExit) as exit_code,
+            ):
+                native_build.main(managed=managed)
+            self.assertEqual(exit_code.exception.code, 0)
+            self.assertIn(f"usage: {expected} ", output.getvalue())
+
     def test_checkout_menu_download_uses_system_trust_without_certifi(self):
         with (
             mock.patch.object(builder_source, "FROZEN", False),
