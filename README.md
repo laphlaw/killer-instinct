@@ -2,32 +2,34 @@
 
 A native port of the arcade game Killer Instinct for macOS, Linux, Windows and... yes, the Nintendo Ultra 64.
 
-## Quick start
+## Quick Start
 
-To build an N64 ROM, put your Killer Instinct v1.5d `kinst.zip` and `kinst.chd`
-(or `kinst.raw`) in one folder. From the root of your Git clone, run the
-command for your platform with your folder's path.
+I’m sure most of you are here to build KI for the N64. Here’s how to do it.
 
-**macOS or Linux**
+1. Clone this repo and open a terminal in the `killer-instinct` folder.
+2. Put your Killer Instinct v1.5d arcade files (`kinst.zip` and `kinst.chd`) in one folder and copy the folder’s path.
+3. **Optional** — For the [KI 2013 announcer](N64.md#announcer-recordings), put your recordings in that same folder.
+4. Run the command for your platform using your folder’s path.
 
-```sh
-./ki-build --assets "/path/to/KI Assets"
-```
+   **Mac/Linux**
 
-**Windows x64 (PowerShell)**
+   ```sh
+   ./ki-build --assets "/path/to/arcade_roms"
+   ```
 
-```powershell
-.\ki-build.cmd --assets "C:\KI Assets"
-```
+   **Windows**
 
-The ROM goes in `build/native/`.
+   ```powershell
+   .\ki-build.cmd --assets "C:\path\to\arcade_roms"
+   ```
 
-You can also build the ROM using a graphical interface. [Download KI Builder](tools/ki-builder/README.md#download).
+If you prefer to build the ROM using a UI, [download KI Builder](tools/ki-builder/README.md#download).
 
-## Build guides
+See the [full N64 build guide](N64.md) for requirements and options.
 
-- [Nintendo 64 port](N64.md)
-- [Native PC port](BUILD.md) (macOS, Windows and Linux)
+## PC Port
+
+Follow the [native PC port build guide](BUILD.md) for macOS, Windows and Linux.
 
 ## License
 
