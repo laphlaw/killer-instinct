@@ -971,6 +971,7 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         };
         KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
                                         .stamp_actions = true,
+                                        .original_cancels = time != NULL,
                                         .actor_random = random,
                                         .actor_random_context = context,
                                         .damage_difficulty = &g->cpu_ai_globals.difficulty,

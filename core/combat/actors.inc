@@ -131,7 +131,8 @@ static void actor_tick_holds(KiCombatRuntime *runtime, KiCombatState *state, KiF
 }
 
 static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simulation,
-                                  unsigned player, const KiInput *input, bool arcade) {
+                                  unsigned player, const KiInput *input,
+                                  const KiCombatRawActorHooks *actors) {
     KiGuardState *guard = &runtime->guards[player];
     KiCombatState *state = &runtime->players[player];
     KiFighter *fighter = &simulation->fighters[player];
@@ -150,18 +151,18 @@ static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simula
          * Adjacent Q16 positions can round to the same float. */
         uint32_t delta = (uint32_t)other->screen_x_q16 - (uint32_t)fighter->screen_x_q16;
         bool behind = ((delta ^ (uint32_t)fighter->facing) >> 31) != 0;
-        if (!arcade) {
+        if (!actors || (!actors->stamp_actions && !actors->original_cancels)) {
             behind = fighter->facing > 0 ? other->screen_x < fighter->screen_x
                                          : other->screen_x >= fighter->screen_x;
         }
         /* Eyedol's combo headbutt can push a grounded opponent ahead of
-         * its short strike threshold indefinitely. Give all three rushes
-         * a bounded approach before taking their registered strike branch. */
-        redirect =
-            (simulation->separation_distance_q8 >> 8) <
-                (int)(threshold + radius[fighter->character]) ||
-            behind ||
-            (state->age >= 90 && (cancel->script == 0x8807ccd4u || cancel->script == 0x8807cd74u));
+         * its short strike threshold indefinitely. Only the playable compatibility path gives the
+         * rushes a bounded approach before taking their registered strike branch. */
+        redirect = (simulation->separation_distance_q8 >> 8) <
+                       (int)(threshold + radius[fighter->character]) ||
+                   behind ||
+                   ((!actors || !actors->original_cancels) && state->age >= 90 &&
+                    (cancel->script == 0x8807ccd4u || cancel->script == 0x8807cd74u));
     } else if (state->active && (cancel->mask & cancel->pressed) && !input->up &&
                (input->down == !!(state->flags & 1))) {
         redirect = true;
@@ -490,7 +491,8 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
         actor_context->raw_prepared |= 1u << player;
         return;
     }
-    if (actor_cancel_redirect(runtime, simulation, player, input, arcade_clock) ||
+    if (actor_cancel_redirect(runtime, simulation, player, input,
+                              hooks ? hooks->raw_actors : NULL) ||
         actor_block_branch(state, guard) ||
         actor_queued_action(actor_context, runtime, hooks, simulation, player, input)) {
         return;

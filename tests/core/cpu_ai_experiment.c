@@ -2019,6 +2019,7 @@ static void arcade_spinal_pair(const uint8_t *bank, FILE *trace) {
 }
 
 static void signed_redirects(void) {
+    KiCombatRawActorHooks actors = {.stamp_actions = true, .original_cancels = true};
     KiCombatRuntime r = {0};
     KiSimulation sim = {0};
     KiInput input = {0};
@@ -2036,13 +2037,24 @@ static void signed_redirects(void) {
                 other->screen_x_q16 = self->screen_x_q16 + diff;
                 r.cancels[p] = (KiCancelState){.mask = 0x8030, .script = 0x8807ccd4u};
                 bool taken = facing > 0 ? diff < 0 : diff >= 0;
-                assert(actor_cancel_redirect(&r, &sim, p, &input, true) == taken);
+                assert(actor_cancel_redirect(&r, &sim, p, &input, &actors) == taken);
                 assert(r.cancels[p].mask == (taken ? 0u : 0x8030u));
             }
         }
-        /* Preserve the native stuck-rush guard until the movement path is qualified. */
-        r.players[p].age = 90;
-        assert(actor_cancel_redirect(&r, &sim, p, &input, true));
+        /* Conditioned v1.5d action 24 continues past 90. At the boundary
+         * 03410 rejects 50 units but takes one Q8 step below it. */
+        r.players[p].age = 100;
+        r.cancels[p] = (KiCancelState){.mask = 0x8010, .script = 0x8807cd74u};
+        sim.separation_distance_q8 = 50 * 256;
+        assert(!actor_cancel_redirect(&r, &sim, p, &input, &actors));
+        --sim.separation_distance_q8;
+        assert(actor_cancel_redirect(&r, &sim, p, &input, &actors));
+        assert(r.players[p].script == 0x8807cd74u);
+        actors.original_cancels = false;
+        r.cancels[p].mask = 0x8010;
+        sim.separation_distance_q8 = 160 * 256;
+        assert(actor_cancel_redirect(&r, &sim, p, &input, &actors));
+        actors.original_cancels = true;
     }
 }
 
