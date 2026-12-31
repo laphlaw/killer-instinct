@@ -597,8 +597,8 @@ static bool clocked_draw(void *context, uint32_t *value) {
     return true;
 }
 
-KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineContext *context,
-                                                    KiCpuAiClock *clock) {
+static KiCpuAiEngineResult clocked_engine(const KiCpuAiNativeEngineContext *context,
+                                          KiCpuAiClock *clock, ProjectedLogicalRead *logical) {
     assert(context && context->boundary.game && context->boundary.self_slot < 2 && clock);
     clock->draws = clock->failure_pc = 0;
     clock->last_sample_cycles = clock->return_cycles = 0;
@@ -615,7 +615,9 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineCon
     KiSimulation *sim = &ctx.boundary.game->simulation;
     KiCpuAiMask50Borrow mask = {slot, &sim->fighters[slot].action_mask};
     KiCpuAiEngineResult result =
-        native_engine_game(&ctx, 0, engine_read_byte, sim, NULL, NULL, false, &mask);
+        logical ? native_engine_game(&ctx, sim->stage, engine_arcade_read_byte, logical, NULL, NULL,
+                                     true, &mask)
+                : native_engine_game(&ctx, 0, engine_read_byte, sim, NULL, NULL, false, &mask);
     KiCpuAiCycles *path = &call.path;
     /* Both epilogues restore RA, V1 and SP, then JR with its delay slot. */
     uint32_t pc = path->next_pc;
@@ -631,6 +633,11 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineCon
         }
     }
     return result;
+}
+
+KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineContext *context,
+                                                    KiCpuAiClock *clock) {
+    return clocked_engine(context, clock, NULL);
 }
 
 static KiCpuAiEngineResult native_engine_explicit_stage(
@@ -681,12 +688,7 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_lava_bridge_with_policy_read(
                                         false);
 }
 
-KiCpuAiEngineResult ki_cpu_ai_native_engine_arcade(KiCpuAiNativeEngineContext *ctx,
-                                                   KiCpuAiVmReadByte reader, void *context,
-                                                   KiCpuAiPolicyReadByte policy_read,
-                                                   void *policy_context) {
-    assert(ctx && ctx->boundary.game && ctx->boundary.self_slot < 2);
-    unsigned stage = ctx->boundary.game->simulation.stage;
+static bool arcade_stage(unsigned stage) {
     /* Stages whose actor positions map onto the arcade's X/Z. The arcade's
      * axis code (1A1E8) reads X/Z only, never the stage number. The game's
      * stage is not changed. */
@@ -707,14 +709,43 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_arcade(KiCpuAiNativeEngineContext *c
     case KI1_STAGE_CASTLE_ROOFTOP:
     case KI1_STAGE_CHICAGO_ROOFTOP:
     case KI1_STAGE_DESERT_ROOFTOP:
-        return native_engine_explicit_stage(ctx, stage, reader, context, policy_read,
-                                            policy_context, true);
+        return true;
     default:
+        return false;
+    }
+}
+
+KiCpuAiEngineResult ki_cpu_ai_native_engine_arcade_clocked(const KiCpuAiNativeEngineContext *ctx,
+                                                           KiCpuAiClock *clock,
+                                                           KiCpuAiVmReadByte reader,
+                                                           void *context) {
+    assert(ctx && ctx->boundary.game && ctx->boundary.self_slot < 2 && clock);
+    if (!arcade_stage(ctx->boundary.game->simulation.stage)) {
+        clock->draws = clock->failure_pc = 0;
+        clock->last_sample_cycles = clock->return_cycles = 0;
         return (KiCpuAiEngineResult){.event = KI_CPU_AI_ENGINE_UNSUPPORTED,
                                      .stage = KI_CPU_AI_ENGINE_ENTRY,
                                      .source_address = 0x88000854u,
                                      .read_address = 0x88086238u};
     }
+    ProjectedLogicalRead logical = {reader, context};
+    return clocked_engine(ctx, clock, &logical);
+}
+
+KiCpuAiEngineResult ki_cpu_ai_native_engine_arcade(KiCpuAiNativeEngineContext *ctx,
+                                                   KiCpuAiVmReadByte reader, void *context,
+                                                   KiCpuAiPolicyReadByte policy_read,
+                                                   void *policy_context) {
+    assert(ctx && ctx->boundary.game && ctx->boundary.self_slot < 2);
+    unsigned stage = ctx->boundary.game->simulation.stage;
+    if (!arcade_stage(stage)) {
+        return (KiCpuAiEngineResult){.event = KI_CPU_AI_ENGINE_UNSUPPORTED,
+                                     .stage = KI_CPU_AI_ENGINE_ENTRY,
+                                     .source_address = 0x88000854u,
+                                     .read_address = 0x88086238u};
+    }
+    return native_engine_explicit_stage(ctx, stage, reader, context, policy_read, policy_context,
+                                        true);
 }
 
 KiCpuAiNativeDecisionResult ki_cpu_ai_native_decide_game(KiCpuAiNativeEngineContext *ctx) {

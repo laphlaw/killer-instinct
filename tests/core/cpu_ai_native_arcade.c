@@ -76,6 +76,20 @@ static void admitted_calls(void) {
                 ref.simulation.stage = g.simulation.stage;
                 exact_game(&g, &ref);
                 assert(g.simulation.stage == arcade_stages[n]);
+                KiGame timed = before;
+                KiCpuAiNativeEngineContext tc = c;
+                tc.boundary.game = &timed;
+                KiCpuAiClock clock = {.entry_cycles = 101, .count_epoch = 10};
+                KiCpuAiEngineResult measured =
+                    ki_cpu_ai_native_engine_arcade_clocked(&tc, &clock, NULL, NULL);
+                exact_diagnostics(&got, &measured);
+                exact_game(&g, &timed);
+                assert(!clock.draws && !clock.failure_pc);
+                if (kind == 2) {
+                    assert(!clock.return_cycles);
+                } else {
+                    assert(clock.return_cycles > clock.entry_cycles);
+                }
                 if (!kind) {
                     assert(got.event == KI_CPU_AI_ENGINE_RETURN_QUEUED &&
                            g.combat.commands[slot].queued_action == 0x25);
@@ -255,6 +269,11 @@ static void unsupported(void) {
             KiCpuAiEngineResult r = ki_cpu_ai_native_engine_arcade(&c, input, &read, NULL, NULL);
             assert(r.event == KI_CPU_AI_ENGINE_UNSUPPORTED && r.stage == KI_CPU_AI_ENGINE_ENTRY &&
                    r.source_address == 0x88000854 && r.read_address == 0x88086238);
+            KiCpuAiClock clock = {.entry_cycles = 101, .count_epoch = 10, .return_cycles = 42};
+            KiCpuAiEngineResult measured =
+                ki_cpu_ai_native_engine_arcade_clocked(&c, &clock, input, &read);
+            exact_diagnostics(&r, &measured);
+            assert(!clock.return_cycles && !clock.draws && !clock.failure_pc);
             exact_game(&g, &before);
             assert(!read.calls);
         }

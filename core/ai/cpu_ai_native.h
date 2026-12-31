@@ -132,6 +132,13 @@ typedef struct {
 KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineContext *,
                                                     KiCpuAiClock *);
 
+/* The same clock with the arcade stage and effect-pool bindings. Supply
+ * logical bytes 0..7 from the current palette phase. Missing reads stop
+ * at the actual consumer, including policy lookahead after a low cursor. */
+KiCpuAiEngineResult ki_cpu_ai_native_engine_arcade_clocked(const KiCpuAiNativeEngineContext *ctx,
+                                                           KiCpuAiClock *clock,
+                                                           KiCpuAiVmReadByte reader, void *context);
+
 /* The engine call on Castle Rooftop, a projected stage, over the whole signed
  * wrapping X/Z range. The arcade's X and axes are the game's X negated;
  * +0x74/78 are converted both ways. The byte at logical address 1 comes
