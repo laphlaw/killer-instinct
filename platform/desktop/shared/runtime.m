@@ -1801,16 +1801,11 @@ static bool stepSession(unsigned effective[2], bool *cpuFightTick) {
     bool advance = sessionAdvance(effective);
     sessionPhaseChanges(&step);
     KiSessionPhase old = step.old;
-    *cpuFightTick = (old == KI_SESSION_FIGHT && ki_desktop.session.phase == KI_SESSION_FIGHT) ||
-                    ki_session_eyedol_cpu_active(&ki_desktop.session);
-    if (ki_desktop_cabinet_demo()) {
-        *cpuFightTick = old == KI_SESSION_ATTRACT_DEMO &&
-                        ki_desktop.session.phase_ticks >= KI_SESSION_READY_TICKS;
-    }
     sessionRecordsAndSelection(&step);
     if (ki_desktop.session.reset_match && !resetSessionMatch(old)) {
         advance = false;
     }
+    *cpuFightTick = ki_session_cpu_active(&ki_desktop.session, ki_desktop.game.simulation.tick);
     if (ki_desktop.audioEnabled) {
         syncAudioContexts();
         sessionCabinetSounds(&step);

@@ -18,10 +18,7 @@ static KiTickInput read_tick_input(GameLoop *loop, const GameFrame *frame) {
 
 /* Returns false if the recovered CPU could not go on. */
 static bool step_original_cpu(KiTickInput *record) {
-    bool fight = !frontend.active || frontend.session.phase == KI_SESSION_FIGHT ||
-                 ki_session_eyedol_cpu_active(&frontend.session) ||
-                 (frontend.session.phase == KI_SESSION_ATTRACT_DEMO &&
-                  frontend.session.phase_ticks >= KI_SESSION_READY_TICKS);
+    bool fight = !frontend.active || ki_session_cpu_active(&frontend.session, game.simulation.tick);
     const unsigned cpu = game.combat.cpu_mask != 1;
     record->held[cpu] = record->pressed[cpu] = 0;
     if (!fight || original_cpu.attract_profile) {

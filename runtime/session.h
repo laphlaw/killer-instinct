@@ -38,7 +38,8 @@ enum {
     KI_SESSION_LADDER_BOUTS = KI_REGULAR_CHARACTER_COUNT + 1,
     KI_SESSION_LOAD_TICKS = 12,
     KI_SESSION_READY_TICKS = 112,
-    KI_SESSION_EYEDOL_CPU_START = KI_SESSION_READY_TICKS - 32,
+    KI_SESSION_CPU_START = KI_SESSION_READY_TICKS - 32,
+    KI_SESSION_EYEDOL_CPU_START = KI_SESSION_CPU_START,
     KI_SESSION_CABINET_CONTINUE_TICKS = 964,
     KI_SESSION_ATTRACT_IDLE_TICKS = 1770, /*30s at the native59Hz tick policy*/
     KI_SESSION_ATTRACT_DEMO_TICKS = 20 * KI_SESSION_SECOND
@@ -142,8 +143,19 @@ unsigned ki_session_fight_side(const KiSession *, unsigned slot);
 unsigned ki_session_cpu_mask(const KiSession *session);
 const char *ki_session_phase_name(KiSessionPhase phase);
 
-/* The arcade's CPU entry gate at EC50 opens for the last 32 READY ticks.
- * Eyedol can start a strategy during that interval. */
+/* EC50 admits decisions at round count 32, before the first human input.
+ * Count game ticks from reset, including the initial load tick. Demo and
+ * Arcade enter READY through different session transitions. */
+static inline bool ki_session_cpu_active(const KiSession *session, unsigned tick) {
+    if (session->phase == KI_SESSION_ATTRACT_DEMO) {
+        return tick >= KI_SESSION_CPU_START;
+    }
+    return session->mode == KI_SESSION_ARCADE &&
+           (session->phase == KI_SESSION_FIGHT ||
+            (session->phase == KI_SESSION_READY && tick >= KI_SESSION_CPU_START));
+}
+
+/* The separate human input exception uses the pre-step session phase. */
 static inline bool ki_session_eyedol_cpu_active(const KiSession *session) {
     return session->mode == KI_SESSION_ARCADE && session->characters[1] == KI_CHARACTER_EYEDOL &&
            (session->phase == KI_SESSION_FIGHT ||

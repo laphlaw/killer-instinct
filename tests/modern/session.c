@@ -262,8 +262,13 @@ static void normal_external_arcade(void) {
                    ki_session_cpu_mask(&session) == 0);
             if (with_records) {
                 assert(session.phase == KI_SESSION_ATTRACT_RECORDS);
-                session.phase_ticks = 8 * KI_SESSION_SECOND - 1;
-                assert(!normal_external_step(false, false));
+                /* The media-only page lasts 12 seconds. The cabinet has its
+                 * own schedule. Check every tick up to the transition. */
+                for (unsigned tick = 0; tick < 12 * KI_SESSION_SECOND; ++tick) {
+                    assert(session.phase == KI_SESSION_ATTRACT_RECORDS &&
+                           session.phase_ticks == tick && session.attract_cycle == cycle);
+                    assert(!normal_external_step(false, false));
+                }
             }
             assert(session.phase == KI_SESSION_ATTRACT_MOVIE &&
                    session.attract_cycle == cycle + 1 && session.characters[0] == human &&
@@ -411,15 +416,23 @@ static void debug_ladder_jump(void) {
                 const bool eyedol_active =
                     preview[bout] == KI_CHARACTER_EYEDOL && tick >= KI_SESSION_READY_TICKS - 32;
                 assert(ki_session_eyedol_cpu_active(&session) == eyedol_active);
+                assert(ki_session_cpu_active(&session, tick) == (tick >= 80));
                 assert(step(false, false) && output[0] == 0 &&
                        output[1] == (eyedol_active ? held[1] : 0));
             }
             held[0] = held[1] = 0;
             assert(session.phase == KI_SESSION_FIGHT);
+            assert(ki_session_cpu_active(&session, KI_SESSION_READY_TICKS));
             assert(ki_session_eyedol_cpu_active(&session) ==
                    (preview[bout] == KI_CHARACTER_EYEDOL));
         }
     }
+    session.phase = KI_SESSION_ATTRACT_DEMO;
+    for (unsigned tick = 0; tick < 1200; ++tick) {
+        assert(ki_session_cpu_active(&session, tick) == (tick >= 80));
+    }
+    session.phase = KI_SESSION_RESULT;
+    assert(!ki_session_cpu_active(&session, 1200));
     puts("DEBUG_LADDER 44 entries: preview unchanged, all11 bouts/4 phases, ordinary READY reset, "
          "mode/credit/palette preservation passed");
 }
