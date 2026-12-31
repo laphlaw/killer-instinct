@@ -131,7 +131,7 @@ static void actor_tick_holds(KiCombatRuntime *runtime, KiCombatState *state, KiF
 }
 
 static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simulation,
-                                  unsigned player, const KiInput *input) {
+                                  unsigned player, const KiInput *input, bool arcade) {
     KiGuardState *guard = &runtime->guards[player];
     KiCombatState *state = &runtime->players[player];
     KiFighter *fighter = &simulation->fighters[player];
@@ -144,10 +144,16 @@ static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simula
          * facing. 03428 subtracts own standing radius from the first remainder. */
         static const unsigned radius[KI_CHARACTER_COUNT] = {30, 36, 36, 25, 26, 29,
                                                             28, 30, 40, 29, 34};
-        unsigned threshold = runtime->round_ticks >= 33 ? 256 : cancel->mask & 0x7fff;
+        unsigned threshold = (uint8_t)runtime->round_ticks >= 33 ? 256 : cancel->mask & 0x7fff;
         const KiFighter *other = &simulation->fighters[1 - player];
-        bool behind = fighter->facing > 0 ? other->screen_x < fighter->screen_x
-                                          : other->screen_x >= fighter->screen_x;
+        /* 03448..03464 uses the sign of a wrapping word subtraction.
+         * Adjacent Q16 positions can round to the same float. */
+        uint32_t delta = (uint32_t)other->screen_x_q16 - (uint32_t)fighter->screen_x_q16;
+        bool behind = ((delta ^ (uint32_t)fighter->facing) >> 31) != 0;
+        if (!arcade) {
+            behind = fighter->facing > 0 ? other->screen_x < fighter->screen_x
+                                         : other->screen_x >= fighter->screen_x;
+        }
         /* Eyedol's combo headbutt can push a grounded opponent ahead of
          * its short strike threshold indefinitely. Give all three rushes
          * a bounded approach before taking their registered strike branch. */
@@ -484,7 +490,7 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
         actor_context->raw_prepared |= 1u << player;
         return;
     }
-    if (actor_cancel_redirect(runtime, simulation, player, input) ||
+    if (actor_cancel_redirect(runtime, simulation, player, input, arcade_clock) ||
         actor_block_branch(state, guard) ||
         actor_queued_action(actor_context, runtime, hooks, simulation, player, input)) {
         return;

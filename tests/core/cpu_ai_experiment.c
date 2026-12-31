@@ -2018,7 +2018,36 @@ static void arcade_spinal_pair(const uint8_t *bank, FILE *trace) {
                     "retained_palette_restore real_engine quiet codec wrongowners_latch\n");
 }
 
+static void signed_redirects(void) {
+    KiCombatRuntime r = {0};
+    KiSimulation sim = {0};
+    KiInput input = {0};
+    for (unsigned p = 0; p < 2; ++p) {
+        KiFighter *self = &sim.fighters[p], *other = &sim.fighters[1 - p];
+        self->character = KI_CHARACTER_EYEDOL;
+        self->screen_x_q16 = 300 * 65536;
+        self->screen_x = other->screen_x = 300;
+        sim.separation_distance_q8 = 160 * 256;
+        r.players[p].active = true;
+        r.players[p].age = 89;
+        for (int facing = -1; facing <= 1; facing += 2) {
+            self->facing = facing;
+            for (int diff = -1; diff <= 1; ++diff) {
+                other->screen_x_q16 = self->screen_x_q16 + diff;
+                r.cancels[p] = (KiCancelState){.mask = 0x8030, .script = 0x8807ccd4u};
+                bool taken = facing > 0 ? diff < 0 : diff >= 0;
+                assert(actor_cancel_redirect(&r, &sim, p, &input, true) == taken);
+                assert(r.cancels[p].mask == (taken ? 0u : 0x8030u));
+            }
+        }
+        /* Preserve the native stuck-rush guard until the movement path is qualified. */
+        r.players[p].age = 90;
+        assert(actor_cancel_redirect(&r, &sim, p, &input, true));
+    }
+}
+
 int main(int argc, char **argv) {
+    signed_redirects();
     assert(argc == 5);
     FILE *f = fopen(argv[1], "rb");
     assert(f);
