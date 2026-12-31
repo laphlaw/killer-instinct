@@ -1033,6 +1033,10 @@ static void actor_idle_entry(KiCombatActorContext *actor_context, KiSimulation *
         state->flags = 0;
         state->hurt = 0;
         state->glow = 0;
+        if (hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+            runtime->base_group[player] = 0; /* 0677C SB */
+            state->group = 0;                /* 06784 SW */
+        }
         state->command_gate = 0;
         commands->pending = commands->priority = commands->attack_class = commands->combo =
             commands->links = 0;
@@ -1101,6 +1105,17 @@ static void actor_after_action(void *context, KiSimulation *simulation, unsigned
                                           fighter->forced_control ? 0 : input[player].direction);
             }
         }
+    }
+    /* Free walking overrides idle after movement, including passive push.
+     * Keep both source fields current before the next EFC4, even if no
+     * frame is rendered. Selected raw actors already ran their own tail. */
+    const KiFighter *f = &simulation->fighters[player];
+    if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions &&
+        !(actor_context->raw_completed & (1u << player)) && !runtime->players[player].active &&
+        !f->frozen && !f->action_visual &&
+        (f->animation == KI_ANIM_FORWARD || f->animation == KI_ANIM_BACKWARD)) {
+        runtime->base_group[player] = 1;
+        runtime->players[player].group = 1;
     }
 }
 

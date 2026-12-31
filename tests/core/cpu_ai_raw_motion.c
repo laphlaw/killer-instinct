@@ -170,6 +170,7 @@ static void walks(unsigned p) {
         f->velocity_x_q8 = 123; /* Walking localS6 is not actor28. */
         g.combat.input.held[p] = c->held;
         g.combat.players[p].frame = 13;
+        g.combat.base_group[p] = 0xa5;
         g.combat.players[p].group = 77;
         g.combat.players[p].script = 0x8806b2f8;
         g.combat.players[p].timer_q8 = 12345;
@@ -191,6 +192,7 @@ static void walks(unsigned p) {
         }
         e->walk_frame = (uint16_t)c->frame;
         expected.combat.players[p].frame = c->frame;
+        expected.combat.base_group[p] = 1;
         expected.combat.players[p].group = 1;
         expected.combat.players[p].script = 0;
         KiRawMotionResult r = ki_combat_walk_raw_state(&g.combat, &g.simulation, p);
@@ -208,6 +210,7 @@ static void passive(unsigned p) {
         g.combat.input.pressed[p] = 0x300; /* High directions cannot move. */
         g.combat.players[p].flags = i == 3 ? 1 : 0;
         g.combat.players[p].frame = 13;
+        g.combat.base_group[p] = 0xa5;
         g.combat.players[p].group = 77;
         g.combat.players[p].script = 0x8806b2f8;
         g.combat.players[p].timer_q8 = 12345;
@@ -220,6 +223,7 @@ static void passive(unsigned p) {
             e->walk_phase_q8 = 320;
             e->walk_frame = 1;
             expected.combat.players[p].frame = 1;
+            expected.combat.base_group[p] = 1;
             expected.combat.players[p].group = 1;
             expected.combat.players[p].script = 0;
         }
@@ -244,6 +248,7 @@ static void special_walks(unsigned p) {
     e->walk_frame = 1;
     e->x_q8 += p ? -3 : 2; /* 1*576*257>>16:2; negative:-3. */
     expected.combat.players[p].frame = 1;
+    expected.combat.base_group[p] = 1;
     expected.combat.players[p].group = 1;
     expected.combat.players[p].script = 0;
     KiRawMotionResult r = ki_combat_walk_raw_state(&g.combat, &g.simulation, p);
@@ -277,6 +282,7 @@ static void width_and_wrap(void) {
     e->depth_q8 = INT32_MAX - 55;
     e->walk_frame = 0xab01;
     expected.combat.players[0].frame = 0x1234ab01u;
+    expected.combat.base_group[0] = 1;
     expected.combat.players[0].group = 1;
     expected.combat.players[0].script = 0;
     KiRawMotionResult r = ki_combat_walk_raw_state(&g.combat, &g.simulation, 0);
@@ -386,6 +392,7 @@ static void actual_stage3(unsigned p) {
     e->walk_frame = 1;
     e->x_q8 += p ? 312 : -312;
     expected.combat.players[p].frame = 1;
+    expected.combat.base_group[p] = 1;
     expected.combat.players[p].group = 1;
     expected.combat.players[p].script = 0;
     uint8_t wire[KI_GAME_STATE_CAPACITY];

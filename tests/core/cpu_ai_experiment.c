@@ -1380,6 +1380,30 @@ static void arcade_ambient(const uint8_t *bank) {
     }
 }
 
+static void arcade_groups(const uint8_t *bank) {
+    for (unsigned side = 0; side < 2; ++side) {
+        KiGame g;
+        reset_arcade(&g, side ? KI_CHARACTER_COMBO : KI_CHARACTER_EYEDOL,
+                     side ? KI_CHARACTER_EYEDOL : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+        KiCombatRawActorHooks actors = {.stamp_actions = true};
+        for (unsigned i = 0; i < 3; ++i) {
+            uint8_t raw[14] = {0};
+            if (i == 1) {
+                raw[side * 4 + 1] = 2;
+            }
+            if (!i) {
+                g.animation[side].script_active = 0;
+            }
+            g.combat.players[side].group = 0xdeadbe21;
+            g.combat.base_group[side] = 0xfe;
+            assert(ki_game_step_raw_actors(&g, bank, i, raw, NULL, NULL, NULL, NULL, NULL, NULL,
+                                           &actors));
+            assert(g.combat.players[side].group == (i == 1));
+            assert(g.combat.base_group[side] == (i == 1));
+        }
+    }
+}
+
 static void arcade_action_clock(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; slot++) {
         for (unsigned frame = 0xffff; frame <= 0x10000; frame++) {
@@ -2034,6 +2058,7 @@ int main(int argc, char **argv) {
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
     arcade_ambient(bank);
+    arcade_groups(bank);
     arcade_action_clock(bank, trace);
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);

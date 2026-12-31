@@ -70,6 +70,7 @@ static void project_pre(KiGame *g, const uint8_t *ram, unsigned p) {
     f->motion_axis_z = signed_word(word(a + 0x78));
     c->frame = UINT32_C(0xb1c2d300) | a[0x14];
     c->flags = a[0x2c];
+    g->combat.base_group[p] = a[0x1c];
     c->group = word(a + 0x34);
     c->script = word(a + 0x20);
     c->timer_q8 = signed_word(word(a + 0x18));
@@ -106,6 +107,7 @@ static void project_post(KiGame *g, const uint8_t *ram, unsigned p) {
     f->push_notice = (f->push_notice & ~UINT32_C(0xff)) | a[0x3a];
     f->walk_frame = (uint16_t)((f->walk_frame & 0xff00u) | a[0x14]);
     c->frame = (c->frame & ~0xffu) | a[0x14];
+    g->combat.base_group[p] = a[0x1c];
     c->group = word(a + 0x34);
     c->script = word(a + 0x20);
 }

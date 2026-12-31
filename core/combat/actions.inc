@@ -181,7 +181,8 @@ static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks 
     if (entry == ACTION_LEGACY && hooks && hooks->order) {
         hooks->order(hooks->context, player, 1);
     }
-    if (entry != ACTION_LEGACY) {
+    if (entry != ACTION_LEGACY ||
+        (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions)) {
         /* 06510 loads descriptor byte 4; the SB to +1C at 06514 comes before
          * +34 and +20. Later writes to the current group leave +1C alone. */
         runtime->base_group[player] = (uint8_t)definition->group;
@@ -540,6 +541,7 @@ KiRawMotionResult ki_combat_walk_raw_state(KiCombatRuntime *runtime, KiSimulatio
     }
     unsigned frame = index / 3 + 1;
     state->frame = (state->frame & ~0xffu) | frame; /* SB to +14; upper bits kept. */
+    runtime->base_group[player] = 1;                /* 03BB8 SB before 03BBC SW. */
     state->group = 1;
     state->script = 0;
     fighter->walk_frame = (uint16_t)((fighter->walk_frame & 0xff00u) | frame);
