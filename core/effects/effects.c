@@ -1637,6 +1637,7 @@ static void emit_with_random(KiEffectsState *ctx, const uint8_t *bank, unsigned 
     bool rooftop = rooftop_effects(s);
     int dx = e->dx * c + e->dz * sn, dz = e->dz * c - e->dx * sn;
     p->type = 17;
+    p->stretch_x = p->stretch_y = 4096; /* 042B0 writes both halves at +58. */
     p->victim = e->victim;
     p->palette = e->palette;
     p->dx = rooftop ? rooftop_delta(dx) : dx >> 8;
@@ -1831,8 +1832,8 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
                 e->y = ground;
                 e->vy = -1536;
             }
+            e->shadow_height = e->y - ground;
             if (rooftop) {
-                e->shadow_height = e->y - ground;
                 rooftop_blood_horizontal(e);
             } else {
                 horizontal(e);
