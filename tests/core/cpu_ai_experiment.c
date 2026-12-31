@@ -1230,6 +1230,16 @@ static void bat_selection_expiry(void) {
     ki_combat_projectile_tick(&g.combat, NULL, &g.effects, &g.simulation, 2);
     assert(bat->kind == 20 && !g.combat.attacks[0].life && !g.combat.attacks[1].life &&
            g.combat.attacks[2].life);
+    KiFighter *owner = &g.simulation.fighters[bat->owner];
+    owner->airborne = true;
+    for (unsigned i = 0; i < 3; ++i) {
+        g.combat.players[bat->owner].flags = i ? 0x10 : 6;
+        owner->elevation_q8 = i == 1 ? 0x1fff : 0x2000;
+        bat->y = bat->orbit_height + 256;
+        bat->vy = 0;
+        ki_combat_projectile_tick(&g.combat, NULL, &g.effects, &g.simulation, 2);
+        assert(bat->vy == (i == 2 ? 96 : -96));
+    }
     fprintf(stderr, "BAT_SELECTION_EXPIRY_PASS attack_slots_cleared_on_return_to_orbit\n");
 }
 

@@ -124,7 +124,9 @@ static void orbit_kinematics(KiCombatRuntime *runtime, KiEffectsState *effects,
     }
     effect->facing = 1;
     if (!effect->return_speed) {
-        if (effect->owner < 2 && owner_fighter->airborne && owner_fighter->elevation_q8 >= 0x2000) {
+        /* 05180 tests actor +2C bit 4. Ordinary jumps also leave the ground. */
+        if ((runtime->players[effect->owner].flags & 0x10) &&
+            owner_fighter->elevation_q8 >= 0x2000) {
             target += owner_fighter->elevation_q8;
         }
         if (effect->return_ticks) {
