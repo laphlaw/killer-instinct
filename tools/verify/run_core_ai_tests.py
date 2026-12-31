@@ -35,6 +35,14 @@ PROJECTILE_CONSUMER = Path("native-macos/projectile-consumer")
 
 # name -> fixture arguments (tests that #include core/combat/combat.c are detected).
 TESTS = {
+    "roots": [Path("native-milestone/ram.bin")],
+    "selector": [P3 / "selector-controls-runtime-v1/selector-reference.txt"],
+    "controls": [P3 / "selector-controls-runtime-v1/controls-reference.txt"],
+    "policy": [
+        P3 / "initial-timed-runtime-v1/policy-reference.txt",
+        P3 / "selector-controls-runtime-v1/selector-reference.txt",
+    ],
+    "initial": [P3 / "initial-timed-runtime-v1/initial-reference.txt"],
     "native_arcade": [],
     "native_projectiles": [
         PROJECTILE_CONSUMER / "jago/pre-game.bin",

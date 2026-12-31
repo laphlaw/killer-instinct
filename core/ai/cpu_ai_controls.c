@@ -43,7 +43,8 @@ static KiCpuAiControlsResult finish(KiCpuAiVmRecord *record, uint32_t cursor, ui
     store_word(record, 8, controls); /* f900 */
     record->bytes[5] = timer;        /* f908 jump delay slot */
     store_word(record, 0, cursor);   /* f3c4; stop before timed dispatch. */
-    ki_cpu_ai_cycles_span(cycles, 0x8800f8f8u, 0x8800f90cu, 0x8800f3c4u);
+    ki_cpu_ai_cycles_span(cycles, record->bytes[4] == 5 ? 0x8800f8fcu : 0x8800f8f8u, 0x8800f90cu,
+                          0x8800f3c4u);
     ki_cpu_ai_cycles_span(cycles, 0x8800f3c4u, 0x8800f3c8u, 0x8800f3c8u);
     return (KiCpuAiControlsResult){KI_CPU_AI_CONTROLS_READY, 0x8800f3c8u, 0};
 }
@@ -53,7 +54,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
     KiCpuAiVmRecord *record = context->record;
     uint32_t cursor = cursor_word(record);
     uint8_t opcode = record->bytes[4];
-    if (opcode != 1 && opcode != 4) {
+    if (opcode != 1 && opcode != 4 && opcode != 5) {
         ki_cpu_ai_cycles_missing(context->cycles, 0x8800f7c0u);
     }
     KiCpuAiControlsResult failure;
@@ -75,6 +76,7 @@ KiCpuAiControlsResult ki_cpu_ai_controls_setup(KiCpuAiControlsContext *context) 
         if (!read_byte(context, cursor + 1u, &timer, 0x8800f7a4u, &failure)) {
             return failure;
         }
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f7a0u, 0x8800f7b0u, 0x8800f8fcu);
         return finish(record, cursor + 2u, 0, timer, true, context->cycles);
     }
 

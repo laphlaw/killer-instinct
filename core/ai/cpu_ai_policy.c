@@ -44,8 +44,6 @@ KiCpuAiPolicyResult ki_cpu_ai_policy_category_with_source_read(KiCpuAiPolicyCont
                                                                KiCpuAiPolicyReadByte source_read,
                                                                void *source_context) {
     assert(ctx && ctx->record && ctx->self && ctx->opponent && ctx->globals);
-    /* Cycle counting covers only the branches seen in the Sabrewulf test cases.
-     * Other paths mark the window INCOMPLETE; the decision is the same. */
     ctx->record->bytes[0x1a] = 0; /* f238 */
     ctx->self->cooldown = 0;      /* f23c */
     KiCpuAiPolicyResult error;
@@ -54,45 +52,48 @@ KiCpuAiPolicyResult ki_cpu_ai_policy_category_with_source_read(KiCpuAiPolicyCont
     if (((uint32_t)ctx->globals->distance >> 8) < 0x131u) {
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f238u, 0x8800f258u, 0x8800f258u);
         uint32_t character = ctx->self->character;
-        if (character != 8) {
-            ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f258u);
-        }
         if (!read_byte(ctx, source_read, source_context, 0x88033efau + character, 0x8800f268u,
                        &value, &error)) {
             return error;
         }
         bool reactive = !(value & 1u);
-        if (reactive) {
-            ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f270u);
-        } else {
-            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f258u, 0x8800f278u, 0x8800f278u);
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f258u, 0x8800f278u,
+                              reactive ? 0x8800f284u : 0x8800f278u);
+        if (!reactive) {
             reactive = ctx->opponent->height != 0;
-            if (reactive) {
-                ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f27cu);
-            } else {
-                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f278u, 0x8800f284u, 0x8800f2c4u);
-            }
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f278u, 0x8800f284u,
+                                  reactive ? 0x8800f284u : 0x8800f2c4u);
         }
         if (reactive) {
             uint32_t threshold = value & 0xfeu;
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f284u, 0x8800f29cu,
+                                  (ctx->opponent->flags & 0x10u) ? 0x8800f37cu : 0x8800f29cu);
             if (ctx->opponent->flags & 0x10u) {
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f37cu, 0x8800f380u, 0x8800f380u);
                 return ready(2);
             }
             if (!read_byte(ctx, source_read, source_context, local_pc + 1u, 0x8800f29cu, &value,
                            &error)) {
                 return error;
             }
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f29cu, 0x8800f2acu,
+                                  value == 1 ? 0x8800f2acu : 0x8800f2c4u);
             if (value == 1) {
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2acu, 0x8800f2b4u, 0x88005bdcu);
                 if (!random_word(ctx, 0x8800f2acu, &draw, &error)) {
                     return error;
                 }
-                if ((draw & 255u) < threshold) {
+                bool passed = (draw & 255u) < threshold;
+                ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2b4u, 0x8800f2c4u,
+                                      passed ? 0x8800f37cu : 0x8800f2c4u);
+                if (passed) {
+                    ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f37cu, 0x8800f380u, 0x8800f380u);
                     return ready(2);
                 }
             }
         }
     } else {
-        ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f250u);
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f238u, 0x8800f258u, 0x8800f2c4u);
     }
     if (!ctx->self->height) {
         ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2c4u, 0x8800f2d0u, 0x8800f2d0u);
@@ -149,7 +150,7 @@ KiCpuAiPolicyResult ki_cpu_ai_policy_category_with_source_read(KiCpuAiPolicyCont
             return ready(19);
         }
     } else {
-        ki_cpu_ai_cycles_missing(ctx->cycles, 0x8800f2c8u);
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f2c4u, 0x8800f2d0u, 0x8800f368u);
     }
     /* f368 reads even though both f370 branches reach f378/category1. */
     if (!read_byte(ctx, source_read, source_context, local_pc + 1u, 0x8800f368u, &value, &error)) {

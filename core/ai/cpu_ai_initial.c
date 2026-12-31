@@ -442,6 +442,8 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
     if (opcode == 1 || opcode == 4 || opcode == 7) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u,
                               opcode == 7 ? 0x8800faf0u : 0x8800f7c0u);
+    } else if (opcode == 5) {
+        ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, 0x8800f7a0u);
     } else if (opcode == 14) {
         ki_cpu_ai_cycles_span(context->cycles, 0x8800f394u, 0x8800f3c4u, 0x8800fb50u);
     } else if (opcode == 18 || opcode == 23 || opcode == 31) {

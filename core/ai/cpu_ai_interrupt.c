@@ -512,7 +512,11 @@ static void interrupt_evaluate(KiCpuAiInterruptContext *ctx, KiCpuAiCycles *cycl
         return;
     }
     local = word(record); /* f220 */
-    profile_branch(cycles, 0x8800f220u, 0x8800f22cu, 0x8800f238u, 0x8800f224u, !local);
+    if (local && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f220u, 0x8800f22cu, 0x8800f22cu);
+    } else {
+        profile_branch(cycles, 0x8800f220u, 0x8800f22cu, 0x8800f238u, 0x8800f224u, !local);
+    }
     if (!local) {
         *out = stop(KI_CPU_AI_INTERRUPT_POLICY, 0x8800f238u, local);
         return;
@@ -521,6 +525,7 @@ static void interrupt_evaluate(KiCpuAiInterruptContext *ctx, KiCpuAiCycles *cycl
     if (!read_byte(ctx, local, 0x8800f22cu, local, &opcode, out)) {
         return;
     }
+    ki_cpu_ai_cycles_span(cycles, 0x8800f22cu, 0x8800f238u, opcode ? 0x8800f390u : 0x8800f238u);
     *out = stop(opcode ? KI_CPU_AI_INTERRUPT_INITIAL : KI_CPU_AI_INTERRUPT_POLICY,
                 opcode ? 0x8800f390u : 0x8800f238u, local);
     return;
