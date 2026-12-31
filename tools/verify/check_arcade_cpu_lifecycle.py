@@ -26,6 +26,20 @@ def play(app, root, words, *options):
 
 
 def check_reset(text):
+    rows = [tuple(map(int, match)) for match in re.findall(
+        r"ARCADE_AI TICK tick=(\d+) .*?round=(\d+) age=(\d+) history=(\d+)/(\d+)", text)]
+    bars = 0
+    for index, (tick, countdown, age, left, right) in enumerate(rows):
+        if tick == 80:
+            assert age == 1 and sorted((left, right)) == [0, 1]
+        if countdown != 110:
+            continue
+        assert age > 1
+        for offset in range(79):
+            assert rows[index + offset] == (tick + offset, 110 - offset, age, left, right)
+        assert rows[index + 79][:3] == (tick + 79, 31, age + 1)
+        bars += 1
+    assert bars >= 2
     entries = re.findall(r"ARCADE_BOUT human=.*?calls=(\d+) draws=(\d+) rng_count=PRESERVED", text)
     assert entries[0] == ("0", "0") and len(entries) == 2
     assert all(int(value) > 0 for value in entries[1])

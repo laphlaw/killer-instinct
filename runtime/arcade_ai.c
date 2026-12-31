@@ -878,6 +878,7 @@ static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *in
     s->native_action = g->combat.players[cpu].action;
     s->script = g->combat.players[cpu].script;
     s->frame = g->combat.players[cpu].frame;
+    const uint8_t *age = g->cpu_ai_state.selector.bytes + 0x66e; /* A586 */
     const char *bf = s->queued_BF
                          ? (s->after_BF                        ? "pending"
                             : s->native_action == s->queued_BF ? "consumed_action_matched"
@@ -889,7 +890,7 @@ static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *in
         " program=%08" PRIx32 " cpu_raw=%08" PRIx32 " human_raw=%08" PRIx32
         " BF=%02x/%02x/%02x native_action=%u native_script=%08" PRIx32 " frame=%u"
         " BF_disposition=%s native_VM_error=%08x/%08x draws=%u native_character=%u BC=%02x BD=%02x"
-        " depth=%d/%d clock=PROVISIONAL_NATIVE_MODEL combat=NATIVE\n",
+        " depth=%d/%d round=%u age=%u history=%u/%u clock=PROVISIONAL_NATIVE_MODEL combat=NATIVE\n",
         s->attract_profile ? "ATTRACT_TICK" : "TICK", input->tick, ki_arcade_ai_cpu_name(s),
         s->last_decision.event, s->last_decision.stage, s->last_decision.source_address,
         s->last_decision.local_pc, word(s->published + 4 * cpu), word(s->published + 4 * (cpu ^ 1)),
@@ -897,7 +898,8 @@ static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *in
         g->combat.players[0].error, g->combat.players[1].error, s->draws,
         g->simulation.fighters[cpu].character, g->combat.commands[cpu].morph_character,
         g->combat.commands[cpu].morph_palette, g->simulation.fighters[0].depth_q8,
-        g->simulation.fighters[1].depth_q8);
+        g->simulation.fighters[1].depth_q8, g->combat.round_ticks, age[0] + 256u * age[1],
+        g->combat.ai_actors[0].history_cursor, g->combat.ai_actors[1].history_cursor);
     fflush(s->trace);
 }
 
