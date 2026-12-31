@@ -26,8 +26,11 @@ class BundleTest(unittest.TestCase):
             (target / "lib/libc.a").touch()
             (root / "toolchain/lib/gcc/mips64-elf").mkdir(parents=True)
             with (
-                mock.patch.object(mac_bundle.helpers, "sdk_common",
-                                  return_value=root / "src/libdragon/tools/common"),
+                mock.patch.object(
+                    mac_bundle.helpers,
+                    "sdk_common",
+                    return_value=root / "src/libdragon/tools/common",
+                ),
                 mock.patch.object(mac_bundle, "copy"),
             ):
                 mac_bundle.sdk_tools(base, mock.Mock(), bootstrap=True)

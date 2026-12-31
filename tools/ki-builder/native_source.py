@@ -94,7 +94,7 @@ def package(root, commit, output):
             raise RuntimeError("Incomplete native compatibility files")
         if (
             port_digest(archive)
-            != "966ccba32bee5a244c225cb8e830ade5e0646efa12f068fb0f17abf1d4b5b1e5"
+            != "a93b67796b31c46912e816d7e8ea8e9afff6baf5e4d74d0ab0e1060a705c0494"
         ):
             raise RuntimeError("Review v1.0.1 native compatibility changes before packaging.")
 

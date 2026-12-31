@@ -23,8 +23,22 @@ def fetch(line):
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         stage = Path(folder) / out.name
         for url in urls:
-            result = subprocess.run(["curl", "-q", "-fsSL", "--proto", "=https", "--retry", "2",
-                                     "--max-time", "300", "-o", stage, url])
+            result = subprocess.run(
+                [
+                    "curl",
+                    "-q",
+                    "-fsSL",
+                    "--proto",
+                    "=https",
+                    "--retry",
+                    "2",
+                    "--max-time",
+                    "300",
+                    "-o",
+                    stage,
+                    url,
+                ]
+            )
             if result.returncode == 0 and sha256(stage) == expected:
                 stage.rename(out)
                 print("Verified", out.name, flush=True)

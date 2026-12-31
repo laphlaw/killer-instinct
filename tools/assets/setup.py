@@ -385,9 +385,10 @@ def python_packages():
     if "KI_MAC_BUNDLE" in os.environ:
         bundle = Path(os.environ["KI_MAC_BUNDLE"])
         stamp = bundle / "requirements.sha256"
-        if Path(sys.prefix) != bundle or stamp.read_text().strip() != hashlib.sha256(
-            REQUIREMENTS.read_bytes()
-        ).hexdigest():
+        if (
+            Path(sys.prefix) != bundle
+            or stamp.read_text().strip() != hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()
+        ):
             raise SetupError("Bundled Python or pinned package requirements do not match.")
         return Path(sys.executable)
     python = VENV / VENV_PYTHON

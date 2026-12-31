@@ -13,7 +13,9 @@ import tempfile
 import native_helpers as helpers
 
 ROOT = helpers.ROOT
-SDK_TOOLS = "mkasset mkdfs n64dso n64dso-extern n64dso-msym n64elfcompress n64sym n64tool ed64romconfig"
+SDK_TOOLS = (
+    "mkasset mkdfs n64dso n64dso-extern n64dso-msym n64elfcompress n64sym n64tool ed64romconfig"
+)
 GCC_TOOLS = "gcc g++ as ld objcopy objdump nm size strip readelf addr2line ar gcc-ar ranlib"
 SYSTEM_TOOLS = "awk cat cmp cp grep mkdir mktemp mv rm sed touch tr uname"
 SHASUM = """#!/bin/sh
@@ -108,16 +110,40 @@ def python_runtime(base, libs):
     libs.relocate(copy(executable, base / "bin/python3"))
     stdlib = base / "lib" / version
     shutil.copytree(
-        prefix / "lib" / version, stdlib,
-        ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests", "idlelib",
-                                     "tkinter", "_tkinter*", "ensurepip", "venv", "config-*"),
+        prefix / "lib" / version,
+        stdlib,
+        ignore=shutil.ignore_patterns(
+            "site-packages",
+            "__pycache__",
+            "test",
+            "tests",
+            "idlelib",
+            "tkinter",
+            "_tkinter*",
+            "ensurepip",
+            "venv",
+            "config-*",
+        ),
     )
     for module in (stdlib / "lib-dynload").glob("*.so"):
         libs.relocate(module)
     requirements = base / "source/tools/assets/requirements.txt"
-    command(sys.executable, "-m", "pip", "--isolated", "install", "--no-index",
-            "--no-compile", "--only-binary=:all:", "--find-links", ROOT / "build/native-wheels",
-            "--target", stdlib / "site-packages", "-r", requirements)
+    command(
+        sys.executable,
+        "-m",
+        "pip",
+        "--isolated",
+        "install",
+        "--no-index",
+        "--no-compile",
+        "--only-binary=:all:",
+        "--find-links",
+        ROOT / "build/native-wheels",
+        "--target",
+        stdlib / "site-packages",
+        "-r",
+        requirements,
+    )
     (base / "requirements.sha256").write_text(helpers.digest(requirements) + "\n")
 
 
@@ -136,6 +162,7 @@ def sdk_tools(base, libs, bootstrap=False):
     for name in ("cc1", "cc1plus", "collect2", "liblto_plugin.so", "lto-wrapper"):
         relative = Path("toolchain/libexec/gcc/mips64-elf/14.2.0") / name
         libs.relocate(copy(root / relative, target / relative))
+
     # Older developer installations also installed libdragon into GCC's sysroot.
     # Exclude the SDK install tree and the retired DFS header from that copy.
     def ignore(directory, names):
@@ -156,16 +183,37 @@ def sdk_tools(base, libs, bootstrap=False):
     if bootstrap:
         return
     for relative in (
-        "sdk/include", "sdk/mips64-elf", "src/libdragon/src", "src/libdragon/include",
-        "src/libdragon/tools/common", "src/tiny3d/src",
+        "sdk/include",
+        "sdk/mips64-elf",
+        "src/libdragon/src",
+        "src/libdragon/include",
+        "src/libdragon/tools/common",
+        "src/tiny3d/src",
     ):
         shutil.copytree(root / relative, target / relative, ignore=ignore)
     copy(root / "src/tiny3d/Makefile", target / "src/tiny3d/Makefile")
     patches = base / "source/platform/n64/third_party"
-    command("patch", "-s", "-f", "-F", "0", "-p1", "-i", patches / "tiny3d/chicago_rooftop.patch",
-            cwd=target / "src/tiny3d")
-    command("patch", "-s", "-f", "-F", "0", target / "src/libdragon/src/video/pl_mpeg/pl_mpeg.h",
-            "-i", patches / "libdragon/mpeg1-chroma.patch")
+    command(
+        "patch",
+        "-s",
+        "-f",
+        "-F",
+        "0",
+        "-p1",
+        "-i",
+        patches / "tiny3d/chicago_rooftop.patch",
+        cwd=target / "src/tiny3d",
+    )
+    command(
+        "patch",
+        "-s",
+        "-f",
+        "-F",
+        "0",
+        target / "src/libdragon/src/video/pl_mpeg/pl_mpeg.h",
+        "-i",
+        patches / "libdragon/mpeg1-chroma.patch",
+    )
 
 
 def audit(base):
@@ -243,8 +291,11 @@ def assemble(base, bootstrap=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bootstrap", action="store_true",
-                        help="Download SDK sources and build libdragon on first use")
+    parser.add_argument(
+        "--bootstrap",
+        action="store_true",
+        help="Download SDK sources and build libdragon on first use",
+    )
     parser.add_argument("--output", type=Path, default=ROOT / "build/KI-Mac")
     args = parser.parse_args()
     if sys.platform != "darwin" or platform.machine() != "arm64":

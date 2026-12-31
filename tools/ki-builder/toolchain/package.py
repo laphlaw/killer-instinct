@@ -24,8 +24,17 @@ TOOLS = (
     "addr2line ar as c++ c++filt cpp elfedit g++ gcc gcc-ar gcc-nm gcc-ranlib gcov gcov-dump "
     "gcov-tool ld ld.bfd lto-dump nm objcopy objdump ranlib readelf size strings strip"
 ).split()
-RECIPE = ("build.sh", "fetch.py", "notices.py", "package.py", "smoke.sh", "sources.txt",
-          "LICENSE", "README.md", "NOTICES.md")
+RECIPE = (
+    "build.sh",
+    "fetch.py",
+    "notices.py",
+    "package.py",
+    "smoke.sh",
+    "sources.txt",
+    "LICENSE",
+    "README.md",
+    "NOTICES.md",
+)
 
 
 def output(*args):
@@ -113,7 +122,15 @@ def binaries(work, root):
     for tool in ("as", "ld"):
         rel = Path(TARGET) / "bin" / tool
         relocate(prefix / rel, root / rel, root, math)
-    for name in ("cc1", "cc1plus", "collect2", "liblto_plugin.so", "lto-wrapper", "lto1", "g++-mapper-server"):
+    for name in (
+        "cc1",
+        "cc1plus",
+        "collect2",
+        "liblto_plugin.so",
+        "lto-wrapper",
+        "lto1",
+        "g++-mapper-server",
+    ):
         rel = Path("libexec/gcc") / TARGET / "16.2.0" / name
         relocate(prefix / rel, root / rel, root, math)
     for folder in ("lib/gcc/mips64-elf/16.2.0", "mips64-elf/include", "mips64-elf/lib"):
@@ -129,14 +146,17 @@ def binaries(work, root):
             normalize_prefix(root / rel, work)
     for path in files(root):
         data = path.read_bytes()
-        if any(text in data for text in (b"/Users/", b"/opt/homebrew/", b"/.codex/", b"/private/tmp/n64-gcc.")):
+        if any(
+            text in data
+            for text in (b"/Users/", b"/opt/homebrew/", b"/.codex/", b"/private/tmp/n64-gcc.")
+        ):
             raise ValueError(f"Local path in {path.relative_to(root)}")
 
 
 def manifest(root):
-    (root / "SHA256SUMS").write_text("".join(
-        f"{sha256(path)}  {path.relative_to(root)}\n" for path in files(root)
-    ))
+    (root / "SHA256SUMS").write_text(
+        "".join(f"{sha256(path)}  {path.relative_to(root)}\n" for path in files(root))
+    )
 
 
 def archive(root, path):
@@ -177,17 +197,24 @@ def package(work, distfiles, dest):
         versions = [
             f"Packaged {date.today().isoformat()}",
             "Packaging changes include normalized prefixes, local library references and ad-hoc signatures.",
-            output("sw_vers"), output("uname", "-m"), output("clang", "--version").splitlines()[0],
+            output("sw_vers"),
+            output("uname", "-m"),
+            output("clang", "--version").splitlines()[0],
             "SDK " + output("xcrun", "--show-sdk-version"),
             output("/opt/homebrew/opt/make/libexec/gnubin/make", "--version").splitlines()[0],
-            output("/opt/homebrew/opt/gnu-sed/libexec/gnubin/sed", "--version").splitlines()[0].split("/")[-1],
+            output("/opt/homebrew/opt/gnu-sed/libexec/gnubin/sed", "--version")
+            .splitlines()[0]
+            .split("/")[-1],
             output("/opt/homebrew/opt/texinfo/bin/makeinfo", "--version").splitlines()[0],
         ]
         for root in (source, binary):
             (root / "BUILD.txt").write_text("\n".join(versions) + "\n")
             manifest(root)
-        subprocess.run(["/bin/bash", binary / "smoke.sh", binary], check=True,
-                       env={"PATH": "/usr/bin:/bin", "HOME": "/var/empty"})
+        subprocess.run(
+            ["/bin/bash", binary / "smoke.sh", binary],
+            check=True,
+            env={"PATH": "/usr/bin:/bin", "HOME": "/var/empty"},
+        )
         archive(binary, ready / (binary.name + ".tar.gz"))
         archive(source, ready / (source.name + ".tar"))
         manifest(ready)

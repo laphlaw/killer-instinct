@@ -123,7 +123,9 @@ def main():
                 "compile-" + str(i),
             )
             objects.append(obj)
-            for dep in obj.with_suffix(".d").read_text().replace("\\\n", " ").split(":", 1)[1].split():
+            for dep in (
+                obj.with_suffix(".d").read_text().replace("\\\n", " ").split(":", 1)[1].split()
+            ):
                 path = Path(dep)
                 path = path if path.is_absolute() else ROOT / path
                 pins.setdefault(str(path), identity(path))
