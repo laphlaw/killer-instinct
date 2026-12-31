@@ -155,10 +155,22 @@ static void on_motion(void *u, KiSimulation *s) {
     ki_effects_resource_tick(&c->game->effects, c->bank, s, counts, hidden);
 }
 
+/* On N64 uint32_t and unsigned have different function return types. */
+static unsigned actor_particle_draw(void *context) {
+    const TickContext *c = context;
+    return c->actors->actor_random(c->actors->actor_random_context);
+}
+
 static void on_ambient(void *u, KiSimulation *s, unsigned p) {
     TickContext *c = u;
-    ki_effects_glacius_tail(&c->game->effects, s, p, c->particle_random, c->random_context);
-    ki_effects_cinder_embers(&c->game->effects, s, p, c->particle_random, c->random_context);
+    const KiCombatRawActorHooks *actors = c->actors;
+    bool arcade = actors && actors->stamp_actions;
+    unsigned clock = arcade ? actors->frame_clock : s->tick + 222;
+    bool shared = arcade && actors->actor_random;
+    KiParticleRandom draw = shared ? actor_particle_draw : c->particle_random;
+    void *context = shared ? c : c->random_context;
+    ki_effects_glacius_tail(&c->game->effects, s, p, clock, draw, context);
+    ki_effects_cinder_embers(&c->game->effects, s, p, clock, draw, context);
     KiCombatRuntime *b = &c->game->combat;
     if (c->bank && b->boss_death_ticks && b->boss_death_player == p) {
         for (unsigned i = 0; i < 2; ++i) {
@@ -204,8 +216,8 @@ static void on_order(void *u, unsigned a, unsigned p) {
 static unsigned on_idle_entry(void *u, unsigned p, const KiFighter *f) {
     TickContext *c = u;
     unsigned entry = ki_animation_idle_entry(&c->game->animation[p], p, f);
-    if (entry && c->actors && c->actors->idle_random) {
-        uint32_t draw = c->actors->idle_random(c->actors->idle_context);
+    if (entry && c->actors && c->actors->actor_random) {
+        uint32_t draw = c->actors->actor_random(c->actors->actor_random_context);
         c->idle_choice[p] = (int)ki_animation_idle_variant(f->character, draw);
     }
     return entry;
@@ -854,7 +866,7 @@ static bool step_raw_actors(KiGame *g, const uint8_t *bank, uint32_t tick,
                             const KiCombatAiHintHooks *ai_hints,
                             KiCombatRawActorHooks *raw_actors) {
     if (!input14 || tick != g->simulation.tick ||
-        (raw_actors && ((choices && raw_actors->idle_random) || (raw_actors->slots & ~3u) ||
+        (raw_actors && ((choices && raw_actors->actor_random) || (raw_actors->slots & ~3u) ||
                         (raw_actors->geometry != KI_RAW_GEOMETRY_LEGACY &&
                          raw_actors->geometry != KI_RAW_GEOMETRY_PREPARED))) ||
         (ki_combat_ai_hints_checked(ai_hints) &&

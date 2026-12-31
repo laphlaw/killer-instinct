@@ -36,10 +36,10 @@ int main(int argc, char **argv) {
         s.fighters[1].elevation_q8 = 987;
         s.fighters[1].walk_phase_q8 = 0x1234;
         s.tick = 1;
-        ki_effects_glacius_tail(&effects, &s, 1, draw, &r);
+        ki_effects_glacius_tail(&effects, &s, 1, s.tick + 222, draw, &r);
         assert(!r.at && !effects.actors[2].type);
         s.tick = 2;
-        ki_effects_glacius_tail(&effects, &s, 1, draw, &r);
+        ki_effects_glacius_tail(&effects, &s, 1, s.tick + 222, draw, &r);
         assert(r.at == 5);
         KiEffect *e = &effects.actors[2];
         assert(e->type == 22 && e->owner == 0 && e->character == KI_CHARACTER_GLACIUS);

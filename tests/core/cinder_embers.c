@@ -27,7 +27,7 @@ static void replay_from_clock(KiEffectsState *pool, KiSimulation *simulation, un
     ki_effects_reset(pool);
     for (unsigned clock = start; clock < 222; ++clock) {
         simulation->tick = clock & 1; /* Clock222 is even; only parity is sampled. */
-        ki_effects_cinder_embers(pool, simulation, 0, random_output, NULL);
+        ki_effects_cinder_embers(pool, simulation, 0, clock, random_output, NULL);
         ki_effects_tick(pool, NULL, simulation);
     }
     simulation->tick = 0;
@@ -57,10 +57,10 @@ int main(void) {
         pool.particles[i].type = 1;
     }
     calls = 0;
-    ki_effects_cinder_embers(&pool, &simulation, 0, random_output, NULL);
+    ki_effects_cinder_embers(&pool, &simulation, 0, simulation.tick + 222, random_output, NULL);
     assert(calls == 0); /* Exhaustion must not advance the shared RNG. */
     pool.particles[199].type = 0;
-    ki_effects_cinder_embers(&pool, &simulation, 0, random_output, NULL);
+    ki_effects_cinder_embers(&pool, &simulation, 0, simulation.tick + 222, random_output, NULL);
     const KiParticle *spark = &pool.particles[199];
     assert(calls == 4 && spark->type == 2 && spark->life == 19 && spark->phase == 0);
     assert(spark->x == 10000 + 31 * 256 && spark->z == 68608 + 15 * 256);
@@ -79,7 +79,7 @@ int main(void) {
                                          .depth_q8 = 2000,
                                          .elevation_q8 = 3000};
     calls = 0;
-    ki_effects_cinder_embers(&pool, &simulation, 1, random_output, NULL);
+    ki_effects_cinder_embers(&pool, &simulation, 1, simulation.tick + 222, random_output, NULL);
     spark = &pool.particles[0];
     assert(calls == 4 && spark->x == 10000 + 512 + 31 * 128 + 15 * 64);
     assert(spark->z == 68608 + 2000 - 256 - 31 * 64 + 15 * 128);
@@ -87,10 +87,10 @@ int main(void) {
     assert(simulation.fighters[1].x_q8 == 10000 &&
            simulation.fighters[1].impact_impulse_q8 == 1024);
     simulation.tick = 1;
-    ki_effects_cinder_embers(&pool, &simulation, 1, random_output, NULL);
+    ki_effects_cinder_embers(&pool, &simulation, 1, simulation.tick + 222, random_output, NULL);
     simulation.tick = 0;
     simulation.fighters[1].character = 1;
-    ki_effects_cinder_embers(&pool, &simulation, 1, random_output, NULL);
+    ki_effects_cinder_embers(&pool, &simulation, 1, simulation.tick + 222, random_output, NULL);
     assert(calls == 4);
     puts("Cinder ember allocation, clock, RNG, axes, impact and bootstrap checks passed");
 }

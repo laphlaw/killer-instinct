@@ -374,10 +374,11 @@ void ki_effects_particle_burst(KiEffectsState *, const uint8_t *, int32_t, int32
                                unsigned, unsigned, int, int, KiParticleRandom, void *);
 /* Glacius, 03ce8/0af3c: the ambient effect's life also sets the low byte of
  * +38. */
-void ki_effects_glacius_tail(KiEffectsState *, KiSimulation *, unsigned, KiParticleRandom, void *);
+void ki_effects_glacius_tail(KiEffectsState *, KiSimulation *, unsigned, unsigned, KiParticleRandom,
+                             void *);
 /* 03c28/0ae3c: Cinder's type2 fire sparks, before status and pool physics. */
-void ki_effects_cinder_embers(KiEffectsState *, const KiSimulation *, unsigned, KiParticleRandom,
-                              void *);
+void ki_effects_cinder_embers(KiEffectsState *, const KiSimulation *, unsigned, unsigned,
+                              KiParticleRandom, void *);
 void ki_effects_cinder_bootstrap(KiEffectsState *, const KiSimulation *);
 void ki_effects_projectile_impact(KiEffectsState *, const uint8_t *, const KiEffect *,
                                   KiParticleRandom, void *);

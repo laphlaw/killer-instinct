@@ -985,9 +985,8 @@ static void cinder_ember_spawn(KiEffectsState *pool, const KiSimulation *simulat
 }
 
 void ki_effects_cinder_embers(KiEffectsState *pool, const KiSimulation *simulation, unsigned player,
-                              KiParticleRandom random, void *user) {
-    if (simulation->fighters[player].character == KI_CHARACTER_CINDER &&
-        !((simulation->tick + 222) & 1)) {
+                              unsigned clock, KiParticleRandom random, void *user) {
+    if (simulation->fighters[player].character == KI_CHARACTER_CINDER && !(clock & 1)) {
         cinder_ember_spawn(pool, simulation, player, random, user);
     }
 }
@@ -996,10 +995,10 @@ void ki_effects_cinder_embers(KiEffectsState *pool, const KiSimulation *simulati
  * CP0 outcomes remain approximated by the existing deterministic native stream.
  * Called after walk selection, before status/finalization; the later slot runs
  * in this tick. Original type22 deliberately has no falling/drift/growth. */
-void ki_effects_glacius_tail(KiEffectsState *c, KiSimulation *s, unsigned p, KiParticleRandom rng,
-                             void *u) {
+void ki_effects_glacius_tail(KiEffectsState *c, KiSimulation *s, unsigned p, unsigned clock,
+                             KiParticleRandom rng, void *u) {
     KiFighter *f = &s->fighters[p];
-    if (f->character != KI_CHARACTER_GLACIUS || ((s->tick + 222) & 15)) {
+    if (f->character != KI_CHARACTER_GLACIUS || (clock & 15)) {
         return;
     }
     unsigned i = ki_effects_allocate(c);

@@ -608,10 +608,10 @@ typedef struct {
 typedef enum { KI_RAW_GEOMETRY_LEGACY, KI_RAW_GEOMETRY_PREPARED } KiRawActorGeometry;
 
 struct KiCombatRawActorHooks {
-    unsigned slots;            /* Bits 0/1 pick the actors to run; others use the game's path. */
-    /* Optional actor-order draw for 06744 before the motion tail. */
-    KiCpuAiRandom idle_random;
-    void *idle_context;
+    unsigned slots; /* Bits 0/1 pick the actors to run; others use the game's path. */
+    /* Optional shared draws for idle selection and clocked ambient effects. */
+    KiCpuAiRandom actor_random;
+    void *actor_random_context;
     unsigned ready_walk_slots; /* Hold the opening walk while recording the raw input. */
     /* arcade 0x726C: the frame clock, supplied by the caller and constant for
      * the call. Do not compute it from simulation.tick (such as tick + 222). */

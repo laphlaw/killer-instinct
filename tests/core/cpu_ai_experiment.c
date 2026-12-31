@@ -1335,7 +1335,7 @@ static void arcade_idle(const uint8_t *bank) {
     game.animation[0].script_active = game.animation[1].script_active = 0;
     KiGame before = game;
     unsigned calls = 0;
-    KiCombatRawActorHooks actors = {.idle_random = idle_draw, .idle_context = &calls};
+    KiCombatRawActorHooks actors = {.actor_random = idle_draw, .actor_random_context = &calls};
     uint8_t input[14] = {0};
     assert(!ki_game_step_raw_actors(&game, bank, 0, input, (int[2]){0}, NULL, NULL, NULL, NULL,
                                     NULL, &actors));
@@ -1349,6 +1349,35 @@ static void arcade_idle(const uint8_t *bank) {
     assert(ki_game_step_raw_actors(&game, bank, 1, input, NULL, NULL, NULL, NULL, NULL, NULL,
                                    &actors));
     assert(calls == 2);
+}
+
+static uint32_t ambient_draw(void *context) {
+    unsigned *calls = context;
+    return ++*calls;
+}
+
+static void arcade_ambient(const uint8_t *bank) {
+    for (unsigned frame = 0xfff0; frame <= 0x10000; ++frame) {
+        for (unsigned side = 0; side < 2; ++side) {
+            KiGame game;
+            reset_arcade(&game, side ? KI_CHARACTER_GLACIUS : KI_CHARACTER_CINDER,
+                         side ? KI_CHARACTER_CINDER : KI_CHARACTER_GLACIUS, KI1_STAGE_BOXING_GYM);
+            game.animation[0].script_active = game.animation[1].script_active = 0;
+            unsigned calls = 0;
+            KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)frame,
+                                            .stamp_actions = true,
+                                            .actor_random = ambient_draw,
+                                            .actor_random_context = &calls};
+            assert(ki_game_step_raw_actors(&game, bank, 0, (uint8_t[14]){0}, NULL, NULL, NULL, NULL,
+                                           NULL, NULL, &actors));
+            unsigned sparks = (frame & 1) ? 0 : 4;
+            unsigned frost = (frame & 15) ? 0 : 5;
+            assert(calls == 2 + sparks + frost);
+            /* Slot zero consumes its tail draws before slot one's idle entry. */
+            unsigned second = 2 + (side ? frost : sparks);
+            assert(game.animation[1].idle_variant == ((second >> 2) & (side ? 2 : 3)));
+        }
+    }
 }
 
 static void arcade_action_clock(const uint8_t *bank, FILE *trace) {
@@ -2004,6 +2033,7 @@ int main(int argc, char **argv) {
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
+    arcade_ambient(bank);
     arcade_action_clock(bank, trace);
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
