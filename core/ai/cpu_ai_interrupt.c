@@ -94,13 +94,29 @@ static void profile_branch(KiCpuAiCycles *cycles, uint32_t first, uint32_t end, 
 
 /* EE0C..EF44, while the self actor is reacting: a chance to break out of a
  * permitted reaction, or the hint's reaction tick. True when *out is the result. */
-KI_ALWAYS_INLINE bool interrupt_reaction(KiCpuAiInterruptContext *ctx, unsigned slot,
-                                         const KiCpuAiVmActor *self,
+KI_ALWAYS_INLINE bool interrupt_reaction(KiCpuAiInterruptContext *ctx, KiCpuAiCycles *cycles,
+                                         unsigned slot, const KiCpuAiVmActor *self,
                                          const KiCpuAiInterruptActor *view, uint8_t *record,
                                          uint32_t local, KiCpuAiInterruptResult *out) {
     uint32_t draw;
     unsigned permission = self->command_gate & 0x3fu;
-    if ((permission == 14 || (permission >= 8 && permission < 11)) && self->life) {
+    bool allowed = permission == 14 || (permission >= 8 && permission < 11);
+    ki_cpu_ai_cycles_span(cycles, 0x8800ee0cu, 0x8800ee20u,
+                          permission == 14 ? 0x8800ee30u : 0x8800ee20u);
+    if (permission != 14) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800ee20u, 0x8800ee28u,
+                              permission < 8 ? 0x8800eed0u : 0x8800ee28u);
+        if (permission >= 8) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ee28u, 0x8800ee30u,
+                                  allowed ? 0x8800ee30u : 0x8800eed0u);
+        }
+    }
+    if (allowed) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800ee30u, 0x8800ee3cu,
+                              self->life ? 0x8800ee3cu : 0x8800eed0u);
+    }
+    if (allowed && self->life) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800ee3cu, 0x8800ee44u, 0x88005bdcu);
         if (!draw_word(ctx, 0x8800ee3cu, local, &draw, out)) {
             return true;
         }
@@ -109,15 +125,37 @@ KI_ALWAYS_INLINE bool interrupt_reaction(KiCpuAiInterruptContext *ctx, unsigned 
             return true;
         }
         unsigned level = ctx->interrupt_globals->effective_level;
+        ki_cpu_ai_cycles_span(cycles, 0x8800ee44u, 0x8800ee5cu,
+                              level < 21 ? 0x8800eb98u : 0x8800ee5cu);
         if (level < 21) {
             *out = stop(KI_CPU_AI_INTERRUPT_RETURN, 0x8800eb98u, local);
             return true;
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800ee5cu, 0x8800ee68u,
+                              level < 33 ? 0x8800ee8cu : 0x8800ee68u);
+        if (level >= 33) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ee68u, 0x8800ee74u,
+                                  level < 46 ? 0x8800ee8cu : 0x8800ee74u);
+        }
+        if (level >= 46) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ee74u, 0x8800ee88u,
+                                  self->character == 11 ? 0x8800ee88u : 0x8800ee8cu);
+            if (self->character == 11) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800ee88u, 0x8800ee8cu, 0x8800ee8cu);
+            }
+        }
         unsigned threshold = level < 33 ? 1u : level < 46 ? 2u : self->character == 11 ? 5u : 4u;
         uint32_t opponent_address = 0x8808bd00u - slot * 0x100u;
-        if (ctx->interrupt_globals->special_actor == opponent_address) {
+        bool special = ctx->interrupt_globals->special_actor == opponent_address;
+        ki_cpu_ai_cycles_span(cycles, 0x8800ee8cu, 0x8800ee9cu,
+                              special ? 0x8800ee9cu : 0x8800eeb8u);
+        if (special) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ee9cu, 0x8800eeb4u,
+                                  ctx->interrupt_globals->adjustment >= 11 ? 0x8800eeb4u
+                                                                           : 0x8800eeb8u);
             threshold *= 2u;
             if (ctx->interrupt_globals->adjustment >= 11) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800eeb4u, 0x8800eeb8u, 0x8800eeb8u);
                 threshold *= 4u;
             }
         }
@@ -135,21 +173,57 @@ KI_ALWAYS_INLINE bool interrupt_reaction(KiCpuAiInterruptContext *ctx, unsigned 
         }
         /* Reduced accepts one quarter of the arcade draw range for each threshold. */
         const uint32_t mask = frequency == KI_CPU_BREAKERS_REDUCED ? 1023u : 255u;
-        if (ready && (draw & mask) < threshold && frequency != KI_CPU_BREAKERS_OFF) {
+        bool accept_breaker =
+            ready && (draw & mask) < threshold && frequency != KI_CPU_BREAKERS_OFF;
+        if (frequency != KI_CPU_BREAKERS_ARCADE) {
+            ki_cpu_ai_cycles_missing(cycles, 0x8800eeb8u);
+        }
+        ki_cpu_ai_cycles_span(cycles, 0x8800eeb8u, 0x8800eec4u,
+                              accept_breaker ? 0x8800eec4u : 0x8800eb98u);
+        if (accept_breaker) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800eec4u, 0x8800eed0u, 0x8800f380u);
             *out = accept(34, 20, local);
             return true;
         }
         *out = stop(KI_CPU_AI_INTERRUPT_RETURN, 0x8800eb98u, local);
         return true;
     }
+    ki_cpu_ai_cycles_span(cycles, 0x8800eed0u, 0x8800eee0u,
+                          (self->action_mask & 63) ? 0x8800ef44u : 0x8800eee0u);
+    if (!(self->action_mask & 63)) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800eee0u, 0x8800eef0u,
+                              (view->guard_interrupt & 2) ? 0x8800ef44u : 0x8800eef0u);
+    }
     if (!(self->action_mask & 0x3fu) && !(view->guard_interrupt & 2u)) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800eef0u, 0x8800ef00u,
+                              record[0x18] == 6 ? 0x8800ef10u : 0x8800ef00u);
+        if (record[0x18] != 6) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef00u, 0x8800ef08u,
+                                  record[0x18] == 7 ? 0x8800ef10u : 0x8800ef08u);
+        }
         if (record[0x18] != 6 && record[0x18] != 7) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef08u, 0x8800ef10u, 0x8800ef10u);
             put_word(record + 4, 0);
             put_word(record, 0); /* ef08/ef0c */
         }
         if (!ctx->self_hint) {
             *out = missing((self->flags & 0x20u) ? 0x8800ef20u : 0x8800ef24u, local);
             return true;
+        }
+        unsigned delay = ctx->self_hint->delay;
+        ki_cpu_ai_cycles_span(cycles, 0x8800ef10u, 0x8800ef20u,
+                              (self->flags & 32) ? 0x8800ef20u : 0x8800ef24u);
+        if (self->flags & 32) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef20u, 0x8800ef24u, 0x8800ef24u);
+            delay = 0;
+        }
+        ki_cpu_ai_cycles_span(cycles, 0x8800ef24u, 0x8800ef30u, delay ? 0x8800ef30u : 0x8800eb98u);
+        if (delay) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef30u, 0x8800ef3cu,
+                                  delay > 1 ? 0x8800ef3cu : 0x8800eb98u);
+        }
+        if (delay > 1) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef3cu, 0x8800ef44u, 0x8800eb98u);
         }
         ki_cpu_ai_hint_reaction_tick(ctx->self_hint, self->flags);
         *out = stop(KI_CPU_AI_INTERRUPT_RETURN, 0x8800eb98u, local);
@@ -182,7 +256,11 @@ KI_ALWAYS_INLINE bool interrupt_boss_group(KiCpuAiInterruptContext *ctx, KiCpuAi
     ki_cpu_ai_cycles_span(cycles, 0x8800efb0u, 0x8800efb4u, 0x8800efb4u);
     bool boss_group = false;
     uint8_t character = self->character;
-    profile_branch(cycles, 0x8800efb4u, 0x8800efc4u, 0x8800f02cu, 0x8800efbcu, character != 11);
+    if (character == 11 && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800efb4u, 0x8800efc4u, 0x8800efc4u);
+    } else {
+        profile_branch(cycles, 0x8800efb4u, 0x8800efc4u, 0x8800f02cu, 0x8800efbcu, character != 11);
+    }
     if (character == 11) {
         uint8_t group;
         if (ctx->read_group_34) {
@@ -195,21 +273,36 @@ KI_ALWAYS_INLINE bool interrupt_boss_group(KiCpuAiInterruptContext *ctx, KiCpuAi
             group = view->group_34;
         }
         boss_group = group == 0x20;
+        ki_cpu_ai_cycles_span(cycles, 0x8800efc4u, 0x8800efd4u,
+                              boss_group ? 0x8800efd4u : 0x8800f02cu);
     }
     if (boss_group) {
         bool cancel = self->life >= 0x7800u;
+        ki_cpu_ai_cycles_span(cycles, 0x8800efd4u, 0x8800efe4u, cancel ? 0x8800f024u : 0x8800efe4u);
         if (!cancel) {
             if (!ctx->self_hint) {
                 *out = missing(0x8800efe4u, local);
                 return true;
             }
             cancel = ctx->self_hint->delay != 0 || self->danger != 0;
+            ki_cpu_ai_cycles_span(cycles, 0x8800efe4u, 0x8800eff0u,
+                                  ctx->self_hint->delay ? 0x8800f024u : 0x8800eff0u);
+            if (!ctx->self_hint->delay) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800eff0u, 0x8800effcu,
+                                      self->danger ? 0x8800f024u : 0x8800effcu);
+            }
+            if (!cancel) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800effcu, 0x8800f00cu,
+                                      (opponent->flags & 16) ? 0x8800f02cu : 0x8800f00cu);
+            }
             if (!cancel && !(opponent->flags & 0x10u)) {
                 if (!ctx->globals) {
                     *out = missing(0x8800f010u, local);
                     return true;
                 }
                 cancel = ctx->globals->distance < 0x10000; /* signed SRA8<256 */
+                ki_cpu_ai_cycles_span(cycles, 0x8800f00cu, 0x8800f024u,
+                                      cancel ? 0x8800f024u : 0x8800f02cu);
             }
         }
         if (cancel) {
@@ -217,6 +310,7 @@ KI_ALWAYS_INLINE bool interrupt_boss_group(KiCpuAiInterruptContext *ctx, KiCpuAi
                 *out = missing(0x8800f028u, local);
                 return true;
             }
+            ki_cpu_ai_cycles_span(cycles, 0x8800f024u, 0x8800f02cu, 0x8800eb98u);
             *ctx->self_script = 0;
             *out = stop(KI_CPU_AI_INTERRUPT_RETURN, 0x8800eb98u, local);
             return true;
@@ -442,12 +536,20 @@ static void interrupt_evaluate(KiCpuAiInterruptContext *ctx, KiCpuAiCycles *cycl
     uint8_t *record = ctx->state->records[slot].bytes;
     uint32_t draw;
     bool reaction = (self->flags & 0x10u) != 0;
-    profile_branch(cycles, 0x8800edfcu, 0x8800ee0cu, 0x8800ef44u, 0x8800ee04u, !reaction);
-    if (reaction && interrupt_reaction(ctx, slot, self, view, record, local, out)) {
+    if (reaction && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800edfcu, 0x8800ee0cu, 0x8800ee0cu);
+    } else {
+        profile_branch(cycles, 0x8800edfcu, 0x8800ee0cu, 0x8800ef44u, 0x8800ee04u, !reaction);
+    }
+    if (reaction && interrupt_reaction(ctx, cycles, slot, self, view, record, local, out)) {
         return;
     }
     uint8_t finish = view->finish;
-    profile_branch(cycles, 0x8800ef44u, 0x8800ef50u, 0x8800ef8cu, 0x8800ef48u, !finish);
+    if (finish && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800ef44u, 0x8800ef50u, 0x8800ef50u);
+    } else {
+        profile_branch(cycles, 0x8800ef44u, 0x8800ef50u, 0x8800ef8cu, 0x8800ef48u, !finish);
+    }
     if (finish) {
         if (!ctx->interrupt_globals) {
             *out = missing(0x8800ef58u, local);
@@ -455,10 +557,19 @@ static void interrupt_evaluate(KiCpuAiInterruptContext *ctx, KiCpuAiCycles *cycl
         }
         uint32_t threshold = (uint32_t)ctx->interrupt_globals->effective_level * 2u;
         /* T4 holds 3*level (from +E4) but is unused; the test uses T3 = 2*level. */
+        ki_cpu_ai_cycles_span(cycles, 0x8800ef50u, 0x8800ef64u,
+                              self->danger ? 0x8800ef68u : 0x8800ef64u);
+        if (!self->danger) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef64u, 0x8800ef68u, 0x8800ef68u);
+        }
+        ki_cpu_ai_cycles_span(cycles, 0x8800ef68u, 0x8800ef70u, 0x88005bdcu);
         if (!draw_word(ctx, 0x8800ef68u, local, &draw, out)) {
             return;
         }
-        if (threshold >= (draw & 255u)) {
+        bool press = threshold >= (draw & 255u);
+        ki_cpu_ai_cycles_span(cycles, 0x8800ef70u, 0x8800ef80u, press ? 0x8800ef80u : 0x8800eb98u);
+        if (press) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800ef80u, 0x8800ef8cu, 0x8800eb98u);
             ctx->output[slot * 4u + 2u] = 1;
             ctx->output[slot * 4u + 3u] = 0;
         }
