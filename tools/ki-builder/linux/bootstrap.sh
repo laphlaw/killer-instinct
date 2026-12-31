@@ -97,7 +97,7 @@ cache=$cache/linux-x86_64
 mkdir -p "$cache/downloads" "$repo/build"
 temp=$(mktemp -d "$cache/.run.XXXXXXXX")
 cleanup() {
-    if [[ -n ${pending:-} ]]; then rm -f -- "$pending"; fi
+    if [[ -n ${pending:-} ]]; then rm -f -- "$pending" "$pending.menu"; fi
     rm -rf -- "$temp"
 }
 pending=
@@ -141,6 +141,7 @@ sandbox+=(--ro-bind "$root" / --proc /proc --dev /dev --tmpfs /tmp
     --ro-bind "$temp/files" /dist --bind "$sdk" /cache --chdir /src)
 if ((menu)); then
     /bin/bash -p "$here/../menu/fetch.sh" "$cache/menu" "$offline"
+    mkdir "$temp/files/menu"
     sandbox+=(--ro-bind "$cache/menu" /dist/menu)
 fi
 # A linked checkout's .git file points outside the read-only checkout mount.
@@ -175,12 +176,17 @@ if [[ $action == --assets ]]; then
         previous=
         dest="$output/sc64menu.n64"
         [[ -s $temp/out/sc64menu.n64 ]] || fail "Expected a completed SummerCart64 menu."
+        cp -- "$temp/out/sc64menu.n64" "$pending.menu"
         if [[ -f $dest || -L $dest ]]; then
             previous=$pending.previous
             mv -T -- "$dest" "$previous"
         fi
-        if ! mv -fT -- "$temp/out/sc64menu.n64" "$dest" || ! mv -fT -- "$pending" "$output/${roms[0]##*/}"; then
-            if [[ -n $previous ]]; then mv -fT -- "$previous" "$dest"; else rm -f -- "$dest"; fi
+        if ! mv -fT -- "$pending.menu" "$dest" || ! mv -fT -- "$pending" "$output/${roms[0]##*/}"; then
+            if [[ -n $previous ]]; then
+                mv -fT -- "$previous" "$dest"
+            elif [[ ! -e $pending.menu ]]; then
+                rm -f -- "$dest"
+            fi
             fail "Could not install the menu and ROM."
         fi
         if [[ -n $previous ]]; then rm -f -- "$previous"; fi

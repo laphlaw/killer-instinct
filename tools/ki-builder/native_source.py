@@ -34,37 +34,46 @@ PORT = [
     "tools/assets/setup.py",
     "tools/setup_n64.py",
 ]
-LAUNCHER = ["ki-build", "ki-build.cmd"] + [
+MENU_LAUNCHER = [
     f"tools/ki-builder/{path}"
     for path in [
-        "announcer.py",
-        "asset_folder.py",
         "builder_paths.py",
         "builder_source.py",
         "menu/fetch.sh",
         "menu/downloads.lock",
         "native_menu.py",
-        "mac_tools.py",
-        "macos/bootstrap.sh",
-        "macos/ffmpeg.sh",
         "native_build.py",
-        "native_helpers.py",
-        "native_setup.py",
-        "native_sdk.py",
         "linux/bootstrap.sh",
-        "linux/fetch.sh",
-        "linux/downloads.lock",
+        "macos/bootstrap.sh",
         "windows/bootstrap.ps1",
-        "windows/bootstrap.py",
-        "windows/downloads.lock",
-        "toolchain/build.sh",
-        "toolchain/fetch.py",
-        "toolchain/package.py",
-        "toolchain/notices.py",
-        "toolchain/smoke.sh",
-        "toolchain/sources.txt",
     ]
 ]
+LAUNCHER = (
+    MENU_LAUNCHER
+    + ["ki-build", "ki-build.cmd"]
+    + [
+        f"tools/ki-builder/{path}"
+        for path in [
+            "announcer.py",
+            "asset_folder.py",
+            "mac_tools.py",
+            "macos/ffmpeg.sh",
+            "native_helpers.py",
+            "native_setup.py",
+            "native_sdk.py",
+            "linux/fetch.sh",
+            "linux/downloads.lock",
+            "windows/bootstrap.py",
+            "windows/downloads.lock",
+            "toolchain/build.sh",
+            "toolchain/fetch.py",
+            "toolchain/package.py",
+            "toolchain/notices.py",
+            "toolchain/smoke.sh",
+            "toolchain/sources.txt",
+        ]
+    ]
+)
 COMPAT = "native-1.0.1.zip"
 
 
@@ -104,12 +113,14 @@ def package(root, commit, output):
             raise RuntimeError("Review v1.0.1 native compatibility changes before packaging.")
 
 
-def prepare(source, release):
+def prepare(source, release, *, include_menu=False):
     """Take a deterministic snapshot before staging inputs, caches or bytecode."""
-    if release["commit"] in (LEGACY, GAME_102):
+    # Keep the v1.0.2 snapshot (and its offline helper cache) unchanged
+    # unless the user selected the new feature.
+    if release["commit"] == LEGACY or (include_menu and release["commit"] == GAME_102):
         with zipfile.ZipFile(Path(sys._MEIPASS) / COMPAT) as compat:
             # Game 1.0.2 already has the native port, but its launcher lacks menu support.
-            files = PORT + LAUNCHER if release["commit"] == LEGACY else LAUNCHER
+            files = PORT + LAUNCHER if release["commit"] == LEGACY else MENU_LAUNCHER
             compat.extractall(source, members=files)
     if not (source / "tools/ki-builder/native_helpers.py").is_file():
         raise ValueError(f"Game v{release['version']} needs Docker. Choose Docker and retry.")

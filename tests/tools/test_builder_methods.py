@@ -293,6 +293,8 @@ class Methods(unittest.TestCase):
         progress = builder.BuildProgress(self.send)
         progress.observe("Compiling N64 GCC 16.2.0")
         self.assertEqual(self.events[-1][0], "status")
+        progress.observe("Compiling patched SummerCart64 menu")
+        self.assertIn("SummerCart64", self.events[-1][1])
         progress.observe('  "output": "/tmp/work/assets/generated/selection/attract-frames.bin"')
         progress.observe(r'  "output": "C:\\KI\\assets\\generated\\selection\\ending-frames.bin"')
         self.assertEqual(progress.movies, {"attract", "ending"})
@@ -339,10 +341,16 @@ class Methods(unittest.TestCase):
             self.assertFalse((source / "ignored").exists())
             self.assertEqual((source / "ki-build").read_bytes(), b"compat")
             current = self.root / "current"
-            current.mkdir()
-            native_source.prepare(current, {"commit": native_source.GAME_102, "version": "1.0.2"})
-            self.assertTrue((current / "tools/ki-builder/native_menu.py").is_file())
-            self.assertFalse(any((current / path).exists() for path in native_source.PORT))
+            release = {"commit": native_source.GAME_102, "version": "1.0.2"}
+            for enabled in (False, True):
+                source = current / str(enabled)
+                helper = source / "tools/ki-builder/native_helpers.py"
+                helper.parent.mkdir(parents=True)
+                helper.write_bytes(b"original")
+                native_source.prepare(source, release, include_menu=enabled)
+                self.assertEqual((source / "tools/ki-builder/native_menu.py").is_file(), enabled)
+                self.assertEqual(helper.read_bytes(), b"original")
+                self.assertFalse(any((source / path).exists() for path in native_source.PORT))
 
 
 if __name__ == "__main__":

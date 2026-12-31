@@ -46,9 +46,9 @@ Starting with Beta 5, packaged apps check GitHub on startup for the highest stab
 The locally packaged app and CLI share the source cache and save ROMs under
 `~/KI-Builder/output/`. Game v1.0.1 predates Native. After verifying that exact
 commit, Native applies the [compatibility files](../tools/ki-builder/native_source.py) packaged
-with Builder and creates a temporary source snapshot. For the exact v1.0.2
-commit, Builder supplies only the native launcher files so the menu can build
-without changing gameplay or the game SDK. Other releases use their
+with Builder and creates a temporary source snapshot. For v1.0.2, Builder adds only the
+launcher files needed for the menu when selected. The game code and SDK
+remain unchanged. Other releases use their
 own build scripts. If they lack native support, select Docker. Docker always
 uses the unmodified game release.
 

@@ -1,4 +1,4 @@
-"""Build the optional v0.4.0 SummerCart menu using KI's compiler, not its SDK."""
+"""Build the optional v0.4.0 SummerCart menu with its own temporary SDK."""
 
 import hashlib
 import os
@@ -56,12 +56,12 @@ def unpack_code(archive, root):
 
 def sources(cache, root):
     unpack_code(cache / f"{REVISION}.tar", root)
-    for line in (HERE / "downloads.lock").read_text().splitlines():
+    filesystem = builder_source.verified_menu_filesystem(
+        (cache / builder_source.MENU_SHA256).read_bytes()
+    )
+    for line in (HERE / "downloads.lock").read_text().splitlines()[1:]:
         expected, url = line.split()
         archive = cache / expected
-        if url == builder_source.MENU_URL:
-            filesystem = builder_source.verified_menu_filesystem(archive.read_bytes())
-            continue
         repo, _, revision = url.rsplit("/", 3)[1:]
         if repo == "realitydevkit":
             native_sdk.unpack(archive, root / "libdragon", revision, expected, host_tools=True)
@@ -97,8 +97,21 @@ def compile_menu(root, compiler, filesystem):
     make = shutil.which("gmake") or "make"
 
     def run(folder, *args):
-        subprocess.run([make, "-j4", *args], cwd=folder, env=env, check=True)
+        # The game progress parser also recognizes libdragon's compiler output.
+        # Keep these separate so the menu cannot report a nearly finished game.
+        result = subprocess.run(
+            [make, "-j4", *args],
+            cwd=folder,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+        if result.returncode:
+            raise RuntimeError("SummerCart64 menu build failed.\n" + result.stdout[-3000:])
 
+    print("Compiling patched SummerCart64 menu", flush=True)
     run(dragon, "install")
     run(dragon / "tools", "install", f"TOOLS={TOOLS}")
     run(
@@ -134,5 +147,10 @@ def build(args, compiler, work):
             check=True,
         )
     root = work / "menu"
-    filesystem = sources(cache, root)
+    try:
+        filesystem = sources(cache, root)
+    except (tarfile.TarError, EOFError, KeyError) as exc:
+        raise ValueError(
+            f"Damaged menu archive in {cache}. Choose another --cache directory."
+        ) from exc
     return compile_menu(root, compiler, filesystem)

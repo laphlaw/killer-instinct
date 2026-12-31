@@ -138,7 +138,9 @@ class Build:
                         game_releases.remember(ROOT / "cache", release)
                     if not self.cancel.is_set() and self.method == "native":
                         source = source.rename(work / "src")
-                        native_source.prepare(source, release)
+                        native_source.prepare(
+                            source, release, include_menu=self.menu_output is not None
+                        )
                 if self.action and not self.cancel.is_set():
                     self.native(source, work / "inputs")
                     if not self.cancel.is_set():
@@ -325,7 +327,7 @@ class Build:
 
         def observe(line):
             nonlocal error
-            if line.startswith("Ready:"):
+            if line.startswith(("Ready:", "Menu:")):
                 self.progress.advance(99, "Finishing the build…")
                 return
             self.send("log", line)
