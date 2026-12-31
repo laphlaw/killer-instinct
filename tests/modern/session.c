@@ -433,6 +433,9 @@ static void debug_ladder_jump(void) {
     }
     session.phase = KI_SESSION_RESULT;
     assert(!ki_session_cpu_active(&session, 1200));
+    session.mode = KI_SESSION_VERSUS;
+    session.phase = KI_SESSION_FIGHT;
+    assert(ki_session_cpu_active(&session, 0));
     puts("DEBUG_LADDER 44 entries: preview unchanged, all11 bouts/4 phases, ordinary READY reset, "
          "mode/credit/palette preservation passed");
 }

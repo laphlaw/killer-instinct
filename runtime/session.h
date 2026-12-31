@@ -150,9 +150,11 @@ static inline bool ki_session_cpu_active(const KiSession *session, unsigned tick
     if (session->phase == KI_SESSION_ATTRACT_DEMO) {
         return tick >= KI_SESSION_CPU_START;
     }
-    return session->mode == KI_SESSION_ARCADE &&
-           (session->phase == KI_SESSION_FIGHT ||
-            (session->phase == KI_SESSION_READY && tick >= KI_SESSION_CPU_START));
+    /* The caller has already selected a CPU mask, including diagnostic
+     * bouts running through the versus frontend. */
+    return session->phase == KI_SESSION_FIGHT ||
+           (session->mode == KI_SESSION_ARCADE && session->phase == KI_SESSION_READY &&
+            tick >= KI_SESSION_CPU_START);
 }
 
 /* The separate human input exception uses the pre-step session phase. */
