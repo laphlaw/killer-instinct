@@ -332,7 +332,12 @@ KI_ALWAYS_INLINE bool interrupt_history_match(KiCpuAiInterruptContext *ctx, KiCp
     }
     int32_t distance = ctx->globals->distance;
     bool close = distance < 0x10f00; /* signed SRA8<271 */
-    profile_branch(cycles, 0x8800f0d4u, 0x8800f0e8u, 0x8800f0e8u, 0x8800f0e0u, close);
+    bool extended = cycles && cycles->extended_history;
+    if (extended && !close) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f0d4u, 0x8800f0e8u, 0x8800f14cu);
+    } else {
+        profile_branch(cycles, 0x8800f0d4u, 0x8800f0e8u, 0x8800f0e8u, 0x8800f0e0u, close);
+    }
     if (close) {
         uint32_t index = self->character; /* F0EC overwrites cursor. */
         ki_cpu_ai_cycles_span(cycles, 0x8800f0e8u, 0x8800f0f8u, 0x8800f0f8u);
@@ -342,7 +347,11 @@ KI_ALWAYS_INLINE bool interrupt_history_match(KiCpuAiInterruptContext *ctx, KiCp
             return true;
         }
         uint32_t count = 59u + (index == 11 ? 10u : 0u) - ctx->interrupt_globals->effective_level;
-        profile_branch(cycles, 0x8800f0f8u, 0x8800f104u, 0x8800f108u, 0x8800f0fcu, index != 11);
+        if (extended && index == 11) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800f0f8u, 0x8800f108u, 0x8800f108u);
+        } else {
+            profile_branch(cycles, 0x8800f0f8u, 0x8800f104u, 0x8800f108u, 0x8800f0fcu, index != 11);
+        }
         if (!count || count > 69) {
             ki_cpu_ai_cycles_missing(cycles, 0x8800f108u);
             *out = missing(0x8800f108u, local);
@@ -353,21 +362,34 @@ KI_ALWAYS_INLINE bool interrupt_history_match(KiCpuAiInterruptContext *ctx, KiCp
             index &= 127u;
             unsigned at = slot * 128u + index;
             uint8_t sample = ctx->state->history[at];
-            profile_branch(cycles, 0x8800f108u, 0x8800f120u, 0x8800f120u, 0x8800f118u, !sample);
+            /* F108 subtracts level only once. Subsequent iterations branch to F10C. */
+            if (extended) {
+                ki_cpu_ai_cycles_span(cycles, i ? 0x8800f10cu : 0x8800f108u, 0x8800f120u,
+                                      sample ? 0x8800f14cu : 0x8800f120u);
+            } else {
+                profile_branch(cycles, 0x8800f108u, 0x8800f120u, 0x8800f120u, 0x8800f118u, !sample);
+            }
             if (sample) {
                 matched = false;
                 break;
             }
             uint8_t flags = ctx->state->history[at + 0x100u];
-            profile_branch(cycles, 0x8800f120u, 0x8800f130u, 0x8800f14cu, 0x8800f128u,
-                           !(flags & 1u));
+            if (extended && (flags & 1)) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800f120u, 0x8800f130u, 0x8800f130u);
+            } else {
+                profile_branch(cycles, 0x8800f120u, 0x8800f130u, 0x8800f14cu, 0x8800f128u,
+                               !(flags & 1u));
+            }
             if (!(flags & 1u)) {
                 matched = false;
                 break;
             }
+            ki_cpu_ai_cycles_span(cycles, 0x8800f130u, 0x8800f13cu,
+                                  i + 1 == count ? 0x8800f13cu : 0x8800f10cu);
             --index;
         }
         if (matched) {
+            ki_cpu_ai_cycles_span(cycles, 0x8800f13cu, 0x8800f14cu, 0x8800f380u);
             if (!write_field_60(ctx, 0, 0x8800f13cu, local, out)) {
                 return true;
             }
@@ -518,7 +540,11 @@ KI_ALWAYS_INLINE bool interrupt_cooldown(KiCpuAiInterruptContext *ctx, KiCpuAiCy
         return false;
     }
     bool prior4 = record[0x1a] == 4;
-    profile_branch(cycles, 0x8800f0c0u, 0x8800f0d0u, 0x8800f0d0u, 0x8800f0c8u, !prior4);
+    if (prior4 && cycles && cycles->extended_history) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800f0c0u, 0x8800f0d0u, 0x8800f14cu);
+    } else {
+        profile_branch(cycles, 0x8800f0c0u, 0x8800f0d0u, 0x8800f0d0u, 0x8800f0c8u, !prior4);
+    }
     if (!prior4 && interrupt_history_match(ctx, cycles, slot, self, local, out)) {
         return true;
     }
