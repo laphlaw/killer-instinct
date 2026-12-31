@@ -542,10 +542,15 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
         ki_combat_orbit_reset_for_ready(&g->combat, &g->effects);
     }
     g->combat.cpu_mask = 1u << cpu;
-    ki_cpu_ai_state_reset_projection(&g->cpu_ai_state);
+    if (endurance) {
+        /* Fighter substitution doesn't establish a global reset boundary. */
+        ki_cpu_ai_state_reset_projection(&g->cpu_ai_state);
+        memset(g->cpu_ai_output, 0, sizeof g->cpu_ai_output);
+    } else {
+        ki_cpu_ai_reset_owners(&g->cpu_ai_state, &g->cpu_ai_globals, g->cpu_ai_output);
+    }
     ki_cpu_ai_hints_initialize(&g->cpu_ai_state.hints, bout->difficulty.effective_level);
     g->cpu_ai_globals.difficulty = bout->difficulty;
-    memset(g->cpu_ai_output, 0, sizeof g->cpu_ai_output);
     memset(&next.last_decision, 0, sizeof next.last_decision);
     memset(next.sampled, 0, sizeof next.sampled);
     memset(next.published, 0, sizeof next.published);

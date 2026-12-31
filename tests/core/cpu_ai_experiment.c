@@ -1436,7 +1436,12 @@ static void arcade_adapter(const uint8_t *bank, FILE *trace) {
     reset_arcade(&g, KI_CHARACTER_RIPTOR, KI_CHARACTER_SPINAL, 1);
     KiArcadeAiBout retry = {KI_CHARACTER_RIPTOR, KI_CHARACTER_SPINAL, 1, {18, 4, 0x11223344}};
     Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
+    memset(&g.cpu_ai_globals, 0xa5, sizeof g.cpu_ai_globals);
+    memset(g.cpu_ai_output, 0xa5, sizeof g.cpu_ai_output);
     assert(ki_arcade_ai_begin_bout(&e, &g, &retry, hud74_read, &r));
+    assert(!memcmp(g.cpu_ai_output, (uint8_t[14]){0}, sizeof g.cpu_ai_output));
+    assert(!memcmp(g.cpu_ai_globals.selection_latch, (uint8_t[4]){0}, 4));
+    assert(!g.cpu_ai_globals.opponent_size && g.cpu_ai_globals.global_danger == 0xa5);
     assert(e.rng_state == retained_rng && e.experimental_count == retained_count &&
            e.draws == retained_draws && e.calls == retained_calls && e.ticks == retained_ticks);
     assert(g.cpu_ai_globals.difficulty.effective_level == 18 &&

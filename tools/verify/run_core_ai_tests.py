@@ -43,6 +43,7 @@ TESTS = {
         P3 / "selector-controls-runtime-v1/selector-reference.txt",
     ],
     "initial": [P3 / "initial-timed-runtime-v1/initial-reference.txt"],
+    "lifecycle": [P3 / "lifecycle-runtime-v1/pre.bin", P3 / "lifecycle-runtime-v1/post.bin"],
     "native_arcade": [],
     "native_projectiles": [
         PROJECTILE_CONSUMER / "jago/pre-game.bin",

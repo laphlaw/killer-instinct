@@ -4,6 +4,7 @@
 #define KI_CPU_AI_LIFECYCLE_H
 
 #include "cpu_ai_entry.h"
+#include "cpu_ai_native_globals.h"
 
 /* The part of the arcade's global reset (0x88000294..0x880002dc) that covers
  * the AI state [0x88089cc8,0x8808a608), 2368 bytes. Call it once, where the
@@ -16,5 +17,11 @@
  * reset.
  * Bout setup fills the hint tables afterward with ki_cpu_ai_hints_initialize. */
 void ki_cpu_ai_state_reset_projection(KiCpuAiState *state);
+
+/* Additional AI owners in [0x8808726c,0x8808dc24). Danger, effective level
+ * and adjustment are outside. The caller owns the actors and match clock.
+ * Apply before publishing new bout difficulty and initializing the hints. */
+void ki_cpu_ai_reset_owners(KiCpuAiState *state, KiCpuAiNativeSharedGlobals *globals,
+                            uint8_t output[14]);
 
 #endif

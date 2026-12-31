@@ -70,6 +70,21 @@ static uint8_t *read_ram(const char *path) {
     return bytes;
 }
 
+static void shared_reset(void) {
+    Fixture f;
+    initialize(&f);
+    KiCpuAiNativeSharedGlobals shared;
+    memset(&shared, 0xaa, sizeof shared);
+    shared.difficulty = (KiCpuAiDifficultyState){13, 0xf6, 0x88088900};
+    ki_cpu_ai_reset_owners(&f.state, &shared, f.output);
+    assert(!memcmp(&f.state, &(KiCpuAiState){0}, sizeof f.state));
+    assert(!memcmp(f.output, (uint8_t[14]){0}, 14));
+    assert(!memcmp(shared.selection_latch, (uint8_t[4]){0}, 4));
+    assert(!shared.opponent_size && !shared.difficulty.special_actor);
+    assert(shared.global_danger == 0xaa && shared.difficulty.effective_level == 13 &&
+           shared.difficulty.adjustment == 0xf6);
+}
+
 static void original_slice(const char *pre_path, const char *post_path) {
     uint8_t *pre = read_ram(pre_path), *post = read_ram(post_path);
     Fixture f;
@@ -79,6 +94,22 @@ static void original_slice(const char *pre_path, const char *post_path) {
     ki_cpu_ai_state_reset_projection(&f.state);
     assert(!memcmp(&f.state, post + 0x89cc8u, sizeof(f.state)));
     outside_unchanged(&f, &before);
+    KiCpuAiNativeSharedGlobals shared = {
+        .global_danger = pre[0x8623c],
+        .opponent_size = pre[0x88518],
+        .difficulty = {pre[0x8dc2c], pre[0x8dc2e], 0},
+    };
+    memcpy(&shared.difficulty.special_actor, pre + 0x88578, 4);
+    memcpy(shared.selection_latch, pre + 0x87b78, 4);
+    memcpy(f.output, pre + 0x87280, 14);
+    ki_cpu_ai_reset_owners(&before.state, &shared, f.output);
+    assert(!memcmp(&before.state, post + 0x89cc8, sizeof before.state));
+    assert(!memcmp(f.output, post + 0x87280, 14));
+    assert(!memcmp(&shared.difficulty.special_actor, post + 0x88578, 4));
+    assert(!memcmp(shared.selection_latch, post + 0x87b78, 4));
+    assert(shared.global_danger == post[0x8623c] && shared.opponent_size == post[0x88518]);
+    assert(shared.difficulty.effective_level == post[0x8dc2c] &&
+           shared.difficulty.adjustment == post[0x8dc2e]);
     /* Other ORIGINAL RAM differences can reflect broader reset stores or
      * asynchronous owners. They are outside this native projection/oracle. */
     puts("Original reset: canonical state 2368 bytes exact; native external canaries unchanged; "
@@ -90,6 +121,7 @@ static void original_slice(const char *pre_path, const char *post_path) {
 int main(int argc, char **argv) {
     assert(argc == 1 || argc == 3);
     complete_clear_and_separate_initialize();
+    shared_reset();
     if (argc == 3) {
         original_slice(argv[1], argv[2]);
     }
