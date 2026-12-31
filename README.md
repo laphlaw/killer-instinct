@@ -4,7 +4,7 @@ A native port of the arcade game Killer Instinct for macOS, Linux, Windows and..
 
 ## Quick Start
 
-I’m sure most of you are here to build KI for the N64. Here’s how to do it.
+The `ki-build` command and KI Builder UI **only build N64 ROMs**. To build the game for macOS, Windows or Linux, follow the [PC port build guide](BUILD.md).
 
 1. [Download KI Builder](tools/ki-builder/README.md#download) for your platform and extract it.
 2. Put your Killer Instinct v1.5d arcade files (`kinst.zip` and `kinst.chd`) in one folder and copy the folder’s path.
