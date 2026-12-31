@@ -1584,6 +1584,41 @@ static uint32_t ambient_draw(void *context) {
     return ++*calls;
 }
 
+static void arcade_projectile_draws(const uint8_t *bank) {
+    for (unsigned side = 0; side < 2; ++side) {
+        for (unsigned n = 0; n < 3; n++) {
+            KiGame game;
+            reset_arcade(&game, side ? KI_CHARACTER_COMBO : KI_CHARACTER_FULGORE,
+                         side ? KI_CHARACTER_FULGORE : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+            game.animation[0].script_active = game.animation[1].script_active = 0;
+            game.effects.actors[2] = (KiEffect){.type = 18,
+                                                .owner = side,
+                                                .character = KI_CHARACTER_FULGORE,
+                                                .flags = 68,
+                                                .timer = 1024,
+                                                .sx = 160 << 16,
+                                                .scale = 4096,
+                                                .dx = 256,
+                                                .facing = 1,
+                                                .speed = n ? 0x600 : 0};
+            if (n == 2) {
+                for (unsigned j = 0; j < KI_PARTICLES - 3; j++) {
+                    game.effects.particles[j] = (KiParticle){.type = 1, .life = 40, .y = 8192};
+                }
+            }
+            unsigned calls = 0;
+            KiCombatRawActorHooks actors = {.stamp_actions = true,
+                                            .actor_random = ambient_draw,
+                                            .actor_random_context = &calls};
+            assert(ki_game_step_raw_actors(&game, bank, 0, (uint8_t[14]){0}, NULL, NULL, NULL, NULL,
+                                           NULL, NULL, &actors));
+            /* Two idle entries. Life 20 adds a fourth draw per available particle. */
+            assert(!game.effects.actors[2].type);
+            assert(calls == 2 + (n == 0 ? 45 * 3 : n == 1 ? 150 * 4 : 3 * 4));
+        }
+    }
+}
+
 static void arcade_ambient(const uint8_t *bank) {
     for (unsigned frame = 0xfff0; frame <= 0x10000; ++frame) {
         for (unsigned side = 0; side < 2; ++side) {
@@ -2353,6 +2388,7 @@ int main(int argc, char **argv) {
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
     arcade_ambient(bank);
+    arcade_projectile_draws(bank);
     arcade_groups(bank);
     arcade_action_clock(bank, trace);
     shake_clock(bank);

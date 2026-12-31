@@ -142,11 +142,24 @@ static void on_projectile(void *u, KiSimulation *s, unsigned actor) {
     projectile_clashes(c, actor);
 }
 
+/* On N64 uint32_t and unsigned have different function return types. */
+static unsigned actor_particle_draw(void *context) {
+    const TickContext *c = context;
+    return c->actors->actor_random(c->actors->actor_random_context);
+}
+
 static void on_motion(void *u, KiSimulation *s) {
     TickContext *c = u;
     const KiCombatRawActorHooks *actors = c->actors;
-    ki_effects_tick_actors_random(&c->game->effects, c->bank, s, u, on_projectile, c->sound,
-                                  c->sound_context, c->game->combat.announcer.suppression,
+    /* Projectile bursts at 04D0C draw from the same stream as the actors.
+     * Scope the callback to projectile handling, including clashes and ground hits. */
+    TickContext projectile = *c;
+    if (!c->particle_random && actors && actors->stamp_actions && actors->actor_random) {
+        projectile.particle_random = actor_particle_draw;
+        projectile.random_context = c;
+    }
+    ki_effects_tick_actors_random(&c->game->effects, c->bank, s, &projectile, on_projectile,
+                                  c->sound, c->sound_context, c->game->combat.announcer.suppression,
                                   actors ? actors->actor_random : NULL,
                                   actors ? actors->actor_random_context : NULL);
     unsigned counts[2];
@@ -156,12 +169,6 @@ static void on_motion(void *u, KiSimulation *s) {
         hidden[p] = c->game->combat.commands[p].resource_hidden != 0;
     }
     ki_effects_resource_tick(&c->game->effects, c->bank, s, counts, hidden);
-}
-
-/* On N64 uint32_t and unsigned have different function return types. */
-static unsigned actor_particle_draw(void *context) {
-    const TickContext *c = context;
-    return c->actors->actor_random(c->actors->actor_random_context);
 }
 
 static void on_ambient(void *u, KiSimulation *s, unsigned p) {

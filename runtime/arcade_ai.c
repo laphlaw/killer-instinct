@@ -1007,6 +1007,8 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         KiArcadeSound audio = {random, context, sound, sound_context};
         stepped = ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL,
                                           arcade_sound, &audio, &hints, &actors);
+        /* Script opcode 78 writes A578, immediately after the selector table. */
+        g->cpu_ai_state.selector.bytes[0x660] = g->simulation.body_push_disabled;
         if (clock.failed) {
             return stop(s, "session_actor_clock", 0, 0);
         }
