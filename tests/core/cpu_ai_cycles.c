@@ -146,8 +146,9 @@ static void native_case(const char *pre, const char *post, const char *counts) {
         assert(sizes[observed] > 0 && runs[observed].rng.index == 2);
     }
     exact_decision(&results[0], &results[1]);
-    check_entry_clock(initial_ctx, initial.state, 0x7eb9bdd7, 0x7eb9beef, 2, runs[0].rng.state,
-                      &games[0], &results[0].engine);
+    /* The direct slot 1 capture returns at 0918. The TJ slot 0 case shares this entry time. */
+    check_entry_clock(initial_ctx, initial.state, 0x7eb9bdd7, 0x7eb9beef, 0x7eb9bf9c, 2,
+                      runs[0].rng.state, &games[0], &results[0].engine);
     exact_game(&games[0], &games[1]);
     assert(sizes[0] == sizes[1] && !memcmp(checkpoints[0], checkpoints[1], sizes[0]));
     assert(runs[0].rng.state == runs[1].rng.state && !runs[0].span_count);

@@ -601,7 +601,7 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineCon
                                                     KiCpuAiClock *clock) {
     assert(context && context->boundary.game && context->boundary.self_slot < 2 && clock);
     clock->draws = clock->failure_pc = 0;
-    clock->last_sample_cycles = 0;
+    clock->last_sample_cycles = clock->return_cycles = 0;
     ClockedCall call = {.clock = clock};
     call.path =
         (KiCpuAiCycles){.observe = remember_return, .context = &call, .extended_history = 1};
@@ -614,7 +614,23 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_clocked(const KiCpuAiNativeEngineCon
     unsigned slot = ctx.boundary.self_slot;
     KiSimulation *sim = &ctx.boundary.game->simulation;
     KiCpuAiMask50Borrow mask = {slot, &sim->fighters[slot].action_mask};
-    return native_engine_game(&ctx, 0, engine_read_byte, sim, NULL, NULL, false, &mask);
+    KiCpuAiEngineResult result =
+        native_engine_game(&ctx, 0, engine_read_byte, sim, NULL, NULL, false, &mask);
+    KiCpuAiCycles *path = &call.path;
+    /* Both epilogues restore RA, V1 and SP, then JR with its delay slot. */
+    uint32_t pc = path->next_pc;
+    if (result.event != KI_CPU_AI_ENGINE_UNSUPPORTED && (pc == 0x8800eb98u || pc == 0x8800f3ecu)) {
+        uint32_t caller = slot ? 0x88000918u : 0x88000900u;
+        ki_cpu_ai_cycles_span(path, pc, pc + 20u, caller);
+        ki_cpu_ai_cycles_finish(path, caller);
+        uint64_t from = clock->draws ? clock->last_sample_cycles : clock->entry_cycles;
+        uint64_t tail = clock->draws ? 6 : 0;
+        if (path->status == KI_CPU_AI_CYCLES_COMPLETE && from >= clock->count_epoch &&
+            UINT64_MAX - from >= tail && UINT64_MAX - from - tail >= path->elapsed_cycles) {
+            clock->return_cycles = from + tail + path->elapsed_cycles;
+        }
+    }
+    return result;
 }
 
 static KiCpuAiEngineResult native_engine_explicit_stage(

@@ -117,10 +117,11 @@ KiCpuAiEngineResult ki_cpu_ai_native_engine_game(KiCpuAiNativeEngineContext *con
 /* Timing input at the EBAC call boundary and the last RNG sample it produced.
  * Use the emulated CPU cycle counter and its saved Count-zero epoch. The low
  * cycle bit matters, even when two starting points give the same Count.
- * The totals describe draw instants only, never the time of engine return. */
+ * return_cycles is the caller PC boundary or zero for an unmeasured tail.
+ * A missing tail does not invalidate already measured draws. */
 typedef struct {
     uint64_t entry_cycles, count_epoch;
-    uint64_t last_sample_cycles;
+    uint64_t last_sample_cycles, return_cycles;
     uint32_t rng_state, draws, failure_pc;
 } KiCpuAiClock;
 

@@ -91,5 +91,7 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
  * and initial opcode 16. Writes self +0x24/74/78 unless a signed check on the
  * opponent's height and distance returns early. No RNG or data reads. */
 void ki_cpu_ai_vm_facing_point(KiCpuAiVmDirectContext *context);
+void ki_cpu_ai_vm_facing_cycles(const KiCpuAiVmDirectContext *vm, KiCpuAiCycles *cycles,
+                                uint32_t resume);
 
 #endif

@@ -57,11 +57,11 @@ original_case(KiGame *game, Random *rng, const char *pre_path, const char *count
     return ctx;
 }
 
-/* Independent debugger observations at EBAC and the final MFC0. The native
+/* Independent debugger observations at EBAC, the last MFC0 and the caller. The native
  * call gets only the entry timestamp, Count epoch and original RNG word. */
 static inline void check_entry_clock(KiCpuAiNativeEngineContext ctx, uint32_t seed, uint64_t entry,
-                                     uint64_t last, unsigned draws, uint32_t final_rng,
-                                     const KiGame *expected,
+                                     uint64_t last, uint64_t returned, unsigned draws,
+                                     uint32_t final_rng, const KiGame *expected,
                                      const KiCpuAiEngineResult *diagnostics) {
     const KiGame *before = ctx.boundary.game;
     KiGame copy = *before;
@@ -71,7 +71,7 @@ static inline void check_entry_clock(KiCpuAiNativeEngineContext ctx, uint32_t se
     KiCpuAiClock clock = {.entry_cycles = entry, .count_epoch = 0x22a9, .rng_state = seed};
     KiCpuAiEngineResult result = ki_cpu_ai_native_engine_clocked(&ctx, &clock);
     assert(!clock.failure_pc && clock.draws == draws && clock.last_sample_cycles == last);
-    assert(clock.rng_state == final_rng);
+    assert(clock.rng_state == final_rng && clock.return_cycles == returned);
     exact_game(&copy, expected);
     exact_diagnostics(&result, diagnostics);
     for (unsigned i = 0; i < 2; ++i) {
@@ -81,7 +81,7 @@ static inline void check_entry_clock(KiCpuAiNativeEngineContext ctx, uint32_t se
         result = ki_cpu_ai_native_engine_clocked(&ctx, &clock);
         assert(result.event == KI_CPU_AI_ENGINE_UNSUPPORTED &&
                result.stage_status == KI_CPU_AI_POLICY_UNSUPPORTED_RANDOM);
-        assert(clock.failure_pc == 0x88005bf0 && !clock.draws && !clock.last_sample_cycles &&
-               clock.rng_state == seed);
+        assert(clock.failure_pc == 0x88005bf0 && !clock.draws && !clock.return_cycles &&
+               !clock.last_sample_cycles && clock.rng_state == seed);
     }
 }

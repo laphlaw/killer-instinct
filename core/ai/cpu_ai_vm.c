@@ -43,6 +43,25 @@ static bool read_word(KiCpuAiVmDirectContext *context, uint32_t address, uint32_
     return true;
 }
 
+void ki_cpu_ai_vm_facing_cycles(const KiCpuAiVmDirectContext *vm, KiCpuAiCycles *cycles,
+                                uint32_t resume) {
+    bool high = vm->actors[1 - vm->self_slot].height >= 0x1000;
+    bool skip = high && vm->globals.distance < 0xb00;
+    ki_cpu_ai_cycles_span(cycles, 0x880058a0u, 0x880058b0u,
+                          vm->self_slot ? 0x880058b4u : 0x880058b0u);
+    if (!vm->self_slot) {
+        ki_cpu_ai_cycles_span(cycles, 0x880058b0u, 0x880058b4u, 0x880058b4u);
+    }
+    ki_cpu_ai_cycles_span(cycles, 0x880058b4u, 0x880058c4u, high ? 0x880058c4u : 0x880058d8u);
+    if (high) {
+        ki_cpu_ai_cycles_span(cycles, 0x880058c4u, 0x880058d8u, skip ? 0x8800590cu : 0x880058d8u);
+    }
+    if (!skip) {
+        ki_cpu_ai_cycles_span(cycles, 0x880058d8u, 0x8800590cu, 0x8800590cu);
+    }
+    ki_cpu_ai_cycles_span(cycles, 0x8800590cu, 0x88005914u, resume);
+}
+
 void ki_cpu_ai_vm_facing_point(KiCpuAiVmDirectContext *context) {
     assert(context && context->actors && context->self_slot < 2);
     KiCpuAiVmActor *self = &context->actors[context->self_slot];
@@ -75,25 +94,39 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
     }
     if (opcode == 6) {
         if (self->height) {
+            ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f938u,
+                                  0x8800f3ecu);
             return result(KI_CPU_AI_VM_WAIT, 0x8800f930u);
         }
         if (self->velocity_y >= 0x101) {
+            ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f948u,
+                                  0x8800f3ecu);
             return result(KI_CPU_AI_VM_WAIT, 0x8800f940u);
         }
     }
     if (!(self->action_mask & 0x3fu)) {
+        ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f958u,
+                              0x8800f3ecu);
         return result(KI_CPU_AI_VM_WAIT, 0x8800f950u);
     }
     if (context->globals.danger_lock) {
+        ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f968u,
+                              0x8800f3ecu);
         return result(KI_CPU_AI_VM_WAIT, 0x8800f960u);
     }
     if (context->globals.result_ticks) {
+        ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f978u,
+                              0x8800f3ecu);
         return result(KI_CPU_AI_VM_WAIT, 0x8800f970u);
     }
     if (context->globals.ultra_mode) {
+        ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f988u,
+                              0x8800f3ecu);
         return result(KI_CPU_AI_VM_WAIT, 0x8800f980u);
     }
     if (context->globals.finishing_type) {
+        ki_cpu_ai_cycles_span(cycles, opcode == 6 ? 0x8800f92cu : 0x8800f948u, 0x8800f998u,
+                              0x8800f3ecu);
         return result(KI_CPU_AI_VM_WAIT, 0x8800f990u);
     }
 
@@ -162,13 +195,17 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
             ki_cpu_ai_cycles_span(cycles, 0x8800fac4u, 0x8800fad8u,
                                   retry < 0xabu ? 0x8800fad8u : 0x8800fa0cu);
             if (retry < 0xabu) {
+                ki_cpu_ai_cycles_span(cycles, 0x8800fad8u, 0x8800fae0u, 0x8800f3ecu);
                 return result(KI_CPU_AI_VM_WAIT, 0x8800fad8u);
             }
         }
     }
 
     self->queued_action = action; /* fa0c precedes override guards and RNG. */
-    if (self->hits >= 3 && (opponent->flags & 0x10u)) {
+    if (self->hits < 3 || !(opponent->flags & 0x10u)) {
+        ki_cpu_ai_cycles_span(cycles, 0x8800fa0cu, self->hits < 3 ? 0x8800fa20u : 0x8800fa30u,
+                              0x8800faa8u);
+    } else {
         uint8_t opponent_state = 0x0c;
         if (!opponent->danger && !opponent->height && opponent->second_bar &&
             opponent->life < 0x2000) {
@@ -178,6 +215,10 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
                                           context->random_context, &draw)) {
                 return result(KI_CPU_AI_VM_UNSUPPORTED_RANDOM, 0x8800fa68u);
             }
+            uint32_t end = draw & 7u               ? 0x8800fa7cu
+                           : self->character == 11 ? 0x8800fa8cu
+                                                   : 0x8800faa4u;
+            ki_cpu_ai_cycles_span(cycles, 0x8800fa70u, end, 0x8800faa4u);
             if (!(draw & 7u) && self->character != 11) {
                 uint8_t override_action;
                 if (!read_byte(context, 0x88033f06u + self->character, &override_action,
@@ -187,13 +228,23 @@ KiCpuAiVmResult ki_cpu_ai_vm_direct_with_cycles(KiCpuAiVmDirectContext *context,
                 self->queued_action = override_action;
                 opponent_state = 0x28;
             }
+        } else {
+            uint32_t end = opponent->danger        ? 0x8800fa40u
+                           : opponent->height      ? 0x8800fa4cu
+                           : !opponent->second_bar ? 0x8800fa58u
+                                                   : 0x8800fa68u;
+            ki_cpu_ai_cycles_span(cycles, 0x8800fa0cu, end, 0x8800faa4u);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x8800faa4u, 0x8800faa8u, 0x8800faa8u);
         /* faa4 is the first opponent+47 store, even on a drawn override path. */
         opponent->received_metadata = opponent_state;
     }
     record->bytes[5] = 0;
     record->bytes[0x19] = 0;
     store_cursor(record, cursor + 2u); /* fab8, delay slot before facing helper. */
+    ki_cpu_ai_cycles_span(cycles, 0x8800faa8u, 0x8800fabcu, 0x880058a0u);
+    ki_cpu_ai_vm_facing_cycles(context, cycles, 0x8800fabcu);
     ki_cpu_ai_vm_facing_point(context);
+    ki_cpu_ai_cycles_span(cycles, 0x8800fabcu, 0x8800fac4u, 0x8800f3ecu);
     return result(KI_CPU_AI_VM_QUEUED, 0x8800f3ecu);
 }

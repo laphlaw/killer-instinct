@@ -35,10 +35,15 @@ static KiCpuAiTimedResult emit(KiCpuAiTimedContext *ctx, uint32_t handler, uint3
 }
 
 static KiCpuAiTimedResult cached(KiCpuAiTimedContext *ctx, uint32_t handler) {
+    if (ctx->cycles && ctx->cycles->extended_history) {
+        ki_cpu_ai_cycles_span(ctx->cycles, 0x88010270u, 0x8801028cu, 0x8800f3ecu);
+    }
     return emit(ctx, handler, word(ctx->vm->record->bytes + 8));
 }
 
 static KiCpuAiTimedResult low_cached(KiCpuAiTimedContext *ctx, uint32_t handler) {
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x88010448u, 0x88010450u, 0x88010274u);
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x88010274u, 0x8801028cu, 0x8800f3ecu);
     const uint8_t *b = ctx->vm->record->bytes;
     return emit(ctx, handler, (uint32_t)b[8] | ((uint32_t)b[9] << 8));
 }
@@ -50,6 +55,11 @@ static KiCpuAiTimedResult generated(KiCpuAiTimedContext *ctx, uint32_t handler) 
     if (self->facing & 0x80u) {
         controls ^= 0x300u; /* 10464: signed byte load. */
     }
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x88010450u,
+                          opponent->flags & 1u ? 0x88010464u : 0x88010460u, 0x88010464u);
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x88010464u,
+                          self->facing & 0x80u ? 0x8801047cu : 0x88010474u, 0x88010274u);
+    ki_cpu_ai_cycles_span(ctx->cycles, 0x88010274u, 0x8801028cu, 0x8800f3ecu);
     return emit(ctx, handler, controls);
 }
 
@@ -101,7 +111,7 @@ static bool d5_spacing(KiCpuAiTimedContext *ctx, uint32_t handler, uint32_t *cat
         ki_cpu_ai_cycles_span(ctx->cycles, 0x88010024u, 0x88010034u,
                               (opponent->flags & 1u) ? 0x88010034u : 0x88010084u);
         if (opponent->flags & 1u) {
-            ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010034u);
+            ki_cpu_ai_cycles_span(ctx->cycles, 0x88010034u, 0x8801003cu, 0x88010270u);
             *stop = cached(ctx, handler);
             return false;
         }
@@ -118,7 +128,9 @@ static bool d5_spacing(KiCpuAiTimedContext *ctx, uint32_t handler, uint32_t *cat
                               delay < 25 ? 0x88010270u : 0x88010098u);
     }
     if (delay && delay < 25) {
-        ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010270u);
+        if (!ctx->cycles || !ctx->cycles->extended_history) {
+            ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010270u);
+        }
         *stop = cached(ctx, handler);
         return false;
     }
@@ -132,7 +144,9 @@ static bool d5_spacing(KiCpuAiTimedContext *ctx, uint32_t handler, uint32_t *cat
     if (!opponent->height) {
         return true;
     }
-    ki_cpu_ai_cycles_missing(ctx->cycles, 0x880100b0u);
+    KiCpuAiCycles *cycles = ctx->cycles;
+    ki_cpu_ai_cycles_span(cycles, 0x880100b0u, 0x880100c0u,
+                          opponent->flags & 0x10u ? 0x88010270u : 0x880100c0u);
     if (opponent->flags & 0x10u) {
         *stop = cached(ctx, handler);
         return false;
@@ -143,6 +157,7 @@ static bool d5_spacing(KiCpuAiTimedContext *ctx, uint32_t handler, uint32_t *cat
         return false;
     }
     int32_t q = signed_half(*ctx->opponent_field_28);
+    ki_cpu_ai_cycles_span(cycles, 0x880100c0u, 0x880100e4u, q < 0 ? 0x880101a8u : 0x880100e4u);
     *category = 27;
     if (q >= 0) {
         int32_t velocity = opponent->velocity_y;
@@ -151,21 +166,36 @@ static bool d5_spacing(KiCpuAiTimedContext *ctx, uint32_t handler, uint32_t *cat
         *category = 12;
         uint32_t delta = opponent->screen_x - self->screen_x;
         bool negative = ((delta & 0x80000000u) != 0) != ((opponent->facing & 0x80u) != 0);
+        ki_cpu_ai_cycles_span(cycles, 0x880100e4u, 0x8801011cu,
+                              negative ? 0x8801011cu : 0x88010198u);
         if (negative) {
             q = signed_half(*ctx->opponent_field_28); /* 1011c reloads it (LH). */
+            ki_cpu_ai_cycles_span(cycles, 0x8801011cu, 0x88010128u, q ? 0x88010138u : 0x88010128u);
             if (!q) {
+                ki_cpu_ai_cycles_span(cycles, 0x88010128u,
+                                      velocity < 0x501 ? 0x88010138u : 0x88010130u, 0x88010198u);
                 *category = velocity < 0x501 ? 21u : 26u;
             } else {
                 int32_t distance = arithmetic_shift8(vm->globals.distance);
-                if (distance < 89 && opponent->height < 0x3801 && velocity >= 0) {
+                bool near = distance < 89 && opponent->height < 0x3801;
+                uint32_t end = distance >= 89 ? 0x88010150u : !near ? 0x88010158u : 0x88010160u;
+                ki_cpu_ai_cycles_span(cycles, 0x88010138u, end,
+                                      near && velocity >= 0 ? 0x88010198u : 0x88010160u);
+                if (near && velocity >= 0) {
                     *category = 26;
                 } else if (velocity < 0) {
                     *category = arithmetic_shift8(opponent->height) - 64 < distance ? 21u : 12u;
+                    ki_cpu_ai_cycles_span(cycles, 0x88010160u,
+                                          *category == 21 ? 0x8801017cu : 0x88010184u, 0x88010198u);
                 } else {
                     *category = distance < 68 ? 12u : 21u;
+                    ki_cpu_ai_cycles_span(cycles, 0x88010160u, 0x88010168u, 0x88010184u);
+                    ki_cpu_ai_cycles_span(cycles, 0x88010184u,
+                                          distance < 68 ? 0x88010190u : 0x88010198u, 0x88010198u);
                 }
             }
         }
+        ki_cpu_ai_cycles_span(cycles, 0x88010198u, 0x880101a8u, 0x880101a8u);
     }
     q = signed_half(*ctx->opponent_field_28); /* 101a8 reloads it (LH). */
     uint8_t selected;
@@ -181,6 +211,11 @@ static bool d5_spacing(KiCpuAiTimedContext *ctx, uint32_t handler, uint32_t *cat
             return false;
         }
     }
+    ki_cpu_ai_cycles_span(cycles, 0x880101a8u,
+                          q > 0   ? 0x880101bcu
+                          : q < 0 ? 0x880101c4u
+                                  : 0x880101c8u,
+                          0x880101c8u);
     *spacing = selected;
     return true;
 }
@@ -235,17 +270,29 @@ static KiCpuAiTimedResult timed39(KiCpuAiTimedContext *ctx, uint32_t handler) {
             ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
             return advance(vm->record, handler);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x88010504u, 0x88010510u, 0x88010274u);
+        ki_cpu_ai_cycles_span(cycles, 0x88010274u, 0x8801028cu, 0x8800f3ecu);
         return emit(ctx, handler, word(vm->record->bytes + 8) ^ 0x300u);
     }
     /* 10510..10580: these returns keep the timer and output, unlike 6/12. */
-    if (self->height || opponent->height || self->velocity_y >= 257 ||
-        !(self->action_mask & 0x3fu) || vm->globals.danger_lock || vm->globals.result_ticks ||
-        vm->globals.ultra_mode || vm->globals.finishing_type) {
+    uint32_t end = self->height                   ? 0x8801051cu
+                   : opponent->height             ? 0x88010528u
+                   : self->velocity_y >= 257      ? 0x88010538u
+                   : !(self->action_mask & 0x3fu) ? 0x88010548u
+                   : vm->globals.danger_lock      ? 0x88010558u
+                   : vm->globals.result_ticks     ? 0x88010568u
+                   : vm->globals.ultra_mode       ? 0x88010578u
+                   : vm->globals.finishing_type   ? 0x88010588u
+                                                  : 0;
+    if (end) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010510u, end, 0x8800f3ecu);
         return result(KI_CPU_AI_TIMED_RETURN, handler, 0x8800f3ecu);
     }
     if (!row_byte(ctx, handler, pair, 0x88010588u, &action, &stop)) {
         return stop;
     }
+    ki_cpu_ai_cycles_span(cycles, 0x88010510u, 0x8801059cu, 0x8801038cu);
+    ki_cpu_ai_cycles_span(cycles, 0x8801038cu, 0x88010394u, 0x8800f3ecu);
     self->queued_action = action;  /* 1058c */
     self->received_metadata = 150; /* 10598 delay slot, before the 10390 timer clear. */
     vm->record->bytes[5] = 0;
@@ -393,9 +440,12 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_air(KiCpuAiTimedContext *ctx, KiCpuAiV
         ki_cpu_ai_cycles_span(cycles, 0x88010384u, 0x8801038cu, 0x8800f390u);
         return advance(record, handler);
     }
+    ki_cpu_ai_cycles_span(cycles, 0x88010430u, 0x8801043cu,
+                          self->height ? 0x88010448u : 0x8801043cu);
     if (self->height) {
         return low_cached(ctx, handler);
     }
+    ki_cpu_ai_cycles_span(cycles, 0x8801043cu, 0x88010448u, 0x8800f3ecu);
     for (unsigned i = 4; i < 8; ++i) {
         record->bytes[i] = 0; /* 1043c SW */
     }
@@ -441,7 +491,9 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_wait5(KiCpuAiTimedContext *ctx,
             ki_cpu_ai_cycles_span(ctx->cycles, 0x88010374u, 0x88010384u,
                                   held ? 0x88010270u : 0x88010384u);
             if (held) {
-                ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010270u);
+                if (!ctx->cycles || !ctx->cycles->extended_history) {
+                    ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010270u);
+                }
                 return cached(ctx, handler); /* Counting stopped; the opcode still runs. */
             }
         }
@@ -464,17 +516,43 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_wait5(KiCpuAiTimedContext *ctx,
 KI_ALWAYS_INLINE KiCpuAiTimedResult timed_cancel(KiCpuAiTimedContext *ctx, KiCpuAiVmRecord *record,
                                                  const KiCpuAiVmActor *self,
                                                  const KiCpuAiVmActor *opponent, uint32_t handler) {
+    KiCpuAiCycles *cycles = ctx->cycles && ctx->cycles->extended_history ? ctx->cycles : NULL;
     bool complete = !opponent->life && !opponent->danger;
+    ki_cpu_ai_cycles_span(cycles, 0x8801028cu, 0x88010298u,
+                          opponent->life ? 0x880102a4u : 0x88010298u);
+    if (!opponent->life) {
+        ki_cpu_ai_cycles_span(cycles, 0x88010298u, 0x880102a4u,
+                              complete ? 0x880102fcu : 0x880102a4u);
+    }
     if (!complete) {
-        if (!(record->bytes[0x0a] & 0x3fu) || self->height || opponent->height) {
+        bool attack = (record->bytes[0x0a] & 0x3fu) != 0;
+        ki_cpu_ai_cycles_span(cycles, 0x880102a4u, 0x880102b4u, attack ? 0x880102b4u : 0x88010270u);
+        if (attack) {
+            ki_cpu_ai_cycles_span(cycles, 0x880102b4u, 0x880102c0u,
+                                  self->height ? 0x880102f4u : 0x880102c0u);
+            if (!self->height) {
+                ki_cpu_ai_cycles_span(cycles, 0x880102c0u, 0x880102ccu,
+                                      opponent->height ? 0x880102f4u : 0x880102ccu);
+            }
+            if (self->height || opponent->height) {
+                ki_cpu_ai_cycles_span(cycles, 0x880102f4u, 0x880102fcu, 0x88010270u);
+            }
+        }
+        if (!attack || self->height || opponent->height) {
             return cached(ctx, handler);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x880102ccu, 0x880102dcu,
+                              self->flags & 0xc0u ? 0x880102dcu : 0x880102e0u);
         if (self->flags & 0xc0u) {
+            ki_cpu_ai_cycles_span(cycles, 0x880102dcu, 0x880102e0u, 0x880102e0u);
             record->bytes[0x15] = 0;
         }
         unsigned counter = (unsigned)record->bytes[0x15] + 1u;
         record->bytes[0x15] = (uint8_t)counter; /* 102f0 branch delay slot. */
+        ki_cpu_ai_cycles_span(cycles, 0x880102e0u, 0x880102f4u,
+                              counter < 36 ? 0x880102f4u : 0x880102fcu);
         if (counter < 36) {
+            ki_cpu_ai_cycles_span(cycles, 0x880102f4u, 0x880102fcu, 0x88010270u);
             return cached(ctx, handler);
         }
     }
@@ -487,9 +565,13 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_cancel(KiCpuAiTimedContext *ctx, KiCpu
         return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x880102fcu);
     }
     /* LH tests bit 15, but 1030c clears the whole word. */
+    ki_cpu_ai_cycles_span(cycles, 0x880102fcu, 0x88010308u,
+                          cancel & 0x8000u ? 0x88010270u : 0x88010308u);
     if (cancel & 0x8000u) {
         return cached(ctx, handler);
     }
+    ki_cpu_ai_cycles_span(cycles, 0x88010308u, 0x88010310u, 0x8801038cu);
+    ki_cpu_ai_cycles_span(cycles, 0x8801038cu, 0x88010394u, 0x8800f3ecu);
     if (ctx->write_field_60) {
         ctx->write_field_60(ctx->field_60_context, 0);
     } else if (ctx->self_field_60) {
@@ -510,7 +592,9 @@ KI_ALWAYS_INLINE KiCpuAiTimedResult timed_reselect(KiCpuAiTimedContext *ctx,
     ki_cpu_ai_cycles_span(ctx->cycles, 0x8800fff8u, 0x88010004u,
                           category ? 0x88010004u : 0x88010270u);
     if (!category) {
-        ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010270u);
+        if (!ctx->cycles || !ctx->cycles->extended_history) {
+            ki_cpu_ai_cycles_missing(ctx->cycles, 0x88010270u);
+        }
         return cached(ctx, handler);
     }
     uint32_t spacing = record->bytes[0x0c]; /*10008 branch delay slot.*/
@@ -597,7 +681,8 @@ KI_ALWAYS_INLINE uint32_t timed_handler(KiCpuAiTimedContext *ctx, const KiCpuAiV
             *dispatch_cursor = word(record->bytes); /* Other opcodes retain eager local behavior. */
         }
         handler = opcode < 40 ? timed_handlers[opcode] : 0;
-        if ((opcode >= 1 && opcode <= 3) || opcode == 6 || opcode == 12 ||
+        if ((ctx->cycles && ctx->cycles->extended_history && handler) ||
+            (opcode >= 1 && opcode <= 3) || opcode == 6 || opcode == 12 ||
             (opcode >= 8 && opcode <= 10) || opcode == 15 || (opcode >= 37 && opcode <= 39)) {
             ki_cpu_ai_cycles_span(ctx->cycles, 0x8800f3c8u, 0x8800f3ecu, handler);
         } else {
@@ -684,6 +769,9 @@ static KiCpuAiTimedResult timed(KiCpuAiTimedContext *ctx, bool observe5,
         if (!ctx->self_threat_ticks) {
             return result(KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT, handler, 0x880103a4u);
         }
+        ki_cpu_ai_cycles_span(cycles, 0x880103a4u,
+                              *ctx->self_threat_ticks ? 0x880103b0u : 0x880103b8u,
+                              *ctx->self_threat_ticks ? 0x88010450u : 0x88010270u);
         return *ctx->self_threat_ticks ? generated(ctx, handler) : cached(ctx, handler);
     case 37:
     case 38:

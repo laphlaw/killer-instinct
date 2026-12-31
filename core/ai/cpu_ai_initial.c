@@ -557,23 +557,8 @@ static KiCpuAiInitialResult initial_step(KiCpuAiInitialContext *context, uint32_
         return initial_select(context, vm, record, local_pc, &failure);
     case 16: {
         KiCpuAiCycles *cycles = context->cycles;
-        bool high = vm->actors[1 - vm->self_slot].height >= 0x1000;
-        bool skip = high && vm->globals.distance < 0xb00;
         ki_cpu_ai_cycles_span(cycles, 0x8800fae0u, 0x8800fae8u, 0x880058a0u);
-        ki_cpu_ai_cycles_span(cycles, 0x880058a0u, 0x880058b0u,
-                              vm->self_slot ? 0x880058b4u : 0x880058b0u);
-        if (!vm->self_slot) {
-            ki_cpu_ai_cycles_span(cycles, 0x880058b0u, 0x880058b4u, 0x880058b4u);
-        }
-        ki_cpu_ai_cycles_span(cycles, 0x880058b4u, 0x880058c4u, high ? 0x880058c4u : 0x880058d8u);
-        if (high) {
-            ki_cpu_ai_cycles_span(cycles, 0x880058c4u, 0x880058d8u,
-                                  skip ? 0x8800590cu : 0x880058d8u);
-        }
-        if (!skip) {
-            ki_cpu_ai_cycles_span(cycles, 0x880058d8u, 0x8800590cu, 0x8800590cu);
-        }
-        ki_cpu_ai_cycles_span(cycles, 0x8800590cu, 0x88005914u, 0x8800fae8u);
+        ki_cpu_ai_vm_facing_cycles(vm, cycles, 0x8800fae8u);
         ki_cpu_ai_cycles_span(cycles, 0x8800fae8u, 0x8800faf0u, 0x8800f394u);
         ki_cpu_ai_vm_facing_point(vm); /* fae0; byte1 is not an operand read. */
         return result(KI_CPU_AI_INITIAL_CONTINUE, local_pc + 2u, 0x8800f394u, 0);
