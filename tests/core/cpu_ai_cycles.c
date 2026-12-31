@@ -21,6 +21,14 @@ static void frame_boundary(void) {
     assert(!ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0, 1000, 60));
     assert(!ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0, 1695456 - 2 * 0xcb735u, 0));
     assert(next.stamp == 42);
+    KiCpuAiFrame rollover;
+    assert(ki_cpu_ai_frame_predict(&rollover, 0x22a9, 0x76c2ce25, 0x3b5ee9c1, 0, 0x76b67e01, 58));
+    assert(rollover.timer_rollover && rollover.timer_tick == 59 &&
+           rollover.timer_sample == 0x76cfec8d);
+    assert(rollover.polls == 0x380f1 && rollover.ready_cycles == 0x76d7d506 &&
+           rollover.frame_cycles == 0x76d7d510 && rollover.stamp == 0x3b6bd933);
+    assert(ki_cpu_ai_frame_predict(&rollover, 0, 100000, 0, 0xff, 50000, 58));
+    assert(!rollover.timer_rollover && !rollover.timer_in_wait && rollover.timer_tick == 58);
     assert(ki_cpu_ai_frame_wait(&next, 0, 100000, 0, 0xfe, 1000, 59));
     assert(next.flip == 0xff && next.timer_in_wait && next.timer_tick == 0);
     assert(next.ready_cycles > 1695456 && next.ready_cycles <= 1695462);

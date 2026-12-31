@@ -12,6 +12,7 @@ typedef struct {
     uint32_t polls, stamp;
     uint8_t flip, timer_tick;
     bool timer_in_wait;
+    bool timer_rollover; /* Update the two elapsed-second words once. */
 } KiCpuAiFrame;
 
 static inline bool ki_cpu_ai_extra_pass(uint32_t count, uint32_t stamp) {
@@ -22,10 +23,11 @@ static inline bool ki_cpu_ai_extra_pass(uint32_t count, uint32_t stamp) {
 /* Only the ordinary wait with no result countdown and at most one
  * ordinary timer service. The reference video edge is aligned to cycle
  * zero. Do not extrapolate the poll phase across a late gate, overlapping
- * interrupts or the longer once-per-second timer path. */
-static inline bool ki_cpu_ai_frame_wait(KiCpuAiFrame *out, uint64_t epoch, uint64_t gate,
-                                        uint32_t stamp, uint8_t flip, uint64_t timer_sample,
-                                        uint8_t timer_tick) {
+ * interrupts or other timer handler branches. timer_tick is sampled
+ * before 26778 increments it at the previous timer service. */
+static inline bool ki_cpu_ai_frame_predict(KiCpuAiFrame *out, uint64_t epoch, uint64_t gate,
+                                           uint32_t stamp, uint8_t flip, uint64_t timer_sample,
+                                           uint8_t timer_tick) {
     const unsigned video = 1695456;
     if (!out || timer_sample < epoch || timer_sample > gate || timer_tick >= 60 ||
         gate > UINT64_MAX - 2 * video ||
@@ -41,7 +43,7 @@ static inline bool ki_cpu_ai_frame_wait(KiCpuAiFrame *out, uint64_t epoch, uint6
         return false;
     }
     bool interrupt = compare < edge;
-    if (interrupt && (timer_tick == 58 || compare + 2 * 0xcb735u <= edge + 320)) {
+    if (interrupt && compare + 2 * 0xcb735u <= edge + 320) {
         return false;
     }
     if (interrupt) {
@@ -56,7 +58,10 @@ static inline bool ki_cpu_ai_frame_wait(KiCpuAiFrame *out, uint64_t epoch, uint6
     /* Gate to 1408 costs 15. Each Cause poll costs six cycles, including
      * the final delay slot. 142C lands 1..6 cycles beyond the video edge.
      * The normal timer handler consumes 291 cycles during the wait. */
-    uint64_t base = gate + 15 - 2 + (interrupt ? 291 : 0);
+    /* When the sampled byte is 59, 26788 clears it and 26798..267BC
+     * increments both words. These eleven cycles follow the Count read. */
+    bool rollover = interrupt && timer_tick == 59;
+    uint64_t base = gate + 15 - 2 + (interrupt ? 291 : 0) + (rollover ? 11 : 0);
     uint32_t polls = (uint32_t)((edge - base) / 6 + 1);
     uint64_t ready = base + polls * 6;
     uint64_t frame = ready + 10;
@@ -67,7 +72,22 @@ static inline bool ki_cpu_ai_frame_wait(KiCpuAiFrame *out, uint64_t epoch, uint6
                           .flip = (uint8_t)(flip ^ 1u),
                           .timer_sample = timer_sample,
                           .timer_tick = timer_tick,
-                          .timer_in_wait = interrupt};
+                          .timer_in_wait = interrupt,
+                          .timer_rollover = rollover};
+    return true;
+}
+
+/* Original bounded API for callers without elapsed-second owners. */
+static inline bool ki_cpu_ai_frame_wait(KiCpuAiFrame *out, uint64_t epoch, uint64_t gate,
+                                        uint32_t stamp, uint8_t flip, uint64_t timer_sample,
+                                        uint8_t timer_tick) {
+    KiCpuAiFrame next;
+    if (!out ||
+        !ki_cpu_ai_frame_predict(&next, epoch, gate, stamp, flip, timer_sample, timer_tick) ||
+        next.timer_rollover) {
+        return false;
+    }
+    *out = next;
     return true;
 }
 #endif
