@@ -711,13 +711,16 @@ static bool vm_hint_read(void *v, uint32_t address, uint8_t *value) {
                       : hint_script_byte((void *)r->ai, address, value);
 }
 
-static void advance_fighter_script_run(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
-                                       KiSimulation *simulation, unsigned player,
-                                       const KiInput *input, bool source_call,
-                                       const KiCombatVmReadContext *context,
-                                       KiCombatVmResult *diagnostic) {
+typedef enum { VM_NATIVE, VM_SOURCE, VM_LANDING_PREFIX } KiFighterVmEntry;
+
+static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
+                                        KiSimulation *simulation, unsigned player,
+                                        const KiInput *input, KiFighterVmEntry entry,
+                                        const KiCombatVmReadContext *context,
+                                        KiCombatVmResult *diagnostic) {
     KiCombatState *state = &runtime->players[player];
     KiFighter *fighter = &simulation->fighters[player];
+    bool source_call = entry == VM_SOURCE;
     uint32_t local_cursor = state->script;
     uint32_t *cursor = source_call ? &local_cursor : &state->script;
     KiCombatVmResult ignored = {0};
@@ -786,7 +789,9 @@ static void advance_fighter_script_run(KiCombatRuntime *runtime, const KiCombatH
         finish_action(runtime, hooks, simulation, fighter, state, player, false);
         VM_RETURN();
     }
-    if (!source_call && !state->reaction && state->air &&
+    /* At 0354C the landing script has replaced the air script, but still
+     * needs the incoming air metadata. Only retire an ordinary air script. */
+    if (entry == VM_NATIVE && !state->reaction && state->air &&
         (!fighter->airborne || fighter->animation == KI_ANIM_LANDING)) {
         finish_action(runtime, hooks, simulation, fighter, state, player, input->down);
         VM_RETURN();
@@ -2062,6 +2067,15 @@ static void advance_fighter_script_run(KiCombatRuntime *runtime, const KiCombatH
 #undef VM_READ
 #undef VM_STOP
 #undef VM_RETURN
+
+static void advance_fighter_script_run(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
+                                       KiSimulation *simulation, unsigned player,
+                                       const KiInput *input, bool source_call,
+                                       const KiCombatVmReadContext *context,
+                                       KiCombatVmResult *diagnostic) {
+    advance_fighter_script_from(runtime, hooks, simulation, player, input,
+                                source_call ? VM_SOURCE : VM_NATIVE, context, diagnostic);
+}
 
 static void advance_fighter_script_entry(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                                          KiSimulation *simulation, unsigned player,

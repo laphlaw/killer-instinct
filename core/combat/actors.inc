@@ -8,7 +8,7 @@ typedef struct {
     const KiCombatHooks *hooks;
     KiInput *input;
     unsigned guard_advanced, guard_finished_crouch, order_notice, landing_input, landing_crouch;
-    unsigned jump_before_direct;
+    unsigned jump_before_direct, arcade_direct;
     KiAnimation prior_animation[2];
     KiWorkingInputToken working[2]; /* Raw-mode02870..02088 lifetime per actor. */
     unsigned raw_prepared, raw_completed;
@@ -190,6 +190,13 @@ static bool actor_queued_action(KiCombatActorContext *actor_context, KiCombatRun
     KiActorCommands *commands = &runtime->commands[player];
     KiFighter *fighter = &simulation->fighters[player];
     if (commands->queued_action) {
+        /* Arcade queues BF before the actor phase. Consume it at 03554,
+         * after vertical integration, jump startup and the landing VM. */
+        bool arcade =
+            hooks && hooks->order && hooks->ai_hints && (runtime->cpu_mask & (1u << player));
+        if (arcade) {
+            actor_context->arcade_direct |= 1u << player;
+        }
         /* 0330c–033dc runs before the queued action at 03554. A jump on
          * this tick retains its impulse when the copied ender replaces it. */
         if (!fighter->shadow_height_q8 && (fighter->action_mask & 64) && input->up &&
@@ -197,6 +204,9 @@ static bool actor_queued_action(KiCombatActorContext *actor_context, KiCombatRun
             runtime->vitals[player].life_q8 && (uint8_t)runtime->round_ticks < 33 &&
             fighter->character != KI_CHARACTER_EYEDOL) {
             actor_context->jump_before_direct |= 1u << player;
+            return true;
+        }
+        if (arcade) {
             return true;
         }
         unsigned action = commands->queued_action;
@@ -545,6 +555,28 @@ static uint32_t raw_actor_guard_input(KiCombatRuntime *runtime, KiSimulation *si
     return 0;
 }
 
+/* 03520..0354C installs the landing prefix without changing the old air flags. */
+static void actor_install_landing(KiCombatRuntime *runtime, KiFighter *fighter, unsigned player) {
+    KiCombatState *state = &runtime->players[player];
+    KiCancelState *cancel = &runtime->cancels[player];
+    KiGuardState *guard = &runtime->guards[player];
+    static const uint32_t landing[KI_CHARACTER_COUNT] = {
+        0x88047b94u, 0x8805f8ccu, 0x8806be54u, 0x88041778u, 0x88076df4u, 0x88053ae0u,
+        0x8805895cu, 0x880654acu, 0x88071764u, 0x8804d6ccu, 0x8807ca64u};
+    fighter->reaction_landing = false;
+    fighter->guard_interrupt = true; /* 03524 SH2 BEFORE05430. */
+    for (unsigned i = 0; i < 32; ++i) {
+        if (runtime->attacks[i].owner == player) {
+            runtime->attacks[i].life = 0;
+        }
+    }
+    cancel->mask = cancel->pressed = 0;
+    state->timer_q8 = 0;
+    guard->block_script = 0;
+    state->script = landing[fighter->character];
+    state->active = 1; /* Derived native script-presence bookkeeping, not actor2C. */
+}
+
 KiRawActorPhaseResult ki_combat_actor_phase_raw_state(KiCombatRuntime *runtime,
                                                       const KiCombatHooks *hooks,
                                                       KiSimulation *simulation, unsigned player,
@@ -612,21 +644,7 @@ KiRawActorPhaseResult ki_combat_actor_phase_raw_state(KiCombatRuntime *runtime,
     }
     if (fighter->reaction_landing && fighter->shadow_height_q8 < 2049 &&
         fighter->velocity_y_q8 <= 0) {
-        static const uint32_t landing[KI_CHARACTER_COUNT] = {
-            0x88047b94u, 0x8805f8ccu, 0x8806be54u, 0x88041778u, 0x88076df4u, 0x88053ae0u,
-            0x8805895cu, 0x880654acu, 0x88071764u, 0x8804d6ccu, 0x8807ca64u};
-        fighter->reaction_landing = false;
-        fighter->guard_interrupt = true; /* 03524 SH2 BEFORE05430. */
-        for (unsigned i = 0; i < 32; ++i) {
-            if (runtime->attacks[i].owner == player) {
-                runtime->attacks[i].life = 0;
-            }
-        }
-        cancel->mask = cancel->pressed = 0;
-        state->timer_q8 = 0;
-        guard->block_script = 0;
-        state->script = landing[fighter->character];
-        state->active = 1; /* Derived native script-presence bookkeeping, not actor2C. */
+        actor_install_landing(runtime, fighter, player);
         result.landed = true;
         ++result.vm_calls;
         advance_fighter_script_run(runtime, hooks, simulation, player, input, true, NULL,
@@ -673,11 +691,30 @@ static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simul
             }
             actor->runtime->floor_refresh[player] = 20;
         }
-        if (actor->jump_before_direct & (1u << player)) {
-            KiActorCommands *commands = &actor->runtime->commands[player];
-            if (fighter->elevation_q8 == motion_ground && !fighter->ground_drop_q8) {
-                ki_simulation_jump_impulse(simulation, player, actor->input[player].direction);
+        bool jump = actor->jump_before_direct & (1u << player);
+        if (jump && fighter->elevation_q8 == motion_ground && !fighter->ground_drop_q8) {
+            ki_simulation_jump_impulse(simulation, player, actor->input[player].direction);
+        }
+        if (actor->arcade_direct & (1u << player)) {
+            KiCombatRuntime *runtime = actor->runtime;
+            int64_t height = (int64_t)fighter->elevation_q8 - motion_ground;
+            if (fighter->reaction_landing && height <= 2048 && fighter->velocity_y_q8 <= 0) {
+                fighter->shadow_height_q8 = (int32_t)height;
+                actor_install_landing(runtime, fighter, player);
+                advance_fighter_script_from(runtime, hooks, simulation, player,
+                                            &actor->input[player], VM_LANDING_PREFIX, NULL, NULL);
+                if (runtime->players[player].error) {
+                    return KI_ACTOR_PHASE_STOP;
+                }
             }
+            /* Retain the native action clock until the arcade epoch is known. */
+            KiRawDirectResult direct = ki_combat_consume_direct_raw_state(
+                runtime, hooks, simulation, player, (uint16_t)(simulation->tick + 222));
+            if (direct.status != KI_RAW_DIRECT_DISPATCHED && direct.status != KI_RAW_DIRECT_EMPTY) {
+                return KI_ACTOR_PHASE_STOP;
+            }
+        } else if (jump) {
+            KiActorCommands *commands = &actor->runtime->commands[player];
             unsigned action = commands->queued_action;
             commands->queued_action = 0;
             select_action(actor->runtime, hooks, simulation, player, action, 0);
@@ -1101,6 +1138,23 @@ static void boss_death_tick(KiCombatRuntime *runtime, const KiCombatHooks *hooks
     }
 }
 
+/* 03C90..03CB8 and B080..B0B8. Sabrewulf samples the shared RNG even
+ * with no trail. Only an eligible trail takes the second draw. */
+static void sabrewulf_trail_draws(const KiCombatAiHintHooks *ai, unsigned player, unsigned charges,
+                                  unsigned flags) {
+    if (!ai || !ai->trail_ticks || ki_combat_ai_hints_checked(ai)) {
+        return;
+    }
+    uint8_t *ticks = &ai->trail_ticks[player];
+    if (*ticks) {
+        --*ticks;
+    }
+    uint32_t choice = ai->random(ai->random_context);
+    if (!(choice & 15) && (*ticks || charges) && !(flags & 4)) {
+        (void)ai->random(ai->random_context);
+    }
+}
+
 static unsigned actor_after(void *context, KiSimulation *simulation, unsigned player) {
     actor_after_action(context, simulation, player);
     KiCombatActorContext *working_context = context;
@@ -1140,6 +1194,10 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
                 actor_context->runtime->boss_death_player == player;
     if (boss && actor_context->runtime->boss_death_ticks < UINT16_MAX) {
         ++actor_context->runtime->boss_death_ticks;
+    }
+    if (actor_context->hooks && simulation->fighters[player].character == KI_CHARACTER_SABREWULF) {
+        sabrewulf_trail_draws(actor_context->hooks->ai_hints, player,
+                              actor_context->runtime->commands[player].charge_count, flags);
     }
     if (actor_context->hooks && actor_context->hooks->ambient) {
         actor_context->hooks->ambient(actor_context->hooks->context, simulation,

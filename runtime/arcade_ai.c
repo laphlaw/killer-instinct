@@ -516,6 +516,7 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
     next.config =
         (KiArcadeAiConfig){bout->cpu_character, bout->stage, bout->difficulty.effective_level};
     next.arcade_profile = true;
+    memset(next.trail_ticks, 0, sizeof next.trail_ticks);
     next.arcade_human_character = bout->human_character;
     next.arcade_human_on_right = human;
     next.read_hud74 = reader;
@@ -807,6 +808,7 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     if (s->arcade_profile && !s->attract_profile) {
         const KiCombatAiHintHooks hints = {
             .shared = &g->cpu_ai_state.hints,
+            .trail_ticks = s->trail_ticks,
             .random = experimental_random,
             .random_context = s,
             .result_owner = g->combat.finishing.result_owner,
@@ -920,5 +922,99 @@ bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
             return stop(s, "native_vm_error", g->combat.players[p].error, 0);
         }
     }
+    return true;
+}
+
+/* KAI1 pairs the run-owned fields with one canonical game image. Trace-only
+ * results describe a previous call and are never inputs to the next one. */
+enum { AI_HEADER_BYTES = 50 };
+
+static uint32_t checkpoint_digest(const uint8_t *data, size_t size) {
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < size; ++i) {
+        hash = (hash ^ data[i]) * 16777619u;
+    }
+    return hash;
+}
+
+static bool checkpoint_ready(const KiArcadeAi *s, const KiGame *g) {
+    return s && g && s->initialized && !s->stopped && s->arcade_profile && arcade_domain(s, g) &&
+           arcade_scene(g) && !g->combat.players[0].error && !g->combat.players[1].error &&
+           s->config.effective_level == g->cpu_ai_globals.difficulty.effective_level;
+}
+
+size_t ki_arcade_ai_save(const KiArcadeAi *s, const KiGame *g, void *out, size_t capacity) {
+    if (!checkpoint_ready(s, g)) {
+        return 0;
+    }
+    size_t size = AI_HEADER_BYTES + ki_game_save(g, NULL, 0);
+    if (!out) {
+        return size;
+    }
+    uint8_t *p = out;
+    if (capacity < size || ki_game_save(g, p + AI_HEADER_BYTES, capacity - AI_HEADER_BYTES) !=
+                               size - AI_HEADER_BYTES) {
+        return 0;
+    }
+    memcpy(p, "KAI1", 4);
+    put32(p + 8, s->rng_state);
+    put32(p + 12, s->experimental_count);
+    put32(p + 16, s->draws);
+    put32(p + 20, s->ticks);
+    put32(p + 24, s->calls);
+    put32(p + 28, (uint32_t)s->retained_distance);
+    put32(p + 32, (uint32_t)s->axis_x);
+    put32(p + 36, (uint32_t)s->axis_z);
+    p[40] = s->config.cpu_character;
+    p[41] = s->config.stage;
+    p[42] = s->config.effective_level;
+    p[43] = s->arcade_human_character;
+    p[44] = s->arcade_palette[0];
+    p[45] = s->arcade_palette[1];
+    p[46] = s->arcade_human_on_right;
+    p[47] = s->attract_profile;
+    p[48] = s->trail_ticks[0];
+    p[49] = s->trail_ticks[1];
+    put32(p + 4, checkpoint_digest(p + 8, size - 8));
+    return size;
+}
+
+bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
+                       KiPaletteRead64 reader, void *context, FILE *trace) {
+    const uint8_t *p = data;
+    if (!s || !g || !reader || !p || size != AI_HEADER_BYTES + ki_game_save(g, NULL, 0) ||
+        memcmp(p, "KAI1", 4) || word(p + 4) != checkpoint_digest(p + 8, size - 8) || p[46] > 1 ||
+        p[47] > 1 || (p[46] && p[47])) {
+        return false;
+    }
+    KiArcadeAi next = {
+        .initialized = true,
+        .arcade_run = true,
+        .arcade_profile = true,
+        .rng_state = word(p + 8),
+        .experimental_count = word(p + 12),
+        .draws = word(p + 16),
+        .ticks = word(p + 20),
+        .calls = word(p + 24),
+        .retained_distance = signed_word(word(p + 28)),
+        .axis_x = signed_word(word(p + 32)),
+        .axis_z = signed_word(word(p + 36)),
+        .config = {p[40], p[41], p[42]},
+        .arcade_human_character = p[43],
+        .arcade_palette = {p[44], p[45]},
+        .arcade_human_on_right = p[46],
+        .attract_profile = p[47],
+        .trail_ticks = {p[48], p[49]},
+        .read_hud74 = reader,
+        .hud74_context = context,
+        .trace = trace ? trace : stderr,
+    };
+    KiGame game;
+    if (!ki_game_load(&game, p + AI_HEADER_BYTES, size - AI_HEADER_BYTES) ||
+        !checkpoint_ready(&next, &game)) {
+        return false;
+    }
+    *g = game;
+    *s = next;
     return true;
 }

@@ -754,6 +754,9 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     ai->history_cursor = ai->reserved_d5 = 0;
     ai->hint.category = ai->hint.delay = 0;
     runtime->commands[attacker].hit_action = action;
+    if (hooks && hooks->ai_hints && hooks->ai_hints->trail_ticks) {
+        hooks->ai_hints->trail_ticks[attacker] = 200; /* 094C0, before guard or absorption. */
+    }
     const unsigned char *response = hit_defs[character][hit_type & 127];
     const bool fall_response =
         (int8_t)response[23] < 0; /* 09534 precedes absorption/guard/fallback. */

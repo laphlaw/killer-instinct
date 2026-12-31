@@ -35,6 +35,7 @@ typedef struct {
     KiArcadeAiConfig config; /* Copied fixed matchup; no borrowed lifetime. */
     uint32_t rng_state, experimental_count;
     unsigned draws, ticks, calls;
+    uint8_t trail_ticks[2]; /* Fighter +E1 contact timers for shared RNG draws. */
     int32_t retained_distance, axis_x, axis_z;
     bool initialized, stopped;
     uint32_t source_pc, read_address;
@@ -111,6 +112,14 @@ void ki_arcade_ai_bind_projected_logical1(KiArcadeAi *, KiCpuAiVmReadByte, void 
  * requires restoring both pre-call owners; no retry/fallback. NULL unbinds,
  * restoring the unconfigured checked path. Other profiles reject unchanged. */
 bool ki_arcade_ai_bind_hud74_phase(KiArcadeAi *, KiPaletteRead64, void *);
+
+/* Between ticks of a live Arcade or attract bout. NULL output queries size.
+ * Restore rebinds the HUD reader and trace, clears prior trace diagnostics,
+ * and changes neither owner on failure. Session and presentation are external.
+ * Use only with trusted native checkpoints, like ki_game_load. */
+size_t ki_arcade_ai_save(const KiArcadeAi *, const KiGame *, void *out, size_t capacity);
+bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRead64, void *,
+                       FILE *trace);
 
 /* Physical input uses KiTickInput native10-bit layout, including tap edges.
  * Canonical post-engine raw32 words/releases go to existing raw history once;

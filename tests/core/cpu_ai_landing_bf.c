@@ -294,6 +294,74 @@ static void game_step(const uint8_t *bank, unsigned p) {
            rx.results[p].direct.action == ry.results[p].direct.action);
 }
 
+static void arcade_sound(void *context, const KiSoundEvent *event) {
+    Observe *o = context;
+    if (event->side != o->player) {
+        return;
+    }
+    if (event->value == 106 || event->value == 203) {
+        assert(o->count < 2);
+        assert(o->game->combat.commands[o->player].queued_action == (event->value == 106 ? 37 : 0));
+        o->events[o->count++] = event->value;
+    }
+}
+
+/* Normal Arcade uses legacy geometry with an empty raw slot mask. At 952
+ * MAME runs the landing prefix while BF is pending. At 2049 it skips it. */
+static void arcade_landing(const uint8_t *bank, unsigned p, int32_t height) {
+    KiGame g;
+    initialize(&g, p);
+    g.combat.cpu_mask = 1u << p;
+    KiFighter *fighter = &g.simulation.fighters[p];
+    fighter->elevation_q8 = fighter->shadow_height_q8 = height + 2048;
+    Observe o;
+    KiCombatAiHintHooks ai;
+    KiCombatRawActorHooks actors;
+    (void)hooks(&g, p, &o, &ai, &actors);
+    actors = (KiCombatRawActorHooks){.geometry = KI_RAW_GEOMETRY_LEGACY};
+    uint8_t raw[14] = {0};
+    assert(ki_game_step_raw_actors(&g, bank, g.simulation.tick, raw, NULL, NULL, NULL, arcade_sound,
+                                   &o, &ai, &actors));
+    assert(o.count == (height <= 2048 ? 2 : 1) && o.events[o.count - 1] == 203);
+    if (height <= 2048) {
+        assert(o.events[0] == 106);
+    }
+    KiCombatState *state = &g.combat.players[p];
+    assert(!state->error && !g.combat.commands[p].queued_action && state->action == 37);
+    assert(state->script == 0x8806cb3cu && state->frame == 3 && state->timer_q8 == 1949);
+    assert(fighter->shadow_height_q8 == height && fighter->reaction_landing == (height > 2048));
+}
+
+/* Headless v1.5d on stage 3, TJ versus Sabrewulf with P2 CPU ownership
+ * enabled mid-bout. FA0C queued 32 at clock 0x260 and 26 at 0x326. Compare
+ * the post-VM boundary at 03854, including base vs current group. */
+static void arcade_direct(const uint8_t *bank, unsigned p, unsigned action) {
+    KiGame g;
+    initialize(&g, p);
+    g.simulation.stage = KI1_STAGE_MOUNTAIN_TEMPLE;
+    g.combat.cpu_mask = 1u << p;
+    KiFighter *fighter = &g.simulation.fighters[p];
+    fighter->reaction_landing = false;
+    fighter->animation = KI_ANIM_IDLE;
+    fighter->elevation_q8 = fighter->shadow_height_q8 = 0;
+    g.combat.commands[p].queued_action = action;
+    g.combat.players[p] = (KiCombatState){0};
+    Observe o;
+    KiCombatAiHintHooks ai;
+    KiCombatRawActorHooks actors;
+    (void)hooks(&g, p, &o, &ai, &actors);
+    actors = (KiCombatRawActorHooks){.geometry = KI_RAW_GEOMETRY_LEGACY};
+    uint8_t raw[14] = {0};
+    assert(ki_game_step_raw_actors(&g, bank, g.simulation.tick, raw, NULL, NULL, NULL, NULL, NULL,
+                                   &ai, &actors));
+    KiCombatState *state = &g.combat.players[p];
+    assert(!state->error && !g.combat.commands[p].queued_action && state->action == action);
+    assert(g.combat.base_group[p] == (action == 32 ? 0x43 : 0x53));
+    assert(state->group == (action == 32 ? 0x43 : 2));
+    assert(state->script == (action == 32 ? 0x8806c756u : 0x8806d47cu));
+    assert(state->timer_q8 == 0x176 && state->flags == (action == 32 ? 6 : 4));
+}
+
 static void game_stop(const uint8_t *bank) {
     KiGame g, before;
     initialize(&g, 0);
@@ -450,6 +518,11 @@ int main(int argc, char **argv) {
     }
     for (unsigned p = 0; p < 2; ++p) {
         game_step(bank, p);
+        arcade_landing(bank, p, 952);
+        arcade_landing(bank, p, 2048);
+        arcade_landing(bank, p, 2049);
+        arcade_direct(bank, p, 32);
+        arcade_direct(bank, p, 26);
     }
     game_stop(bank);
     game_missing(bank);

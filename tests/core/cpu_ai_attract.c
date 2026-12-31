@@ -124,8 +124,10 @@ static void run(Reader template, unsigned a, unsigned b, unsigned stage) {
             size_t n = ki_game_save(&g, wire, sizeof wire);
             assert(n && ki_game_load(&restored, wire, n));
             rr = r;
-            re = e;
-            re.hud74_context = &rr;
+            same(&g, &restored);
+            n = ki_arcade_ai_save(&e, &g, wire, sizeof wire);
+            assert(n && ki_arcade_ai_load(&re, &restored, wire, n, hud, &rr, trace));
+            same(&g, &restored);
             have_restore = true;
             /* An unrelated demo cannot own this pair's RNG/axes/shared hint state. */
             init(&noise, &ne, &rn, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 3);

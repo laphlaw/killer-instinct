@@ -1166,6 +1166,120 @@ static void bat_selection_expiry(void) {
     fprintf(stderr, "BAT_SELECTION_EXPIRY_PASS attack_slots_cleared_on_return_to_orbit\n");
 }
 
+static void arcade_continuation(KiArcadeAi *e, KiGame *g, const uint8_t *bank, FILE *trace) {
+    size_t size = ki_arcade_ai_save(e, g, NULL, 0);
+    uint8_t *saved = malloc(size), *actual = malloc(size);
+    assert(size && saved && actual);
+    assert(!ki_arcade_ai_save(e, g, saved, size - 1));
+    assert(ki_arcade_ai_save(e, g, saved, size) == size);
+    KiGame restored;
+    KiArcadeAi resumed;
+    Hud74Input row = {.be = hud74_be, .game = &restored, .fail = 32};
+    assert(ki_arcade_ai_load(&resumed, &restored, saved, size, hud74_read, &row, trace));
+    assert(!ki_arcade_ai_load(&resumed, &restored, saved, size - 1, hud74_read, &row, trace));
+    assert(!ki_arcade_ai_load(&resumed, &restored, saved, size, NULL, NULL, trace));
+    const size_t offsets[] = {8, size - 1};
+    for (unsigned j = 0; j < 2; ++j) {
+        size_t i = offsets[j];
+        saved[i] ^= 1;
+        assert(!ki_arcade_ai_load(&resumed, &restored, saved, size, hud74_read, &row, trace));
+        saved[i] ^= 1;
+    }
+    assert(ki_arcade_ai_save(&resumed, &restored, actual, size) == size &&
+           !memcmp(saved, actual, size));
+    unsigned draws = e->draws;
+    for (unsigned tick = 0; tick < 180; ++tick) {
+        KiTickInput in = {.tick = g->simulation.tick};
+        if (!e->attract_profile && tick % 40 == 20) {
+            in.held[e->arcade_human_on_right] = in.pressed[e->arcade_human_on_right] = 64;
+        }
+        assert(ki_arcade_ai_step(e, g, bank, &in, NULL, NULL));
+        assert(ki_arcade_ai_step(&resumed, &restored, bank, &in, NULL, NULL));
+        assert(e->called_slots == g->combat.cpu_mask && resumed.called_slots == e->called_slots);
+        for (unsigned slot = 0; slot < 2; ++slot) {
+            if (e->called_slots & (1u << slot)) {
+                const KiCpuAiEngineResult *a = &e->slot_decision[slot];
+                const KiCpuAiEngineResult *b = &resumed.slot_decision[slot];
+                assert(a->event == b->event && a->stage == b->stage &&
+                       a->stage_status == b->stage_status &&
+                       a->source_address == b->source_address && a->local_pc == b->local_pc &&
+                       a->read_address == b->read_address &&
+                       e->slot_queued_BF[slot] == resumed.slot_queued_BF[slot]);
+            }
+        }
+        assert(ki_arcade_ai_save(e, g, saved, size) == size &&
+               ki_arcade_ai_save(&resumed, &restored, actual, size) == size &&
+               !memcmp(saved, actual, size));
+    }
+    assert(row.calls == 180 * 32 && e->draws > draws);
+    free(saved);
+    free(actual);
+}
+
+static uint32_t trail_random(void *context) {
+    unsigned *draws = context;
+    ++*draws;
+    return 0x10;
+}
+
+static void arcade_trail(const uint8_t *bank, FILE *trace) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        KiGame g;
+        unsigned left = slot ? KI_CHARACTER_COMBO : KI_CHARACTER_SABREWULF;
+        unsigned right = slot ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO;
+        reset_arcade(&g, left, right, KI1_STAGE_BOXING_GYM);
+        g.combat.cpu_mask = 1u << slot;
+        KiArcadeAi e;
+        ki_arcade_ai_new_run(&e, trace);
+        KiArcadeAiBout bout = {
+            KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM, {13, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        unsigned draws = 0;
+        KiCombatAiHintHooks ai = {
+            .random = trail_random, .random_context = &draws, .trail_ticks = e.trail_ticks};
+        KiCombatHooks hooks = {.ai_hints = &ai};
+        apply_hit(&g.combat, &hooks, &g.simulation, slot, 1, NULL);
+        assert(e.trail_ticks[slot] == 200 && !e.trail_ticks[1 - slot]);
+        sabrewulf_trail_draws(&ai, slot, 0, 4);
+        assert(draws == 1 && e.trail_ticks[slot] == 199);
+        sabrewulf_trail_draws(&ai, slot, 0, 0);
+        assert(draws == 3 && e.trail_ticks[slot] == 198);
+        e.trail_ticks[slot] = 1;
+        sabrewulf_trail_draws(&ai, slot, 0, 0);
+        assert(draws == 4 && !e.trail_ticks[slot]);
+        sabrewulf_trail_draws(&ai, slot, 1, 0);
+        assert(draws == 6);
+        e.trail_ticks[slot] = 200;
+        arcade_continuation(&e, &g, bank, trace);
+        assert(e.trail_ticks[slot] < 200 && e.draws >= 180);
+    }
+}
+
+static void arcade_other_slots(const uint8_t *bank, FILE *trace) {
+    for (unsigned mask = 1; mask <= 3; mask += 2) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_JAGO, KI_CHARACTER_THUNDER, KI1_STAGE_BOXING_GYM);
+        g.combat.cpu_mask = mask;
+        KiArcadeAi e;
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        if (mask == 3) {
+            assert(ki_arcade_ai_attract_begin(&e, &g, KI_CHARACTER_JAGO, KI_CHARACTER_THUNDER,
+                                              KI1_STAGE_BOXING_GYM, 50, hud74_read, &row, trace));
+        } else {
+            ki_arcade_ai_new_seeded_run(&e, 81234, trace);
+            KiArcadeAiBout bout = {
+                KI_CHARACTER_THUNDER, KI_CHARACTER_JAGO, KI1_STAGE_BOXING_GYM, {13, 0, 0}};
+            assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        }
+        for (unsigned t = 0; t < 90; ++t) {
+            KiTickInput in = {.tick = t};
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+        }
+        arcade_continuation(&e, &g, bank, trace);
+    }
+}
+
 /* Phoenix uses the action descriptor. Endokuken uses fighter opcode 60. */
 static void arcade_projectile_hints(const uint8_t *bank, FILE *trace) {
     enum { FORWARD = 2, DOWN = 8, LP = 16, MK = 256, PROJECTILE = 11 };
@@ -1197,6 +1311,7 @@ static void arcade_projectile_hints(const uint8_t *bank, FILE *trace) {
                 assert(hint.category == PROJECTILE && hint.delay == (t == 6 ? 39 : 38));
             }
         }
+        arcade_continuation(&e, &g, bank, trace);
     }
 }
 
@@ -1735,6 +1850,8 @@ int main(int argc, char **argv) {
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
+    arcade_other_slots(bank, trace);
+    arcade_trail(bank, trace);
     arcade_palette_window(bank, trace);
     arcade_spinal_pair(bank, trace);
     fclose(trace);

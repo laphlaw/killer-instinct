@@ -283,6 +283,9 @@ typedef struct {
     KiCpuAiHintOpcode60Result (*opcode60_checked)(KiCpuAiHints *, KiCpuAiHint *, uint32_t,
                                                   KiCpuAiHintReadByte, void *, KiCpuAiRandomChecked,
                                                   void *);
+    /* Live Arcade shares the unchecked draw stream with the actor tail.
+     * Two +E1 bytes, owned and saved by the driver. */
+    uint8_t *trail_ticks;
 } KiCombatAiHintHooks;
 
 static inline bool ki_combat_ai_hints_checked(const KiCombatAiHintHooks *ai) {
