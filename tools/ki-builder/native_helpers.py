@@ -44,6 +44,7 @@ def host_environment():
         "MSYSTEM",
         "MINGW_PREFIX",
         "OS",
+        "PROCESSOR_ARCHITECTURE",
     )
     return {name: os.environ[name] for name in names if name in os.environ}
 

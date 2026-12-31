@@ -65,6 +65,53 @@ Use separate QA for Ares.
   [asset requirements](../tools/assets/requirements.txt). Existing validation,
   including movie hashes, still runs.
 
+### Windows x86-64
+
+From a Git checkout in a short path without spaces, open PowerShell or
+Command Prompt. The first command is optional. The second prepares the tools
+and builds the ROM.
+
+```powershell
+.\ki-build.cmd --check
+.\ki-build.cmd --assets "C:\KI Assets"
+```
+
+The [Windows launcher](../ki-build.cmd) uses 64-bit Windows PowerShell,
+`curl.exe` and `tar.exe` from Windows. It does not require WSL, Docker,
+administrator access, a system Python or a compiler installation.
+`--check` checks those Windows prerequisites and the checkout without
+downloading anything. The input and output folders can have spaces.
+Keep the cache path short and free of spaces too.
+
+The first run downloads about 575 MiB. Allow several GB for extraction,
+the SDK and temporary game files. The [download list](../tools/ki-builder/windows/downloads.lock)
+pins SHA-256 hashes for Python, the three Python wheels, MSYS2, Git, Make,
+the UCRT64 host compiler, FFmpeg, chdman, compression libraries, the
+RealityDevKit N64 compiler and the two SDK source archives. The host
+compiler builds the helper programs. Precompiled N64 GCC 16.2.0 builds
+the pinned libdragon, Tiny3D and game. The launcher keeps MSYS Make first
+and selects the reference LZ4 and Zstandard DLLs for ROM packing.
+
+The launcher checks downloads on every invocation, uses a private tool
+search path and leaves installed software and persistent settings alone.
+Windows processes still have normal user access to the filesystem and
+network. The Linux filesystem and network sandbox is Linux-specific.
+Upstream packages can disappear or change, including the prerelease GCC
+archive. A checksum mismatch stops setup. Keep a working cache for reuse.
+
+To download and prepare the tools separately, then build offline with
+the same checkout and cache, run
+
+```powershell
+.\ki-build.cmd --setup
+.\ki-build.cmd --offline --assets "C:\KI Assets"
+```
+
+For developers who already configured native Python, MSYS2 UCRT64 and
+an N64 compiler manually, `python ki-build --assets "C:\KI Assets" --toolchain DIR`
+still uses that environment. The automatic Windows launcher rejects
+`--toolchain` so its builds always use the verified compiler.
+
 ### Other host prerequisites
 
 Use Python 3.12+ with pip and venv, Git, Bash, curl, tar, patch, shasum,
@@ -81,15 +128,6 @@ folder can contain spaces. Allow several GB for temporary compiler files.
 - Linux ARM64 uses the [existing toolchain recipe](../tools/setup_n64.py) and its
   [host prerequisites](../platform/n64/setup.md#local-prerequisites).
   Install the Python venv and pip packages as well. This path needs Linux testing.
-- Windows x86-64 is experimental. Use native Windows Python and the MSYS2
-  UCRT64 host compiler with MSYS Make and `cygpath`. Use
-  `python ki-build --check --toolchain DIR` and then
-  `python ki-build --assets "C:\KI Assets" --toolchain DIR`. Supply the
-  directory containing `bin/mips64-elf-gcc.exe`. Windows also supports
-  RealityDevKit GCC 16.2.0 with Binutils 2.45 and Newlib 4.4.0, using the
-  same compiled library hash and boot memory adjustment as Linux x86-64.
-  Keep MSYS Make first on PATH, including in child processes. The Windows
-  toolchain archive also contains a native `make.exe`.
 - Intel Macs also require an explicit compiler for now.
 
 The standard `--toolchain DIR` option selects a prefix containing
@@ -126,6 +164,19 @@ corresponding output. Keep ROMs, work directories and logs private.
 - `--voices auto|none|ultra-combo|combo-breaker|both` selects verified KI 2013 files. Auto uses each match independently. Explicit requests fail if any requested recording is missing. Omitted calls use arcade audio.
 - `--year original|2025` selects the 1995 intro or generates the approved narration using arcade audio and the repository year clip.
 - On hosts other than Linux x86-64, `--ares FILE` runs [report_size.py](../platform/n64/tools/report_size.py) with a [QA executable](../platform/n64/testing.md) before publishing. Without it the ROM layout checks still run, but boot memory is unverified. The size check is separate from a hardware installation receipt.
+
+### Checkout verification on Windows x86-64
+
+On a Windows 10 PC the launcher built SummerCart64 with both KI 2013 calls
+and the 2025 intro in 17 minutes 26 seconds from an empty cache. The test
+started with only Windows system directories on PATH and invalid Python,
+compiler, SDK and FFmpeg overrides. A separate offline setup reused the
+verified tools in 32 seconds.
+
+The 66,961,408-byte ROM matched the previous Apple Silicon and Steam Deck
+GCC 16 builds of the same game. The matching ROM had 38,360 bytes of boot
+heap in headless Ares. This test covers one PC and excludes EverDrive and
+physical hardware.
 
 ### Checkout verification on Steam Deck
 

@@ -76,6 +76,12 @@ def check(args):
         elif not args.toolchain:
             problems.append("Intel Macs need --toolchain DIR with mips64-elf GCC 14.2.0 or 16.2.0.")
     elif system == "Windows":
+        if getattr(args, "dist", None):
+            # MSYS Make runs a shell script that Windows shutil.which cannot see.
+            tools.remove("shasum")
+            tools.extend(("sha256sum", "chdman"))
+            if not (args.toolchain / "tools/shasum").is_file():
+                problems.append("Missing MSYS shasum script.")
         if os.environ.get("MSYSTEM") != "UCRT64":
             problems.append("Use an MSYS2 UCRT64 shell for the experimental Windows build.")
         if not args.toolchain:
@@ -205,13 +211,15 @@ def compiler(cache, system, cpu, args):
     return prefix
 
 
-def build_sdk(dest, prefix, make, *, isolated=False, expected=native_sdk.LIBDRAGON):
+def build_sdk(dest, prefix, make, *, isolated=False, dist=None, expected=native_sdk.LIBDRAGON):
+    if isolated:
+        dist = LINUX_DIST
     for repo in native_sdk.ARCHIVES:
         revision = setup_n64.SOURCES[repo]
         target = dest / "src" / repo.split("/")[1]
-        if isolated:
+        if dist:
             native_sdk.unpack(
-                LINUX_DIST / revision, target, revision, native_sdk.ARCHIVES[repo], host_tools=True
+                dist / revision, target, revision, native_sdk.ARCHIVES[repo], host_tools=True
             )
         else:
             native_sdk.fetch(repo, revision, dest.parent, target, host_tools=True)
@@ -264,6 +272,7 @@ def prepare(args):
     cache = args.cache.resolve() / f"{system.lower()}-{cpu}"
     make = shutil.which("gmake") or shutil.which("make")
     prefix = compiler(cache, system, cpu, args)
+    dist = getattr(args, "dist", None)
     isolated = (system, cpu) == ("Linux", "x86_64")
     gcc16 = isolated or uses_gcc16(prefix, system)
     expected = GCC16_LIBDRAGON if gcc16 else native_sdk.LIBDRAGON
@@ -272,7 +281,7 @@ def prepare(args):
         cache / f"sdk-{sdk_key}",
         "N64 SDK",
         args.offline,
-        lambda dest: build_sdk(dest, prefix, make, isolated=isolated, expected=expected),
+        lambda dest: build_sdk(dest, prefix, make, isolated=isolated, dist=dist, expected=expected),
     )
     flags = ()
     if gcc16:
@@ -284,6 +293,8 @@ def prepare(args):
         flags += (f"N64_SDK_ROOT={sdk.as_posix()}",)
     if isolated:
         wheels = LINUX_DIST
+    elif dist:
+        wheels = dist
     else:
         wheel_key = key(
             sys.implementation.cache_tag,

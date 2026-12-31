@@ -189,7 +189,8 @@ def build(args, bundle=None):
             return publish(rom, args.output)
 
 
-def main(bundle=None):
+def main(bundle=None, *, prepare_host=None, bootstrap_seconds=0):
+    started = time.monotonic() - bootstrap_seconds
     bootstrap = not bundle or "KI_SDK_CACHE" in os.environ
     parser = argparse.ArgumentParser(
         prog="ki-build",
@@ -236,6 +237,8 @@ def main(bundle=None):
     if args.assets is not None and not args.assets.is_dir():
         parser.error("--assets must be a directory")
     try:
+        if prepare_host:
+            prepare_host(args)
         if not bundle and args.check:
             import native_setup
 
@@ -251,7 +254,6 @@ def main(bundle=None):
                 native_setup.prepare(args)
                 print("Ready to build")
             return
-        started = time.monotonic()
         rom = build(args, bundle)
         # The Linux launcher publishes the staged file outside the sandbox.
         if os.environ.get("KI_LINUX_SANDBOX") != "1":
