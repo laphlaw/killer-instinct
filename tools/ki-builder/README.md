@@ -34,6 +34,11 @@ downloads above predate this feature.
    verification. If verification fails, do not boot the cart. Builder leaves
    Joey mounted. Eject it in Windows when you are ready to disconnect.
 
+**Cancel Flash** stops after the current ROM block and leaves Joey mounted.
+Wait for the cancellation message before disconnecting. The ROM may be
+incomplete. Flash it again from the beginning before booting it. Cancelling
+skips EEPROM erase. Once EEPROM clearing starts it cannot be interrupted.
+
 In PowerShell, run the following command and type `FLASH` when prompted.
 Add `--erase-eeprom` to clear all 2 KiB of saves after ROM verification.
 From a checkout, use `.\ki-build.cmd` instead of the packaged CLI.

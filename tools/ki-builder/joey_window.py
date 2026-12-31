@@ -15,6 +15,7 @@ class JoeyWindow:
         self.output = output
         self.events = Queue()
         self.busy = False
+        self.control = None
         window = self.window = tk.Toplevel(parent)
         window.title("Joey N64 • Conker reproduction cartridge")
         window.transient(parent)
@@ -35,15 +36,21 @@ class JoeyWindow:
             panel, text="Erase all EEPROM saves after verification", variable=self.erase
         )
         erase.pack(anchor="w", pady=(0, 6))
+        actions = ttk.Frame(panel)
+        actions.pack(anchor="w")
         flash = ttk.Button(
-            panel, text="Flash existing ROM…", style="Build.TButton", command=self.select
+            actions, text="Flash existing ROM…", style="Build.TButton", command=self.select
         )
-        flash.pack(anchor="w")
+        flash.pack(side="left")
+        self.cancel_button = ttk.Button(
+            actions, text="Cancel Flash", command=self.cancel, state="disabled"
+        )
+        self.cancel_button.pack(side="left", padx=12)
         ttk.Label(
             panel,
             wraplength=490,
             style="Hint.TLabel",
-            text="Review the cartridge before writing. Keep Joey connected through verification.",
+            text="Keep Joey connected until the operation stops. Cancelling a write requires a full reflash.",
         ).pack(anchor="w", pady=6)
         self.controls = (erase, flash)
         self.status = ttk.Label(panel, text="Ready", wraplength=490)
@@ -97,9 +104,20 @@ class JoeyWindow:
             default="no",
             parent=self.window,
         ):
-            self.run(joey.flash, cart, data, digest, erase, self.report, self.transfer)
+            self.control = joey.FlashControl()
+            self.cancel_button.configure(state="normal")
+            self.run(
+                joey.flash, cart, data, digest, erase, self.report, self.transfer, self.control
+            )
         else:
             self.status.configure(text="Cancelled. Nothing written.")
+
+    def cancel(self):
+        self.cancel_button.configure(state="disabled")
+        if self.control.cancel():
+            self.status.configure(text="Stopping… Keep Joey connected.")
+        else:
+            self.status.configure(text="Finishing verification. Keep Joey connected.")
 
     def transfer(self, stage, done, total):
         self.events.put(("progress", (stage, done, total)))
@@ -117,6 +135,9 @@ class JoeyWindow:
             try:
                 result = operation(*args)
                 self.events.put(("confirm" if operation is joey.plan else "done", result))
+            except joey.FlashCancelled as error:
+                self.report(str(error))
+                self.events.put(("cancelled", str(error)))
             except Exception as error:
                 self.events.put(("error", str(error)))
 
@@ -125,12 +146,16 @@ class JoeyWindow:
         self.window.after(100, self.poll)
 
     def poll(self):
+        if self.control and self.control.finished:
+            self.cancel_button.configure(state="disabled")
         while True:
             try:
                 event, value = self.events.get_nowait()
             except Empty:
                 self.window.after(100, self.poll)
                 return
+            if event == "progress" and self.control.cancelled:
+                continue
             if event == "progress":
                 stage, done, total = value
                 percent = done * 100 // total
@@ -146,11 +171,17 @@ class JoeyWindow:
                 self.log.see("end")
                 self.log.configure(state="disabled")
                 continue
+            self.cancel_button.configure(state="disabled")
+            self.control = None
             self.busy = False
             for control in self.controls:
                 control.configure(state="normal")
             if event == "confirm":
                 self.confirm(*value)
+            elif event == "cancelled":
+                self.erase.set(False)
+                self.status.configure(text=value)
+                messagebox.showwarning("Flash cancelled", value, parent=self.window)
             elif event == "error":
                 self.status.configure(text="Stopped. Check the error before disconnecting.")
                 self.progress.configure(value=0)

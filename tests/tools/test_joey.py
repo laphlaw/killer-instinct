@@ -97,7 +97,7 @@ class JoeyTests(unittest.TestCase):
         self.read.side_effect = [b"save", b"bad"]
         with self.assertRaisesRegex(OSError, "readback"):
             joey.flash(self.cart, b"KI", sha256(b"KI").hexdigest(), True, self.log)
-        self.write.assert_called_once_with(self.cart.rom, b"KI", self.log, None)
+        self.write.assert_called_once_with(self.cart.rom, b"KI", self.log, None, None)
         self.cart.eject.assert_not_called()
 
     def test_drive_change_before_save_erase(self):
@@ -105,7 +105,7 @@ class JoeyTests(unittest.TestCase):
         self.cart.check_drive.side_effect = OSError("disconnected")
         with self.assertRaisesRegex(OSError, "disconnected"):
             joey.flash(self.cart, b"KI", sha256(b"KI").hexdigest(), True, self.log)
-        self.write.assert_called_once_with(self.cart.rom, b"KI", self.log, None)
+        self.write.assert_called_once_with(self.cart.rom, b"KI", self.log, None, None)
         self.cart.eject.assert_not_called()
 
     def test_preserve_and_erase(self):
@@ -122,6 +122,27 @@ class JoeyTests(unittest.TestCase):
             self.log.assert_called_with(
                 "ROM verified. EEPROM " + ("cleared." if erase else "preserved.")
             )
+
+    def test_cancel_before_erase_and_reject_late_cancel(self):
+        digest = sha256(b"KI").hexdigest()
+        control = joey.FlashControl()
+        self.read.side_effect = [b"save", b"KI", b"save"]
+        self.cart.check_drive.side_effect = control.cancel
+        with self.assertRaisesRegex(joey.FlashCancelled, "Do not boot"):
+            joey.flash(self.cart, b"KI", digest, True, self.log, control=control)
+        self.write.assert_called_once_with(self.cart.rom, b"KI", self.log, None, control)
+
+        self.cart.check_drive.side_effect = None
+        control = joey.FlashControl()
+        self.read.side_effect = [b"save", b"KI", b"save", b"\xff" * image.SAVE_SIZE, b"KI"]
+
+        def write(path, *args):
+            if path == self.cart.save:
+                self.assertFalse(control.cancel())
+
+        self.write.side_effect = write
+        joey.flash(self.cart, b"KI", digest, True, self.log, control=control)
+        self.log.assert_called_with("ROM verified. EEPROM cleared.")
 
     def cli(self, *flags):
         with patch.object(sys, "argv", ["KI-Builder-CLI", *flags]), redirect_stderr(io.StringIO()):
@@ -221,13 +242,29 @@ class WindowsIO(unittest.TestCase):
             self.assertEqual(ask.call_args.kwargs["default"], "no")
             self.assertIn("keep EEPROM", ask.call_args.args[1])
 
-            def simulate(cart, data, digest, erase, report, progress):
+            def simulate(cart, data, digest, erase, report, progress, control):
                 progress("Writing ROM", image.SIZE // 2, image.SIZE)
                 progress("Verifying ROM", image.SIZE, image.SIZE)
                 report("ROM verified. EEPROM cleared.")
 
-            flash.side_effect = simulate
             ask.return_value = True
+
+            def stop(cart, data, digest, erase, report, progress, control):
+                progress("Writing ROM", 65536, image.SIZE)
+                deadline = time.monotonic() + 2
+                while not control.cancelled and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                control.check()
+
+            flash.side_effect = stop
+            with patch.object(joey_window.messagebox, "showwarning") as warning:
+                root.after(250, dialog.cancel_button.invoke)
+                choose_and_wait()
+                warning.assert_called_once()
+                self.assertIn("Do not boot", dialog.status["text"])
+                self.assertTrue(dialog.cancel_button.instate(["disabled"]))
+
+            flash.side_effect = simulate
             dialog.erase.set(True)
             choose_and_wait()
             self.assertIn("ERASE", ask.call_args.args[1])
@@ -255,6 +292,36 @@ function New-Object { throw 'Unexpected COM request' }
         ):
             with self.assertRaisesRegex(OSError, "Unexpected USB"):
                 device.identity()
+
+    def test_partial_write_and_retry(self):
+        rom = self.root / "game.z64"
+        save = self.root / "game.eep"
+        data = b"K" * (2 * 1024 * 1024)
+        digest = sha256(data).hexdigest()
+        save.write_bytes(b"S" * image.SAVE_SIZE)
+        cart = Mock(rom=rom, save=save)
+        with (
+            patch.object(device, "detect", return_value=cart),
+            patch.object(image, "SIZE", len(data)),
+            patch.object(device.time, "sleep") as settle,
+        ):
+            for stage in ("Writing ROM", "Verifying ROM"):
+                rom.write_bytes(bytes(len(data)))
+                control = joey.FlashControl()
+
+                def stop(label, done, total):
+                    if label == stage and done:
+                        control.cancel()
+
+                with self.assertRaises(joey.FlashCancelled):
+                    joey.flash(cart, data, digest, True, self.log, stop, control)
+                settle.assert_called_with(3)
+                if stage == "Writing ROM":
+                    self.assertEqual(rom.read_bytes(), data[:65536] + bytes(len(data) - 65536))
+                self.assertEqual(save.read_bytes(), b"S" * image.SAVE_SIZE)
+                cart.eject.assert_not_called()
+                joey.flash(cart, data, digest, False, self.log, control=joey.FlashControl())
+                self.assertEqual(rom.read_bytes(), data)
 
     def test_uncached_io_on_temporary_files(self):
         for size in (image.SAVE_SIZE, image.SIZE):

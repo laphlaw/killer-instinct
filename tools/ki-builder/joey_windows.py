@@ -153,14 +153,16 @@ def open_slot(path, writing):
         yield stream
 
 
-def read_slot(path, size, progress=None):
+def read_slot(path, size, progress=None, control=None):
     # Windows FILE_FLAG_NO_BUFFERING requires a sector-aligned buffer.
     with open_slot(path, False) as stream, mmap.mmap(-1, size) as buffer:
         if progress:
             progress("Verifying ROM", 0, size)
-        chunk = 1024 * 1024 if progress else size
+        chunk = 1024 * 1024 if progress or control else size
         with memoryview(buffer) as view:
             for start in range(0, size, chunk):
+                if control:
+                    control.check()
                 with view[start : start + chunk] as block:
                     if stream.readinto(block) != len(block):
                         raise OSError(f"Short read from {path}.")
@@ -169,13 +171,16 @@ def read_slot(path, size, progress=None):
         return buffer[:]
 
 
-def write_slot(path, data, log, progress=None):
+def write_slot(path, data, log, progress=None, control=None):
     with open_slot(path, True) as stream:
         if os.fstat(stream.fileno()).st_size != len(data):
             raise OSError("Cartridge slot size changed.")
         if progress:
             progress("Writing ROM", 0, len(data))
         for start in range(0, len(data), 65536):
+            # Break normally so completed writes are flushed and Joey can settle.
+            if control and control.cancelled:
+                break
             block = data[start : start + 65536]
             if stream.write(block) != len(block):
                 raise OSError(f"Short write to {path} at byte {start}.")

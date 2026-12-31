@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 import sys
 import tempfile
+from threading import Lock
 
 import joey_image as image
 import joey_windows as device
@@ -59,7 +60,37 @@ def warning(cart, erase):
     return f"{cart.label}\n\nReplace the entire ROM and {save}? No backup will be made."
 
 
-def flash(cart, data, tested, erase, log, progress=None):
+class FlashCancelled(Exception):
+    pass
+
+
+class FlashControl:
+    """Serialize a UI stop request with the worker's final EEPROM decision."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.cancelled = False
+        self.finished = False
+
+    def cancel(self):
+        with self.lock:
+            if self.finished:
+                return False
+            self.cancelled = True
+            return True
+
+    def check(self, *, finish=False):
+        with self.lock:
+            if self.cancelled:
+                raise FlashCancelled(
+                    "Flash cancelled. The ROM may be incomplete. Do not boot the cartridge. "
+                    "Flash it again from the beginning. EEPROM erase skipped."
+                )
+            if finish:
+                self.finished = True
+
+
+def flash(cart, data, tested, erase, log, progress=None, control=None):
     digest = sha256(data).hexdigest()
     if digest != tested.lower():
         raise ValueError("SHA-256 does not match the Ares-tested image. Nothing written.")
@@ -67,15 +98,22 @@ def flash(cart, data, tested, erase, log, progress=None):
     if device.detect() != cart:
         raise ValueError("Joey or cartridge changed. Nothing written.")
     save = device.read_slot(cart.save, image.SAVE_SIZE)
+    if control:
+        control.check()
     log(f"Writing {digest} to {cart.rom}")
-    device.write_slot(cart.rom, data, log, progress)
+    device.write_slot(cart.rom, data, log, progress, control)
+    if control:
+        control.check()
     log("Verifying all 64 MiB directly from the cartridge…")
-    if device.read_slot(cart.rom, image.SIZE, progress) != data:
+    if device.read_slot(cart.rom, image.SIZE, progress, control) != data:
         raise OSError("ROM readback failed. EEPROM erase skipped. Do not boot this cartridge.")
     if device.read_slot(cart.save, image.SAVE_SIZE) != save:
         raise OSError("EEPROM changed during the ROM write. Stopped before erasing.")
     if erase:
         cart.check_drive()
+    if control:
+        control.check(finish=True)
+    if erase:
         log("Clearing and verifying EEPROM…")
         blank = b"\xff" * image.SAVE_SIZE
         device.write_slot(cart.save, blank, log)
