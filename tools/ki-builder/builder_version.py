@@ -5,4 +5,5 @@ BUILD = 7  # Increase for every published package.
 BETA = True
 
 LABEL = f"{VERSION} Beta {BUILD}" if BETA else VERSION
+WINDOW_TITLE = f"KI Builder Beta {BUILD}" if BETA else f"KI Builder {VERSION}"
 TAG = f"ki-builder-v{VERSION}" + (f"-beta.{BUILD}" if BETA else "")
