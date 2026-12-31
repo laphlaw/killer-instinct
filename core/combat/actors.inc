@@ -238,10 +238,11 @@ static void actor_landing_jump(KiCombatRuntime *runtime, KiSimulation *simulatio
     /* 0330c–033c4 tests held Up against actor50 before advancing the landing
      * VM. Once the landing script restores bit 6, the next jump replaces it. */
     if (state->active && state->flags == 4 && !state->reaction && !guard->active &&
-        fighter->animation == KI_ANIM_LANDING && input->up && (fighter->action_mask & 64) &&
-        !revived && !fighter->forced_control && !runtime->vitals[player].defeated &&
-        runtime->vitals[player].life_q8 && (uint8_t)runtime->round_ticks < 33 &&
-        !runtime->jump_gate[player] && !fighter->ground_drop_q8 &&
+        (fighter->animation == KI_ANIM_LANDING || fighter->guard_interrupt) && input->up &&
+        (fighter->action_mask & 64) && !revived && !fighter->forced_control &&
+        !runtime->vitals[player].defeated && runtime->vitals[player].life_q8 &&
+        (uint8_t)runtime->round_ticks < 33 && !runtime->jump_gate[player] &&
+        !fighter->ground_drop_q8 &&
         fighter->elevation_q8 == ki_simulation_ground(simulation, player)) {
         state->active = 0;
         state->script = 0;
@@ -249,6 +250,11 @@ static void actor_landing_jump(KiCombatRuntime *runtime, KiSimulation *simulatio
         fighter->combat_lock = false;
         fighter->action_visual = false;
         fighter->motion_controls = true;
+        /* A special can retain its old crouch pose through the landing VM.
+         * Retire the pose before free crouch rewrites the open jump mask. */
+        if (fighter->animation == KI_ANIM_CROUCH) {
+            fighter->animation = KI_ANIM_IDLE;
+        }
     }
 }
 
@@ -362,6 +368,11 @@ static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatR
         int64_t next = fighter->elevation_q8 + ((velocity * 208) >> 16);
         if (velocity <= 0 && next <= ki_simulation_ground(simulation, player) +
                                          (fighter->reaction_landing ? 2048 : 0)) {
+            /* 0354C executes before the new input. Do not let free crouch
+             * replace a live landing prefix during vertical integration. */
+            if (state->active && fighter->reaction_landing) {
+                fighter->motion_controls = false;
+            }
             if (landing_edge) {
                 actor_context->landing_input |= 1u << player;
             } else {
@@ -565,14 +576,15 @@ static uint32_t raw_actor_guard_input(KiCombatRuntime *runtime, KiSimulation *si
     return 0;
 }
 
+static const uint32_t landing_scripts[KI_CHARACTER_COUNT] = {
+    0x88047b94u, 0x8805f8ccu, 0x8806be54u, 0x88041778u, 0x88076df4u, 0x88053ae0u,
+    0x8805895cu, 0x880654acu, 0x88071764u, 0x8804d6ccu, 0x8807ca64u};
+
 /* 03520..0354C installs the landing prefix without changing the old air flags. */
 static void actor_install_landing(KiCombatRuntime *runtime, KiFighter *fighter, unsigned player) {
     KiCombatState *state = &runtime->players[player];
     KiCancelState *cancel = &runtime->cancels[player];
     KiGuardState *guard = &runtime->guards[player];
-    static const uint32_t landing[KI_CHARACTER_COUNT] = {
-        0x88047b94u, 0x8805f8ccu, 0x8806be54u, 0x88041778u, 0x88076df4u, 0x88053ae0u,
-        0x8805895cu, 0x880654acu, 0x88071764u, 0x8804d6ccu, 0x8807ca64u};
     fighter->reaction_landing = false;
     fighter->guard_interrupt = true; /* 03524 SH2 BEFORE05430. */
     for (unsigned i = 0; i < 32; ++i) {
@@ -583,7 +595,7 @@ static void actor_install_landing(KiCombatRuntime *runtime, KiFighter *fighter, 
     cancel->mask = cancel->pressed = 0;
     state->timer_q8 = 0;
     guard->block_script = 0;
-    state->script = landing[fighter->character];
+    state->script = landing_scripts[fighter->character];
     state->active = 1; /* Derived native script-presence bookkeeping, not actor2C. */
 }
 
@@ -837,8 +849,16 @@ static void actor_jump_entry(KiCombatActorContext *actor_context, KiSimulation *
                                                           : 1;
         if (!runtime->players[player].active) {
             /* 063fc/06558 publishes the selected jump descriptor's actor2c. */
-            motion_descriptor(actor_context, player,
-                              &action_defs[fighter->character][commands->action]);
+            runtime->players[player].command_gate = 0; /* 06528 SH at A8 also clears pending. */
+            const KiActionDef *jump = &action_defs[fighter->character][commands->action];
+            motion_descriptor(actor_context, player, jump);
+            /* Jago's jump roots issue selector 105 before their first frame.
+             * Directional roots enter through the eight-byte opcode 24. */
+            if (fighter->character == KI_CHARACTER_JAGO) {
+                emit_sound(runtime, actor_context->hooks, simulation->tick + 1, fighter->character,
+                           player, 105, false, jump->script + (fighter->motion_variant ? 8 : 0));
+                runtime->players[player].flags = 2; /* Opcode 18 writes 2 to +2C. */
+            }
         }
         commands->priority = commands->attack_class = commands->combo = commands->pending =
             commands->links = commands->defense = 0;
@@ -867,11 +887,43 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
         }
         runtime->players[player].hit_life = 0;
         commands->attack = 0;
+        bool script_landing =
+            runtime->players[player].active && !runtime->players[player].reaction &&
+            (!runtime->players[player].air || fighter->character == KI_CHARACTER_JAGO ||
+             fighter->character == KI_CHARACTER_ORCHID ||
+             fighter->character == KI_CHARACTER_THUNDER ||
+             fighter->character == KI_CHARACTER_GLACIUS ||
+             fighter->character == KI_CHARACTER_CINDER ||
+             fighter->character == KI_CHARACTER_RIPTOR ||
+             fighter->character == KI_CHARACTER_SPINAL);
+        /* Free motion bypasses the combat VM. Retain the group and branch
+         * registered by opcode 42 before the landing changes +34. */
+        if (!script_landing &&
+            (actor_context->prior_animation[player] == KI_ANIM_JUMP ||
+             runtime->players[player].air) &&
+            hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+            uint32_t pc = landing_scripts[fighter->character];
+            if (fighter->character == KI_CHARACTER_SABREWULF) {
+                pc += 8; /* Opcode 24. */
+            } else if (fighter->character == KI_CHARACTER_THUNDER) {
+                pc += 4; /* Opcode 18. */
+            }
+            unsigned flags = runtime->players[player].flags;
+            if (script_byte(player, pc + 1) == 42 &&
+                !(fighter->character == KI_CHARACTER_SABREWULF && (flags & 128))) {
+                bool taken = (flags & 192) == 64;
+                runtime->guards[player].block_group =
+                    taken ? 0 : (uint8_t)runtime->players[player].group;
+                runtime->guards[player].block_script = taken ? 0 : script_word(player, pc + 4);
+            }
+        }
         if ((!runtime->players[player].active &&
              actor_context->prior_animation[player] == KI_ANIM_JUMP) ||
             runtime->players[player].reaction ||
-            (runtime->players[player].air && !(runtime->players[player].flags & 192))) {
-            /* Free motion, reactions and missed air normals take the sound prefix.
+            (!script_landing && runtime->players[player].air &&
+             !(runtime->players[player].flags & 192))) {
+            /* A scripted landing runs its own selector. Free motion,
+             * reactions and retired air normals need the sound prefix here.
              * A connected normal takes opcode24 past selector106 in the original.
              * 33c40 -> TJ47ba4/Fulgore5f8e4/Sabre6be64 emits selector106. */
             static const uint32_t landing_sound[] = {0x88047ba4, 0x8805f8e4, 0x8806be64, 0x8804178c,
@@ -880,22 +932,12 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
             emit_sound(runtime, hooks, simulation->tick + 1, fighter->character, player, 106, false,
                        landing_sound[fighter->character]);
         }
-        if (runtime->players[player].active && !runtime->players[player].reaction &&
-            (!runtime->players[player].air || fighter->character == KI_CHARACTER_JAGO ||
-             fighter->character == KI_CHARACTER_ORCHID ||
-             fighter->character == KI_CHARACTER_THUNDER ||
-             fighter->character == KI_CHARACTER_GLACIUS ||
-             fighter->character == KI_CHARACTER_CINDER ||
-             fighter->character == KI_CHARACTER_RIPTOR ||
-             fighter->character == KI_CHARACTER_SPINAL)) {
+        if (script_landing) {
             /* 034f0–03550 accepts actor2E bit1 for specials as well as reactions.
              * Redirect to the character landing script without action-setup cleanup. */
             /* 33c40 points to the branch prefix: blocked landings have a
              * longer recovery. Preserve flags until op42/op24 select that path. */
-            static const uint32_t landing[] = {0x88047b94, 0x8805f8cc, 0x8806be54, 0x88041778,
-                                               0x88076df4, 0x88053ae0, 0x8805895c, 0x880654ac,
-                                               0x88071764, 0x8804d6cc, 0x8807ca64};
-            runtime->players[player].script = landing[fighter->character];
+            runtime->players[player].script = landing_scripts[fighter->character];
             runtime->players[player].timer_q8 = 0;
             runtime->players[player].air = 0;
             runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;

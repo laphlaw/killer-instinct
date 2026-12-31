@@ -70,13 +70,27 @@ def retry(app, root, side):
     check_reset(text)
 
 
-def next_opponent(app, root):
+def pressure(app, root, period):
     words = [(0, 0)] * 6200
     for tick in (20, 70, 140):
         words[tick] = (16, 0)
     for tick in range(195, len(words)):
-        words[tick] = (6 | (512 if tick % 10 < 3 else 0), 0)
+        words[tick] = (6 | (512 if tick % period < 3 else 0), 0)
     text, _ = play(app, root, words, "--arcade")
+    return text
+
+
+def next_opponent(app, root):
+    # Shared projectile draws change the Glacius route at fight tick 414.
+    # Keep the original ten-tick replay and check its loss and new game.
+    loss = pressure(app, root, 10)
+    assert loss.count("winner=1 source_A1=2 adjustment=fc") == 1
+    assert loss.count("progression=0 operator=2 level=13 adjustment=00") == 2
+    assert "progression=1 " not in loss
+    check_reset(loss)
+
+    # Exercise the same next-opponent assertions with slower attacks.
+    text = pressure(app, root, 15)
     assert text.count("winner=0 source_A1=1 adjustment=05") == 1
     assert "progression=1 operator=2 level=23 adjustment=05" in text
     check_reset(text)

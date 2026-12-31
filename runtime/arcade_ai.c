@@ -1007,6 +1007,12 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         KiArcadeSound audio = {random, context, sound, sound_context};
         stepped = ki_game_step_raw_actors(g, bank, input->tick, g->cpu_ai_output, NULL, NULL, NULL,
                                           arcade_sound, &audio, &hints, &actors);
+        /* 01238..012A4 negates the shared axes on a close crossover.
+         * The next 00854 may retain them again. Distance at 61F4 stays put. */
+        if (!projected_config(&s->config) && !s->axis_z && !g->simulation.axis_z &&
+            (uint32_t)g->simulation.axis_x == 0u - (uint32_t)s->axis_x) {
+            s->axis_x = g->simulation.axis_x;
+        }
         /* Script opcode 78 writes A578, immediately after the selector table. */
         g->cpu_ai_state.selector.bytes[0x660] = g->simulation.body_push_disabled;
         if (clock.failed) {
