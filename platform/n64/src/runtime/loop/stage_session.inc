@@ -10,8 +10,7 @@ static void begin_original_cpu(bool attract, unsigned progression) {
     game.combat.cpu_breaker_frequency =
         attract ? KI_CPU_BREAKERS_ARCADE : ki_n64_cpu_breaker_frequency();
     ki_n64_arcade_cpu_begin(&original_cpu, &cpu_difficulty, &game, characters, arena, attract,
-                            progression,
-                            attract ? KI_ARCADE_DIFFICULTY_MEDIUM : ki_n64_cpu_difficulty(),
+                            progression, ki_n64_cpu_difficulty(),
                             frontend.active ? frontend.session.rng : 0);
 }
 

@@ -45,8 +45,8 @@ void ki_n64_arcade_cpu_begin(KiArcadeAi *cpu, KiCpuAiDifficultyState *difficulty
 
     bool ok;
     if (attract) {
-        ok = ki_arcade_ai_attract_begin(cpu, game, characters[0], characters[1], arena, 13,
-                                        read_cpu_hud74, NULL, stderr);
+        ok = ki_arcade_ai_attract_operator(cpu, game, characters[0], characters[1], arena, setting,
+                                           read_cpu_hud74, NULL, stderr);
     } else {
         if (!cpu->arcade_run || cpu->attract_profile) {
             ki_arcade_ai_new_seeded_run(cpu, session_seed, stderr);

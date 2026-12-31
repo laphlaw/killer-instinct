@@ -1581,10 +1581,10 @@ static bool resetSessionMatch(KiSessionPhase old) {
     if (ki_desktop_cabinet_demo()) {
         openCpuTrace();
         loadHud74();
-        ki_desktop.paused = !ki_arcade_ai_attract_begin(
+        ki_desktop.paused = !ki_arcade_ai_attract_operator(
             &attractCpu, &ki_desktop.game, ki_desktop.session.characters[0],
-            ki_desktop.session.characters[1], ki_desktop.session.arena, 50, readHud74, NULL,
-            ki_desktop.options.aiTrace);
+            ki_desktop.session.characters[1], ki_desktop.session.arena,
+            ki_desktop.arcadeDifficultySetting, readHud74, NULL, ki_desktop.options.aiTrace);
         if (ki_desktop.paused) {
             advance = false;
         }

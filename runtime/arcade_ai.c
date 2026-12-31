@@ -629,6 +629,30 @@ bool ki_arcade_ai_attract_begin(KiArcadeAi *s, KiGame *g, unsigned p1, unsigned 
     return true;
 }
 
+bool ki_arcade_ai_attract_operator(KiArcadeAi *s, KiGame *g, unsigned p1, unsigned p2,
+                                   unsigned stage, uint8_t setting, KiPaletteRead64 reader,
+                                   void *context, FILE *trace) {
+    /* 2BA40 sets progression before 00538 reads the operator row. */
+    uint8_t progression = 9, cpu = 16;
+    KiCpuAiDifficultyState difficulty = {0};
+    KiCpuAiDifficultyContext ctx = {.state = &difficulty,
+                                    .progression_low = &progression,
+                                    .operator_low = &setting,
+                                    .cpu_p1 = &cpu,
+                                    .cpu_p2 = &cpu,
+                                    .read_byte = ki_cpu_ai_data_read_byte};
+    KiCpuAiDifficultyResult result = ki_cpu_ai_difficulty_derive(&ctx);
+    if (result.status != KI_CPU_AI_DIFFICULTY_INITIALIZER_REQUIRED) {
+        if (!s) {
+            return false;
+        }
+        ki_arcade_ai_new_run(s, trace);
+        return stop(s, "attract_difficulty", result.source_address, result.read_address);
+    }
+    return ki_arcade_ai_attract_begin(s, g, p1, p2, stage, difficulty.effective_level, reader,
+                                      context, trace);
+}
+
 static bool admit_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input) {
     if (!s) {
         return false;

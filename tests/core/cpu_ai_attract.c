@@ -146,6 +146,26 @@ static void run(Reader template, unsigned a, unsigned b, unsigned stage) {
            a, b, stage, active, e.calls, e.draws, contacts[0], contacts[1], moves[0], moves[1]);
 }
 
+static void operator_levels(Reader template) {
+    static const unsigned levels[] = {35, 45, 50, 50, 50};
+    for (unsigned i = 0; i < KI_ARCADE_DIFFICULTY_COUNT; i++) {
+        KiGame g;
+        KiArcadeAi e;
+        Reader r = template;
+        r.fail = UINT_MAX;
+        assert(ki_game_reset_players(&g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 3));
+        g.simulation.stage = 10;
+        assert(ki_arcade_ai_attract_operator(&e, &g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10, i,
+                                             hud, &r, trace));
+        assert(e.config.effective_level == levels[i] &&
+               g.cpu_ai_globals.difficulty.effective_level == levels[i]);
+        for (unsigned tick = 0; tick <= 80; tick++) {
+            advance(&e, &g, tick >= 80);
+        }
+        assert(e.calls == 2 && e.called_slots == 3);
+    }
+}
+
 static void failures(Reader template) {
     for (unsigned kind = 0; kind < 3; ++kind) {
         KiGame g;
@@ -292,6 +312,7 @@ int main(int argc, char **argv) {
     run(r, KI_CHARACTER_CINDER, KI_CHARACTER_SABREWULF, 8);
     run(r, KI_CHARACTER_ORCHID, KI_CHARACTER_RIPTOR, 7);
     log_order();
+    operator_levels(r);
     failures(r);
     demo_sound_option(r);
     fclose(trace);

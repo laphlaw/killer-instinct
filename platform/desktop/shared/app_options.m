@@ -76,9 +76,9 @@ static int validate_options(KiAppOptions *options) {
         options->cabinet = true;
     }
     if (options->arcadeDifficultySet &&
-        (!options->arcadeRequested || options->versusRequested || options->attractRequested ||
+        (!options->arcadeRequested || options->versusRequested || options->bossPreview >= 0 ||
          options->labRequested || options->endingPreview)) {
-        fprintf(stderr, "--arcade-difficulty requires ordinary Arcade mode\n");
+        fprintf(stderr, "--arcade-difficulty requires Arcade or attract mode\n");
         return 2;
     }
     if (options->cabinet && (!options->sessionEnabled || options->versusRequested)) {
