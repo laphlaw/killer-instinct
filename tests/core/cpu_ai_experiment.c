@@ -1256,6 +1256,67 @@ static void arcade_trail(const uint8_t *bank, FILE *trace) {
     }
 }
 
+/* A hit posts +7AED after the actor phase. The next phase consumes it
+ * and starts +7AEC at three. Keep the CPU timer and raw history running
+ * for all three stopped actor passes, including cursor wrap. */
+static void arcade_hit_freeze(const uint8_t *bank, FILE *trace) {
+    for (unsigned mask = 1; mask <= 3; mask++) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_JAGO, KI_CHARACTER_THUNDER, KI1_STAGE_BOXING_GYM);
+        g.combat.cpu_mask = mask;
+        KiArcadeAi e;
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        if (mask == 3) {
+            assert(ki_arcade_ai_attract_begin(&e, &g, KI_CHARACTER_JAGO, KI_CHARACTER_THUNDER,
+                                              KI1_STAGE_BOXING_GYM, 50, hud74_read, &row, trace));
+        } else {
+            ki_arcade_ai_new_seeded_run(&e, 81234, trace);
+            KiArcadeAiBout bout = {mask == 1 ? KI_CHARACTER_THUNDER : KI_CHARACTER_JAGO,
+                                   mask == 1 ? KI_CHARACTER_JAGO : KI_CHARACTER_THUNDER,
+                                   KI1_STAGE_BOXING_GYM,
+                                   {13, 0, 0}};
+            assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &row));
+        }
+        g.combat.round_ticks = 0;
+        g.combat.input.cursor = 254;
+        g.combat.input.count = 254;
+        g.combat.pending_freeze = 4;
+        for (unsigned p = 0; p < 2; p++) {
+            g.combat.ai_actors[p].history_cursor = 126;
+        }
+        for (unsigned p = 0; p < 2; p++) {
+            uint8_t *r = g.cpu_ai_state.records[p].bytes;
+            r[4] = 11;
+            r[5] = 0x6d;
+            r[9] = p + 1;
+            r[10] = 2 + p;
+        }
+        for (unsigned step = 0; step < 5; step++) {
+            KiTickInput in = {.tick = g.simulation.tick};
+            unsigned cursor = g.combat.input.cursor;
+            unsigned calls = e.calls;
+            unsigned frames[] = {g.combat.players[0].frame, g.combat.players[1].frame};
+            assert(ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL));
+            assert(e.called_slots == mask && e.calls == calls + (mask == 3 ? 2 : 1));
+            assert(g.combat.input.cursor == ((cursor + 1) & 255) && !g.combat.pending_freeze);
+            assert(g.combat.freeze_ticks == (step < 3 ? 3 - step : 0));
+            for (unsigned p = 0; p < 2; p++) {
+                bool active = (mask & (1u << p)) != 0;
+                uint32_t expected = active ? ((p + 1) << 8) | ((p + 2) << 16) : 0;
+                assert(g.cpu_ai_state.records[p].bytes[5] == (active ? 0x6c - step : 0x6d));
+                assert(g.combat.ai_actors[p].history_cursor ==
+                       (active ? ((127 + step) & 127) : 126));
+                assert(word(e.published + 4 * p) == expected);
+                assert(g.combat.input.samples[p][cursor] == expected);
+                if (step >= 1 && step <= 3) {
+                    assert(g.combat.players[p].frame == frames[p]);
+                    assert(g.simulation.fighters[p].frozen);
+                }
+            }
+        }
+    }
+}
+
 static void arcade_other_slots(const uint8_t *bank, FILE *trace) {
     for (unsigned mask = 1; mask <= 3; mask += 2) {
         KiGame g;
@@ -1850,6 +1911,7 @@ int main(int argc, char **argv) {
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
+    arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
     arcade_trail(bank, trace);
     arcade_palette_window(bank, trace);
