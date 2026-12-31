@@ -29,6 +29,112 @@ static uint32_t choose(void *opaque) {
     return c->count * 0x1000000u + c->index;
 }
 
+/* Walk both predicate edges. Reselection retains the current character
+ * rather than mixing all eleven roots into a character's graph. */
+static uint16_t seen[sizeof ram];
+static uint16_t owners[40], offsets[256], actions[256];
+static unsigned records, extent, per_root[12], low_edges[4];
+
+static void walk(unsigned id, uint32_t pc) {
+    if (pc < 0x88000000u) {
+        assert(pc >= 1 && pc <= 3);
+        ++low_edges[pc];
+        return;
+    }
+    unsigned index = pc - 0x88000000u, bit = 1u << (id - 1);
+    assert(index < sizeof ram);
+    if (seen[index] & bit) {
+        return;
+    }
+    unsigned op = original(pc, 1);
+    assert(op <= 39);
+    unsigned width = 0;
+    bool branch = false;
+    switch (op) {
+    case 0:
+        width = 1;
+        break;
+    case 5:
+    case 6:
+    case 12:
+    case 13:
+    case 16:
+    case 36:
+        width = 2;
+        break;
+    case 1:
+    case 4:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 15:
+    case 25:
+    case 26:
+    case 35:
+    case 37:
+    case 38:
+    case 39:
+        width = 4;
+        break;
+    default:
+        branch = true;
+        width = ((pc + (op == 2 || op == 3 ? 10u : 8u)) & ~3u) - pc;
+    }
+    if (!seen[index]) {
+        ++records;
+        extent += width;
+        for (unsigned j = 0; j < width; ++j) {
+            uint8_t value;
+            assert(ki_cpu_ai_data_read_byte(NULL, pc + j, &value));
+            assert(value == original(pc + j, 1));
+        }
+    }
+    seen[index] |= bit;
+    ++per_root[id];
+    owners[op] |= bit;
+    if (!op) {
+        return;
+    }
+    unsigned arg = original(pc + 1, 1);
+    if (op == 2 || op == 3) {
+        offsets[arg] |= bit;
+    }
+    if (op == 6 || op == 12) {
+        actions[arg] |= bit;
+    }
+    if (op == 13) {
+        assert(arg && arg <= 40);
+        if (arg == 40) {
+            walk(id, 0x88034f34u);
+        } else {
+            unsigned root = original(0x88033d9cu + 4 * id, 4);
+            unsigned list = original(root + 4 * arg, 4);
+            for (unsigned i = 0; i < original(list, 2); ++i) {
+                walk(id, original(list + 4 + 4 * i, 4));
+            }
+        }
+        return;
+    }
+    if (branch) {
+        walk(id, original(pc + width - 4, 4));
+    }
+    if (op != 23 && op != 30) {
+        walk(id, pc + width);
+    }
+}
+
+static void report(const char *name, const uint16_t *values, unsigned count) {
+    printf("%s", name);
+    for (unsigned i = 0; i < count; ++i) {
+        if (values[i]) {
+            printf(" %u=%03x", i, values[i]);
+        }
+    }
+    puts("");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     FILE *f = fopen(argv[1], "rb");
@@ -59,6 +165,7 @@ int main(int argc, char **argv) {
                 assert(record.bytes[0x18] == category && !record.bytes[0x19] &&
                        record.bytes[0x1a] == category);
                 assert(choice.calls == !common);
+                walk(id, expected);
                 if (!common) {
                     ++total;
                     low += expected < 0x88000000u;
@@ -72,5 +179,27 @@ int main(int argc, char **argv) {
     assert(total == 1269 && low == 3);
     printf("11 roots, 429 list references, %u occurrences, %u low targets, shared bypass passed\n",
            total, low);
+    printf("records=%u bytes=%u low=%u/%u/%u\n", records, extent, low_edges[1], low_edges[2],
+           low_edges[3]);
+    for (unsigned id = 1; id <= 11; ++id) {
+        printf(" %u=%u", id, per_root[id]);
+    }
+    puts("");
+    report("ops", owners, 40);
+    report("offsets", offsets, 256);
+    report("actions", actions, 256);
+    assert(records == 4007 && extent == 14007);
+    for (unsigned i = 0; i < 256; ++i) {
+        if (offsets[i]) {
+            assert(i == 0x2c || i == 0x55 || i == 0x5f || i == 0x95 || i == 0xbb);
+        }
+    }
+    assert(owners[24] == (1u << 10) && owners[27] == (1u << 1));
+    assert(owners[39] == 0x7ff);
+    for (unsigned i = 0; i < 40; ++i) {
+        bool absent = i == 19 || i == 20 || i == 22 || i == 25 || i == 33 || i == 34;
+        assert((owners[i] == 0) == absent);
+    }
+    assert(low_edges[1] == 2 && low_edges[2] == 1 && low_edges[3] == 2);
     return 0;
 }
