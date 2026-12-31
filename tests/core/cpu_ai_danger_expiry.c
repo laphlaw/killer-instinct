@@ -443,7 +443,41 @@ static void codec_suffix(void) {
            other.combat.danger_lock == 197 && other.combat.vitals[1].danger_ticks == 492);
 }
 
-int main(void) {
+/* 02e98 indexes the recovery table by original ID after the timer
+ * expires without a committed finisher. Check the first script consumer. */
+static void recovery_table(const char *path) {
+    FILE *ram = fopen(path, "rb");
+    assert(ram);
+    for (unsigned c = 0; c < KI_CHARACTER_COUNT; ++c) {
+        unsigned id = ki_character_original(c);
+        uint8_t bytes[4];
+        assert(id && id <= 11 && !fseek(ram, 0x33c6c + 4 * id, SEEK_SET));
+        assert(fread(bytes, 1, 4, ram) == 4);
+        uint32_t expected = (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 |
+                            (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
+        for (unsigned p = 0; p < 2; ++p) {
+            KiGame g;
+            initialize(&g, p, 100);
+            g.simulation.fighters[p].character = c;
+            g.combat.vitals[p].danger = 0;
+            g.combat.vitals[p].life_q8 = 256;
+            prepare(&g, p, 0x3ff);
+            assert(!g.combat.vitals[p].danger_ticks && !g.combat.commands[p].finish);
+            if (g.combat.players[p].script != expected) {
+                fprintf(stderr, "recovery id=%u slot=%u got=%08x expected=%08x\n", id, p,
+                        g.combat.players[p].script, expected);
+            }
+            assert(g.combat.players[p].script == expected);
+        }
+    }
+    assert(!fclose(ram));
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 1 || argc == 2);
+    if (argc == 2) {
+        recovery_table(argv[1]);
+    }
     for (unsigned p = 0; p < 2; ++p) {
         timer_boundaries(p);
         qualification(p);

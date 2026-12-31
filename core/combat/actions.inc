@@ -899,7 +899,7 @@ KI_ALWAYS_INLINE bool prepare_danger_timer(KiCombatRuntime *runtime, const KiCom
                     return true; /* 031f0 skips combo/morph/generic zero-life. */
                 }
                 static const uint32_t recovery[KI_CHARACTER_COUNT] = {
-                    0x88048f10, 0x880601c4, 0x8806c4b4, 0x88042778, 0x88078e74, 0x88054dcc,
+                    0x88048f10, 0x880601c4, 0x8806c4b4, 0x880427b0, 0x88078e74, 0x88054dcc,
                     0x88059724, 0x88066494, 0x88072000, 0x8804ea9c, 0x8807cbb4};
                 state->script = recovery[fighter->character]; /* 02eb0→02eb4. */
             }

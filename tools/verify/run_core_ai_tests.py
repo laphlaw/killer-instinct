@@ -177,7 +177,7 @@ TESTS = {
     "axis": [P3],
     "match_clock": [],
     "match_clock_update": [],
-    "danger_expiry": [],
+    "danger_expiry": [Path("native-milestone/ram.bin")],
     "raw_step": [
         BANK,
         QA_INPUTS / "life1.input",
