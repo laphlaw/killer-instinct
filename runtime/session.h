@@ -143,6 +143,12 @@ unsigned ki_session_fight_side(const KiSession *, unsigned slot);
 unsigned ki_session_cpu_mask(const KiSession *session);
 const char *ki_session_phase_name(KiSessionPhase phase);
 
+/* Session winners are in player order. 70A8 publishes the physical side
+ * with one-based numbering. A simultaneous KO remains the native draw model. */
+static inline unsigned ki_session_result_a1(const KiSession *session) {
+    return session->winner < 2 ? ki_session_fight_side(session, session->winner) + 1 : 0;
+}
+
 /* EC50 admits decisions at round count 32, before the first human input.
  * Count game ticks from reset, including the initial load tick. Demo and
  * Arcade enter READY through different session transitions. */

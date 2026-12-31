@@ -82,4 +82,9 @@ KiCpuAiDifficultyResult ki_cpu_ai_difficulty_derive(KiCpuAiDifficultyContext *co
 KiCpuAiDifficultyResult ki_cpu_ai_difficulty_adjust_result(KiCpuAiDifficultyContext *context,
                                                            uint32_t result_a1);
 
+/* Publish F5F3 and F5F7 from the physical fight slots before applying A1. */
+KiCpuAiDifficultyResult ki_cpu_ai_difficulty_adjust_slots(KiCpuAiDifficultyState *state,
+                                                          uint8_t progression, unsigned cpu_mask,
+                                                          uint32_t result_a1);
+
 #endif

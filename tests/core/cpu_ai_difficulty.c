@@ -350,6 +350,11 @@ static void result_boundaries(void) {
                     }
                     KiCpuAiDifficultyResult answer =
                         ki_cpu_ai_difficulty_adjust_result(&f.context, results[r]);
+                    KiCpuAiDifficultyState slots = {.adjustment = adjustments[a]};
+                    KiCpuAiDifficultyResult physical =
+                        ki_cpu_ai_difficulty_adjust_slots(&slots, (uint8_t)p, flags, results[r]);
+                    assert(physical.status == answer.status &&
+                           slots.adjustment == (uint8_t)expected);
                     assert(answer.status == KI_CPU_AI_DIFFICULTY_RESET_REQUIRED &&
                            answer.source_address == 0x88000294u);
                     assert(!answer.read_address && f.state.adjustment == (uint8_t)expected);

@@ -563,13 +563,11 @@ static void beginArcadeFight(void) {
 }
 
 static void finishArcadeFight(void) {
-    uint8_t progression = (uint8_t)ki_desktop.session.bout, human = 0, cpu = 16;
-    uint32_t sourceResult = ki_desktop.session.winner < 2 ? ki_desktop.session.winner + 1 : 0;
-    KiCpuAiDifficultyContext context = {.state = &ki_desktop.game.cpu_ai_globals.difficulty,
-                                        .progression_low = &progression,
-                                        .cpu_p1 = &human,
-                                        .cpu_p2 = &cpu};
-    KiCpuAiDifficultyResult result = ki_cpu_ai_difficulty_adjust_result(&context, sourceResult);
+    uint8_t progression = (uint8_t)ki_desktop.session.bout;
+    unsigned sourceResult = ki_session_result_a1(&ki_desktop.session);
+    KiCpuAiDifficultyResult result = ki_cpu_ai_difficulty_adjust_slots(
+        &ki_desktop.game.cpu_ai_globals.difficulty, progression, ki_desktop.game.combat.cpu_mask,
+        sourceResult);
     if (result.status != KI_CPU_AI_DIFFICULTY_RESET_REQUIRED) {
         stopArcadeDifficulty(result);
         return;

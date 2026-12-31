@@ -168,3 +168,13 @@ KiCpuAiDifficultyResult ki_cpu_ai_difficulty_adjust_result(KiCpuAiDifficultyCont
     ctx->state->adjustment = (uint8_t)adjustment; /* 0711c, modulo 256. */
     return result(KI_CPU_AI_DIFFICULTY_RESET_REQUIRED, 0x88000294u, 0);
 }
+
+KiCpuAiDifficultyResult ki_cpu_ai_difficulty_adjust_slots(KiCpuAiDifficultyState *state,
+                                                          uint8_t progression, unsigned cpu_mask,
+                                                          uint32_t result_a1) {
+    uint8_t p1 = (cpu_mask & 1u) ? 16 : 0;
+    uint8_t p2 = (cpu_mask & 2u) ? 16 : 0;
+    KiCpuAiDifficultyContext ctx = {
+        .state = state, .progression_low = &progression, .cpu_p1 = &p1, .cpu_p2 = &p2};
+    return ki_cpu_ai_difficulty_adjust_result(&ctx, result_a1);
+}
