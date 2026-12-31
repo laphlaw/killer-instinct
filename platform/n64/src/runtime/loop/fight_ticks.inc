@@ -64,6 +64,14 @@ static void prepare_background_early(GameLoop *loop, GameFrame *frame) {
 
 /* Whether the tick moved a movie to a picture that must be on screen before the next cue. */
 static bool movie_picture_due(LoopClock *clock, const OpeningPicture *shown) {
+    /* Give each new attract picture a draw before catching up more ticks.
+     * Retain the outstanding time so the movie and audio stay on the arcade clock. */
+    if (cart_home_attract(&frontend) && !frontend.extras_open &&
+        clock->accumulator >= clock->tick_denominator) {
+        const OpeningPicture next = opening_picture(&frontend);
+        return next.active && (!shown->active || next.scene != shown->scene ||
+                               next.picture != shown->picture);
+    }
     if (!(frontend.extras_playing || frontend.session.phase == KI_SESSION_BOSS_MOVIE ||
           frontend.session.phase == KI_SESSION_ENDING_MOVIE ||
           frontend.session.phase == KI_SESSION_CREDITS ||

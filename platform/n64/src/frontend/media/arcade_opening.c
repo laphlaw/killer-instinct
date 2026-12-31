@@ -8,6 +8,7 @@
 #include "platform/n64/src/audio/audio.h"
 #include "platform/n64/src/audio/audio_memory_policy.h"
 #include "rare_logo3d.h"
+#include "runtime/attract.h"
 #include "ultra64hd_logo3d.h"
 
 #define HZ 58.981182643489
@@ -77,26 +78,11 @@ bool ki_n64_opening_scene(unsigned scene) {
 }
 
 unsigned ki_n64_opening_picture(unsigned scene, unsigned tick) {
-    unsigned picture, last;
-    switch (scene) {
-    case SCENE_RARE:
-        picture = tick / 2;
-        last = KI_RARE_PICTURES - 1;
-        break;
-    case SCENE_NINTENDO:
-        picture = tick / 2;
-        last = KI_LOGO3D_FRAMES - 1;
-        break;
-    case SCENE_ULTRA:
-        picture = (unsigned)((tick + ULTRA_LEAD) * 30.0 / HZ);
-        last = KI_ULTRA64HD_PICTURES - 1;
-        break;
-    default:
-        picture = tick / 2;
-        last = KI_LOGO_PICTURES - 1;
-        break;
+    if (scene == SCENE_ULTRA) {
+        const unsigned picture = (unsigned)((tick + ULTRA_LEAD) * 30.0 / HZ);
+        return picture < KI_ULTRA64HD_PICTURES ? picture : KI_ULTRA64HD_PICTURES - 1;
     }
-    return picture < last ? picture : last;
+    return ki_attract_scene_frame(scene, tick) - 1;
 }
 
 void ki_n64_opening_release(void) {

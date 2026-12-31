@@ -20,38 +20,98 @@ typedef struct {
 
 enum { KI_ATTRACT_STORY_HOLD_CADENCE = 2 };
 
-static inline unsigned ki_attract_scene_ticks(unsigned scene) {
-    const KiAttractScene *s = &ki_attract_scenes[scene];
-    /* The arcade biography's held image advances every two vblanks. */
-    unsigned hold_cadence = scene >= 6 ? KI_ATTRACT_STORY_HOLD_CADENCE : 3;
-    return s->id == 83 ? KI_ULTRA64_TICKS : s->frames * s->cadence + (s->hold + 1) * hold_cadence;
+/* v1.5d, default CPU in MAME. Count consecutive vblanks at each movie
+ * counter value from zero on the first pass. Decode time stretches some
+ * pictures beyond the nominal two ticks. Reuse the same runs for seeking,
+ * text and audio, even when a host skips drawing an intermediate frame. */
+typedef struct {
+    uint8_t frames, ticks;
+} KiAttractPictureRun;
+
+static inline const KiAttractPictureRun *ki_attract_picture_runs(unsigned scene) {
+    static const KiAttractPictureRun nintendo[] = {
+        {187, 2}, {12, 3}, {1, 5}, {1, 3}, {7, 4}, {1, 3}, {1, 2}, {0, 0}};
+    static const KiAttractPictureRun title[] = {{18, 3}, {74, 2}, {15, 3}, {39, 2}, {0, 0}};
+    static const KiAttractPictureRun stories[][18] = {
+        {{2, 2}, {1, 3}, {5, 2}, {2, 3}, {1, 2}, {1, 4}, {19, 3}, {1, 2}, {8, 3},
+         {3, 2}, {1, 3}, {2, 2}, {8, 3}, {4, 2}, {1, 4}, {1, 2}, {30, 3}},
+        {{101, 3}, {11, 2}, {39, 3}},
+        {{113, 2}},
+        {{1, 2}, {1, 4}, {59, 3}, {11, 2}, {13, 3}, {1, 2}},
+        {{97, 3}},
+        {{34, 3}, {1, 2}, {1, 4}, {1, 3}, {7, 2}, {3, 3}, {42, 2}, {2, 3}, {7, 2}},
+        {{37, 3}, {3, 2}, {3, 3}, {19, 2}, {1, 4}, {20, 3}},
+        {{61, 3}},
+        {{40, 3}, {1, 2}, {1, 4}, {39, 3}},
+        {{100, 3}},
+    };
+    if (scene >= 6) {
+        return stories[scene - 6];
+    }
+    return scene == 3 ? nintendo : scene == 5 ? title : NULL;
 }
 
-/* Source scene83 includes decoder-dependent frame spacing. Preserve measured
- * visible offsets; a fast native decoder must not collapse them to2ticks. */
 static inline unsigned ki_attract_scene_frame(unsigned scene, unsigned tick) {
     const KiAttractScene *s = &ki_attract_scenes[scene];
+    unsigned frame = 0;
     if (s->id == 83) {
-        unsigned frame = 1;
-        while (frame < KI_ULTRA64_FRAMES && tick >= ki_ultra64_frame_starts[frame]) {
+        while (frame + 1 < KI_ULTRA64_FRAMES && tick >= ki_ultra64_frame_starts[frame + 1]) {
             ++frame;
         }
-        return frame;
+        return frame + 1;
     }
-    unsigned frame = tick / s->cadence + 1;
-    return frame > s->frames ? s->frames : frame;
+    const KiAttractPictureRun *run = ki_attract_picture_runs(scene);
+    if (!run) {
+        frame = tick / s->cadence;
+    } else {
+        while (run->frames) {
+            unsigned span = run->frames * run->ticks;
+            if (tick < span) {
+                return frame + tick / run->ticks + 1;
+            }
+            tick -= span;
+            frame += run->frames;
+            ++run;
+        }
+    }
+    return frame < s->frames ? frame + 1 : s->frames;
 }
 
 static inline unsigned ki_attract_scene_frame_tick(unsigned scene, unsigned frame) {
-    return ki_attract_scenes[scene].id == 83 ? ki_ultra64_frame_starts[frame]
-                                             : frame * ki_attract_scenes[scene].cadence;
+    const KiAttractScene *s = &ki_attract_scenes[scene];
+    if (s->id == 83) {
+        return ki_ultra64_frame_starts[frame];
+    }
+    const KiAttractPictureRun *run = ki_attract_picture_runs(scene);
+    if (!run) {
+        return frame * s->cadence;
+    }
+    unsigned tick = 0;
+    while (run->frames && frame > run->frames) {
+        tick += run->frames * run->ticks;
+        frame -= run->frames;
+        ++run;
+    }
+    return tick + frame * run->ticks;
+}
+
+/* Cold boot scene lengths in arcade vblanks, including the still at the end.
+ * The two blank ticks before Ultra 64 are counted separately. */
+static inline unsigned ki_attract_scene_ticks(unsigned scene) {
+    static const unsigned short opening[] = {307, 256, 246, 457, KI_ULTRA64_TICKS, 369};
+    if (scene < 6) {
+        return opening[scene];
+    }
+    const KiAttractScene *s = &ki_attract_scenes[scene];
+    return ki_attract_scene_frame_tick(scene, s->frames) +
+           (s->hold + 1) * KI_ATTRACT_STORY_HOLD_CADENCE;
 }
 
 static inline unsigned ki_attract_story_step(unsigned scene, unsigned tick) {
-    const KiAttractScene *movie = &ki_attract_scenes[scene];
-    unsigned span = movie->frames * movie->cadence;
-    return tick < span ? tick / movie->cadence
-                       : movie->frames + (tick - span) / KI_ATTRACT_STORY_HOLD_CADENCE;
+    const unsigned frames = ki_attract_scenes[scene].frames;
+    const unsigned span = ki_attract_scene_frame_tick(scene, frames);
+    return tick < span ? ki_attract_scene_frame(scene, tick) - 1
+                       : frames + (tick - span) / KI_ATTRACT_STORY_HOLD_CADENCE;
 }
 
 /* Preserve the opening. Later native cycles visit the original bio pairs in
@@ -109,8 +169,10 @@ static inline unsigned ki_attract_arcade_scene_ticks(unsigned cycle, unsigned sc
         return 2;
     }
     if (!cycle && scene >= 6) {
-        const KiAttractScene *s = &ki_attract_scenes[scene];
-        return s->frames * s->cadence + 11 * 3;
+        /* The first pass shows only the short biography captions. */
+        static const unsigned short short_story[] = {276, 465, 249, 269, 314,
+                                                     261, 251, 205, 266, 323};
+        return short_story[scene - 6];
     }
     return ki_attract_scene_ticks(scene);
 }

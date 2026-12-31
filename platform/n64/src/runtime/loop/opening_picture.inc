@@ -79,6 +79,10 @@ static OpeningPicture opening_picture(const KiN64Frontend *f) {
     }
     const unsigned absolute = tick;
     unsigned scene = ki_attract_arcade_scene_at(cycle, &tick);
+    if (scene == KI_ATTRACT_ARCADE_BLANK && !f->extras_open) {
+        /* Submit the two-tick blank once, leaving a buffer for Ultra 64. */
+        return (OpeningPicture){.cycle = cycle, .scene = scene, .active = true, .attract = true};
+    }
     if (scene >= KI_ATTRACT_SCENES) {
         return (OpeningPicture){0};
     }
@@ -92,9 +96,10 @@ static OpeningPicture opening_picture(const KiN64Frontend *f) {
         next_tick = after;
         next = ki_attract_arcade_scene_at(cycle, &next_tick);
     }
+    /* Count the blank toward the load lead so Nintendo reaches its last pose. */
     if (!f->extras_open && next < KI_ATTRACT_SCENES && ki_n64_opening_scene(next) &&
-        length > KI_N64_OPENING_LEAD && tick + KI_N64_OPENING_LEAD >= length) {
-        tick = length - KI_N64_OPENING_LEAD - 1;
+        length > KI_N64_OPENING_LEAD && absolute + KI_N64_OPENING_LEAD >= after) {
+        tick = after - (absolute - tick) - KI_N64_OPENING_LEAD - 1;
         prepare = next + 1;
     }
     /* A held biography picture is redrawn when its text advances. */
