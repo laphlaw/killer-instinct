@@ -153,6 +153,9 @@ recipe expects Make, GNU sed and Texinfo under the default Homebrew prefix
 (`brew install make gnu-sed texinfo`). It builds GCC 16.2.0, Binutils 2.45,
 Newlib 4.4.0 and the compiler's math libraries
 locally from [verified sources](../tools/ki-builder/toolchain/sources.txt).
+Reformatting `package.py` or changing the spacing between fields in `sources.txt`
+preserves the compiler cache. Changes to the Python logic, source pins, or
+either shell script (`build.sh` and `smoke.sh`) trigger a fresh build.
 
 ### Developer overrides
 

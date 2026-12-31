@@ -1,5 +1,6 @@
 """Prepare a checkout's native build tools in a private, versioned cache."""
 
+import ast
 import hashlib
 import importlib.util
 import json
@@ -261,6 +262,29 @@ def mac_compiler(dest):
         subprocess.run(["/bin/bash", RECIPE / "smoke.sh", dest], check=True)
 
 
+# Before and after the formatting pass in 32ad54d, the same recipe had two
+# byte-based keys. Keep existing prefixes in place since SDKs depend on the path.
+MAC_GCC_LEGACY = {"d7b3cd9a9482e702": ("914a3711fcf3164e", "e42ffe560e7f8cb2")}
+
+
+def mac_compiler_cache(cache):
+    # fetch.py splits each source line into fields. Keep shell scripts byte-exact
+    # because they embed C source in heredocs where whitespace can matter.
+    version = key(
+        [line.split() for line in (RECIPE / "sources.txt").read_text().splitlines()],
+        native_helpers.digest(RECIPE / "build.sh"),
+        ast.dump(ast.parse((RECIPE / "package.py").read_bytes())),
+        native_helpers.digest(RECIPE / "smoke.sh"),
+    )
+    dest = cache / f"gcc-{version}"
+    if not dest.exists():
+        for legacy in MAC_GCC_LEGACY.get(version, ()):
+            previous = cache / f"gcc-{legacy}"
+            if previous.exists():
+                return previous
+    return dest
+
+
 def compiler(cache, system, cpu, args):
     if (system, cpu) == ("Linux", "x86_64"):
         prefix = Path("/opt/libdragon")
@@ -270,13 +294,7 @@ def compiler(cache, system, cpu, args):
         # The explicit prefix already passed the host check.
         return build_path(args.toolchain, args)
     if system == "Darwin" and cpu == "arm64":
-        version = key(
-            *(
-                native_helpers.digest(RECIPE / f)
-                for f in ("sources.txt", "build.sh", "package.py", "smoke.sh")
-            )
-        )
-        prefix = cached(cache / f"gcc-{version}", "N64 compiler", args.offline, mac_compiler)
+        prefix = cached(mac_compiler_cache(cache), "N64 compiler", args.offline, mac_compiler)
         setup_n64.check_toolchain(prefix, gcc_version="16.2.0", binutils_version="2.45")
     elif system in ("Linux", "Darwin"):
         version = key(native_helpers.digest(ROOT / "tools/ci/n64-toolchain.sha256"))

@@ -166,6 +166,64 @@ class NativeSetupTest(unittest.TestCase):
             self.assertEqual(linux.call_count, 1)
             self.assertEqual(mac.call_count, 1)
 
+    def test_mac_compiler_reuses_formatted_recipe_but_checks_build_inputs(self):
+        recipe = self.cache.parent / "recipe"
+        recipe.mkdir()
+        files = {
+            "sources.txt": "hash  https://example.org/source.tar.gz\n",
+            "build.sh": "make all\n",
+            "package.py": "tools = ['gcc', 'ld']\n",
+            "smoke.sh": "check gcc\n",
+        }
+        for name, text in files.items():
+            (recipe / name).write_text(text)
+
+        def compiler():
+            return setup.compiler(self.cache, "Darwin", "arm64", self.args)
+
+        with (
+            mock.patch.object(setup, "RECIPE", recipe),
+            mock.patch.object(setup, "mac_compiler", side_effect=Path.mkdir) as build,
+            mock.patch.object(setup.setup_n64, "check_toolchain") as check,
+        ):
+            prefix = compiler()
+            self.args.offline = True
+            (recipe / "package.py").write_text('# tools\ntools = [\n    "gcc", "ld",\n]\n')
+            (recipe / "sources.txt").write_text(files["sources.txt"].replace("  ", "\t"))
+            self.assertEqual(compiler(), prefix)
+            self.assertEqual(check.call_count, 2)
+            for name, change in (
+                ("package.py", "tools = ['gcc']"),
+                ("sources.txt", "newhash https://example.org/source.tar.gz"),
+                ("build.sh", "make install"),
+                ("smoke.sh", "check ld"),
+            ):
+                with self.subTest(file=name):
+                    (recipe / name).write_text(change)
+                    with self.assertRaisesRegex(ValueError, "Missing cached N64 compiler"):
+                        compiler()
+                    (recipe / name).write_text(files[name])
+            build.assert_called_once()
+
+    def test_mac_compiler_checks_legacy_install_in_place(self):
+        version = setup.mac_compiler_cache(self.cache).name.removeprefix("gcc-")
+        aliases = ("before", "after")
+        self.args.offline = True
+        with (
+            mock.patch.dict(setup.MAC_GCC_LEGACY, {version: aliases}),
+            mock.patch.object(setup.setup_n64, "check_toolchain") as check,
+        ):
+            for alias in aliases:
+                with self.subTest(alias=alias):
+                    cache = self.cache / alias
+                    prefix = cache / f"gcc-{alias}"
+                    setup.cached(prefix, "N64 compiler", False, Path.mkdir)
+                    self.assertEqual(setup.compiler(cache, "Darwin", "arm64", self.args), prefix)
+                    check.assert_called_with(prefix, gcc_version="16.2.0", binutils_version="2.45")
+                    (prefix / "extra").touch()
+                    with self.assertRaisesRegex(ValueError, "Damaged N64 compiler"):
+                        setup.compiler(cache, "Darwin", "arm64", self.args)
+
     def test_linux_x86_64_checks_prebuilt_compiler_without_fallback(self):
         with (
             mock.patch.object(setup.setup_n64, "build_toolchain") as build,
