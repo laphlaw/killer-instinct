@@ -16,6 +16,8 @@ typedef struct {
     KiAppPath presentationPreset, viewport, stages, gameplay;
     bool presentationUi;
     uint32_t stageSeed;
+    unsigned arcadeDifficulty;
+    bool arcadeDifficultySet;
     bool stageSeedSet;
     unsigned selectedCharacters[2], labCpuMask, limit, renderEvery, stage;
     bool labCpuMaskSet, demo, headless, windowTest, sessionEnabled, opponentStages;

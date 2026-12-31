@@ -3193,6 +3193,9 @@ int ki_desktop_run(int argc, const char **argv) {
     if (status) {
         return status;
     }
+    if (ki_desktop.options.arcadeDifficultySet) {
+        ki_desktop.arcadeDifficultySetting = (uint8_t)ki_desktop.options.arcadeDifficulty;
+    }
     loadControls();
     if (!ki_desktop.options.headless && !ki_desktop.options.windowTest &&
         !ki_desktop.options.replay) {
