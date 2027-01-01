@@ -1623,6 +1623,24 @@ static void arcade_trail(const uint8_t *bank, FILE *trace) {
 /* A hit posts +7AED after the actor phase. The next phase consumes it
  * and starts +7AEC at three. Keep the CPU timer and raw history running
  * for all three stopped actor passes, including cursor wrap. */
+/* Isolate the 0964 post-actor transfer. A new request replaces the
+ * current hold before decrement, even when the hold is longer. */
+static void freeze_transfer(void) {
+    KiGame g;
+    reset_eyedol(&g);
+    g.simulation.freeze_actors = true;
+    for (unsigned hold = 0; hold <= UINT8_MAX; ++hold) {
+        for (unsigned pending = 0; pending <= UINT8_MAX; ++pending) {
+            g.combat.freeze_ticks = hold;
+            g.combat.pending_freeze = pending;
+            ki_combat_tick_state(&g.combat, NULL, &g.simulation, NULL);
+            unsigned current = pending ? pending : hold;
+            assert(g.combat.freeze_ticks == (current ? current - 1 : 0));
+            assert(!g.combat.pending_freeze);
+        }
+    }
+}
+
 static void arcade_hit_freeze(const uint8_t *bank, FILE *trace) {
     for (unsigned mask = 1; mask <= 3; mask++) {
         KiGame g;
@@ -2535,6 +2553,7 @@ int main(int argc, char **argv) {
     emitter_draws(bank);
     arcade_special_damage();
     contact_draw();
+    freeze_transfer();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
     arcade_trail(bank, trace);
