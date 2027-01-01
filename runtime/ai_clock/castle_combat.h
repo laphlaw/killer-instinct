@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_cost.h"
+#include "roof_projection.h"
 #include "core/ai/cpu_ai_data.h"
 #include "core/stages.h"
 #include "core/simulation/flat_effect_projection.h"
@@ -18,6 +19,7 @@ typedef struct {
     KiClockWork work;
     KiClockMovement movement[2];
     unsigned jump_test[2], front[2];
+    bool extra_pass;
     bool pending_stun, pending_jump, pending_hint, pending_reaction;
     unsigned frame_clock, ambient_player;
     unsigned prior_notice[2], intervals[9], next;
@@ -840,6 +842,42 @@ static unsigned clock_flat_particles(const KiGame *g) {
     return cost;
 }
 
+static bool clock_rooftop_stage(unsigned stage) {
+    return stage == KI1_STAGE_CASTLE_ROOFTOP || stage == KI1_STAGE_CHICAGO_ROOFTOP ||
+           stage == KI1_STAGE_DESERT_ROOFTOP;
+}
+
+/* D390 projects 31 zero vectors in the three rooftop openings. They
+ * all take the same path. The camera is still the actor camera here,
+ * before the later rotation for drawing the scene. */
+static unsigned clock_rooftop_projection(KiCastleClock *profile) {
+    const KiGame *game = profile->game;
+    const KiSimulation *s = &game->simulation;
+    const KiLayeredCamera *camera = &s->projected_actor_camera;
+    if (camera->value[12] != 31) {
+        profile->failed = true;
+        return 0;
+    }
+    KiLayeredProjection projection = ki_layered_prepare_projection(camera);
+    const float origin[3] = {0};
+    int32_t point[3] = {0};
+    ki_layered_project_point(&projection, origin, point);
+    unsigned angles = roof_angle_cycles(camera->value[4]) + roof_angle_cycles(camera->value[5]);
+    unsigned cost = 2 * angles + 31 * (point[2] ? 27 : 16);
+    for (unsigned i = 0; i < KI_PARTICLES; ++i) {
+        const KiParticle *p = &game->effects.particles[i];
+        if (p->type) {
+            ki_simulation_project_point(s, p->x, p->y, p->z, point);
+            if (!point[2]) {
+                profile->failed = true;
+                return 0;
+            }
+            cost += 17 + 56;
+        }
+    }
+    return cost;
+}
+
 static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
                                 unsigned clock, bool shaking) {
     KiCastleClock *profile = ctx;
@@ -848,8 +886,13 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
         profile->failed = true;
         return;
     }
+    if (profile->extra_pass) {
+        profile->work.world = clock_freeze(r);
+        return;
+    }
     bool castle = s->stage == KI1_STAGE_CASTLE_INTERIOR;
-    if (!castle && !clock_planar_stage(s->stage)) {
+    bool rooftop = clock_rooftop_stage(s->stage);
+    if (!castle && !rooftop && !clock_planar_stage(s->stage)) {
         profile->failed = true;
         return;
     }
@@ -874,7 +917,9 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
     unsigned height = (y1 > y0) + 2 * ((y1 > y0 ? y1 : y0) >= 8192);
     unsigned camera = 1746 + 15 * active + height + castle_shake_work(g, shaking, clock) -
                       3 * (s->separation_distance_q8 > 0xe000);
-    if (!castle) {
+    if (rooftop) {
+        camera = 1633 + height + 15 * active + clock_rooftop_projection(profile);
+    } else if (!castle) {
         /* 0C3C clips the midpoint. 0DF0..0E10 caps the camera
          * step at 1024. After that step the remaining difference
          * lies in [-7168,7175] exactly when no cap was needed. */
@@ -882,7 +927,7 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
         camera += (p[0].x_q8 + p[1].x_q8 < 0) + (delta < -7168 || delta > 7175);
         camera += clock_flat_particles(g);
     }
-    unsigned order = 348 + 21 * active + 2 * !castle;
+    unsigned order = rooftop ? 340 + 15 * active : 348 + 21 * active + 2 * !castle;
     if (s->prior_gap > -3000 && s->prior_gap < 3000) {
         order += 8;
         bool left = s->prior_fighters[0].screen_x_q16 < s->prior_fighters[1].screen_x_q16;
