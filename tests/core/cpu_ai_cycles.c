@@ -29,6 +29,23 @@ static void frame_window(void) {
     assert(result.gate == 1620000 && !result.service_in_work && result.service_in_wait);
     assert(result.rollover && result.timer.tick == 59 &&
            result.timer.latest - result.timer.earliest <= 12);
+
+    /* One timer service in work and another in the wait. Both extremes
+     * must land on the six-cycle poll lattice after the second service. */
+    timer = (KiCpuAiTimerWindow){50000, 50010, 0};
+    assert(!ki_cpu_ai_frame_window_bounded(&result, 0, 1695456, 1700000, 1800000, 1, timer, 29));
+    assert(!ki_cpu_ai_frame_window_bounded(&result, 0, 1695456, 1700000, 1800000, 1, timer, 129));
+    for (unsigned limit = 30; limit <= 128; ++limit) {
+        assert(
+            ki_cpu_ai_frame_window_bounded(&result, 0, 1695456, 1700000, 1800000, 1, timer, limit));
+        assert(result.service_in_work && result.service_in_wait && result.timer.tick == 2);
+        uint64_t first = timer.earliest + 4 * 0xcb735u + 60;
+        uint64_t last = timer.latest + 4 * 0xcb735u + limit + 30;
+        assert(result.timer.earliest >= first && result.timer.earliest < first + 6);
+        assert(result.timer.latest >= last && result.timer.latest < last + 6);
+        assert((result.timer.earliest - result.gate) % 6 == 0);
+        assert((result.timer.latest - result.gate) % 6 == 0);
+    }
 }
 
 static void frame_boundary(void) {

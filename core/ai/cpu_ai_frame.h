@@ -94,15 +94,18 @@ typedef struct {
 
 /* Single pass. work_end is the gate time excluding interrupt overhead.
  * safe_after is the last actor/sample that cannot tolerate an interrupt.
- * This profile admits one work service with a 30..128 cycle delay to
- * 26754. It cannot model overlaps with a draw or either edge. */
-static inline bool ki_cpu_ai_frame_window(KiCpuAiFrameWindow *out, uint64_t epoch, uint64_t frame,
-                                          uint64_t safe_after, uint64_t work_end, uint8_t flip,
-                                          KiCpuAiTimerWindow timer) {
+ * Apply the caller's qualified upper bound before rounding either
+ * endpoint to a wait poll. A second service can occur in that wait.
+ * It cannot model overlaps with a draw or either edge. */
+static inline bool ki_cpu_ai_frame_window_bounded(KiCpuAiFrameWindow *out, uint64_t epoch,
+                                                  uint64_t frame, uint64_t safe_after,
+                                                  uint64_t work_end, uint8_t flip,
+                                                  KiCpuAiTimerWindow timer, unsigned max_delay) {
     const unsigned period = 2 * 0xcb735u;
-    if (!out || epoch > timer.earliest || timer.earliest > timer.latest || timer.latest > frame ||
-        frame > safe_after || safe_after > work_end || timer.tick >= 60 ||
-        work_end > UINT64_MAX - 4 * 1695456u || work_end - frame >= 1695456u) {
+    if (max_delay < 30 || max_delay > 128 || !out || epoch > timer.earliest ||
+        timer.earliest > timer.latest || timer.latest > frame || frame > safe_after ||
+        safe_after > work_end || timer.tick >= 60 || work_end > UINT64_MAX - 4 * 1695456u ||
+        work_end - frame >= 1695456u) {
         return false;
     }
 
@@ -115,7 +118,7 @@ static inline bool ki_cpu_ai_frame_window(KiCpuAiFrameWindow *out, uint64_t epoc
             return false;
         }
         timer.earliest += period + 30;
-        timer.latest += period + 128;
+        timer.latest += period + max_delay;
         timer.tick = (timer.tick + 1) % 60;
         rollover = timer.tick == 59;
         gate += 291 + 11 * rollover;
@@ -142,6 +145,12 @@ static inline bool ki_cpu_ai_frame_window(KiCpuAiFrameWindow *out, uint64_t epoc
                                 .service_in_wait = lo.timer_in_wait,
                                 .rollover = rollover || lo.timer_rollover};
     return true;
+}
+
+static inline bool ki_cpu_ai_frame_window(KiCpuAiFrameWindow *out, uint64_t epoch, uint64_t frame,
+                                          uint64_t safe_after, uint64_t work_end, uint8_t flip,
+                                          KiCpuAiTimerWindow timer) {
+    return ki_cpu_ai_frame_window_bounded(out, epoch, frame, safe_after, work_end, flip, timer, 128);
 }
 
 /* Original bounded API for callers without elapsed-second owners. */
