@@ -114,3 +114,128 @@ static inline bool ki_direct_idle_draws(KiIdleDraws *out, const KiGame *g,
     *out = draws;
     return true;
 }
+
+/* Opening draws on the two layered layouts and the three rooftops.
+ * 13C0 re-entry skips 09A4 and returns zero actor_cycles. */
+static inline bool ki_spatial_idle_draws(KiIdleDraws *out, const KiGame *g,
+                                         const KiCpuAiClock *clock, bool extra) {
+    if (!g || !clock || !out || clock->entry_cycles > UINT64_MAX - 1695456u ||
+        clock->count_epoch > clock->entry_cycles) {
+        return false;
+    }
+    unsigned stage = g->simulation.stage, tick = g->simulation.tick;
+    unsigned cpu = g->simulation.fighters[1].character;
+    bool canyon = stage == KI1_STAGE_CANYON && cpu == KI_CHARACTER_THUNDER;
+    bool bridge = stage == KI1_STAGE_COLISEUM && cpu == KI_CHARACTER_EYEDOL;
+    bool desert = stage == KI1_STAGE_DESERT_ROOFTOP && cpu == KI_CHARACTER_CINDER;
+    bool roof = desert || (stage == KI1_STAGE_CASTLE_ROOFTOP && cpu == KI_CHARACTER_SPINAL) ||
+                (stage == KI1_STAGE_CHICAGO_ROOFTOP && cpu == KI_CHARACTER_ORCHID);
+    if ((!roof && !bridge && !canyon) || (extra && (!tick || !roof)) ||
+        tick >= KI_SESSION_CPU_START || g->combat.cpu_mask != 2 ||
+        g->combat.round_ticks != KI_SESSION_READY_TICKS - tick || g->combat.freeze_ticks ||
+        g->combat.pending_freeze || g->simulation.fighters[0].character != KI_CHARACTER_COMBO) {
+        return false;
+    }
+    unsigned pose[2] = {0};
+    KiIdleDraws draws = {0};
+    /* 13C8 calls C020 again before 2038. C114 skips the three
+     * increment instructions when the match halfword saturates. */
+    uint64_t base = clock->entry_cycles + (extra ? 51 + 3 * (g->clock_half != 0x2200) : 0);
+    for (unsigned p = 0; p < 2; ++p) {
+        const KiAnimationState *a = &g->animation[p];
+        const KiFighter *f = &g->simulation.fighters[p];
+        unsigned start = ki_animation_idle_entry(a, p, f);
+        if (f->frozen || f->action_visual || f->animation != KI_ANIM_IDLE ||
+            (!tick) != (start == 1)) {
+            return false;
+        }
+        if (tick && a->timer_q8 < 256) {
+            pose[p] = start ? 122 : 50;
+        }
+        if (!start) {
+            continue;
+        }
+        unsigned offset;
+        if (!p) {
+            offset = roof ? (tick ? 429 : 411) : canyon ? (tick ? 517 : 555) : (tick ? 402 : 440);
+        } else if (!tick) {
+            offset = roof ? 1129 : canyon ? 1526 : 1149;
+        } else if (desert || bridge) {
+            offset = pose[0] + (desert ? 1075 : 983);
+        } else {
+            return false;
+        }
+        draws.cycles[draws.count++] = base + offset;
+    }
+    unsigned scan = 0;
+    if (desert && !(tick & 1)) {
+        unsigned i = 0;
+        while (i < KI_PARTICLES && g->effects.particles[i].type) {
+            ++i;
+        }
+        if (i == KI_PARTICLES) {
+            return false;
+        }
+        /* AE64 walks occupied particles. The four ember draws
+         * follow both pose updates and the turn at 03B50. */
+        unsigned actor = !tick ? 1389
+                               : 1180 + pose[0] + pose[1] + 32 * (pose[1] == 122) +
+                                     (g->simulation.fighters[1].facing < 0);
+        scan = 8 * i;
+        uint64_t cycle = base + actor + scan;
+        draws.cycles[draws.count++] = cycle;
+        draws.cycles[draws.count++] = cycle + 28;
+        draws.cycles[draws.count++] = cycle + 57;
+        draws.cycles[draws.count++] = cycle + 79;
+    }
+    if (!extra) {
+        /* Entry to 09A4. The extra pass starts at 13C0 and
+         * continues through the shorter second display instead. */
+        unsigned work;
+        if (desert) {
+            /* The even pass adds a new ember before particle traversal.
+             * An expiring particle skips its last motion and projection. */
+            work = 2877;
+            for (unsigned i = 0; i < KI_PARTICLES; ++i) {
+                const KiParticle *p = &g->effects.particles[i];
+                if (p->type) {
+                    if (p->type != 2) {
+                        return false;
+                    }
+                    work += p->life ? 81 : 34;
+                }
+            }
+            if (!(tick & 1)) {
+                work += 81 + 127 + scan;
+            }
+            work += !tick ? 209 : (g->simulation.fighters[1].facing < 0);
+        } else if (canyon) {
+            /* The opening springs fall faster than the fighters for
+             * two updates. Both actors skip the grounded 3310 path.
+             * Previous height still affects the landing pass. */
+            bool high[2];
+            for (unsigned p = 0; p < 2; ++p) {
+                const KiFighter *f = &g->simulation.fighters[p];
+                int64_t rate = f->motion_rate ? f->motion_rate : 208;
+                int64_t velocity = (int64_t)f->velocity_y_q8 * 256 - f->gravity * rate;
+                high[p] = f->elevation_q8 + ((velocity * rate) >> 16) >
+                          ki_simulation_ground(&g->simulation, p);
+            }
+            bool prior = g->simulation.fighters[0].shadow_height_q8 != 0;
+            if (high[0] != high[1] || prior != (g->simulation.fighters[1].shadow_height_q8 != 0)) {
+                return false;
+            }
+            work = !tick ? 3518 : high[0] ? (prior ? 3163 : 3165) : prior ? 3193 : 3198;
+        } else if (bridge) {
+            work = 2738 + (!tick ? 288 : 0);
+        } else if (cpu == KI_CHARACTER_SPINAL) {
+            work = 2868 + (!tick ? 507 : 0);
+        } else {
+            work = 2850 + (!tick ? 193 : 0);
+        }
+        draws.actor_cycles =
+            work + pose[0] + pose[1] + 140 - (roof && g->simulation.fighters[1].facing > 0);
+    }
+    *out = draws;
+    return true;
+}
