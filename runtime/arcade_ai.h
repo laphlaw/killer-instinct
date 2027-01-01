@@ -241,6 +241,11 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *, const KiGame *, const uint8_t *
                              const KiTickInput *, const KiArcadeAiFrame *, uint64_t entry,
                              KiProjectedOpening, const KiArcadeAiModel *, KiArcadeAiTrial *);
 
+/* Call exactly once after accepting a fitted update and its timing.
+ * The caller retains the corresponding clock and drawing history. */
+void ki_arcade_ai_publish_update(KiArcadeAi *, KiGame *, const KiTickInput *, KiSoundSink, void *,
+                                 const KiArcadeAiTrial *);
+
 bool ki_arcade_ai_solve_frame(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                               KiSoundSink, void *, KiArcadeAiFrame *, unsigned entry_offset,
                               const KiArcadeAiModel *, KiArcadeAiTrial *);

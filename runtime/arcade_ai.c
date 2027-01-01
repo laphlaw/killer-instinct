@@ -1550,17 +1550,22 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
                                  frame->timer, model->max_delay)) {
         return false;
     }
-    *s = trial->ai;
-    *g = trial->game;
     frame->projection = projection;
     frame->frame = trial->next.frame;
     frame->timer = trial->next.timer;
     frame->flip = trial->next.flip;
+    ki_arcade_ai_publish_update(s, g, in, sound, context, trial);
+    return true;
+}
+
+void ki_arcade_ai_publish_update(KiArcadeAi *s, KiGame *g, const KiTickInput *in, KiSoundSink sound,
+                                 void *context, const KiArcadeAiTrial *trial) {
+    *s = trial->ai;
+    *g = trial->game;
     arcade_ai_trace_tick(s, g, in, true);
     if (sound) {
         for (unsigned i = 0; i < trial->sound_count; ++i) {
             sound(context, &trial->sounds[i]);
         }
     }
-    return true;
 }

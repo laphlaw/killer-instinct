@@ -1,5 +1,5 @@
 #pragma once
-#include "runtime/ai_clock/castle_ready.h"
+#include "runtime/ai_clock/layered_active.h"
 #include <inttypes.h>
 
 /* Headless direct-selection diagnostic. Inputs describe the external
@@ -8,6 +8,11 @@ static struct {
     KiArcadeAiFrame phase;
     KiArcadeAiTrial trial;
     KiCastleProvider provider;
+    KiLayeredProvider layers;
+    KiLayeredAsset asset;
+    KiLayeredInitial initial;
+    unsigned stage, cpu;
+    bool layered;
     KiCastleBanks banks;
     uint32_t seed;
     bool active, reload;
@@ -25,9 +30,27 @@ static KiClockBank castleBank(const char *path) {
 
 static void castleSession(void) {
     const char *arg = getenv("KI_CASTLE_PHASE");
+    const char *pair = getenv("KI_CLOCK_PAIR");
+    if (pair && !arg) {
+        fprintf(stderr, "Diagnostic pair requires KI_CASTLE_PHASE\n");
+        exit(2);
+    }
     if (!arg) {
         return;
     }
+    /* The paired MAME diagnostics change the CPU choice at 0490,
+     * after the ladder was built and before the stage is initialized. */
+    unsigned stage = KI1_STAGE_CASTLE_INTERIOR, cpu = KI_CHARACTER_SABREWULF;
+    char trailing;
+    if (pair &&
+        (sscanf(pair, "%u,%u%c", &stage, &cpu, &trailing) != 2 || cpu >= KI_CHARACTER_COUNT ||
+         stage == KI1_STAGE_CASTLE_INTERIOR || ki_stage_index_original(stage) < 0)) {
+        fprintf(stderr, "Invalid diagnostic stage or character\n");
+        exit(2);
+    }
+    castleClock.stage = stage;
+    castleClock.cpu = cpu;
+    castleClock.layered = stage == KI1_STAGE_COLISEUM || stage == KI1_STAGE_CANYON;
     KiCastleSelection selection;
     uint64_t epoch;
     uint32_t count;
@@ -37,7 +60,8 @@ static void castleSession(void) {
         sscanf(arg, "%" SCNx32 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u%c", &count, &epoch,
                &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
                &extra) != 6 ||
-        !ki_castle_select(selection, epoch, &castleClock.phase, &castleClock.seed) ||
+        !ki_direct_select(selection, epoch, stage, ki_character_original(cpu) - 1,
+                          &castleClock.phase, &castleClock.seed) ||
         !castleClock.seed) {
         fprintf(stderr, "Invalid Castle selection phase or replay mode\n");
         exit(2);
@@ -51,11 +75,21 @@ static void castleSession(void) {
                                             .hud = castleBank("/hud.bin"),
                                             .combo = castleBank("/combo.bin")};
     }
+    if (castleClock.layered && castleClock.initial.original_stage != stage) {
+        KiClockBank data =
+            castleBank(stage == KI1_STAGE_COLISEUM ? "/reactor/cache.bin" : "/canyon/cache.bin");
+        if (!ki_layered_asset_open(&castleClock.asset, &castleClock.initial, data.data,
+                                   data.size) ||
+            castleClock.initial.original_stage != stage) {
+            fprintf(stderr, "Invalid layered clock assets\n");
+            exit(2);
+        }
+    }
     castleClock.reload = getenv("KI_CASTLE_RELOAD") != NULL;
     castleClock.active = true;
 }
 
-/* Reload on the first hit after the clocked CPU has taken control.
+/* Reload on the first hit, or at tick 300 for a still untouched paired replay.
  * Rebuild into separate storage so cached pointers cannot survive. */
 static bool castleReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 reader) {
     size_t size = ki_arcade_ai_save_clocked(driver, game, &castleClock.phase, NULL, 0);
@@ -91,17 +125,30 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
         ki_desktop.audioEnabled) {
         return false;
     }
-    if (fight && castleClock.reload && game->combat.vitals[0].life_q8 < 0x7800 &&
+    if (fight && castleClock.reload &&
+        (game->combat.vitals[0].life_q8 < 0x7800 ||
+         (castleClock.stage != KI1_STAGE_CASTLE_INTERIOR && t == 300)) &&
         !castleReload(driver, game, reader)) {
         return false;
     }
     if (!fight) {
         KiCastleReady ready;
+        KiPlanarReady planar;
         KiCpuAiFrameWindow next;
         trial->ai = *driver;
         trial->game = *game;
-        if (!ki_castle_ready_trial(&trial->ai, &trial->game, record, NULL, NULL, &castleClock.banks,
-                                   game, &castleClock.phase, &ready, &next)) {
+        bool ok;
+        if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {
+            ok = ki_castle_ready_trial(&trial->ai, &trial->game, record, NULL, NULL,
+                                       &castleClock.banks, game, &castleClock.phase, &ready, &next);
+        } else if (castleClock.layered) {
+            ok = ki_layered_ready_trial(&trial->ai, &trial->game, record, &castleClock.banks,
+                                        &castleClock.asset, &castleClock.phase, &planar, &next);
+        } else {
+            ok = ki_planar_ready_trial(&trial->ai, &trial->game, record, &castleClock.banks,
+                                       &castleClock.phase, &planar, &next);
+        }
+        if (!ok) {
             return false;
         }
         *driver = trial->ai;
@@ -114,11 +161,26 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
     } else {
         KiArcadeAiModel model;
         unsigned entry;
-        if (!ki_castle_clock_model(&castleClock.provider, &castleClock.banks, game, &model,
-                                   &entry) ||
-            !ki_arcade_ai_solve_frame(driver, game, ki_hit_effects_bank(), record, NULL, NULL,
-                                      &castleClock.phase, entry, &model, trial)) {
-            return false;
+        if (castleClock.stage == KI1_STAGE_ALTAR) {
+            KiCpuAiTimerWindow work;
+            if (!ki_altar_trial(trial, &work, &castleClock.provider, driver, game,
+                                &castleClock.banks, record, &castleClock.phase)) {
+                return false;
+            }
+            castleClock.phase.frame = trial->next.frame;
+            castleClock.phase.timer = trial->next.timer;
+            castleClock.phase.flip = trial->next.flip;
+            ki_arcade_ai_publish_update(driver, game, record, NULL, NULL, trial);
+        } else {
+            bool ok = castleClock.layered
+                          ? ki_layered_clock_model(&castleClock.layers, &castleClock.banks,
+                                                   &castleClock.asset, game, &model, &entry)
+                          : ki_castle_clock_model(&castleClock.provider, &castleClock.banks, game,
+                                                  &model, &entry);
+            if (!ok || !ki_arcade_ai_solve_frame(driver, game, ki_hit_effects_bank(), record, NULL,
+                                                 NULL, &castleClock.phase, entry, &model, trial)) {
+                return false;
+            }
         }
         fprintf(driver->trace,
                 "CASTLE_ACTIVE %u %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 " %x\n",

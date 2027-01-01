@@ -562,7 +562,14 @@ static void beginArcadeFight(void) {
                                           NULL, ki_desktop.session.speed_ports);
 #ifdef KI_CASTLE_CLOCK
     if (castleClock.active) {
-        fprintf(ki_desktop.options.aiTrace, "ARCADE_AI CLOCK_OVERRIDE source=CASTLE_SELECTION\n");
+        if (castleClock.stage != KI1_STAGE_CASTLE_INTERIOR) {
+            fprintf(ki_desktop.options.aiTrace,
+                    "ARCADE_AI CLOCK_OVERRIDE source=PAIRED_SELECTION stage=%u cpu=%u\n",
+                    castleClock.stage, castleClock.cpu);
+        } else {
+            fprintf(ki_desktop.options.aiTrace,
+                    "ARCADE_AI CLOCK_OVERRIDE source=CASTLE_SELECTION\n");
+        }
         fprintf(ki_desktop.options.aiTrace, "CASTLE_LADDER");
         for (unsigned i = 0; i < KI_SESSION_LADDER_BOUTS; ++i) {
             fprintf(ki_desktop.options.aiTrace, " %u", ki_desktop.session.opponents[i]);
@@ -1581,6 +1588,13 @@ static int automaticArena(void) {
 /* Starts the match the session asked for. Returns false when it pauses. */
 static bool resetSessionMatch(KiSessionPhase old) {
     bool advance = true;
+#ifdef KI_CASTLE_CLOCK
+    if (castleClock.active && castleClock.stage != KI1_STAGE_CASTLE_INTERIOR &&
+        ki_desktop.session.phase == KI_SESSION_READY && !ki_desktop.session.bout) {
+        ki_desktop.session.characters[1] = castleClock.cpu;
+        ki_desktop.manualStage = ki_stage_index_original(castleClock.stage);
+    }
+#endif
     ki_endurance_reset(&ki_desktop.endurance);
     unsigned side = ki_session_fight_side(&ki_desktop.session, 0);
     for (unsigned p = 0; p < 2; ++p) {
