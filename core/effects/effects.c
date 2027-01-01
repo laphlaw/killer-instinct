@@ -1497,19 +1497,33 @@ void ki_effects_spawn_from(KiEffectsState *ctx, const uint8_t *bank, const KiSim
         unsigned i = ki_effects_allocate(ctx);
         KiEffect *e = &ctx->actors[i];
         const uint8_t *d = bank + KI_FX_BLOOD_DEFS + response[11] * 10;
-        const uint8_t *a =
-            bank +
-            (s->fighters[victim].character == KI_CHARACTER_SPINAL    ? KI_FX_ANATOMY_SPINAL
-             : s->fighters[victim].character == KI_CHARACTER_RIPTOR  ? KI_FX_ANATOMY_RIPTOR
-             : s->fighters[victim].character == KI_CHARACTER_CINDER  ? KI_FX_ANATOMY_CINDER
-             : s->fighters[victim].character == KI_CHARACTER_GLACIUS ? KI_FX_ANATOMY_GLACIUS
-             : s->fighters[victim].character == KI_CHARACTER_THUNDER ? KI_FX_ANATOMY_THUNDER
-             : s->fighters[victim].character == KI_CHARACTER_ORCHID  ? KI_FX_ANATOMY_ORCHID
-             : s->fighters[victim].character == KI_CHARACTER_JAGO    ? KI_FX_ANATOMY_JAGO
-             : s->fighters[victim].character == KI_CHARACTER_SABREWULF
-                 ? KI_FX_ANATOMY_SABREWULF
-                 : KI_FX_ANATOMY + s->fighters[victim].character * 51) +
-            response[9] * 3;
+        static const unsigned offsets[KI_CHARACTER_COUNT] = {
+            [KI_CHARACTER_COMBO] = KI_FX_ANATOMY,
+            [KI_CHARACTER_FULGORE] = KI_FX_ANATOMY + 51,
+            [KI_CHARACTER_SABREWULF] = KI_FX_ANATOMY_SABREWULF,
+            [KI_CHARACTER_JAGO] = KI_FX_ANATOMY_JAGO,
+            [KI_CHARACTER_ORCHID] = KI_FX_ANATOMY_ORCHID,
+            [KI_CHARACTER_THUNDER] = KI_FX_ANATOMY_THUNDER,
+            [KI_CHARACTER_GLACIUS] = KI_FX_ANATOMY_GLACIUS,
+            [KI_CHARACTER_CINDER] = KI_FX_ANATOMY_CINDER,
+            [KI_CHARACTER_RIPTOR] = KI_FX_ANATOMY_RIPTOR,
+            [KI_CHARACTER_SPINAL] = KI_FX_ANATOMY_SPINAL,
+            [KI_CHARACTER_EYEDOL] = KI_FX_ANATOMY_EYEDOL_PREFIX,
+        };
+        /* A420..A448 read three consecutive bytes. Eyedol's entry 14
+         * crosses the packed bank boundary after its first byte. */
+        unsigned character = s->fighters[victim].character;
+        if (character >= KI_CHARACTER_COUNT) {
+            ++ctx->errors;
+            return;
+        }
+        uint8_t a[3];
+        for (unsigned j = 0; j < 3; ++j) {
+            unsigned at = response[9] * 3u + j;
+            a[j] = character == KI_CHARACTER_EYEDOL && at >= KI_FX_ANATOMY_EYEDOL_PREFIX_BYTES
+                       ? bank[KI_FX_STATUS_DEFS + at - KI_FX_ANATOMY_EYEDOL_PREFIX_BYTES]
+                       : bank[offsets[character] + at];
+        }
         e->type = 16;
         e->victim = victim;
         e->dx = victim ? -axis_x : axis_x;

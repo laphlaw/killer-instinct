@@ -4,12 +4,45 @@
 #include <assert.h>
 #include <stdio.h>
 
+/* Compare all anatomy rows with the bank's source address map, including
+ * the Eyedol row whose three bytes occupy two separate bank spans. */
+static void check_anatomy(const uint8_t *bank) {
+    for (unsigned character = 0; character < KI_CHARACTER_COUNT; ++character) {
+        KiSimulation s = {0};
+        s.fighters[0].character = character;
+        for (unsigned row = 0; row < 17; ++row) {
+            KiEffectsState effects;
+            ki_effects_reset(&effects);
+            uint8_t hit[32] = {[9] = row, [11] = 1};
+            ki_effects_spawn(&effects, bank, &s, 1, 0, 1, hit, false);
+            const KiEffect *e = &effects.actors[2];
+            assert(!effects.errors && e->type == 16);
+            uint8_t actual[] = {(uint8_t)e->offset_x, e->offset_y, e->palette};
+            unsigned base = ki_effect_anatomy_sources[ki_character_original(character)];
+            for (unsigned j = 0; j < 3; ++j) {
+                unsigned matches = 0;
+                for (unsigned k = 0;
+                     k < sizeof ki_effect_source_spans / sizeof ki_effect_source_spans[0]; ++k) {
+                    const KiEffectSourceSpan *span = &ki_effect_source_spans[k];
+                    unsigned delta = base + 3 * row + j - span->source;
+                    if (delta < span->bytes) {
+                        assert(actual[j] == bank[span->offset + delta]);
+                        ++matches;
+                    }
+                }
+                assert(matches);
+            }
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     static uint8_t bank[KI_FX_BYTES];
     FILE *file = fopen(argv[1], "rb");
     assert(file && fread(bank, 1, sizeof bank, file) == sizeof bank);
     fclose(file);
+    check_anatomy(bank);
     for (unsigned victim = 0; victim < 2; ++victim) {
         KiSimulation fight = {0};
         KiEffectsState effects;
