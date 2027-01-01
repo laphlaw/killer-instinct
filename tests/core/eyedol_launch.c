@@ -48,6 +48,38 @@ static void verify_forward_jump_shake(const uint8_t *bank) {
     }
 }
 
+static void verify_winner_idle(const uint8_t *bank) {
+    for (unsigned winner = 0; winner < 2; ++winner) {
+        unsigned loser = 1 - winner;
+        KiGame game;
+        assert(ki_game_reset_players(&game, winner ? KI_CHARACTER_COMBO : KI_CHARACTER_EYEDOL,
+                                     winner ? KI_CHARACTER_EYEDOL : KI_CHARACTER_COMBO, 2));
+        game.simulation.fighters[0].x_q8 = 110 * 256;
+        game.simulation.fighters[1].x_q8 = 170 * 256;
+        KiVitalState *v = &game.combat.vitals[loser];
+        v->life_q8 = 1;
+        v->second_bar = 1;
+        v->danger = 20;
+        apply_hit(&game.combat, NULL, &game.simulation, winner, 14, NULL);
+        KiAnimationState *idle = &game.animation[winner];
+        for (unsigned t = 0; t < 600 && !v->defeated; ++t) {
+            /* Keep the idle script away from a natural frame boundary. */
+            idle->script_active = 1;
+            idle->timer_q8 = 0x487;
+            idle->idle_next = 2;
+            KiTickInput in = {.tick = game.simulation.tick};
+            assert(ki_game_step(&game, bank, &in));
+        }
+        assert(v->defeated && game.combat.finishing.result_owner == loser + 8);
+        if (!winner) {
+            assert(!idle->script_active);
+            KiTickInput in = {.tick = game.simulation.tick};
+            assert(ki_game_step(&game, bank, &in));
+        }
+        assert(idle->script_active && idle->idle_next == 1 && idle->frame == 1);
+    }
+}
+
 static void verify_stomp_result(const uint8_t *bank) {
     KiGame game;
     assert(ki_game_reset_players(&game, KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, 2));
@@ -236,6 +268,7 @@ int main(int argc, char **argv) {
         }
     }
     verify_stomp_result(bank);
+    verify_winner_idle(bank);
     verify_forward_jump_shake(bank);
     verify_canyon_scripted_jumps(bank);
     verify_headbutt_crossover(bank);

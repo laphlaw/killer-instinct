@@ -71,7 +71,8 @@ def retry(app, root, side):
 
 
 def pressure(app, root, period):
-    words = [(0, 0)] * 6200
+    # Include the full second-bout reset after the winner redraws idle.
+    words = [(0, 0)] * 6600
     for tick in (20, 70, 140):
         words[tick] = (16, 0)
     for tick in range(195, len(words)):

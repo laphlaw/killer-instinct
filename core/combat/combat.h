@@ -336,6 +336,8 @@ typedef struct {
     void (*motion)(void *, KiSimulation *);
     void (*order)(void *, unsigned, unsigned);
     unsigned (*idle_entry)(void *, unsigned, const KiFighter *);
+    /* Per-tick slot bits for a script clear that also invalidates idle animation. */
+    unsigned *clear_idle;
     KiEffectsState *effects;
     const uint8_t *effect_bank;
     KiSoundSink sound;

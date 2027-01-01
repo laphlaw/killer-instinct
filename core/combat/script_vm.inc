@@ -1804,6 +1804,10 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                             winner->group = 0;
                             winner->frame &= ~0xffu;
                         }
+                        /* 06EE0 clears +20 even when it holds an idle script. */
+                        if (hooks && hooks->clear_idle) {
+                            *hooks->clear_idle |= 1u << (1 - player);
+                        }
                         winner->script = 0;
                         winner->active = 0;
                         runtime->announcer.music_flags |= 8;

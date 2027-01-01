@@ -17,6 +17,7 @@ typedef struct {
     void *sound_context;
     KiCombatRawActorHooks *actors;
     int idle_choice[2];
+    unsigned clear_idle;
 } TickContext;
 
 static void on_hit(void *u, const KiSimulation *s, unsigned a, unsigned v, const uint8_t *r,
@@ -229,6 +230,10 @@ static void on_order(void *u, unsigned a, unsigned p) {
 
 static unsigned on_idle_entry(void *u, unsigned p, const KiFighter *f) {
     TickContext *c = u;
+    if (c->clear_idle & (1u << p)) {
+        c->game->animation[p].script_active = 0;
+        c->clear_idle &= ~(1u << p);
+    }
     unsigned entry = ki_animation_idle_entry(&c->game->animation[p], p, f);
     if (entry && c->actors && c->actors->stamp_actions && c->game->combat.base_rate[p]) {
         /* 0670C..06748 restores the pair rate before the idle RNG call.
@@ -686,13 +691,14 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
                          const int choices[2], KiParticleRandom rng, void *u, KiSoundSink sound,
                          void *sound_context, const KiCombatAiHintHooks *ai_hints,
                          KiCombatRawActorHooks *raw_actors) {
-    TickContext context = {g, bank, rng, u, sound, sound_context, raw_actors, {-1, -1}};
+    TickContext context = {g, bank, rng, u, sound, sound_context, raw_actors, {-1, -1}, 0};
     KiCombatHooks hooks = {
         .context = &context,
         .hit = on_hit,
         .motion = on_motion,
         .order = on_order,
         .idle_entry = on_idle_entry,
+        .clear_idle = &context.clear_idle,
         .effects = &g->effects,
         .effect_bank = bank,
         .sound = sound,
@@ -767,6 +773,11 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
     for (unsigned p = 0; p < 2; ++p) {
         ki_animation_tick_choice(&g->animation[p], p, &s->fighters[p],
                                  choices ? choices[p] : context.idle_choice[p]);
+        /* If the winner ran first, finish its pose before applying 06EE0.
+         * The idle draw then belongs to its next actor update. */
+        if (context.clear_idle & (1u << p)) {
+            g->animation[p].script_active = 0;
+        }
         KiHudPlayer *h = &g->hud.players[p];
         const KiVitalState *v = &g->combat.vitals[p];
         h->life_q8 = v->life_q8;

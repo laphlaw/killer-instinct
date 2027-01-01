@@ -648,6 +648,9 @@ static void finishing_result_pose_begin(KiCombatRuntime *runtime, const KiCombat
         hooks->order(hooks->context, player, 1); /* 03708→063ec→06314. */
     }
     const KiActionDef *definition = &action_defs[fighter->character][action];
+    if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+        runtime->base_group[player] = (uint8_t)definition->group; /* 0376C returns after 06514. */
+    }
     commands->action = action;
     commands->combo = definition->combo;
     commands->pending = commands->links = commands->priority = commands->defense =
