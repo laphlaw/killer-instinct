@@ -81,16 +81,17 @@ def pressure(app, root, period):
 
 
 def next_opponent(app, root):
-    # Shared projectile draws change the Glacius route at fight tick 414.
-    # Keep the original ten-tick replay and check its loss and new game.
-    loss = pressure(app, root, 10)
-    assert loss.count("winner=1 source_A1=2 adjustment=fc") == 1
-    assert loss.count("progression=0 operator=2 level=13 adjustment=00") == 2
-    assert "progression=1 " not in loss
-    check_reset(loss)
+    # Projectile draws and the idle draw on standing guard release change
+    # the two earlier routes. Verify both losses and their fresh games.
+    for period in (10, 15):
+        loss = pressure(app, root, period)
+        assert loss.count("winner=1 source_A1=2 adjustment=fc") == 1
+        assert loss.count("progression=0 operator=2 level=13 adjustment=00") == 2
+        assert "progression=1 " not in loss
+        check_reset(loss)
 
-    # Exercise the same next-opponent assertions with slower attacks.
-    text = pressure(app, root, 15)
+    # Slower attacks still exercise the win and next opponent.
+    text = pressure(app, root, 16)
     assert text.count("winner=0 source_A1=1 adjustment=05") == 1
     assert "progression=1 operator=2 level=23 adjustment=05" in text
     check_reset(text)
