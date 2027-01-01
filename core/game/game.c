@@ -24,7 +24,7 @@ static void on_hit(void *u, const KiSimulation *s, unsigned a, unsigned v, const
                    bool blocked, const KiFighter *source) {
     TickContext *c = u;
     ki_effects_spawn_from(&c->game->effects, c->bank, s, a, v,
-                          c->game->combat.vitals[v].chain_hits + 1, r, blocked, source);
+                          c->game->combat.vitals[v].chain_hits, r, blocked, source);
 }
 
 static bool mirrored_projectiles(const TickContext *c) {
@@ -230,7 +230,12 @@ static void on_afterimage(void *u, const KiSimulation *s, unsigned p) {
 
 static KiWorkingInputGates on_working_gates(void *u, unsigned p) {
     TickContext *c = u;
-    return ki_game_working_input_gates(c->game, p);
+    KiWorkingInputGates gates = ki_game_working_input_gates(c->game, p);
+    if (c->actors && c->actors->working_distance) {
+        gates.distance = *c->actors->working_distance;
+        gates.present |= 1u << KI_WORKING_GATE_DISTANCE;
+    }
+    return gates;
 }
 
 static void on_order(void *u, unsigned a, unsigned p) {

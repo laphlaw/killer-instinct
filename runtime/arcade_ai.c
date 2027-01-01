@@ -1045,6 +1045,7 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         KiCombatRawActorHooks actors = {
             .frame_clock = (uint16_t)s->frame_clock,
             .stamp_actions = true,
+            .working_distance = s->called_slots ? &s->retained_distance : NULL,
             .opening = time && time->rooftop_pass
                            ? rooftop_opening(&g->simulation, time)
                            : (KiProjectedOpening){.extra = time && time->extra_update},

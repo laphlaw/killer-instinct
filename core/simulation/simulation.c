@@ -356,7 +356,9 @@ static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags)
          * source shift, then mirror. Early overlap rounding loses bits. */
         int32_t amount = (i ? 1 : -1) * overlap;
         const int x_basis = simulation->planar_world.depth_enabled ? 1 : -1;
-        const int z_basis = castle_or_chicago_rooftop(simulation) ? 1 : x_basis;
+        const int z_basis = castle_or_chicago_rooftop(simulation) && !simulation->mirror_depth
+                                ? 1
+                                : x_basis;
         int32_t dx = (int32_t)((uint32_t)(x_basis * ax) * (uint32_t)amount) >> (8 + push_shift);
         int32_t dz = (int32_t)((uint32_t)(z_basis * az) * (uint32_t)amount) >> (8 + push_shift);
         /* KI2 09440..09480 adds in its unmirrored world plane. */

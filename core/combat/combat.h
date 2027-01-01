@@ -632,6 +632,8 @@ struct KiCombatRawActorHooks {
     /* arcade 0x726C: the frame clock, supplied by the caller and constant for
      * the call. Do not compute it from simulation.tick (such as tick + 222). */
     uint16_t frame_clock;
+    /* Retained 61F4 from the pre-decision 0854 calculation, when available. */
+    const int32_t *working_distance;
     bool stamp_actions; /* Also supply 3844 to ordinary actors in an Arcade bout. */
     KiProjectedOpening opening;
     bool original_cancels;            /* 033E0 has no timeout for a sustained approach. */

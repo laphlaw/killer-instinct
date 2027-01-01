@@ -192,9 +192,29 @@ static void jump_attack(void) {
     }
 }
 
+/* At the same horizontal separation, 02968 accepts the threshold itself
+ * and suppresses retreat when the retained distance includes extra depth. */
+static void retained_retreat(void) {
+    static KiGame g;
+    for (int i = 0; i < 2; ++i) {
+        assert(ki_game_reset_players(&g, 0, 1, 0));
+        g.combat.round_ticks = 32;
+        g.combat.round_loser = 0;
+        g.combat.round_6229 = 1;
+        int32_t distance = i ? 0xc0aa : 0xc000;
+        KiCombatRawActorHooks actors = {.working_distance = &distance};
+        uint8_t span[14] = {0};
+        assert(ki_game_step_raw_actors(&g, bank, 0, span, NULL, NULL, NULL, NULL, NULL, NULL,
+                                       &actors));
+        assert(g.simulation.fighters[1].forced_direction == (i ? 0 : 1));
+        assert(g.combat.vitals[1].last_input_mask == (i ? 0u : 8u));
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc >= 3);
     bank = read_file(argv[1]);
+    retained_retreat();
     jump_attack();
     unsigned ticks = 0;
     for (int i = 2; i < argc; ++i) {

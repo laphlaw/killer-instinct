@@ -482,6 +482,14 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
     if (!actor_working_input(actor_context, runtime, hooks, player)) {
         return;
     }
+    KiFighter *moving = &simulation->fighters[player];
+    if (moving->forced_control && hooks && hooks->raw_actors &&
+        hooks->raw_actors->working_distance &&
+        actor_context->working[player].selection.disposition == KI_WORKING_REPLACE) {
+        /* 02968 tests full separation. Do not override its answer with
+         * the legacy horizontal distance when forced motion runs. */
+        moving->forced_direction = actor_context->input[player].direction;
+    }
     bool raw_actor = hooks && hooks->raw_actors && (hooks->raw_actors->slots & (1u << player));
     bool arcade_clock =
         raw_actor || (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions);

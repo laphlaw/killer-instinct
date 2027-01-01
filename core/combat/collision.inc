@@ -577,6 +577,8 @@ KI_ALWAYS_INLINE void hit_present(KiHit *h) {
     if (hit_flash && (visual[24] >> 5)) {
         ki_simulation_shake(simulation, visual[24] >> 5);
     }
+    /* 09808 publishes this hit's chain count before A4BC reads the blood bonus. */
+    runtime->vitals[victim].chain_hits = h->hit_count;
     if (hooks && hooks->hit) {
         uint8_t fx[32];
         memcpy(fx, visual, 32);
@@ -588,7 +590,6 @@ KI_ALWAYS_INLINE void hit_present(KiHit *h) {
         hooks->hit(hooks->context, simulation, attacker, victim, fx, h->blocked,
                    h->attacker_fighter);
     }
-    runtime->vitals[victim].chain_hits = h->hit_count;
     ++runtime->vitals[victim].received_hits;
     if (h->reaction != 255) {
         begin_reaction(runtime, hooks, simulation, victim, h->reaction);
