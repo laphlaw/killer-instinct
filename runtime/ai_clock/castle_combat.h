@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_cost.h"
+#include "core/ai/cpu_ai_data.h"
 #include "core/stages.h"
 #include "core/combat/work.h"
 #include <string.h>
@@ -11,7 +12,7 @@ typedef struct {
     const uint8_t *trails;
     KiClockWork work;
     unsigned jump_test[2], front[2];
-    bool pending_stun, pending_jump;
+    bool pending_stun, pending_jump, pending_hint, pending_reaction;
     unsigned prior_notice[2], intervals[9], next;
     bool failed;
 } KiCastleClock;
@@ -81,6 +82,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     unsigned flags = r->players[p].flags;
     KiClockFighter *work = &profile->work.fighters[p];
     work->character = f->character;
+    work->opponent = s->fighters[1 - p].character;
     profile->front[p] = profile->game->effects.order[0];
     unsigned warning = 4;
     if (v->life_q8 <= 0x2000) {
@@ -493,6 +495,17 @@ static unsigned castle_shake_work(const KiGame *g, bool was_active, unsigned clo
 
 static void castle_record_draw(void *ctx, uint32_t draw) {
     KiCastleClock *profile = ctx;
+    if (profile->pending_hint || profile->pending_reaction) {
+        KiClockFighter *actor = &profile->work.fighters[profile->work.player];
+        KiClockOp *op = &actor->ops[actor->n - 1];
+        if (profile->pending_hint) {
+            unsigned chance = op->extra;
+            op->extra = 10 * ((draw & 255) <= chance) + (chance + ((256 - chance) >> 3) + 4 >= 256);
+        } else {
+            op->extra = !(draw & 7);
+        }
+        profile->pending_hint = profile->pending_reaction = false;
+    }
     if (profile->pending_stun) {
         profile->pending_stun = false;
         /* On the default switch the zero low bits take 72B8..72F0. */
@@ -585,7 +598,13 @@ static void castle_record_script(void *ctx, unsigned p, const KiCombatState *sta
     const KiGame *g = profile->game;
     const KiFighter *f = &g->simulation.fighters[p];
     const KiAnimationState *anim = &g->animation[p];
-    if (profile->work.fighters[p].n) {
+    KiClockFighter *actor = &profile->work.fighters[p];
+    /* The timed landing pose was already charged by clock_landing at 354C. */
+    if (actor->landed && !actor->landing_recorded && actor->n && actor->ops[actor->n - 1].frame) {
+        actor->landing_recorded = true;
+        actor->n = 0;
+    }
+    if (actor->n) {
         profile->failed = true;
         return;
     }
@@ -622,18 +641,65 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
         profile->failed = true;
         return;
     }
+    unsigned x = frame ? 0 : castle_script_byte(profile, address + 2);
+    unsigned extra = 0;
+    if (!frame) {
+        switch (code) {
+        case 0:
+            extra = !!r->commands[p].received_metadata;
+            break;
+        case 16:
+            if (x) {
+                unsigned side = x >= 10 ? 1 - p : p;
+                unsigned position = x >= 10 ? 1 : x;
+                extra = g->effects.order[position - 1] != side;
+            }
+            break;
+        case 21:
+            while (extra < 29 && g->effects.actors[2 + extra].type) {
+                ++extra;
+            }
+            break;
+        case 25:
+            profile->pending_reaction = r->vitals[p].danger_ticks >= 300;
+            break;
+        case 60: {
+            uint8_t category = x;
+            if ((x < 11 && !ki_cpu_ai_data_read_byte(NULL, 0x880353d3u + x, &category)) ||
+                category >= 64) {
+                profile->failed = true;
+                return;
+            }
+            extra = g->cpu_ai_state.hints.chance[category];
+            profile->pending_hint = true;
+            break;
+        }
+        case 84:
+            extra = (int16_t)((uint32_t)f->velocity_x_q8 * (uint32_t)f->facing) < 0
+                        ? (g->simulation.fighters[1 - p].shadow_height_q8 ? 1 : 2)
+                        : 0;
+            break;
+        case 45:
+            extra = !!r->announcer.suppression;
+            break;
+        case 58:
+            extra = x == 0xbb ? r->commands[p].charge_count : r->commands[p].render_flags;
+            break;
+        }
+    }
     actor->ops[actor->n++] = (KiClockOp){address,
                                          frame,
                                          code,
                                          r->players[p].flags,
-                                         frame ? 0 : castle_script_byte(profile, address + 2),
+                                         x,
                                          frame ? 0 : castle_script_byte(profile, address + 3),
                                          f->shadow_height_q8,
                                          f->velocity_y_q8,
                                          (g->simulation.fighters[1 - p].x_q8 - f->x_q8) >> 8,
                                          r->vitals[p].life_q8,
                                          r->vitals[p].danger_ticks,
-                                         r->vitals[p].second_bar};
+                                         r->vitals[p].second_bar,
+                                         extra};
 }
 
 static void castle_record_idle(void *ctx, unsigned p, unsigned choice) {

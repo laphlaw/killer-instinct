@@ -7,7 +7,7 @@
 typedef struct {
     unsigned address, frame, code, flags, x, y;
     int height, vy, dx;
-    unsigned life, danger, bar;
+    unsigned life, danger, bar, extra;
 } KiClockOp;
 
 typedef struct {
@@ -30,10 +30,10 @@ typedef struct {
 } KiClockPrior;
 
 typedef struct {
-    unsigned reaction_sample, jump_sample, character;
+    unsigned reaction_sample, jump_sample, character, opponent;
     bool redirect;
     unsigned admit, before_land, after_land, match, action, action_draw, tail, movement, frozen;
-    bool landed;
+    bool landed, landing_recorded;
     unsigned air_flags, idle;
     KiClockPrior prior;
     KiClockScript script;

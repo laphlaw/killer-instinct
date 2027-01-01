@@ -68,11 +68,25 @@ static unsigned clock_retry(KiClockCost *c, unsigned first, unsigned second) {
     return clock_poll_retry(c, c->base + first, c->base + second, 599);
 }
 
+static unsigned clock_idle_extra(unsigned character) {
+    switch (character) {
+    case KI_CHARACTER_CINDER:
+        return 32;
+    case KI_CHARACTER_GLACIUS:
+    case KI_CHARACTER_ORCHID:
+    case KI_CHARACTER_FULGORE:
+        return 17;
+    default:
+        return 0;
+    }
+}
+
 static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     static const unsigned char fixed[85] = {
-        [1] = 17,  [4] = 59,  [6] = 16,  [7] = 16,  [10] = 19, [12] = 17, [14] = 16, [16] = 35,
-        [17] = 40, [18] = 17, [22] = 44, [23] = 29, [33] = 15, [34] = 14, [37] = 16, [41] = 28,
-        [42] = 23, [43] = 30, [54] = 18, [61] = 84, [62] = 70, [84] = 24};
+        [1] = 17,  [4] = 59,  [6] = 16,  [7] = 16,  [10] = 19, [12] = 17, [14] = 16,
+        [17] = 40, [18] = 17, [22] = 44, [23] = 29, [33] = 15, [34] = 14, [37] = 16,
+        [41] = 28, [42] = 23, [55] = 18, [54] = 18, [61] = 84, [62] = 70, [78] = 16,
+    };
     if (f->n > sizeof f->ops / sizeof f->ops[0]) {
         c->failed = true;
         return;
@@ -97,20 +111,29 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
         }
         switch (code) {
         case 0:
+            if (last && !f->idle && (op->flags & 16) && op->extra) {
+                c->elapsed += 26;
+                break;
+            }
             if (!f->idle || !last) {
                 c->failed = true;
                 return;
             }
             c->elapsed += 51 + 4 * !!(op->flags & 16);
             clock_draw(c, 0, false);
-            c->elapsed += 69;
+            c->elapsed += 69 + clock_idle_extra(f->character);
             break;
         case 3:
             if (!p || !last) {
                 c->failed = true;
                 return;
             }
-            c->elapsed += f->ops[0].code == 12 ? (f->script.down ? 57 : 54) : 40;
+            if (f->ops[0].code == 12 || (i > 1 && f->ops[0].code == 34 && f->ops[1].code == 12)) {
+                unsigned id = ki_character_original(f->character);
+                c->elapsed += (f->script.down ? 57 : 54) + (id == 7 ? 2 : 0);
+            } else {
+                c->elapsed += 40;
+            }
             break;
         case 8:
             if (op->x >= 255) {
@@ -126,6 +149,47 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
             }
             c->elapsed += 20 + 5 * (op->height <= (int)op->y * 256);
             break;
+        case 16:
+            /* 6314 skips the 32-slot insertion if already ordered. */
+            c->elapsed += !op->x ? 15 : 35 + 2 * (op->x >= 10) + 331 * op->extra;
+            break;
+        case 21:
+            if (op->extra >= 29) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 236 + 6 * op->extra;
+            break;
+        case 35:
+            if (!p || op->x >= 128) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 46;
+            break;
+        case 43:
+            c->elapsed += op->x == 0xdc ? 30 : 23;
+            break;
+        case 58:
+            c->elapsed += 22 + (op->extra == op->y);
+            break;
+        case 59:
+            c->elapsed += 20 + !!(op->flags & 192);
+            break;
+        case 60:
+            clock_draw(c, 22, false);
+            c->elapsed += 54 + 4 * (op->x < 11) + op->extra;
+            break;
+        case 84:
+            if (last) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += op->height > (int)op->y * 256 ? 18
+                          : op->vy <= 0                 ? 21
+                          : !op->extra                  ? 24
+                                                        : 31 + 2 * !p + 13 * (op->extra == 2);
+            break;
         case 24:
             c->elapsed += 19 + !!(op->flags & 128);
             break;
@@ -137,13 +201,15 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
             c->elapsed += 23;
             if (op->danger >= 300) {
                 clock_draw(c, 17, false);
-                c->elapsed += 47;
+                c->elapsed += 47 + 15 * op->extra;
             }
             break;
         case 44:
         case 48: {
             unsigned side = p ^ (code == 48);
-            c->elapsed += (code == 44 ? 42 : 38) + clock_selector(c, side, arg, NULL);
+            c->elapsed +=
+                (code == 44 ? 42 : 38) +
+                clock_character_selector(c, code == 44 ? f->character : f->opponent, arg, NULL);
             clock_draw(c, 0, false);
             if (count >= 2) {
                 c->failed = true;
@@ -154,6 +220,10 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
             break;
         }
         case 45:
+            if (arg >= 4000 && op->extra) {
+                c->elapsed += 27;
+                break;
+            }
             c->elapsed += 24 + 4 * (arg >= 4000);
             if (count >= 2) {
                 c->failed = true;
@@ -195,10 +265,13 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     }
     c->elapsed += 7;
     if (count) {
+        if (c->prior_sound && c->base + sounds[0] - c->prior_sound <= 10249 + 1190) {
+            c->elapsed += clock_poll_retry(c, c->prior_sound, c->base + sounds[0], 1190);
+        }
         c->prior_sound = c->base + sounds[count - 1];
     }
     if (count == 2) {
-        c->elapsed += clock_retry(c, sounds[0], sounds[1]);
+        c->elapsed += clock_poll_retry(c, c->base + sounds[0], c->base + sounds[1], 1190);
     }
 }
 
@@ -212,11 +285,36 @@ static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
             return;
         }
         if (anim == 4 && old->animation != 4) {
-            c->elapsed += 11 + 31 + 17 + 55;
+            c->elapsed += 11;
+            if (f->character == KI_CHARACTER_JAGO) {
+                /* Directional jumps pass opcode 24 before selector 105. */
+                c->elapsed +=
+                    19 * !!s->variant + 42 + clock_character_selector(c, f->character, 105, NULL);
+                clock_draw(c, 0, false);
+                c->prior_sound = c->base + c->elapsed + 58;
+                c->elapsed += 10312 + 17;
+            }
+            c->elapsed += 31 + 17 + 55;
+            if (f->character == KI_CHARACTER_CINDER) {
+                c->elapsed += 29;
+            }
+            if (f->character == KI_CHARACTER_ORCHID) {
+                c->elapsed += 15;
+            }
+        } else if (anim == 5 && f->landed && old->animation == 4 && s->index == 1) {
+            c->elapsed += 16;
         } else if (old->animation == anim && old->remaining >= 256) {
             c->elapsed += 16;
         } else {
-            c->elapsed += 66 + 16 * (anim == 5 && s->index == 3);
+            unsigned reset =
+                f->character == KI_CHARACTER_GLACIUS || f->character == KI_CHARACTER_SPINAL ? 2 : 3;
+            c->elapsed += 66 + 16 * (anim == 5 && s->index == reset);
+            if (anim == 4 && f->character == KI_CHARACTER_JAGO && old->index == 15) {
+                c->elapsed += 16;
+            }
+            if (anim == 4 && f->character == KI_CHARACTER_SPINAL && s->index == 3) {
+                c->elapsed += 17;
+            }
         }
         return;
     }
@@ -249,7 +347,7 @@ static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     if (f->idle) {
         c->elapsed += (f->idle == 3 || old->animation == 5) ? 62 : 33;
         clock_draw(c, 0, false);
-        c->elapsed += 76;
+        c->elapsed += 76 + clock_idle_extra(f->character);
     } else {
         if (!s->on) {
             c->failed = true;
@@ -329,6 +427,15 @@ static void clock_dispatch(KiClockCost *c, const KiClockFighter *f) {
     c->elapsed += f->action + 2;
 }
 
+/* 6670 through the return to 3854. */
+static void clock_script(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+    if (f->script.active && (f->n || f->script.animation != 5)) {
+        clock_combat(c, p, f);
+    } else {
+        clock_motion(c, p, f);
+    }
+}
+
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
     c->elapsed += 33;
     bool frozen = w->fighters[0].frozen != 0;
@@ -352,11 +459,7 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
         }
         clock_before_queue(c, p, f);
         clock_dispatch(c, f);
-        if (f->script.active && (f->n || f->script.animation != 5)) {
-            clock_combat(c, p, f);
-        } else {
-            clock_motion(c, p, f);
-        }
+        clock_script(c, p, f);
         c->elapsed += f->tail;
         if (p) {
             clock_draw(c, 0, false);
