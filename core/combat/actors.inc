@@ -132,8 +132,6 @@ static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simula
     if (state->active && (cancel->mask & 0x8000)) {
         /* 033e0–03470: signed masks test retained separation, then projected
          * facing. 03428 subtracts own standing radius from the first remainder. */
-        static const unsigned radius[KI_CHARACTER_COUNT] = {30, 36, 36, 25, 26, 29,
-                                                            28, 30, 40, 29, 34};
         unsigned threshold = (uint8_t)runtime->round_ticks >= 33 ? 256 : cancel->mask & 0x7fff;
         const KiFighter *other = &simulation->fighters[1 - player];
         /* 03448..03464 uses the sign of a wrapping word subtraction.
@@ -148,7 +146,7 @@ static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simula
          * its short strike threshold indefinitely. Only the playable compatibility path gives the
          * rushes a bounded approach before taking their registered strike branch. */
         redirect = (simulation->separation_distance_q8 >> 8) <
-                       (int)(threshold + radius[fighter->character]) ||
+                       (int)(threshold + ki_fighter_standing_radius(fighter->character)) ||
                    behind ||
                    ((!actors || !actors->original_cancels) && state->age >= 90 &&
                     (cancel->script == 0x8807ccd4u || cancel->script == 0x8807cd74u));

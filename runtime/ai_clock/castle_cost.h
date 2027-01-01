@@ -7,7 +7,7 @@
 /* Castle Interior single-player profile. All times are relative to
  * the current CPU return except the phase of paired sound commands. */
 typedef struct {
-    uint64_t base, elapsed;
+    uint64_t base, elapsed, prior_sound;
     KiArcadeAiSamples samples;
     bool failed;
 } KiClockCost;
@@ -26,8 +26,9 @@ static void clock_draw(KiClockCost *c, unsigned delay, bool damage) {
     c->samples.damage[c->samples.count++] = damage;
 }
 
-static unsigned clock_selector(KiClockCost *c, unsigned p, unsigned selector, bool *found) {
-    KiAudioRange r = ki_audio_ranges[p ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO];
+static unsigned clock_character_selector(KiClockCost *c, unsigned character, unsigned selector,
+                                         bool *found) {
+    KiAudioRange r = ki_audio_ranges[character];
     for (unsigned i = 0; i < r.count; i++) {
         if (ki_audio_entries[r.start + i].selector == selector) {
             if (found) {
@@ -44,20 +45,27 @@ static unsigned clock_selector(KiClockCost *c, unsigned p, unsigned selector, bo
     return 10 * r.count;
 }
 
-static unsigned clock_retry(KiClockCost *c, unsigned first, unsigned second) {
-    unsigned exit = first + 10249;
-    if (c->elapsed >= 1695456u) {
-        c->failed = true;
-        return 0;
-    }
-    if (second <= exit || second - exit >= 600) {
+static unsigned clock_selector(KiClockCost *c, unsigned p, unsigned selector, bool *found) {
+    return clock_character_selector(c, p ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO, selector,
+                                    found);
+}
+
+/* The remaining time in a 50-cycle quantum controls the first poll.
+ * Keep the observed range of each caller separate. */
+static unsigned clock_poll_retry(KiClockCost *c, uint64_t first, uint64_t second, unsigned limit) {
+    uint64_t exit = first + 10249;
+    if (c->elapsed >= 1695456u || second <= exit || second - exit > limit) {
         c->failed = true;
         return 0;
     }
     /* First ten-cycle boundary 36..45 cycles after 3F5C. */
-    unsigned phase = 36 + (10 - (c->base + exit + 36) % 10) % 10;
-    unsigned remaining = (phase + 600 - (second - exit) - 1) % 50 + 1;
+    unsigned phase = 36 + (10 - (exit + 36) % 10) % 10;
+    unsigned remaining = (phase + 50 - (second - exit) % 50 - 1) % 50 + 1;
     return remaining <= 6;
+}
+
+static unsigned clock_retry(KiClockCost *c, unsigned first, unsigned second) {
+    return clock_poll_retry(c, c->base + first, c->base + second, 599);
 }
 
 static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
@@ -186,6 +194,9 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
         }
     }
     c->elapsed += 7;
+    if (count) {
+        c->prior_sound = c->base + sounds[count - 1];
+    }
     if (count == 2) {
         c->elapsed += clock_retry(c, sounds[0], sounds[1]);
     }
@@ -248,6 +259,67 @@ static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     }
 }
 
+/* 354C calls the landing script before the queue test. All of these
+ * P2 scripts reach a timed pose after the guard and sound selectors. */
+static void clock_landing(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+    unsigned id = f->character;
+    if (!p || id >= KI_CHARACTER_EYEDOL || (f->air_flags & 192) == 64) {
+        c->failed = true;
+        return;
+    }
+    bool connected = (f->air_flags & 128) && id != KI_CHARACTER_CINDER;
+    c->elapsed += 11; /* 6670 to first dispatch */
+    if (id != KI_CHARACTER_CINDER) {
+        if (id == KI_CHARACTER_THUNDER) {
+            c->elapsed += 17; /* Clear F9. */
+        }
+        if (id == KI_CHARACTER_FULGORE) {
+            c->elapsed += 17 + 15; /* Set group, then opcode 33. */
+        }
+        c->elapsed += 19 + connected; /* Opcode 24 */
+        if (id != KI_CHARACTER_SABREWULF || !connected) {
+            c->elapsed += 23; /* Opcode 42 */
+        }
+    }
+    if (!connected) {
+        c->elapsed += 42 + clock_character_selector(c, id, 106, NULL);
+        clock_draw(c, 0, false);
+        uint64_t sound = c->base + c->elapsed + 58;
+        if (c->prior_sound) {
+            c->elapsed += clock_poll_retry(c, c->prior_sound, sound, 1190);
+        }
+        c->prior_sound = sound;
+        c->elapsed += 10312;
+    }
+    /* Indexed stores (17 each), mask setup, facing and frame return. */
+    c->elapsed += (id == KI_CHARACTER_CINDER ? 9 : 11) * 17 + 28 + 16 + 31 + 55;
+    if (id != KI_CHARACTER_COMBO && id != KI_CHARACTER_SPINAL) {
+        c->elapsed += 18;
+    }
+    if (id == KI_CHARACTER_CINDER || id == KI_CHARACTER_ORCHID) {
+        c->elapsed += 15;
+    }
+    if (id == KI_CHARACTER_FULGORE || id == KI_CHARACTER_RIPTOR || id == KI_CHARACTER_SABREWULF) {
+        c->elapsed += 16;
+    }
+    if (id == KI_CHARACTER_THUNDER || id == KI_CHARACTER_SABREWULF) {
+        c->elapsed += 14;
+    }
+}
+
+static void clock_before_queue(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+    if (f->reaction_sample) {
+        clock_draw(c, f->reaction_sample, false);
+    }
+    if (f->jump_sample) {
+        clock_draw(c, f->jump_sample, false);
+    }
+    c->elapsed += f->admit + f->before_land;
+    if (f->landed) {
+        clock_landing(c, p, f);
+    }
+}
+
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
     c->elapsed += 33;
     bool frozen = w->fighters[0].frozen != 0;
@@ -265,25 +337,11 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
             c->failed = true;
             return;
         }
-        if (f->reaction_sample) {
-            clock_draw(c, f->reaction_sample, false);
+        if (f->landed && f->prior.animation != 4) {
+            c->failed = true;
+            return;
         }
-        c->elapsed += f->admit + f->before_land;
-        if (f->landed) {
-            if (!p || f->prior.animation != 4) {
-                c->failed = true;
-                return;
-            }
-            bool blocked = f->air_flags & 128;
-            c->elapsed += 30 + blocked;
-            if (!blocked) {
-                c->elapsed += 23 + 42 + clock_selector(c, p, 106, NULL);
-                clock_draw(c, 0, false);
-                c->elapsed += 10312;
-            }
-            /* Fixed Sabrewulf landing descriptor and return through 67E0. */
-            c->elapsed += 310 + 55;
-        }
+        clock_before_queue(c, p, f);
         c->elapsed += f->after_land + f->match;
         if (f->action_draw) {
             clock_draw(c, 346 + f->action_draw, false);

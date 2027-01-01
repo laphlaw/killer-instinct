@@ -11,7 +11,7 @@ typedef struct {
     const uint8_t *trails;
     KiClockWork work;
     unsigned jump_test[2];
-    bool pending_stun;
+    bool pending_stun, pending_jump;
     unsigned prior_notice[2], intervals[9], next;
     bool failed;
 } KiCastleClock;
@@ -79,6 +79,8 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     const KiActorCommands *c = &r->commands[p];
     const KiVitalState *v = &r->vitals[p];
     unsigned flags = r->players[p].flags;
+    KiClockFighter *work = &profile->work.fighters[p];
+    work->character = f->character;
     unsigned warning = 4;
     if (v->life_q8 <= 0x2000) {
         warning = 7;
@@ -220,6 +222,14 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             }
             descriptor = 38 + 2 * right + 3 * (held == (right ? 512 : 256));
             jump = descriptor + 50;
+            /* 33B4 calls 63FC directly. Jago has a nonzero category
+             * but exits on the identity test. Eyedol calls 6484. */
+            if (f->character == KI_CHARACTER_JAGO) {
+                jump += 6;
+            } else if (f->character == KI_CHARACTER_EYEDOL) {
+                work->jump_sample = prefix + descriptor + 43;
+                profile->pending_jump = true;
+            }
         }
     }
     profile->work.fighters[p].admit = prefix + jump;
@@ -237,7 +247,8 @@ static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntim
     bool interrupt = f->guard_interrupt, land = f->reaction_landing;
     unsigned block = guard->block_script;
     int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * 208;
-    int64_t height = f->shadow_height_q8 + ((speed * 208) >> 16);
+    int64_t height = (int64_t)f->elevation_q8 - ki_simulation_ground(s, p) + ((speed * 208) >> 16);
+    KiClockFighter *work = &profile->work.fighters[p];
     bool jump = height <= 0 && r->round_ticks <= 32 && (held & permission & 64) &&
                 !r->jump_gate[p] && r->vitals[p].life_q8;
     if (jump) {
@@ -253,7 +264,8 @@ static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntim
             return;
         }
         int distance = (s->separation_distance_q8 >> 8) - (int)(mask & 0x7fff);
-        if (distance < 36) {
+        if (distance < (int)ki_fighter_standing_radius(f->character)) {
+            work->redirect = true;
             cancel = distance < 0 ? 24 : 32;
             goto done;
         }
@@ -265,11 +277,20 @@ static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntim
     } else if (mask & r->cancels[p].pressed) {
         cancel = 16 + (flags & 1);
         if (!((held ^ ((flags & 1) << 7)) & 192)) {
+            work->redirect = true;
             cancel += 6;
             goto done;
         }
     }
     branch = block ? 8 : 3;
+    if (block && (flags & 192) == 64) {
+        branch += 4;
+        if ((uint8_t)r->players[p].group == (uint8_t)guard->block_group) {
+            work->redirect = true;
+            branch += 4;
+            goto done;
+        }
+    }
     landing = 4;
     if (land) {
         if (height > 2048) {
@@ -512,6 +533,17 @@ static void castle_record_command(void *ctx, unsigned p, unsigned cycles,
 
 static void castle_record_action(void *ctx, const KiActionWork *a) {
     KiCastleClock *profile = ctx;
+    if (profile->pending_jump && a->player == 1) {
+        profile->pending_jump = false;
+        if (a->category != 14 || (a->action != 15 && a->action != 23)) {
+            profile->failed = true;
+            return;
+        }
+        unsigned chance = a->prior_chance;
+        profile->work.fighters[1].admit +=
+            49 + 10 * a->published + (chance + ((256 - chance) >> 3) + 4 >= 256);
+        return;
+    }
     if (a->free_crouch) {
         profile->work.fighters[a->player].action = 346 + 41 + 3;
         profile->work.fighters[a->player].action_draw = 0;
