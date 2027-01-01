@@ -1438,6 +1438,34 @@ static void copied_riptor_velocity(void) {
     }
 }
 
+static void copied_sprite_scale(void) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned i = 0; i < 3; ++i) {
+            unsigned character = i ? KI_CHARACTER_RIPTOR : KI_CHARACTER_THUNDER;
+            unsigned action = i == 0 ? 43 : i == 1 ? 59 : 89;
+            KiGame g;
+            reset_arcade(&g, slot ? KI_CHARACTER_COMBO : character,
+                         slot ? character : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+            KiCombatState *state = &g.combat.players[slot];
+            g.combat.commands[slot].morph_character = ki_character_original(KI_CHARACTER_SPINAL);
+            state->active = 1;
+            state->script = action_defs[character][action].script;
+            state->timer_q8 = 0;
+            KiFighter *f = &g.simulation.fighters[slot];
+            f->sprite_scale_x = 0x1234;
+            f->sprite_scale_y = 0x1056;
+            g.simulation.fighters[1 - slot].sprite_scale_x = 713;
+            KiCombatHooks hooks = {0};
+            advance_fighter_script_run(&g.combat, &hooks, &g.simulation, slot, &(KiInput){0}, false,
+                                       NULL, NULL);
+            assert(!state->error && state->frame);
+            assert(f->sprite_scale_x == (i == 0 ? 0x1434 : i == 1 ? 0x1834 : 0x1234));
+            assert(f->sprite_scale_y == (i == 0 ? 0x1956 : i == 1 ? 0x1056 : 0x1856));
+            assert(g.simulation.fighters[1 - slot].sprite_scale_x == 713);
+        }
+    }
+}
+
 static void palette_halfword_neighbors(void) {
     for (unsigned slot = 0; slot < 2; slot++) {
         for (unsigned reaction = 0; reaction < 3; reaction++) {
@@ -2844,6 +2872,7 @@ int main(int argc, char **argv) {
     arcade_ready_bats(bank, trace);
     opponent_jitter_store();
     copied_riptor_velocity();
+    copied_sprite_scale();
     palette_halfword_neighbors();
     bat_selection_expiry();
     arcade_adapter(bank, trace);

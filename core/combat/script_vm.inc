@@ -1257,6 +1257,14 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                     fighter->velocity_y_q8 = raw_motion_word(
                         ((uint32_t)fighter->velocity_y_q8 & ~0xff00u) | (value << 8));
                 }
+                /* 01bf8/01c38 read unsigned Q12 multipliers. Thunder
+                 * and Riptor scripts can set just the upper byte. */
+                if (offset == 0x59) {
+                    fighter->sprite_scale_x = (fighter->sprite_scale_x & 255) | (value << 8);
+                }
+                if (offset == 0x5b) {
+                    fighter->sprite_scale_y = (fighter->sprite_scale_y & 255) | (value << 8);
+                }
                 if (offset == 0x38) {
                     fighter->walk_phase_q8 = (fighter->walk_phase_q8 & 0xff00) | value;
                 }
