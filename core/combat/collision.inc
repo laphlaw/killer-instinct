@@ -628,19 +628,21 @@ KI_ALWAYS_INLINE void hit_victim_state(KiHit *h) {
                       : (h->simulation->axis_x < 0 ? -1 : 1) * (h->attacker ? -1 : 1);
 }
 
+static inline void attack_line(const KiHit *h, int32_t *x, int32_t *z) {
+    int direction = h->attacker ? -1 : 1;
+    int32_t ax = h->simulation->axis_x, az = h->simulation->axis_z;
+    *x = direction * (ax || az ? ax : 256);
+    *z = direction * az;
+}
+
 /* A164–A244: the runtime6 strong-launch branch rotates the line vector;
  * it is deterministic, not a random lateral shove. */
 KI_ALWAYS_INLINE void hit_impact_axis(KiHit *h, bool fall_response) {
     const KiCombatHooks *hooks = h->hooks;
     KiSimulation *simulation = h->simulation;
     KiVitalState *victim_vitals = &h->runtime->vitals[h->victim];
-    int direction = h->attacker ? -1 : 1;
-    int32_t ax = simulation->axis_x, az = simulation->axis_z;
-    if (!ax && !az) {
-        ax = 256;
-    }
-    ax *= direction;
-    az *= direction;
+    int32_t ax, az;
+    attack_line(h, &ax, &az);
     if ((int8_t)h->response[6] >= 4 && !simulation->stage_turn_ticks && hooks &&
         hooks->effect_bank) {
         const bool ki2 = simulation->planar_world.depth_enabled;
@@ -761,6 +763,11 @@ KI_ALWAYS_INLINE void hit_impact_motion(KiHit *h, int prior_impact_impulse, int 
     if ((runtime->input.held[attacker] & (attacker_fighter->facing > 0 ? 512 : 256)) &&
         response[14] && !victim_fighter->boundary_hold) {
         attacker_fighter->impact_direction = victim_fighter->impact_direction;
+        if (ki_simulation_world_axes(h->simulation)) {
+            /* A298/A29C retain the attack line from A174/A17C. Only the
+             * victim's vector goes through the strong-launch rotation. */
+            attack_line(h, &attacker_fighter->impact_axis_x, &attacker_fighter->impact_axis_z);
+        }
         attacker_fighter->impact_speed_q8 = (response[14] & 15) * 256;
         attacker_fighter->impact_impulse_q8 = (response[14] >> 4) * 256;
         attacker_fighter->impact_decay_q8 = response[15];
