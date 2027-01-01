@@ -1,0 +1,277 @@
+#pragma once
+#include "planar_ready.h"
+#include "runtime/layered_stage.h"
+
+/* Stationary layered entrances, no shake. Use the same resident KILS
+ * bundle as the renderer. Offsets are relative to its source-word area. */
+typedef struct {
+    unsigned sky, objects, clouds, deck, ropes, geometry;
+} KiLayeredReadyWork;
+
+static inline const uint8_t *layer_clock_data(const KiLayeredAsset *a, unsigned table,
+                                              size_t bytes) {
+    if (!a->bundle || table > a->bytes || a->bytes - table < 4) {
+        return NULL;
+    }
+    uint32_t offset = castle_word(a->bundle + table) - 0x88600000u;
+    return offset <= a->bytes && bytes <= a->bytes - offset ? a->bundle + offset : NULL;
+}
+
+/* C92C consumes a three-byte run only on color changes. The inner loop
+ * runs once per pixel plus a final trip for each scanline. */
+static inline bool layer_clock_sky(const KiLayeredAsset *a, const KiLayeredView *v,
+                                   unsigned *cost) {
+    unsigned height = a->fields[8];
+    if ((height != 80 && height != 60) || v->sky_frame < 0 || v->sky_frame >= a->fields[9]) {
+        return false;
+    }
+    const uint8_t *p = layer_clock_data(a, 64 + v->sky_frame * 4, 4);
+    if (!p || castle_word(p) != (height << 16 | 320)) {
+        return false;
+    }
+    unsigned runs = 0;
+    p += 4;
+    for (unsigned emitted = 0; emitted < height * 320;) {
+        if (a->bundle + a->bytes - p < 3) {
+            return false;
+        }
+        emitted += p[0] + 1;
+        p += 3;
+        ++runs;
+    }
+    *cost = (a->fields[13] ? 8120 : 48) + 5 * 321 * height + 7 * runs + 7 * !v->sky_phase +
+            (!v->sky_phase && !v->sky_frame);
+    return true;
+}
+
+/* 16648 selects the alignment variant before advancing X. After
+ * clipping, 167EC skips ten instructions for an empty group of four. */
+static inline bool layer_clock_objects(const KiLayeredAsset *a, const KiLayeredObject *objects,
+                                       unsigned *cost) {
+    unsigned cycles = 418;
+    for (unsigned i = 0; i < 4; ++i) {
+        const KiLayeredObject *o = &objects[i];
+        if (o->width != 320 || o->height != 51 || o->y < 0 || o->y > 188 || o->x < -120 ||
+            o->x >= 440 || o->velocity < -1 || o->velocity > 1) {
+            return false;
+        }
+        const uint8_t *p = layer_clock_data(a, 48 + 4 * (o->x & 3), 8 + 51 * 640);
+        if (!p) {
+            return false;
+        }
+        int x = (o->x - 160) & ~3;
+        unsigned first = x < 0 ? (unsigned)-x / 4 : 0;
+        unsigned last = x > 0 ? (320 - x) / 4 : 80;
+        cycles +=
+            6 * (x < 0) + 2 * (x > 0) + (o->x + o->velocity < -120 || o->x + o->velocity >= 440);
+        p += 8;
+        for (unsigned row = 0; row < 51; ++row, p += 640) {
+            cycles += 5 + 7 * (last - first);
+            for (unsigned col = first; col < last; ++col) {
+                const uint8_t *q = p + col * 8;
+                cycles += 10 * !!(castle_word(q) | castle_word(q + 4));
+            }
+        }
+    }
+    *cost = cycles;
+    return true;
+}
+
+static inline unsigned layer_clock_sprite(KiCastleDisplay *d, const KiLayeredAsset *a,
+                                          const uint8_t *group, unsigned frame, int32_t x,
+                                          int32_t y, int scale, bool mirror, bool glow) {
+    if (!group || scale <= 0 || scale > 8192 || group < a->bundle ||
+        a->bundle + a->bytes - group < 8 ||
+        castle_word(group + 4) > (size_t)(a->bundle + a->bytes - group)) {
+        d->failed = true;
+        return 0;
+    }
+    KiCastleSprite sprite = {.sx = x, .sy = y, .scale = scale, .stretch = 4096, .mirror = mirror};
+    return castle_display_call(d, 2, KI_CASTLE_BODY, sprite, 4096, group, castle_word(group + 4),
+                               frame + 1, glow);
+}
+
+static inline bool layer_ready_work(KiLayeredReadyWork *out, const KiGame *g,
+                                    const KiLayeredAsset *a) {
+    bool canyon = g->simulation.stage == KI1_STAGE_CANYON;
+    const KiLayeredScene *scene = &g->layered_scene;
+    if ((!canyon && g->simulation.stage != KI1_STAGE_COLISEUM) || !a || !a->bundle ||
+        !scene->initialized || scene->view.origin_x != 160 || scene->view.shake ||
+        a->fields[15] != !canyon || a->fields[11] != (canyon ? 1 : 2) ||
+        a->fields[3] != (canyon ? 143 : 163)) {
+        return false;
+    }
+    KiCastleDisplay d = {0};
+    KiLayeredReadyWork w = {0};
+    if (!layer_clock_sky(a, &scene->view, &w.sky) ||
+        !layer_clock_objects(a, scene->draw_objects, &w.objects)) {
+        return false;
+    }
+    w.deck = 4032;
+    w.clouds = canyon ? 11 : 479;
+    if (!canyon) {
+        for (unsigned i = 0; i < 6; i++) {
+            const KiLayeredCloud *c = &scene->draw_clouds[i];
+            if (c->countdown) {
+                continue;
+            }
+            int x = c->x - c->velocity;
+            w.clouds += 94 + (x < 0);
+            if (x < 0) {
+                x += 1280;
+            }
+            if (x < 0 || x >= 1280 || c->phase < 0 || c->phase >= 48) {
+                return false;
+            }
+            for (unsigned pass = 0; pass < 2; pass++) {
+                w.clouds +=
+                    layer_clock_sprite(&d, a, layer_clock_data(a, 20 + 4 * pass, 8), c->phase / 2,
+                                       (x >> 2) * 65536, c->y * 65536, c->scale, false, pass);
+            }
+        }
+    } else {
+        const KiCanyonGeometry *geo = &g->canyon_scene.geometry;
+        if (geo->frame_bias != -10 || g->canyon_scene.range != 0) {
+            return false;
+        }
+        /* 196D4 advances four orbits. C470 takes a different path in
+         * each quadrant for both the orbit and vertical oscillation. */
+        static const int quadrant[] = {0, 4, 0, -1};
+        /* Common setup including projection of the eight points. */
+        int setup = 3516;
+        for (unsigned i = 0; i < 4; i++) {
+            const int32_t *q = geo->actor[i].value, *p = geo->projected[2 * i];
+            if (q[KI_CG_POINT] != (int)i * 2 || q[KI_CG_SCALE_SHIFT] < 0 ||
+                q[KI_CG_SCALE_SHIFT] >= 32) {
+                return false;
+            }
+            int orbit = q[KI_CG_ORBIT], bob = q[KI_CG_BOB], count = q[KI_CG_COUNTDOWN];
+            if ((unsigned)orbit >= 256 || (unsigned)bob >= 256 || q[KI_CG_ORBIT_STEP] != 1) {
+                return false;
+            }
+            setup += quadrant[orbit >> 6] + quadrant[bob >> 6] +
+                     (orbit * 40 / 255 - geo->frame_bias > 40);
+            if (!q[KI_CG_FLIGHT]) {
+                if (count >= 0) {
+                    return false;
+                }
+                setup += 12 + 4 * (count >= -25) - 2 * (q[KI_CG_X] < 0 && orbit < 192);
+            } else if (count == 150) {
+                /* The two launches enter 19880 from opposite quadrants. */
+                if (i != 0 && i != 3) {
+                    return false;
+                }
+                setup += i == 0 ? 134 : 128;
+            } else if (count <= 0 || !q[KI_CG_FRAME] || q[KI_CG_FLAP]) {
+                return false;
+            }
+            w.geometry +=
+                layer_clock_sprite(&d, a, layer_clock_data(a, 36, 8), q[KI_CG_FRAME] >> 1, p[0],
+                                   p[1], (p[2] >> 8) >> q[KI_CG_SCALE_SHIFT], false, false);
+        }
+        w.geometry += setup;
+    }
+    const uint8_t *groups[3];
+    groups[0] = layer_clock_data(a, 8, 8);
+    if (!groups[0]) {
+        return false;
+    }
+    for (unsigned i = 1; i < 3; i++) {
+        const uint8_t *p = groups[i - 1];
+        unsigned size = castle_word(p + 4);
+        if (size < 8 || size > (size_t)(a->bundle + a->bytes - p) - 8) {
+            return false;
+        }
+        groups[i] = p + size;
+    }
+    for (unsigned i = 0; i < 44; i++) {
+        const int32_t *p = g->simulation.stage_points[i + 1];
+        int col = (p[0] >> 16) - 16;
+        unsigned frame = 0, group = i < 2 ? 2 : i < 4 ? 1 : 0;
+        if (!group) {
+            w.deck += col < 0 || col > 287;
+            frame = ((col < 0 ? 0 : col > 287 ? 287 : col) / 10) ^ 31;
+        }
+        unsigned cycles = layer_clock_sprite(&d, a, groups[group], frame, p[0], p[1], p[2] >> 9,
+                                             i == 1 || i == 3, false);
+        if (i < 2) {
+            w.ropes += cycles;
+        } else {
+            w.deck += cycles;
+        }
+    }
+    if (d.failed) {
+        return false;
+    }
+    *out = w;
+    return true;
+}
+
+static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
+                                          const KiCastleBanks *banks, const KiLayeredAsset *asset,
+                                          const KiArcadeAiFrame *phase, KiPlanarReady *plan,
+                                          KiCpuAiFrameWindow *next) {
+    if (!game || !asset) {
+        return false;
+    }
+    unsigned last_round = game->combat.round_ticks, last_clock = game->match_clock;
+    if (!ready_step(ai, game, input, banks, phase, plan, next, true)) {
+        return false;
+    }
+    for (unsigned i = 2; i < 32; i++) {
+        if (game->effects.actors[i].type) {
+            return false;
+        }
+    }
+    KiLayeredReadyWork w;
+    if (!layer_ready_work(&w, game, asset)) {
+        return false;
+    }
+    bool canyon = game->simulation.stage == KI1_STAGE_CANYON;
+    KiClockWork work = {0};
+    KiCastleDisplay d = {.banks = banks, .work = &work};
+    const KiFighter *pair = game->simulation.fighters;
+    unsigned fighters = 6005 + (pair[0].projection_scale < pair[1].projection_scale);
+    for (unsigned i = 0; i < 2; i++) {
+        const KiFighter *f = &pair[i];
+        KiFighterVisual v = ki_game_visual(game, i);
+        if (f->character >= KI_FIGHTER_ASSET_CHARACTERS || v.group >= 200 || v.glow ||
+            f->projection_scale < 512 || f->projection_scale > 4096 || f->shadow_height_q8 < 0 ||
+            f->shadow_height_q8 >= 8192) {
+            return false;
+        }
+        const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
+        const uint8_t *raw = castle_display_bank(&d, b, false);
+        KiCastleSprite o = {.x = f->x_q8,
+                            .sx = f->screen_x_q16,
+                            .sy = f->screen_y_q16,
+                            .scale = f->projection_scale,
+                            .stretch = 4096,
+                            .mirror = f->facing < 0};
+        fighters -= 2 * (v.frame == 1) + (v.frame == b->frames);
+        fighters +=
+            castle_display_call(&d, i, KI_CASTLE_BODY, o, 4096, raw, b->bytes, v.frame, false);
+        /* 01920, low altitude. The projected shadow uses the general span path. */
+        o.sy += (int64_t)f->shadow_height_q8 * ((196 * o.scale) >> 8) >> 4;
+        fighters +=
+            castle_display_call(&d, 2, KI_CASTLE_SHADE, o, 4096, raw, b->bytes, v.frame, false);
+    }
+    castle_hud_pass(&d, game, input->tick, last_round, 0, last_clock);
+    if (d.failed || work.hud > 1695456) {
+        return false;
+    }
+    unsigned world =
+        2 * (!input->tick) + (canyon ? 19404 - 1264 * (pair[0].shadow_height_q8 > 0) -
+                                           (pair[0].screen_y_q16 == pair[1].screen_y_q16)
+                                     : 11976);
+    /* 12DC through 1308. Fixed blend and panorama for the centered camera. */
+    unsigned panorama = 19 + 484 * asset->fields[3];
+    unsigned layers = 44 + w.sky + (canyon ? 11 + 70259 : 4428 + 111090) + panorama + w.clouds +
+                      w.objects + (canyon ? w.geometry : 8);
+    uint64_t actors = phase->frame + plan->draws.actor_cycles;
+    uint64_t display_end = actors + world + layers + w.deck + 2 + w.ropes + fighters;
+    /* Layered layouts omit the Castle post-display pass. */
+    uint64_t gate = display_end + work.hud + 25 + (canyon ? 14573 : 13968) - 14526;
+    plan->work_delay = 64;
+    return ready_window(next, phase, input->tick, actors, display_end, gate, plan->work_delay);
+}

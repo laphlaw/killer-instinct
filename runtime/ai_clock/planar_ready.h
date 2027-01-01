@@ -13,8 +13,14 @@ static bool planar_ready_plan(void *context, const KiCpuAiClock *engine, const K
                               const uint8_t trails[2]) {
     KiPlanarReady *plan = context;
     plan->epoch = engine->count_epoch;
-    return !trails[0] && !trails[1] && !engine->return_cycles &&
-           ki_direct_idle_draws(&plan->draws, game, engine);
+    if (trails[0] || trails[1] || engine->return_cycles) {
+        return false;
+    }
+    if (game->simulation.stage == KI1_STAGE_CANYON ||
+        game->simulation.stage == KI1_STAGE_COLISEUM) {
+        return ki_spatial_idle_draws(&plan->draws, game, engine, false);
+    }
+    return ki_direct_idle_draws(&plan->draws, game, engine);
 }
 
 static uint64_t planar_ready_sample(void *context, const KiCpuAiClock *engine, bool damage,
@@ -28,11 +34,50 @@ static uint64_t planar_ready_sample(void *context, const KiCpuAiClock *engine, b
     return plan->draws.cycles[plan->cursor++];
 }
 
+static inline bool ready_window(KiCpuAiFrameWindow *next, const KiArcadeAiFrame *phase,
+                                unsigned tick, uint64_t actors, uint64_t display_end, uint64_t gate,
+                                unsigned delay) {
+    /* A partial first interval can cross the video edge during drawing.
+     * At 1418 the first Cause read then succeeds. Do not extend this
+     * shortcut across a timer service or an extra simulation pass. */
+    const unsigned video = 1695456;
+    uint64_t edge = phase->frame + video - phase->frame % video;
+    if (!tick && edge + 320 < gate && actors < edge && phase->epoch <= phase->timer.earliest &&
+        phase->timer.earliest == phase->timer.latest && phase->timer.latest <= phase->frame &&
+        phase->timer.tick < 60 && phase->timer.earliest + 2 * 0xcb735u > gate + 320 &&
+        gate - phase->frame < 2 * 0xcf000u - 1) {
+        *next = (KiCpuAiFrameWindow){
+            .gate = gate, .frame = gate + 29, .timer = phase->timer, .flip = phase->flip ^ 1};
+        return true;
+    }
+    if (!ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, actors, gate, phase->flip,
+                                        phase->timer, delay)) {
+        return false;
+    }
+    /* The READY voice masks interrupts from 03E54 through 03F58.
+     * The pending Compare fires on re-enable. The sample lies twelve
+     * foreground cycles before C448, which follows 10536 cycles after
+     * the world display. Reject uncertain boundaries. */
+    if (tick == 31 && next->service_in_work) {
+        uint64_t lo = phase->timer.earliest + 2 * 0xcb735u;
+        uint64_t hi = phase->timer.latest + 2 * 0xcb735u;
+        if (lo > display_end + 320 && hi < display_end + 10200) {
+            if (next->service_in_wait) {
+                return false;
+            }
+            next->timer.earliest = next->timer.latest = display_end + 10524;
+        } else if (hi >= display_end && lo <= display_end + 10536) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Use a disposable game and driver. Publish only after the frame and
- * timer endpoints agree. The initial state is produced by ki_direct_select. */
-static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
-                                         const KiCastleBanks *banks, const KiArcadeAiFrame *phase,
-                                         KiPlanarReady *plan, KiCpuAiFrameWindow *next) {
+ * timer endpoints agree. */
+static inline bool ready_step(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
+                              const KiCastleBanks *banks, const KiArcadeAiFrame *phase,
+                              KiPlanarReady *plan, KiCpuAiFrameWindow *next, bool layered) {
     if (!ai || !game || !input || !phase || !plan || !next || !banks || !banks->effects.data ||
         banks->effects.size < KI_FX_BYTES || !banks->hud.data || banks->hud.size < KI_HUD_BYTES ||
         !banks->combo.data || banks->combo.size < KI_COMBO_BYTES ||
@@ -42,6 +87,10 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
         game->simulation.shake_active) {
         return false;
     }
+    unsigned stage = game->simulation.stage;
+    if (layered != (stage == KI1_STAGE_CANYON || stage == KI1_STAGE_COLISEUM)) {
+        return false;
+    }
     *plan = (KiPlanarReady){0};
     KiArcadeAiTiming timing = {.frame = phase->frame,
                                .epoch = phase->epoch,
@@ -49,10 +98,24 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
                                .plan_actors = planar_ready_plan,
                                .sample = planar_ready_sample,
                                .context = plan};
-    unsigned last_round = game->combat.round_ticks, last_clock = game->match_clock;
     if (!ki_arcade_ai_step_clocked(ai, game, banks->effects.data, input, NULL, NULL, &timing) ||
         plan->cursor != plan->draws.count || !plan->draws.actor_cycles ||
         game->simulation.tick != input->tick + 1) {
+        return false;
+    }
+    return true;
+}
+
+/* Use a disposable game and driver. Publish only after the frame and
+ * timer endpoints agree. The initial state is produced by ki_direct_select. */
+static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
+                                         const KiCastleBanks *banks, const KiArcadeAiFrame *phase,
+                                         KiPlanarReady *plan, KiCpuAiFrameWindow *next) {
+    if (!game) {
+        return false;
+    }
+    unsigned last_round = game->combat.round_ticks, last_clock = game->match_clock;
+    if (!ready_step(ai, game, input, banks, phase, plan, next, false)) {
         return false;
     }
     unsigned frost = 0;
@@ -144,39 +207,5 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
         }
     }
     plan->work_delay = delay;
-    /* A partial first interval can cross the video edge during drawing.
-     * At 1418 the first Cause read then succeeds. Do not extend this
-     * shortcut across a timer service or an extra simulation pass. */
-    const unsigned video = 1695456;
-    uint64_t edge = phase->frame + video - phase->frame % video;
-    if (!input->tick && edge + 320 < gate && actors < edge &&
-        phase->epoch <= phase->timer.earliest && phase->timer.earliest == phase->timer.latest &&
-        phase->timer.latest <= phase->frame && phase->timer.tick < 60 &&
-        phase->timer.earliest + 2 * 0xcb735u > gate + 320 &&
-        gate - phase->frame < 2 * 0xcf000u - 1) {
-        *next = (KiCpuAiFrameWindow){
-            .gate = gate, .frame = gate + 29, .timer = phase->timer, .flip = phase->flip ^ 1};
-        return true;
-    }
-    if (!ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, actors, gate, phase->flip,
-                                        phase->timer, delay)) {
-        return false;
-    }
-    /* The READY voice masks interrupts from 03E54 through 03F58.
-     * The pending Compare fires on re-enable. The sample lies twelve
-     * foreground cycles before C448, which follows 10536 cycles after
-     * the world display. Reject uncertain boundaries. */
-    if (input->tick == 31 && next->service_in_work) {
-        uint64_t lo = phase->timer.earliest + 2 * 0xcb735u;
-        uint64_t hi = phase->timer.latest + 2 * 0xcb735u;
-        if (lo > display_end + 320 && hi < display_end + 10200) {
-            if (next->service_in_wait) {
-                return false;
-            }
-            next->timer.earliest = next->timer.latest = display_end + 10524;
-        } else if (hi >= display_end && lo <= display_end + 10536) {
-            return false;
-        }
-    }
-    return true;
+    return ready_window(next, phase, input->tick, actors, display_end, gate, delay);
 }
