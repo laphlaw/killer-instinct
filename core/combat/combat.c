@@ -691,6 +691,12 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                                       ? (KiActorCommands){.attack_class = projectile->attack_class,
                                                           .attack_slot = projectile->attack_slot}
                                       : runtime->commands[player];
+        if (projectile && (projectile->kind == 21 || projectile->kind == 22) &&
+            projectile->character == KI_CHARACTER_SABREWULF) {
+            /* 052DC stores the orbit target at +A8. 09234 reads
+             * its third byte as priority even during bat flight. */
+            command.priority = (uint8_t)((uint32_t)projectile->saved_x >> 16);
+        }
         uint8_t *response =
             hooks && (!hooks->match_clock || *hooks->match_clock) ? hooks->contact_response : NULL;
         if (attack_contacts_victim(runtime, simulation, hit, &physical, &command, response, work)) {

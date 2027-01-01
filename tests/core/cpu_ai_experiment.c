@@ -1535,6 +1535,45 @@ static void palette_halfword_neighbors(void) {
     }
 }
 
+static void bat_contact_priority(void *context, int orient, int facing, bool allowed, bool box,
+                                 const KiActorCommands *attacker, const KiActorCommands *victim,
+                                 const int16_t a[8], const int16_t b[16]) {
+    (void)orient;
+    (void)facing;
+    (void)allowed;
+    (void)box;
+    (void)victim;
+    (void)a;
+    (void)b;
+    *(unsigned *)context = attacker->priority;
+}
+
+static void bat_priority_alias(void) {
+    static KiGame g;
+    const int targets[] = {0x11bcb, -1, 0x1ffff, 0xffff};
+    for (unsigned i = 0; i < 4; i++) {
+        reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+        KiFighter *victim = &g.simulation.fighters[0];
+        KiEffect *bat = &g.effects.actors[6];
+        *bat = (KiEffect){.owner = 1,
+                          .type = 18,
+                          .kind = i == 3 ? 21 : 22,
+                          .character = KI_CHARACTER_SABREWULF,
+                          .attack_class = 8,
+                          .facing = -1,
+                          .saved_x = targets[i],
+                          .x = victim->x_q8 + 0x8000,
+                          .z = 68608 + victim->depth_q8};
+        g.combat.attacks[0] = (KiAttack){.owner = 6, .credit = 1, .life = 240};
+        unsigned priority = 256;
+        KiCombatWorkHooks work = {.context = &priority, .polygons = bat_contact_priority};
+        KiCombatRawActorHooks raw = {.combat_work = &work};
+        KiCombatHooks hooks = {.effects = &g.effects, .raw_actors = &raw};
+        ki_combat_tick_state(&g.combat, &hooks, &g.simulation, NULL);
+        assert(priority == (uint8_t)((uint32_t)targets[i] >> 16));
+    }
+}
+
 static void bat_selection_expiry(void) {
     KiGame g;
     reset_arcade(&g, KI_CHARACTER_SABREWULF, KI_CHARACTER_EYEDOL, KI1_STAGE_BOXING_GYM);
@@ -3056,6 +3095,7 @@ int main(int argc, char **argv) {
     copied_sprite_scale();
     interrupted_indexed_stores();
     palette_halfword_neighbors();
+    bat_priority_alias();
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
