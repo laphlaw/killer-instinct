@@ -1193,6 +1193,15 @@ typedef struct {
     unsigned next;
 } ActorProbe;
 
+static void world_probe(void *context, const KiSimulation *s, const KiCombatRuntime *r,
+                        unsigned clock, bool shaking) {
+    ActorProbe *probe = context;
+    (void)clock;
+    (void)shaking;
+    assert(s == &probe->game->simulation && r == &probe->game->combat && probe->next == 32);
+    ++probe->next;
+}
+
 static void movement_probe(void *context, const KiSimulation *s, unsigned p, unsigned flags) {
     ActorProbe *probe = context;
     (void)flags;
@@ -1230,7 +1239,9 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
         SampleClock samples = {.repeat = test == 1, .reject_plan = test == 3, .game = &g};
         ActorProbe probe = {.game = &g, .bank = bank};
         const KiActorWorkHooks work = {&probe, movement_probe, effect_probe};
+        const KiCombatWorkHooks combat = {.context = &probe, .world = world_probe};
         KiArcadeAiTiming time = {.frame = 10000,
+                                 .combat_work = test == 1 ? NULL : &combat,
                                  .work = test == 1 ? NULL : &work,
                                  .epoch = 100,
                                  .entry = 10140,
@@ -1243,7 +1254,7 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
         }
         bool ok = ki_arcade_ai_step_clocked(&e, &g, bank, &in, NULL, NULL, &time);
         assert(samples.plans == (test == 0 || test == 3));
-        assert(probe.next == (test == 0 ? 32u : 0u));
+        assert(probe.next == (test == 0 ? 33u : 0u));
         if (test == 3) {
             assert(!g.simulation.tick && !e.frame_clock);
         }

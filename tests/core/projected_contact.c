@@ -33,7 +33,7 @@ int main(void) {
                         .credit = 0, .owner = 0, .life = 1, .points = {0, 63, 40, 63, 40, 3, 0, 3}};
                     uint8_t response[2] = {17, 99};
                     assert(attack_contacts_victim(&runtime, &simulation, &attack, attacker,
-                                                  &runtime.commands[0], response) == !far);
+                                                  &runtime.commands[0], response, NULL) == !far);
                     assert(response[0] == (far ? 17 : 0) && response[1] == (far ? 99 : 0));
                     ++cases;
                 }

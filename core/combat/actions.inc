@@ -212,9 +212,18 @@ static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks 
                 return false; /* No later action stores or new script/flags. */
             }
         } else {
-            ai->action(ai->shared, &runtime->ai_actors[1u - player].hint,
-                       (uint8_t)ki_character_original(fighter->character),
-                       definition->hint_category, ai->result_owner, ai->random, ai->random_context);
+            const KiCombatWorkHooks *work = combat_work(hooks);
+            unsigned hint = definition->hint_category;
+            unsigned prior_chance =
+                work && work->action && hint < 40 ? ai->shared->chance[hint] : 0;
+            bool notified = ai->action(ai->shared, &runtime->ai_actors[1u - player].hint,
+                                       (uint8_t)ki_character_original(fighter->character),
+                                       definition->hint_category, ai->result_owner, ai->random,
+                                       ai->random_context);
+            if (work && work->action) {
+                KiActionWork event = {player, action, hint, prior_chance, notified, false};
+                work->action(work->context, &event);
+            }
         }
     }
     commands->priority = 0;
@@ -342,7 +351,14 @@ static KiCommandResult select_command(KiCombatRuntime *runtime, const KiCombatHo
             }
         }
     }
+    const KiCombatWorkHooks *work = combat_work(hooks);
+    unsigned search = 0;
+    bool observed = work && work->command && mask;
+    bool qualified = observed && ki_commands_press_cycles(&view, &search);
     KiCommandResult result = ki_commands_select(&view);
+    if (observed) {
+        work->command(work->context, player, qualified ? search : 0, &result);
+    }
     fighter->action_mask = view.permission_mask;
     fighter->command_mask = view.command_mask;
     state->command_gate = view.gate;

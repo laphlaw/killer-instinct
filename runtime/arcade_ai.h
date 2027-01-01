@@ -168,6 +168,7 @@ typedef struct {
                         const uint8_t trail_ticks[2]);
     /* Optional observation of movement and effect work in execution order. */
     const KiActorWorkHooks *work;
+    const struct KiCombatWorkHooks *combat_work;
 } KiArcadeAiTiming;
 
 bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,

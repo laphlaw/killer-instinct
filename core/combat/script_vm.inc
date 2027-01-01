@@ -711,6 +711,11 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
     KiCombatState *state = &runtime->players[player];
     KiFighter *fighter = &simulation->fighters[player];
     bool source_call = entry == VM_SOURCE;
+    const KiCombatWorkHooks *work = combat_work(hooks);
+    if (work && work->script) {
+        work->script(work->context, player, state, input,
+                     state->script == crouch_return_scripts[fighter->character]);
+    }
     uint32_t local_cursor = state->script;
     uint32_t stored_script = state->script;
     uint32_t *cursor = source_call ? &local_cursor : &state->script;
@@ -812,6 +817,9 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
         unsigned frame, opcode;
         VM_READ(frame, address, 0x880067a8u);
         VM_READ(opcode, address + 1, 0x880067acu);
+        if (work && work->opcode) {
+            work->opcode(work->context, player, address, frame, opcode);
+        }
         unsigned bank = fighter->character;
         /* Opcode53 changes identity before the old Spinal VM consumes its final idle
          * opcode. The saved character still owns that short continuation. */

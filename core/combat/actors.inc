@@ -125,6 +125,9 @@ static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simula
     /* 0x88003474: a buffered button may redirect the next actor tick, even
      * after release. Up inhibits it; down must agree with the action stance. */
     KiCancelState *cancel = &runtime->cancels[player];
+    if (actors && actors->combat_work && actors->combat_work->controls) {
+        actors->combat_work->controls(actors->combat_work->context, runtime, simulation, player);
+    }
     bool redirect = false;
     if (state->active && (cancel->mask & 0x8000)) {
         /* 033e0–03470: signed masks test retained separation, then projected
@@ -464,11 +467,19 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
           vm_source_support_stop(runtime->players[player].error)))) {
         return;
     }
+    const KiCombatWorkHooks *work = combat_work(hooks);
+    if (work && work->before) {
+        work->before(work->context, simulation, player);
+    }
     actor_context->prior_animation[player] = simulation->fighters[player].animation;
     if (!actor_working_input(actor_context, runtime, hooks, player)) {
         return;
     }
     KiFighter *moving = &simulation->fighters[player];
+    if (work && work->entry) {
+        work->entry(work->context, simulation, runtime, player,
+                    &actor_context->working[player].selection, hooks->raw_actors->frame_clock);
+    }
     if (moving->forced_control && hooks && hooks->raw_actors &&
         hooks->raw_actors->working_distance &&
         actor_context->working[player].selection.disposition == KI_WORKING_REPLACE) {
@@ -836,6 +847,11 @@ static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation
                 actor_context->hooks->order(actor_context->hooks->context, player, 1);
             }
             motion_descriptor(actor_context, player, &action_defs[fighter->character][11]);
+            const KiCombatWorkHooks *work = combat_work(actor_context->hooks);
+            if (work && work->action) {
+                KiActionWork event = {.player = player, .action = 11, .free_crouch = true};
+                work->action(work->context, &event);
+            }
             runtime->players[player].script = crouch_free_scripts[fighter->character];
         }
     }
@@ -905,6 +921,10 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
         /* Opcode 24 and 42 see the preceding air flags even after the
          * attack script has returned to free jump motion. */
         unsigned air_flags = runtime->players[player].flags;
+        const KiCombatWorkHooks *work = combat_work(hooks);
+        if (work && work->landing) {
+            work->landing(work->context, player, air_flags);
+        }
         if (!runtime->players[player].active || runtime->players[player].reaction) {
             /* 06D30 replaces reaction flags as well as free jump flags. */
             runtime->players[player].flags = 4;
@@ -1141,6 +1161,10 @@ static void actor_idle_entry(KiCombatActorContext *actor_context, KiSimulation *
     unsigned idle_entry = !runtime->players[player].active && hooks && hooks->idle_entry
                               ? hooks->idle_entry(hooks->context, player, fighter)
                               : 0;
+    const KiCombatWorkHooks *work = combat_work(hooks);
+    if (work && work->idle) {
+        work->idle(work->context, player, idle_entry);
+    }
     if (idle_entry) {
         /* 06678 PC0 and idle-script end both enter066f8 before free movement.
          * Walking clears PC again, so its next VM tick replays these writes. */
@@ -1316,6 +1340,12 @@ static void sabrewulf_trail(KiCombatActorContext *ctx, const KiSimulation *s, un
         --*ticks;
     }
     uint32_t choice = ai->random(ai->random_context);
+    const KiCombatWorkHooks *work = combat_work(ctx->hooks);
+    if (work && work->trail) {
+        work->trail(work->context, s, player, ctx->hooks->effects,
+                    ctx->runtime->players[player].group, flags, working_held, *ticks, charges,
+                    choice);
+    }
     if (!(choice & 15) && (*ticks || charges) && !(flags & 4)) {
         uint32_t draw = ai->random(ai->random_context);
         KiEffectsState *effects = ctx->hooks->effects;
@@ -1360,6 +1390,11 @@ static void sabrewulf_trail(KiCombatActorContext *ctx, const KiSimulation *s, un
 static unsigned actor_after(void *context, KiSimulation *simulation, unsigned player) {
     actor_after_action(context, simulation, player);
     KiCombatActorContext *working_context = context;
+    const KiCombatWorkHooks *work = combat_work(working_context->hooks);
+    if (work && work->tail) {
+        work->tail(work->context, player, working_context->input[player].direction,
+                   working_context->order_notice);
+    }
     if (working_context->hooks && ki_combat_ai_hints_checked(working_context->hooks->ai_hints) &&
         working_context->runtime->players[player].error) {
         return 0;

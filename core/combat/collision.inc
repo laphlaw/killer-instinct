@@ -85,7 +85,8 @@ static const int16_t *fighter_hurt_polygon(const KiCombatRuntime *runtime, unsig
 
 static int attack_contacts_victim(const KiCombatRuntime *runtime, const KiSimulation *simulation,
                                   const KiAttack *hit, const KiFighter *attacker_fighter,
-                                  const KiActorCommands *attacker_commands, uint8_t *response) {
+                                  const KiActorCommands *attacker_commands, uint8_t *response,
+                                  const KiCombatWorkHooks *work) {
     unsigned victim = 1 - hit->credit;
     const KiFighter *victim_fighter = &simulation->fighters[victim];
     const KiActorCommands *defender_commands = &runtime->commands[victim];
@@ -207,6 +208,13 @@ static int attack_contacts_victim(const KiCombatRuntime *runtime, const KiSimula
         hurt_polygon == hurt_points[KI_CHARACTER_FULGORE][0]) {
         ++attack_polygon[0];
         ++attack_polygon[2];
+    }
+    if (work && work->polygons) {
+        unsigned index = attacker_commands->attack_class * 20u + defender_commands->attack;
+        bool eligible = !tied && attacker_commands->attack_class &&
+                        index < sizeof hit_eligibility && hit_eligibility[index];
+        work->polygons(work->context, orient, attacker_fighter->facing, eligible, box,
+                       attacker_commands, defender_commands, attack_polygon, victim_polygons);
     }
     /* Original traversal nests body then attack edges inside each attacking
      * edge. Filtering must preserve that order; a whole-polygon early return
@@ -873,10 +881,15 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                  .victim_fighter = victim_fighter,
                  .response = response,
                  .visual = response};
+    const KiCombatWorkHooks *work = combat_work(hooks);
+    if (work && work->before_hit) {
+        work->before_hit(work->context, attacker, victim);
+    }
     hit_absorb(&hit);
     hit_guard(&hit, blocked_response);
     hit_count_and_stun(&hit);
     hit_select_reaction(&hit);
+    unsigned selected_reaction = hit.reaction;
     unsigned prior_life;
     unsigned damage = hit_damage(&hit, &prior_life);
     hit_knockdown(&hit, damage, prior_life);
@@ -886,5 +899,25 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
         hit_impact_axis(&hit, fall_response);
     }
     hit_impact_motion(&hit, prior_impact_impulse, prior_velocity_y);
+    if (work && work->impact) {
+        KiImpactWork event = {.victim = victim,
+                              .attacker = attacker,
+                              .hit_count = hit.hit_count,
+                              .reaction = hit.reaction,
+                              .damage = damage,
+                              .previous_life = prior_life,
+                              .physical = attacker_fighter,
+                              .response = hit.response,
+                              .visual = hit.visual,
+                              .descriptor =
+                                  reaction_defs[victim_fighter->character][selected_reaction & 63],
+                              .projectile = projectile != NULL,
+                              .knockdown = hit.knockdown_reaction,
+                              .blocked = hit.blocked,
+                              .high = hit.high,
+                              .absorbed = hit.absorbed,
+                              .exhausted = hit.exhausted_air_hit};
+        work->impact(work->context, &event);
+    }
     hit_sounds(&hit);
 }

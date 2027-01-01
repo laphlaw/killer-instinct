@@ -3,6 +3,7 @@
  * selector. Most of the code lives in the .inc files included below. */
 
 #include "core/combat/combat.h"
+#include "core/combat/work.h"
 #include "core/combat/commands.h"
 #include "core/render/projection.h"
 #include "core/render/projected_axis.h"
@@ -133,6 +134,14 @@ static void emit_sound(const KiCombatRuntime *runtime, const KiCombatHooks *hook
 /* Private implementation sections share the recovered tables and helpers.
  * Keep this include order: actions depend on presentation/projectiles, the VM
  * depends on actions, and actor callbacks depend on the VM. See docs/code-layout.md. */
+static inline const KiCombatWorkHooks *combat_work(const KiCombatHooks *hooks) {
+    return hooks && hooks->raw_actors ? hooks->raw_actors->combat_work : NULL;
+}
+
+bool ki_combat_resident_script_byte(uint32_t address, uint8_t *value) {
+    return value && resident_script_byte(address, value);
+}
+
 #include "core/combat/idle_rates.inc"
 #include "core/combat/idle_entry.inc"
 #include "core/combat/presentation.inc"
@@ -457,6 +466,11 @@ static void prepare_after_history(KiCombatRuntime *runtime, const KiCombatHooks 
                 ki_combat_input_admit_raw(history, hooks->working_input14, player, &gates);
             if (token.phase == KI_WORKING_PHASE_ADMITTED) {
                 (void)ki_combat_input_freeze_gate_raw(&token, 1);
+                const KiCombatWorkHooks *work = combat_work(hooks);
+                if (work && work->entry) {
+                    work->entry(work->context, simulation, runtime, player, &token.selection,
+                                hooks->raw_actors->frame_clock);
+                }
             }
         }
         return;
@@ -587,6 +601,8 @@ void ki_combat_simulate_state(KiCombatRuntime *runtime, const KiCombatHooks *hoo
 void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                           KiSimulation *simulation, const KiInput input[2]) {
     (void)input;
+    const KiCombatWorkHooks *work = combat_work(hooks);
+    bool prior_shake = simulation->shake_active;
     bool finish_mesh = false;
     if (simulation->defer_finalize) {
         if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
@@ -605,6 +621,10 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     if (finish_mesh) {
         /* Particles sample the old deck at 08528 before the world pass. */
         ki_simulation_finish_mesh(simulation);
+    }
+    if (work && work->world) {
+        work->world(work->context, simulation, runtime, hooks->raw_actors->frame_clock,
+                    prior_shake);
     }
     if (runtime->pending_freeze) {
         runtime->freeze_ticks = runtime->pending_freeze - 1;
@@ -631,6 +651,9 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
         KiAttack *hit = &runtime->attacks[i];
         if (!hit->life) {
             continue;
+        }
+        if (work && work->attack) {
+            work->attack(work->context, i, hit);
         }
         unsigned player = hit->credit;
         if (player >= 2) {
@@ -668,7 +691,7 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                                       : runtime->commands[player];
         uint8_t *response =
             hooks && (!hooks->match_clock || *hooks->match_clock) ? hooks->contact_response : NULL;
-        if (attack_contacts_victim(runtime, simulation, hit, &physical, &command, response)) {
+        if (attack_contacts_victim(runtime, simulation, hit, &physical, &command, response, work)) {
             /* 091f4–091fc: the last clock byte has to reach zero before
              * contact is suppressed. Attack lifetime still advances above. */
             if (hooks && hooks->match_clock && !*hooks->match_clock) {
