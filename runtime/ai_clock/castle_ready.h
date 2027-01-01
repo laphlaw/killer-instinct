@@ -42,7 +42,7 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
         /* First pair also initializes both clips. At most three
          * Compare handlers precede the read. The early overlay
          * animates before settling into the ordinary prompt. */
-        uint64_t early = decode + (i ? 25362 : 589000) + 108;
+        uint64_t early = decode + (i ? 25320 : 589000) + 108;
         uint64_t late = decode + (i ? 25368 : 590000) + 109 + 3 * 302;
         unsigned tail = i < 4 ? 2000 : i < 24 ? 55000 : 18000;
         unsigned edges = early / period;
@@ -58,6 +58,83 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 }
 
 #ifdef KI_CASTLE_CLOCK
+/* The steady prompt follows the moving text. Start at 2B178 before
+ * decode 26. The two supported selection histories differ by one
+ * pass. F60E starts ten increments ahead of the prompt pass count.
+ * 2C928 clears it every 51 flips. */
+typedef struct {
+    uint64_t video, portrait, wait, samples[4];
+    unsigned count, flip;
+} KiCastleMoviePass;
+
+static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned passes,
+                                        const KiPortraitWork *work, const uint8_t *bank,
+                                        size_t bytes, KiCastleMoviePass history[21]) {
+    if (!selection || !work || !history || (passes != 386 && passes != 387)) {
+        return false;
+    }
+    KiCastleSelection c = *selection;
+    const unsigned period = 1695456;
+    if (c.now > UINT64_MAX - 70 * period || c.timer >= c.now || c.cylinder >= 419 ||
+        c.tick != 18 + 2 * (passes - 386) || castle_start_due(&c) <= c.now) {
+        return false;
+    }
+    for (unsigned i = 25; i < 46; ++i, ++passes) {
+        KiCastleMoviePass row = {.flip = (passes + 10) % 51};
+        uint64_t edge = c.now + period - c.now % period;
+        /* 12638 polls in six-cycle steps. An interrupt takes time
+         * away from the wait without moving the video edge. */
+        if (castle_start_due(&c) < edge) {
+            uint64_t due = castle_start_due(&c);
+            uint64_t end = due + 6 - (due - c.now) % 6;
+            row.samples[row.count++] = end + 29;
+            c.now += castle_start_service(&c, end + 29);
+            if (c.now >= edge || end + 302 >= edge) {
+                return false;
+            }
+        }
+        row.video = edge + 6 - (edge - c.now) % 6;
+        c.now = row.video + 25362 + (row.flip == 50);
+        for (unsigned side = 0; side < 2; ++side) {
+            unsigned length = (side ? work->right : work->left)[i];
+            while (castle_start_due(&c) < c.now + length) {
+                uint64_t due = castle_start_due(&c);
+                if (due < c.now || row.count >= 4) {
+                    return false;
+                }
+                unsigned offset = due - c.now;
+                unsigned end = ki_movie_portrait_boundary(work, bank, bytes, side, i, offset);
+                /* The right clip returns through 29EF4. Only the
+                 * final group of the observed 22A68 blend is known
+                 * outside the tile loop. The alpha-six path uses
+                 * six arithmetic operations then ADDU, JR and SH. */
+                if (!end && side && i == 45) {
+                    unsigned blend = length - 38316 + 27 + 7831;
+                    if (offset >= blend - 9 && offset < blend) {
+                        end = blend;
+                    }
+                }
+                if (!end) {
+                    return false;
+                }
+                uint64_t sample = c.now + end + 29;
+                row.samples[row.count++] = sample;
+                c.now += castle_start_service(&c, sample);
+            }
+            c.now += length;
+        }
+        row.portrait = c.now + 6 + ((passes + 1) % 79 == 0);
+        row.wait = row.portrait + 17244 + 11;
+        if (castle_start_due(&c) <= row.wait) {
+            return false;
+        }
+        c.now = row.wait;
+        history[i - 25] = row;
+    }
+    *selection = c;
+    return true;
+}
+
 /* Cold single-player Combo selection, after the penultimate portrait draw.
  * The input at 2B178 precedes the final video wait. Times below measure
  * work in the two 2419C calls, excluding timer service. Only accept deadlines

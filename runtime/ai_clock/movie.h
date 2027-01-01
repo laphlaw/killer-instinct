@@ -33,7 +33,7 @@ static void refill(MovieClock *w, size_t bit) {
     if ((bit - w->start) % 56 == 0) {
         add_work(w, 3);
         loads(w, 2);
-        add_work(w, 3);
+        commit_work(w, 3);
     } else {
         commit_work(w, 3);
     }
@@ -49,7 +49,7 @@ static void node(MovieClock *w, size_t bit, unsigned jump, int zero) {
     }
     if (jump & 128) {
         commit_work(w, 7);
-        add_work(w, 2);
+        commit_work(w, 2);
     } else {
         commit_work(w, 3);
     }
@@ -106,9 +106,9 @@ static void start_tile(MovieClock *w, size_t bit, unsigned present) {
 /* 317A8 and 31A8C process four pixels together in two adjacent rows.
  * Clamping changes the interval to the next branch target. */
 static void paint_work(MovieClock *w, int16_t samples[6][8][8]) {
-    add_work(w, 6);
+    commit_work(w, 6);
     for (unsigned y = 0; y < 16; y += 2) {
-        add_work(w, 1);
+        commit_work(w, 1);
         for (unsigned x = 0; x < 16; x += 2) {
             loads(w, 6);
             add_work(w, 16);

@@ -98,11 +98,29 @@ static void castleSession(void) {
         uint64_t boot;
         unsigned passes;
         KiCastlePortrait prediction;
-        if (arg || pair || prompt ||
+        bool invalid =
+            arg || pair || prompt ||
             sscanf(portrait, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u,%u%c", &boot,
                    &epoch, &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
                    &passes, &extra) != 7 ||
-            boot < epoch || boot >= selection.timer ||
+            boot < epoch || boot >= selection.timer;
+        if (!invalid && (passes == 386 || passes == 387)) {
+            KiCastleMoviePass history[21];
+            invalid = !ki_castle_movie_tail(&selection, passes, &work, bank, (size_t)size, history);
+            if (!invalid) {
+                for (unsigned i = 0; i < 21; ++i) {
+                    const KiCastleMoviePass *r = &history[i];
+                    fprintf(stderr, "CASTLE_MOVIE_PASS %x %" PRIx64 " %" PRIx64 " %" PRIx64,
+                            r->flip, r->video, r->portrait, r->wait);
+                    for (unsigned j = 0; j < r->count; ++j) {
+                        fprintf(stderr, " %" PRIx64, r->samples[j]);
+                    }
+                    fprintf(stderr, "\n");
+                }
+                passes += 21;
+            }
+        }
+        if (invalid ||
             !ki_castle_portrait(&selection, passes, &work, bank, (size_t)size, &prediction)) {
             fprintf(stderr, "Unsupported Castle portrait phase\n");
             exit(2);
