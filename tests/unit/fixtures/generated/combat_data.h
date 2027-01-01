@@ -11,7 +11,7 @@ static const unsigned char guard_selection[KI_CHARACTER_COUNT][22] = {0};
 static const unsigned char guard_defs[KI_CHARACTER_COUNT][10][8] = {0};
 static const unsigned char block_eligibility[32] = {1};
 static const unsigned char hit_eligibility[255 * 20 + 256] = {0};
-static const uint16_t combo_damage_scale[256] = {[1] = 256};
+static const uint16_t combo_damage_scale[304] = {[1] = 256};
 static const unsigned char fighter_front_orders[KI_CHARACTER_COUNT][KI_CHARACTER_COUNT] = {0};
 static const unsigned char morph_enders[KI_CHARACTER_COUNT][12] = {0};
 static const unsigned char reaction_defs[KI_CHARACTER_COUNT][64][8] = {0};

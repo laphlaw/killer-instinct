@@ -130,10 +130,11 @@ def main(ram, output=None):
         ",".join(map(str, eligibility[i : i + 32])) + "," for i in range(0, len(eligibility), 32)
     )
     out.append("};")
-    # 097f8 indexes the original two-byte scale table with byte-sized hit count (ordinary cap80; retain adjacent data).
+    # 097F4 advances by 48 halfwords for a special victim. Retain the full
+    # byte-sized hit index from either base, including adjacent data.
     out.append(
-        "static const uint16_t combo_damage_scale[256]={"
-        + ",".join(map(str, struct.unpack_from("<256H", r, 0x33DCC)))
+        "static const uint16_t combo_damage_scale[304]={"
+        + ",".join(map(str, struct.unpack_from("<304H", r, 0x33DCC)))
         + "};"
     )
     out.append("static const unsigned char fighter_front_orders[11][11]={")

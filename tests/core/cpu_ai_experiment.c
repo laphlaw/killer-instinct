@@ -1480,6 +1480,59 @@ static void contact_draw(void) {
     assert(hit.victim_fighter->velocity_y_q8 == 5632 && step == 4);
 }
 
+static uint32_t fixed_damage_count(void *context, unsigned victim, unsigned range) {
+    assert(!context && victim < 2 && !range);
+    return 0;
+}
+
+static void arcade_special_damage(void) {
+    for (unsigned victim = 0; victim < 2; ++victim) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM);
+        unsigned attacker = 1 - victim;
+        g.combat.cpu_mask = 1u << attacker;
+        KiCpuAiDifficultyState level = {.effective_level = 50};
+        KiCombatRawActorHooks actor = {.damage_difficulty = &level,
+                                       .damage_count = fixed_damage_count};
+        KiCombatHooks hooks = {.raw_actors = &actor};
+        uint8_t response[32] = {[1] = 8};
+        KiHit hit = {.runtime = &g.combat,
+                     .hooks = &hooks,
+                     .attacker = attacker,
+                     .victim = victim,
+                     .victim_fighter = &g.simulation.fighters[victim],
+                     .response = response};
+        KiVitalState *v = &g.combat.vitals[victim];
+        for (unsigned adjustment = 9; adjustment <= 11; ++adjustment) {
+            level.adjustment = adjustment;
+            level.special_actor = adjustment == 9 ? 0 : 0x8808bc00u + victim * 256;
+            for (unsigned target = 0; target < 2; ++target) {
+                if (target && level.special_actor) {
+                    level.special_actor ^= 256;
+                }
+                bool special = adjustment >= 10 && !target;
+                /* Include every possible retained byte, then zero. */
+                for (unsigned n = 1; n <= 256; ++n) {
+                    unsigned chain = (uint8_t)n;
+                    hit.hit_count = chain;
+                    v->life_q8 = g.combat.vitals[attacker].life_q8 = 0x7800;
+                    unsigned prior;
+                    unsigned damage = hit_damage(&hit, &prior);
+                    assert(prior == 0x7800 && v->quarter_threshold == (special ? 0x2800 : 0x4800));
+                    unsigned units = special ? (adjustment == 10 ? 12 : 15) : 10;
+                    unsigned expected = units * combo_damage_scale[chain + (special ? 48 : 0)];
+                    assert(damage == expected);
+                    if (chain == 2) {
+                        /* Between the two thresholds, only ordinary damage is quartered. */
+                        v->life_q8 = g.combat.vitals[attacker].life_q8 = 0x3800;
+                        assert(hit_damage(&hit, &prior) == (special ? expected : expected >> 2));
+                    }
+                }
+            }
+        }
+    }
+}
+
 static void arcade_trail(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; ++slot) {
         KiGame g;
@@ -2447,6 +2500,7 @@ int main(int argc, char **argv) {
     arcade_action_clock(bank, trace);
     shake_clock(bank);
     emitter_draws(bank);
+    arcade_special_damage();
     contact_draw();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);

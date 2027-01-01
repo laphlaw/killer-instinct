@@ -423,11 +423,18 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
     KiFighter *victim_fighter = h->victim_fighter;
     KiVitalState *attacker_vitals = &runtime->vitals[attacker],
                  *victim_vitals = &runtime->vitals[victim];
-    /* 0978c–09830: count follows victim +2D and attacker +8D, including guards. */
+    const KiCombatRawActorHooks *actors = h->hooks ? h->hooks->raw_actors : NULL;
+    const KiCpuAiDifficultyState *level = actors ? actors->damage_difficulty : NULL;
+    bool special = level && level->special_actor == 0x8808bc00u + 256u * victim;
+    /* 097E0..09830 selects the scale bank and first-hit threshold together.
+     * Both precede the separate 09A40 damage increase. */
     if (hit_count == 1 && !h->absorb_response) {
-        victim_vitals->quarter_threshold = (int)victim_vitals->life_q8 - 0x3000;
+        victim_vitals->quarter_threshold =
+            (int)victim_vitals->life_q8 - (special ? 0x5000 : 0x3000);
     }
-    unsigned next_chain = hit_count;
+    unsigned next_chain = hit_count + (special ? 0x60 / 2 : 0);
+    _Static_assert(sizeof combo_damage_scale / sizeof *combo_damage_scale >= 256 + 0x60 / 2,
+                   "Regenerate combat data for the special damage table");
     KiDamageContext context = {attacker_vitals->life_q8,         victim_vitals->life_q8,
                                attacker_vitals->second_bar != 0, victim_vitals->second_bar != 0,
                                attacker_vitals->danger,          combo_damage_scale[next_chain],
@@ -448,9 +455,7 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
                                  !(runtime->cpu_mask & (1u << attacker)) &&
                                  (runtime->cpu_mask & (1u << victim));
     unsigned damage = 0;
-    const KiCombatRawActorHooks *actors = h->hooks ? h->hooks->raw_actors : NULL;
-    if (!h->absorb_response && actors && actors->damage_difficulty && actors->damage_count) {
-        const KiCpuAiDifficultyState *level = actors->damage_difficulty;
+    if (!h->absorb_response && level && actors->damage_count) {
         unsigned range = response[2];
         uint32_t count = actors->damage_count(actors->damage_context, victim, range);
         uint32_t fraction = range ? count % (range << 8) : 0;
@@ -458,7 +463,6 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
         if (range && (runtime->cpu_mask & (1u << attacker))) {
             fraction = ki_cpu_ai_damage_fraction(fraction, range, level->effective_level);
         }
-        bool special = level->special_actor == 0x8808bc00u + 256u * victim;
         damage = ki_damage_scaled((base_damage << 8) + fraction, &context, human_eyedol_hits_cpu,
                                   special, level->adjustment);
     } else if (!h->absorb_response) {
