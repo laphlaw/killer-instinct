@@ -47,11 +47,14 @@ typedef struct {
 typedef struct {
     unsigned projectile, previous, fall, skip, clear, retain, ahead, finish, underflow, hits;
     unsigned knockdown, launch, negative, forward, spread, occupied, shake, victim, attacker, bonus;
+    unsigned victim_character, attacker_character, recoil, lift;
+    bool flash, turning, hold_count;
+    unsigned axis, velocity;
 } KiClockImpact;
 
 typedef struct {
     unsigned owner, life;
-    int orient, facing;
+    int orient, facing, defender_facing;
     bool allowed, unequal;
     int polygons[16];
     unsigned vertices;

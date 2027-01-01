@@ -45,11 +45,6 @@ static unsigned clock_character_selector(KiClockCost *c, unsigned character, uns
     return 10 * r.count;
 }
 
-static unsigned clock_selector(KiClockCost *c, unsigned p, unsigned selector, bool *found) {
-    return clock_character_selector(c, p ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO, selector,
-                                    found);
-}
-
 /* The remaining time in a 50-cycle quantum controls the first poll.
  * Keep the observed range of each caller separate. */
 static unsigned clock_poll_retry(KiClockCost *c, uint64_t first, uint64_t second, unsigned limit) {
@@ -60,7 +55,8 @@ static unsigned clock_poll_retry(KiClockCost *c, uint64_t first, uint64_t second
     }
     /* First ten-cycle boundary 36..45 cycles after 3F5C. */
     unsigned phase = 36 + (10 - (exit + 36) % 10) % 10;
-    unsigned remaining = (phase + 50 - (second - exit) % 50 - 1) % 50 + 1;
+    /* A poll exactly on the boundary reads zero, not a fresh quantum. */
+    unsigned remaining = (phase + 50 - (second - exit) % 50) % 50;
     return remaining <= 6;
 }
 
@@ -583,11 +579,13 @@ static bool clock_cross(KiClockCost *c, KiClockEdge a, KiClockEdge b) {
 }
 
 static unsigned clock_allocate(KiClockCost *c, unsigned *mask) {
+    /* Slot 2 is the first candidate. Reusing overflow slot 31 is
+     * outside this profile. */
     unsigned i = 0;
-    while (i < 23 && (*mask & (1u << i))) {
+    while (i < 29 && (*mask & (1u << i))) {
         ++i;
     }
-    if (i >= 23) {
+    if (i >= 29) {
         c->failed = true;
         return 0;
     }
@@ -596,16 +594,28 @@ static unsigned clock_allocate(KiClockCost *c, unsigned *mask) {
 }
 
 static void clock_impact(KiClockCost *c, KiClockImpact h) {
-    if (!h.hits || h.hits > 4) {
+    if (!h.hits || h.hits > 7) {
         c->failed = true;
         return;
     }
     c->elapsed += 43 + h.fall;
     clock_draw(c, 16, true);
-    c->elapsed += 3 + 7 + 76 + 36 - 4 * h.previous;
+    c->elapsed += 3 + 7 + 76 + 36 - 4 * h.previous + h.hold_count;
     c->elapsed += 48 + 4 * h.skip + 8 * h.clear - 2 * h.retain;
     c->elapsed += 14 + 41 + 18 + 23 + 7 * h.ahead + 20 + (h.finish ? 13 : 27) + 9 + 12;
-    c->elapsed += h.projectile ? 38 : 11 + 5 * h.underflow;
+    if (!h.projectile && h.attacker_character == KI_CHARACTER_EYEDOL) {
+        c->elapsed += 3;
+    }
+    if (h.projectile) {
+        if (h.attacker_character != KI_CHARACTER_FULGORE &&
+            h.attacker_character != KI_CHARACTER_SABREWULF) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += h.attacker_character == KI_CHARACTER_FULGORE ? 25 : 38;
+    } else {
+        c->elapsed += 11 + 5 * h.underflow;
+    }
     if (h.knockdown) {
         if (h.hits != 1 || !h.launch) {
             c->failed = true;
@@ -615,22 +625,32 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
     } else {
         c->elapsed += h.hits == 1 ? 12 : 8;
     }
-    c->elapsed += (h.launch ? 11 : 10) + 9 + 5;
-    c->elapsed += h.projectile ? 46 : 41 + h.negative + 3 * h.forward;
+    c->elapsed += (h.velocity ? ((int8_t)h.velocity < 5 ? 18 : 11) : 10) + 9 + 5;
+    c->elapsed +=
+        h.projectile ? 46 : 41 + h.axis + h.negative + 3 * h.forward + h.recoil + 5 * h.lift;
     if (h.spread) {
-        c->elapsed += 340 + clock_allocate(c, &h.occupied);
+        c->elapsed += 298 + clock_allocate(c, &h.occupied);
     }
-    c->elapsed += 302 + clock_allocate(c, &h.occupied) + 3 * h.shake;
+    c->elapsed += 8;
+    if (h.flash) {
+        c->elapsed += 252 + clock_allocate(c, &h.occupied) + 3 * h.shake;
+    } else {
+        c->elapsed += 2;
+    }
     if (!h.projectile) {
         c->elapsed += 18;
         clock_draw(c, 0, false);
     }
-    c->elapsed += (h.projectile ? 9 : 12) + 22 + clock_selector(c, 0, h.victim, NULL);
+    c->elapsed += (h.projectile ? 9 : 12) + 22 +
+                  clock_character_selector(c, h.victim_character, h.victim, NULL);
     clock_draw(c, 0, false);
     unsigned first = c->elapsed + 57;
+    if (c->prior_sound && c->base + first - c->prior_sound <= 10249 + 12000) {
+        c->elapsed += clock_poll_retry(c, c->prior_sound, c->base + first, 12000);
+    }
     c->elapsed += 57 + 10249 + 2 + 6 + 2 * h.projectile;
     bool found;
-    unsigned lookup = clock_selector(c, 1, h.attacker, &found);
+    unsigned lookup = clock_character_selector(c, h.attacker_character, h.attacker, &found);
     if (found) {
         c->elapsed += 22 + lookup;
         clock_draw(c, 0, false);
@@ -654,7 +674,7 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
         c->elapsed += 205;
         return;
     }
-    if (hit->owner != 1 && hit->owner != 6) {
+    if (!hit->owner || hit->owner > 6) {
         c->failed = true;
         return;
     }
@@ -670,7 +690,8 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
                 return;
             }
         }
-        c->elapsed += 35 + 2 * (hit->orient < 0) + 101 + 7 + 5 + 404;
+        c->elapsed += 35 + 2 * (hit->orient < 0) + 97 + 4 * (hit->orient != hit->defender_facing) +
+                      7 + 5 + 404;
         for (unsigned i = 0; i < 4; i++) {
             KiClockEdge a = clock_edge(hit->polygons, i);
             c->elapsed += 23 + 2 * (hit->orient != hit->facing) + 2 * (i == 3);
@@ -681,7 +702,7 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
                         c->failed = true;
                         return;
                     }
-                    c->elapsed += 48 - 2 * hit->unequal + (hit->owner == 6 ? 29 : 7);
+                    c->elapsed += 48 - 2 * hit->unequal + (hit->owner != 1 ? 29 : 7);
                     clock_impact(c, hit->impact);
                     return;
                 }

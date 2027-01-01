@@ -883,6 +883,7 @@ static void castle_record_polygons(void *ctx, int orient, int facing, bool allow
         profile->failed = true;
         return;
     }
+    c->defender_facing = g->simulation.fighters[0].facing;
     c->orient = orient;
     c->facing = facing;
     c->allowed = allowed;
@@ -903,13 +904,14 @@ static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
         return;
     }
     KiClockImpact *h = &profile->work.contact.impact;
+    h->turning = !!g->simulation.stage_turn_ticks;
     h->previous = !!r->commands[v].previous_reaction;
     h->retain = !!(r->players[v].command_gate & 64);
     h->ahead = r->vitals[v].life_q8 >= r->vitals[a].life_q8;
     h->finish = !!r->commands[v].finish;
-    for (unsigned i = 9; i < 32; ++i) {
+    for (unsigned i = 2; i < 32; ++i) {
         if (g->effects.actors[i].type) {
-            h->occupied |= 1u << (i - 9);
+            h->occupied |= 1u << (i - 2);
         }
     }
 }
@@ -922,15 +924,15 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
         profile->failed = true;
         return;
     }
-    if (!e->hit_count || e->hit_count > 4 || !visual[27]) {
+    if (!e->hit_count || e->hit_count > 7 || !visual[27]) {
         profile->failed = true;
         return;
     }
-    if (!visual[25] || visual[25] >= 128 || visual[26] >= 240) {
+    if (visual[25] >= 128 || visual[26] >= 240) {
         profile->failed = true;
         return;
     }
-    if (g->simulation.fighters[e->victim].velocity_y_q8 >= 0xf01 || e->response[14]) {
+    if (g->simulation.fighters[e->victim].velocity_y_q8 >= 0xf01) {
         profile->failed = true;
         return;
     }
@@ -951,8 +953,29 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
     h->launch = e->reaction == 18;
     h->negative = e->physical->facing < 0;
     h->forward = !!(g->combat.input.held[e->attacker] & (e->physical->facing > 0 ? 512 : 256));
+    h->recoil = h->forward && e->response[14]
+                    ? (g->simulation.fighters[e->victim].boundary_hold ? 3 : 14)
+                    : 0;
+    h->lift = !!e->response[16];
+    h->flash = !!visual[25];
+    h->hold_count = h->previous && (int8_t)visual[12] < 0;
+    h->velocity = e->response[6];
+    if (ki_simulation_world_axes(&g->simulation)) {
+        h->axis = 4;
+        if ((int8_t)e->response[6] >= 4) {
+            /* Only the combined strong rooftop launch and status effect
+             * has been timed through A380. Reject other combinations. */
+            if (h->turning || !(e->response[29] >> 4) || !h->launch) {
+                profile->failed = true;
+                return;
+            }
+            h->axis += 113;
+        }
+    }
     h->spread = !!e->response[11];
     h->shake = !!(visual[24] >> 5);
+    h->victim_character = g->simulation.fighters[e->victim].character;
+    h->attacker_character = g->simulation.fighters[e->attacker].character;
     h->victim = visual[8];
     h->attacker = visual[18];
     h->bonus = !!(g->combat.commands[e->attacker].selection_ff & 15);
