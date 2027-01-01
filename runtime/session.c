@@ -35,6 +35,9 @@ static const unsigned CHARACTER_CAROUSEL[] = {
 /* Phase transitions and the source-derived ladder. */
 static void enter_phase(KiSession *session, KiSessionPhase session_phase) {
     if (session_phase == KI_SESSION_LADDER || session_phase == KI_SESSION_SELECT) {
+        session->portrait_long = 0;
+        session->portrait_press = session->portrait_skip = false;
+        session->portrait_held[0] = session->portrait_held[1] = 0;
         session->breaker_ports = 0;
         session->speed_ports = 0;
     }
@@ -600,6 +603,60 @@ static void step_ladder(KiSession *session, bool skip) {
         session->ladder_scroll -= 4;
     } else if (--session->ladder_hold == 0) {
         enter_phase(session, KI_SESSION_VERSUS_MOVIE);
+    }
+}
+
+unsigned ki_session_portrait_frame(const KiSession *s, unsigned *remaining) {
+    unsigned tick = s->phase_ticks;
+    for (unsigned i = 0; i < KI_PORTRAIT_FRAMES; ++i) {
+        unsigned span = 2 + ((s->portrait_long >> i) & 1);
+        if (tick < span) {
+            *remaining = span - tick - 1;
+            return i;
+        }
+        tick -= span;
+    }
+    *remaining = 0;
+    return KI_PORTRAIT_FRAMES - 1;
+}
+
+static void portrait_inputs(KiSession *session, const unsigned held[2], unsigned starts) {
+    for (unsigned p = 0; p < 2; ++p) {
+        if ((starts & (1u << p)) && held[p] == INPUT_DOWN) {
+            session->breaker_ports |= 1u << p;
+        } else if (!(starts & (1u << p)) && held[p] == (INPUT_RIGHT | 0x70)) {
+            session->speed_ports |= 1u << p;
+        }
+    }
+}
+
+static void step_clocked_portrait(KiSession *session, const unsigned held[2], unsigned starts) {
+    unsigned remaining;
+    unsigned frame = ki_session_portrait_frame(session, &remaining);
+    ++session->phase_ticks;
+    if (session->portrait_skip) {
+        /* 24FFC waits for one more video before leaving at 2B6B8. */
+        enter_phase(session, KI_SESSION_MATCH_LOAD);
+        return;
+    }
+    if (remaining == 1 + ((session->portrait_long >> frame) & 1)) {
+        /* 24EA0 tests the prior press before the two decodes.
+         * Even a skip performs one last option poll. */
+        session->portrait_press &= !((held[0] | held[1]) & 15);
+    }
+    if (remaining) {
+        return;
+    }
+    portrait_inputs(session, held, starts);
+    session->portrait_skip = session->portrait_press;
+    session->portrait_press = false;
+    for (unsigned p = 0; p < 2; ++p) {
+        unsigned buttons = (held[p] & INPUT_ATTACKS) | (((starts >> p) & 1) << 10);
+        session->portrait_press |= (buttons & ~session->portrait_held[p]) != 0;
+        session->portrait_held[p] = buttons;
+    }
+    if (frame + 1 == KI_PORTRAIT_FRAMES) {
+        enter_phase(session, KI_SESSION_MATCH_LOAD);
     }
 }
 
@@ -1284,14 +1341,12 @@ static bool step_phase(KiSession *session, const KiGame *game, const unsigned he
          * Down + Start and Right + three punches are exact matches. The two
          * confirmations can come on different movie frames. At most 47
          * frames per port means the arcade counter cannot wrap here. */
+        if (session->mode == KI_SESSION_ARCADE && session->portrait_long) {
+            step_clocked_portrait(session, held, starts);
+            break;
+        }
         if (session->mode == KI_SESSION_ARCADE && !(session->phase_ticks & 1)) {
-            for (unsigned p = 0; p < 2; ++p) {
-                if ((starts & (1u << p)) && held[p] == INPUT_DOWN) {
-                    session->breaker_ports |= 1u << p;
-                } else if (!(starts & (1u << p)) && held[p] == (INPUT_RIGHT | 0x70)) {
-                    session->speed_ports |= 1u << p;
-                }
-            }
+            portrait_inputs(session, held, starts);
         }
         step_versus_movie(session);
         break;

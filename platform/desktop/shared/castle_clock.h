@@ -20,6 +20,7 @@ static struct {
     KiRoofClock roof;
     KiRoofTrial step;
     KiCastleBanks banks;
+    uint64_t portrait_long;
     uint32_t seed;
     bool active, reload;
 } castleClock;
@@ -43,7 +44,8 @@ static void castleSession(void) {
         fprintf(stderr, "Diagnostic pair requires KI_CASTLE_PHASE\n");
         exit(2);
     }
-    if (!arg && !portrait) {
+    const char *movie = getenv("KI_CASTLE_MOVIE");
+    if (!arg && !portrait && !movie) {
         return;
     }
     /* The paired MAME diagnostics change the CPU choice at 0490,
@@ -64,16 +66,41 @@ static void castleSession(void) {
     uint32_t count;
     char extra;
     unsigned blink = 17;
+    KiPortraitWork work;
+    if (portrait || movie) {
+        int size = 0;
+        void *bank = ki_asset_load("/selection-movies.bin", &size);
+        bool decoded = bank && size > 0 && ki_movie_portrait_work(&work, bank, (size_t)size);
+        free(bank);
+        if (!decoded || !ki_castle_movie_schedule(&work, &castleClock.portrait_long)) {
+            fprintf(stderr, "Unsupported Castle movie timing\n");
+            exit(2);
+        }
+        for (unsigned i = 0; i < KI_PORTRAIT_FRAMES; ++i) {
+            fprintf(stderr, "CASTLE_DECODE %u %u %u\n", i, work.left[i], work.right[i]);
+        }
+    }
+    if (movie) {
+        /* Option-only replay. No selection epoch or fight clock. */
+        if (arg || pair || portrait || prompt || !ki_desktop.options.headless ||
+            !ki_desktop.options.mute || !ki_desktop.options.arcadeRequested ||
+            !ki_desktop.options.replay || sscanf(movie, "%" SCNx32 "%c", &count, &extra) != 1) {
+            fprintf(stderr, "Invalid Castle movie replay\n");
+            exit(2);
+        }
+        ki_desktop.session.rng = count | 0xaaaaaaaau;
+        return;
+    }
     if (portrait) {
         uint64_t boot;
-        KiCastlePortrait prediction;
         unsigned passes;
+        KiCastlePortrait prediction;
         if (arg || pair || prompt ||
             sscanf(portrait, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u,%u%c", &boot,
                    &epoch, &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
                    &passes, &extra) != 7 ||
             boot < epoch || boot >= selection.timer ||
-            !ki_castle_portrait(&selection, passes, &prediction)) {
+            !ki_castle_portrait(&selection, passes, &work, &prediction)) {
             fprintf(stderr, "Unsupported Castle portrait phase\n");
             exit(2);
         }

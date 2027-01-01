@@ -57,6 +57,11 @@ typedef struct {
     unsigned confirmed[2], selection_held[2]; /* Per-slot locks and color release edges. */
     unsigned selection_repeat[2];             /* Ticks until the next held carousel move. */
     KiSelectionSpin spin[2];
+    /* Optional measured Arcade cadence. Bit i adds a video interval
+     * before sampling frame i. Zero keeps the ordinary two-tick player. */
+    uint64_t portrait_long;
+    uint16_t portrait_held[2];
+    bool portrait_press, portrait_skip;
     uint8_t portrait_starts;   /* Held Start levels in held[] order, separate from credit edges. */
     uint8_t breaker_ports;     /* F459/F45A during the Arcade portraits. */
     uint8_t speed_ports;       /* F45B/F45C nonzero during this Arcade portrait sequence. */
@@ -128,6 +133,8 @@ void ki_session_cabinet_input(KiSession *, unsigned coins, unsigned starts);
  * The host supplies physical-port controls and handles controller presence. */
 bool ki_session_can_join(const KiSession *, unsigned human_port, unsigned starts);
 void ki_session_join(KiSession *, unsigned human_port, const unsigned held[2]);
+/* Zero remaining means the player samples both ports on this tick. */
+unsigned ki_session_portrait_frame(const KiSession *, unsigned *remaining);
 /* Inputs are ordinary ten-bit player controls; pressed contains fresh edges.
  * confirm/back are host menu actions. Output is indexed by the fight sides.
  * True asks the host to step KiGame, including neutral result ticks.

@@ -68,7 +68,16 @@ int ki_movie_init(KiMovie *m, const uint8_t *p, size_t bytes, const uint8_t *q, 
     return 1;
 }
 
-static int leaf(KiMovie *m, unsigned tree) {
+/* The optional clock follows 3228C while decoding. Normal playback
+ * always passes NULL, including the frame exporter. */
+static inline void movie_work(unsigned *work, unsigned cycles) {
+    if (work) {
+        *work += cycles;
+    }
+}
+
+static int leaf(KiMovie *m, unsigned tree, unsigned *work) {
+    movie_work(work, 8);
     size_t at = m->trees[tree], end = m->tree_end[tree];
     /* Source3228c's branch-delay pair chooses the jump on a zero bit. */
     while (!m->error) {
@@ -84,7 +93,9 @@ static int leaf(KiMovie *m, unsigned tree) {
             }
             return (int16_t)le16(m->data + at);
         }
+        movie_work(work, 9);
         if (jump & 128) {
+            movie_work(work, 6);
             if (at >= end) {
                 m->error = 1;
                 break;
@@ -92,6 +103,7 @@ static int leaf(KiMovie *m, unsigned tree) {
             jump = ((jump & 127) << 8) | m->data[at++];
         }
         if (!bits(m, 1)) {
+            movie_work(work, 1);
             if (jump > end - at) {
                 m->error = 1;
                 break;
@@ -141,13 +153,16 @@ static inline void idct8(const int16_t in[8], int16_t out[8]) {
     out[4] = (int16_t)shift6(even3 - odd3);
 }
 #endif
-static void block(KiMovie *m, unsigned component, int16_t out[8][8]) {
+static void block(KiMovie *m, unsigned component, int16_t out[8][8], unsigned *work) {
+    /* 31C58 clears the block and multiplies DC. Each nonzero AC
+     * also multiplies. Both multiplies take two extra cycles. */
+    movie_work(work, 31 + 2 + 7 + 277 + 16 * 38);
     int16_t c[8][8] = {{0}}, tmp[8][8];
     const int *q = m->quantized[!!component];
-    c[0][0] = (int16_t)(leaf(m, component * 2) * q[0] + (component ? 0 : 991));
+    c[0][0] = (int16_t)(leaf(m, component * 2, work) * q[0] + (component ? 0 : 991));
     unsigned index = 0;
     while (!m->error) {
-        int value = leaf(m, component * 2 + 1);
+        int value = leaf(m, component * 2 + 1, work);
         if (!value) {
             break;
         }
@@ -156,6 +171,7 @@ static void block(KiMovie *m, unsigned component, int16_t out[8][8]) {
             m->error = 1;
             break;
         }
+        movie_work(work, 18 + 2);
         index += run;
         unsigned off = m->zigzag[index];
         c[off / 32][off % 32 / 2] = (int16_t)(q[index] * shift6(value));
@@ -194,6 +210,18 @@ static void block(KiMovie *m, unsigned component, int16_t out[8][8]) {
         }
     }
 #endif
+#ifdef KI_CASTLE_CLOCK
+    if (work) {
+        /* 32330 skips products for zero frequency terms, first on
+         * columns, then on rows of the signed intermediate matrix. */
+        static const unsigned extra[] = {0, 0, 13, 13, 10, 11, 11, 11};
+        for (unsigned y = 0; y < 8; ++y) {
+            for (unsigned x = 0; x < 8; ++x) {
+                *work += extra[y] * (c[y][x] != 0) + extra[x] * (tmp[y][x] != 0);
+            }
+        }
+    }
+#endif
 }
 
 static unsigned color(int v) {
@@ -201,7 +229,7 @@ static unsigned color(int v) {
 }
 
 static int frame_canvas(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigned mirror,
-                        unsigned height, void (*service)(void)) {
+                        unsigned height, void (*service)(void), unsigned *work) {
     if (m->error) {
         return -1;
     }
@@ -224,9 +252,12 @@ static int frame_canvas(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigne
         for (unsigned bx = 0; bx < cols; ++bx) {
             int16_t samples[6][8][8];
             unsigned present = bits(m, 1);
+            /* 31690/31974 clear an absent macroblock in 16 rows.
+             * Otherwise convert 64 groups of four pixels each. */
+            movie_work(work, 5 + (present ? 10 + 42 + 40 + 64 * 86 + 5 : 127));
             if (present) {
                 for (unsigned i = 0; i < 6; ++i) {
-                    block(m, i < 4 ? 0 : i - 3, samples[i]);
+                    block(m, i < 4 ? 0 : i - 3, samples[i], work);
                 }
             }
             if (m->error) {
@@ -239,6 +270,9 @@ static int frame_canvas(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigne
                     if (present) {
                         int luma = samples[(dy / 8) * 2 + dx / 8][dy % 8][dx % 8];
                         int u = samples[4][dy / 2][dx / 2], v = samples[5][dy / 2][dx / 2];
+                        movie_work(work, 2 * ((unsigned)(luma + 2 * v) > 255) +
+                                             2 * ((unsigned)(luma - v - u) > 255) +
+                                             ((unsigned)(luma + 4 * u) > 255));
                         value = color(luma + 2 * v) | (color(luma - v - u) << 5) |
                                 (color(luma + 4 * u) << 10);
                     }
@@ -254,8 +288,47 @@ static int frame_canvas(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigne
     return 1;
 }
 
+#ifdef KI_CASTLE_CLOCK
+#include "core/simulation/simulation.h"
+
+/* 2B1EC to 2B1FC and 2B1FC to 2B204, before interrupt service.
+ * The fixed costs include the calling script, row traversal and
+ * stationary drawing on this opening. 29E04 marks the exhausted
+ * frame with a two-cycle store. The bit reservoir refills 56 bits
+ * at a time and the first fill is already included in setup. */
+int ki_movie_portrait_work(KiPortraitWork *out, const uint8_t *bank, size_t bytes) {
+    uint16_t scratch[320 * 240];
+    if (!out || !bank) {
+        return 0;
+    }
+    for (unsigned side = 0; side < 2; ++side) {
+        unsigned ch = side ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO;
+        KiMovieClipInfo clip;
+        KiMovie m;
+        if (!ki_movies_clip_info(bank, bytes, bytes, 0, ch, &clip) ||
+            !ki_movie_init(&m, bank + clip.offset, clip.bytes, bank + 164, bank + 292) ||
+            m.frames != KI_PORTRAIT_FRAMES) {
+            return 0;
+        }
+        size_t start = m.bit, fills = 0;
+        for (unsigned i = 0; i < m.frames; ++i) {
+            unsigned work = side ? 38550 : 23403;
+            if (frame_canvas(&m, scratch, 0, 0, side, 240, NULL, &work) != 1 || m.width != 160 ||
+                m.height != 240) {
+                return 0;
+            }
+            size_t next = (m.bit - start + 55) / 56;
+            work += 5 * (next - fills) + 2 * (i + 1 == m.frames) - 2 * (i == 0);
+            fills = next;
+            (side ? out->right : out->left)[i] = work;
+        }
+    }
+    return 1;
+}
+#endif
+
 int ki_movie_frame_at(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigned mirror) {
-    return frame_canvas(m, p, x, y, mirror, 240, NULL);
+    return frame_canvas(m, p, x, y, mirror, 240, NULL, NULL);
 }
 
 int ki_movie_frame_fall(KiMovie *m, uint16_t *p, unsigned height) {
@@ -269,7 +342,7 @@ int ki_movie_frame_fall_with_service(KiMovie *m, uint16_t *p, unsigned height,
     if (height != 240 && height != 480) {
         return -1;
     }
-    return frame_canvas(m, p, 0, 0, 0, height, service);
+    return frame_canvas(m, p, 0, 0, 0, height, service, NULL);
 }
 
 int ki_movie_frame(KiMovie *m, uint16_t *p, unsigned x, unsigned mirror) {
@@ -277,7 +350,7 @@ int ki_movie_frame(KiMovie *m, uint16_t *p, unsigned x, unsigned mirror) {
 }
 
 int ki_movie_frame_with_service(KiMovie *m, uint16_t *p, void (*service)(void)) {
-    return frame_canvas(m, p, 0, 0, 0, 240, service);
+    return frame_canvas(m, p, 0, 0, 0, 240, service, NULL);
 }
 
 /* In eleven-clip KIVC banks, the last directory word marks the end of movie data.

@@ -49,6 +49,15 @@ typedef struct {
     uint32_t offset, bytes, frames;
 } KiMovieClipInfo;
 
+enum { KI_PORTRAIT_FRAMES = 47 };
+
+typedef struct {
+    unsigned left[KI_PORTRAIT_FRAMES], right[KI_PORTRAIT_FRAMES];
+} KiPortraitWork;
+#ifdef KI_CASTLE_CLOCK
+int ki_movie_portrait_work(KiPortraitWork *, const uint8_t *bank, size_t bytes);
+#endif
+
 int ki_movie_init(KiMovie *, const uint8_t *, size_t, const uint8_t *quant, const uint8_t *zigzag);
 /* 1 decoded, 0 exhausted, -1 malformed. Pixels are original packed BGR555.
  * Callers supply a full320x240 destination; mirror reproduces313fc. */

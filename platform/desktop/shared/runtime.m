@@ -1433,6 +1433,16 @@ static bool sessionAdvance(unsigned effective[2]) {
             }
         }
     }
+#ifdef KI_CASTLE_CLOCK
+    if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE && ki_desktop.session.portrait_long &&
+        !ki_desktop.session.portrait_skip) {
+        unsigned remaining;
+        unsigned frame = ki_session_portrait_frame(&ki_desktop.session, &remaining);
+        if (!remaining) {
+            fprintf(stderr, "CASTLE_POLL %u %u\n", frame, ki_desktop.session.phase_ticks);
+        }
+    }
+#endif
     ki_desktop.session.cabinet_title_menu =
         ki_desktop.session.cabinet && ki_desktop.session.cabinet_freeplay;
     if (ki_desktop_title_active()) {
@@ -1449,6 +1459,19 @@ static bool sessionAdvance(unsigned effective[2]) {
 
 static void sessionPhaseChanges(SessionStep *step) {
     KiSessionPhase old = step->old;
+#ifdef KI_CASTLE_CLOCK
+    if (old == KI_SESSION_LADDER && ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE &&
+        castleClock.portrait_long && !ki_desktop.session.bout &&
+        ki_desktop.session.characters[0] == KI_CHARACTER_COMBO &&
+        ki_desktop.session.characters[1] == KI_CHARACTER_SABREWULF) {
+        ki_desktop.session.portrait_long = castleClock.portrait_long;
+    }
+    if (old == KI_SESSION_VERSUS_MOVIE && ki_desktop.session.portrait_long) {
+        fprintf(stderr, "CASTLE_OPTIONS %u %u %u %u\n", step->oldPhaseTicks,
+                ki_desktop.session.breaker_ports, ki_desktop.session.speed_ports,
+                ki_desktop.session.phase == KI_SESSION_MATCH_LOAD);
+    }
+#endif
     if (old != KI_SESSION_TITLE && ki_desktop.session.phase == KI_SESSION_TITLE) {
         titleRow = TITLE_ARCADE;
         titleScores = false;
@@ -2464,6 +2487,11 @@ static bool drawSessionMovie(uint16_t *p) {
             unsigned a = ki_movie_versus_frames(fighters[0]),
                      b = ki_movie_versus_frames(fighters[1]);
             tick = 2 * (a > b ? a : b);
+        }
+        if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE &&
+            ki_desktop.session.portrait_long) {
+            unsigned remaining;
+            tick = 2 * ki_session_portrait_frame(&ki_desktop.session, &remaining);
         }
         assert(ki_movies_draw(&movies, fighters, tick, p));
         ki_selection_versus_overlay(&ki_desktop.selection, p, tick, side);

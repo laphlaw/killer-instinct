@@ -3,6 +3,7 @@
 #include "core/simulation/animation.h"
 #include "core/simulation/flat_effect_projection.h"
 #include "runtime/session.h"
+#include "runtime/movie.h"
 
 /* The direct selection path supplies 04C4 and the last timer and
  * cylinder. These inputs are machine state, independent of difficulty. */
@@ -26,20 +27,52 @@ typedef struct {
     unsigned prompt;
 } KiCastlePortrait;
 
+/* Each decode begins on the first video edge following the prior
+ * selection pass. At 25E28 both pads are sampled after the two
+ * decoders, before the loop returns to 2B178. Bound the setup and
+ * overlay work separately. Reject ambiguous samples or extra polls. */
+static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t *long_frames) {
+    if (!work || !long_frames) {
+        return false;
+    }
+    const unsigned period = 1695456;
+    uint64_t mask = 0;
+    for (unsigned i = 0; i < KI_PORTRAIT_FRAMES; ++i) {
+        uint64_t decode = (uint64_t)work->left[i] + work->right[i];
+        /* First pair also initializes both clips. At most three
+         * Compare handlers precede the read. The early overlay
+         * animates before settling into the ordinary prompt. */
+        uint64_t early = decode + (i ? 25362 : 589000) + 108;
+        uint64_t late = decode + (i ? 25368 : 590000) + 109 + 3 * 302;
+        unsigned tail = i < 4 ? 2000 : i < 24 ? 55000 : 18000;
+        unsigned edges = early / period;
+        if (edges < 1 || edges > 2 || (late + tail) / period != edges) {
+            return false;
+        }
+        if (edges == 2) {
+            mask |= UINT64_C(1) << i;
+        }
+    }
+    *long_frames = mask;
+    return true;
+}
+
 /* Cold single-player Combo selection, after the penultimate portrait draw.
  * The input at 2B178 precedes the final video wait. Times below measure
  * work in the two 2419C calls, excluding timer service. The decoder has
  * only been checked near these instruction blocks. Reject other deadlines
  * instead of moving them to a nearby boundary. */
 static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned passes,
-                                      KiCastlePortrait *result) {
-    if (!selection || !result || (passes != 407 && passes != 408)) {
+                                      const KiPortraitWork *work, KiCastlePortrait *result) {
+    if (!selection || !work || !result || (passes != 407 && passes != 408)) {
         return false;
     }
     KiCastleSelection c = *selection;
-    /* The preceding portrait takes 3524647 cycles from VIDEO.
-     * VIDEO follows the edge by one through six cycles. */
-    const unsigned video = 1695456, previous = 3524647 % video;
+    /* The preceding turn includes both decoders, three services,
+     * prompt and loop back. VIDEO follows the edge by 1..6 cycles. */
+    const unsigned video = 1695456, left = 25362, last = KI_PORTRAIT_FRAMES - 1;
+    unsigned previous =
+        (left + work->left[last - 1] + work->right[last - 1] + 3 * 291 + 6 + 17244 + 11) % video;
     if (c.now > UINT64_MAX - 4 * video || c.timer >= c.now || c.tick != passes - 404 ||
         c.cylinder >= 419 || c.now % video <= previous || c.now % video > previous + 6) {
         return false;
@@ -51,13 +84,12 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
     if (castle_start_due(&c) <= c.now) {
         return false;
     }
-    /* First portrait starts 25362 cycles after the video poll. Second
-     * starts after 1451910 more. The spans end at 322AC, 31814,
+    /* The spans end at 322AC, 31814,
      * 31AF8, 323B0, 31B68 and 3228C respectively. */
-    const unsigned left = 25362, right = left + 1451910;
+    const unsigned right = left + work->left[last];
     const unsigned spans[][2] = {{left + 2626, 7},     {left + 31595, 19},   {right + 217111, 19},
                                  {right + 246098, 32}, {right + 1883533, 2}, {right + 1912533, 3}};
-    const unsigned portrait = right + 2197677 + 6;
+    const unsigned portrait = right + work->right[last] + 6;
     KiCastlePortrait prediction = {.video = c.now, .prompt = (passes + 1) % 79};
     unsigned service = 0, n = 0;
     for (unsigned i = 0; i < sizeof spans / sizeof spans[0]; ++i) {
