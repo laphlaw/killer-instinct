@@ -396,6 +396,7 @@ typedef struct {
     bool (*read_vm_group34)(void *, unsigned, uint8_t *);
     void *vm_group34_context;
     const KiCombatSoundCalls *sound_calls; /* Optional; raw interpreter only. */
+    void (*projectile_trail)(void *, const KiEffect *, int dx, int dz);
     void (*projectile_ground_burst)(void *, const KiEffect *, int dx, int dz);
 } KiCombatHooks;
 

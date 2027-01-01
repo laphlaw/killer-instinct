@@ -97,6 +97,15 @@ static void projectile_clashes(TickContext *c, unsigned actor) {
     }
 }
 
+static void on_projectile_trail(void *u, const KiEffect *e, int dx, int dz) {
+    TickContext *c = u;
+    if (c->bank && !(c->actors->frame_clock & 3)) {
+        ki_effects_particle_burst(&c->game->effects, c->bank, e->x, e->y, e->z, 0x380,
+                                  e->color * 257, dx, dz, mirrored_projectiles(c),
+                                  c->particle_random, c->random_context);
+    }
+}
+
 static void on_projectile_ground_burst(void *u, const KiEffect *e, int dx, int dz) {
     TickContext *c = u;
     if (c->bank) {
@@ -142,6 +151,8 @@ static void on_projectile(void *u, KiSimulation *s, unsigned actor) {
                            .sound_context = c->sound_context,
                            .effect_bank = c->bank,
                            .raw_actors = c->actors,
+                           .projectile_trail =
+                               c->actors && c->actors->stamp_actions ? on_projectile_trail : NULL,
                            .projectile_ground_burst = on_projectile_ground_burst};
     ki_combat_projectile_tick(&c->game->combat, &hooks, &c->game->effects, s, actor);
     projectile_clashes(c, actor);

@@ -1788,6 +1788,43 @@ static uint32_t ambient_draw(void *context) {
 }
 
 static void arcade_projectile_draws(const uint8_t *bank) {
+    for (unsigned n = 0; n < 7; ++n) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_EYEDOL, KI1_STAGE_BOXING_GYM);
+        g.animation[0].script_active = g.animation[1].script_active = 0;
+        KiEffect *shot = &g.effects.actors[2];
+        *shot = (KiEffect){.type = 18,
+                           .owner = 1,
+                           .character = KI_CHARACTER_EYEDOL,
+                           .timer = 1024,
+                           .sx = 160 << 16,
+                           .scale = 4096,
+                           .x = 90000,
+                           .y = 0x5500,
+                           .z = 68608,
+                           .dx = -256,
+                           .speed = 0x600,
+                           .color = 9,
+                           .kind = n == 4 ? 1 : 0,
+                           .impulse = n == 5 ? 512 : 0};
+        if (n == 6) {
+            for (unsigned i = 0; i < KI_PARTICLES; ++i) {
+                g.effects.particles[i] = (KiParticle){.type = 1, .life = 40, .y = 8192};
+            }
+        }
+        unsigned calls = 0;
+        KiCombatRawActorHooks actors = {.stamp_actions = true,
+                                        .frame_clock = 112 + (n < 4 ? n : 0),
+                                        .actor_random = ambient_draw,
+                                        .actor_random_context = &calls};
+        assert(ki_game_step_raw_actors(&g, bank, 0, (uint8_t[14]){0}, NULL, NULL, NULL, NULL, NULL,
+                                       NULL, &actors));
+        assert(shot->type == 18);
+        assert(calls == 2 + (n == 0 ? 3 : 0));
+        if (!n) {
+            assert(g.effects.particles[0].type == 1 && g.effects.particles[0].color == 9);
+        }
+    }
     for (unsigned side = 0; side < 2; ++side) {
         for (unsigned n = 0; n < 3; n++) {
             KiGame game;

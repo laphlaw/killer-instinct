@@ -693,7 +693,12 @@ void ki_combat_projectile_tick(KiCombatRuntime *runtime, const KiCombatHooks *ho
                                                                                        : 0)
                                        : 0;
     if (!impulse) {
+        int dx = effect->x - before_x, dz = effect->z - before_z;
         projectile_fall(runtime, hooks, effects, simulation, actor, effect, before_x, before_z);
+        /* 04bbc..04c84 runs after landing checks and before clashes. */
+        if (effect->type == 18 && !effect->kind && hooks && hooks->projectile_trail) {
+            hooks->projectile_trail(hooks->context, effect, dx, dz);
+        }
     }
 }
 
