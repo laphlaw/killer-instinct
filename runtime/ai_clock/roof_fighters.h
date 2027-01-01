@@ -105,3 +105,63 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
     }
     return d.failed ? 0 : total;
 }
+
+static inline unsigned roof_front_slot(const KiGame *game) {
+    for (unsigned i = 0; i < 32; i++) {
+        if (game->effects.order[i] < 2) {
+            return i;
+        }
+    }
+    return 32;
+}
+
+/* 1A20 scans past effects to the first fighter only when scales
+ * separate. 2424 visits both particle lists, drawing each ember once. */
+static inline bool roof_active_fighters(const KiGame *game, const KiCastleBanks *banks,
+                                        unsigned prior, unsigned *duration) {
+    unsigned pos = roof_front_slot(game);
+    if (prior > 1 || pos == 32 || !banks || !banks->effects.data ||
+        banks->effects.size < KI_FX_BYTES || !clock_rooftop_stage(game->simulation.stage)) {
+        return false;
+    }
+    KiClockWork work = {0};
+    KiCastleDisplay display = {.banks = banks, .work = &work};
+    planar_display_work(&display, game);
+    if (display.failed || work.display < 3) {
+        return false;
+    }
+    unsigned a = game->simulation.fighters[0].projection_scale;
+    unsigned b = game->simulation.fighters[1].projection_scale;
+    unsigned gap = a < b ? b - a : a - b;
+    unsigned total = work.display - 3 + (a < b);
+    if (gap >= ((a + b) >> 5)) {
+        if (game->effects.order[pos] != (a < b)) {
+            return false;
+        }
+        total += 12 + 5 * pos + 3 * (prior != (a < b));
+    }
+    for (unsigned i = 0; i < KI_PARTICLES; i++) {
+        const KiParticle *p = &game->effects.particles[i];
+        if (!p->type) {
+            continue;
+        }
+        if (p->type != 2) {
+            return false;
+        }
+        int32_t q[3];
+        ki_effects_project_point(&game->simulation, p->x, p->y, p->z, q);
+        if (!q[2]) {
+            return false;
+        }
+        KiCastleSprite o = {.sx = q[0], .sy = q[1], .scale = q[2] >> 10, .stretch = 4096};
+        total += 84 + castle_display_call(&display, 2, KI_CASTLE_GLOW, o, 4096,
+                                          banks->effects.data + KI_FX_GROUP_200,
+                                          banks->effects.size - KI_FX_GROUP_200,
+                                          (p->phase >> 2) + 1, true);
+    }
+    if (display.failed) {
+        return false;
+    }
+    *duration = total;
+    return true;
+}

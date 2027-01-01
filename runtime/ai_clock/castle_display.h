@@ -345,7 +345,7 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
         return 42;
     }
     if (m ? left < 0 : left >= 320) {
-        return 103 + m - (sx > 4096);
+        return 103 + m - (sx > 4096) + 2 * (!m && sx > 0 && sx < 4096);
     }
     if (m ? right >= 320 : right <= 0) {
         return 109 + m - (sx > 4096) + (!m ? 3 + ((y >> 12) >= 240) : 0);
@@ -664,20 +664,18 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             }
             c += 2 * (j != end) + 2 * o->mirror;
             if (grow) {
-                if (left < 0 && x <= 0) {
+                /* 11F2C mirrored output clips at column one. */
+                if (left < (int)o->mirror && x <= 0) {
                     if (x + count <= 0) {
                         c += 34 + (j != end);
                         x += count;
                         continue;
                     }
-                    if (x + count <= 0) {
-                        profile->failed = true;
-                        return 0;
-                    }
-                    c += 40 + 7 * n + 10 * count + x + count + castle_edge(flags >> 2 & 3, 6);
+                    c += 40 + 7 * n + 10 * count + x + count - o->mirror +
+                         castle_edge(flags >> 2 & 3, 6);
                 } else {
-                    c += 29 + 19 * (left < 0 || right > 320) + 11 * n + 2 * (count - n) + lead +
-                         trail;
+                    c += 29 + 19 * (left < (int)o->mirror || right > 320) + 11 * n +
+                         2 * (count - n) + lead + trail;
                 }
             } else if (left < 0 || right > 320) {
                 c += 23 + 7 * n;
@@ -909,6 +907,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     const uint8_t *fx_bank = profile->banks->effects.data;
     /* Fixed work includes the two 2424 calls and the 32 priority slots. */
     bool layered = clock_layered_stage(g->simulation.stage);
+    bool roof = clock_rooftop_stage(g->simulation.stage);
     unsigned first = 18, second = 4473;
     if (layered) {
         /* Both rope sprite calls are charged separately. */
@@ -919,14 +918,15 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
         const KiFighter *f = &g->simulation.fighters[i];
         KiFighterVisual v = ki_game_visual(g, i);
         if (f->character >= KI_FIGHTER_ASSET_CHARACTERS || v.group >= 200 ||
-            (layered ? (f->projection_scale < 512 || f->projection_scale > 4096)
-                     : f->projection_scale != 4096)) {
+            (roof      ? (f->projection_scale < 4 || f->projection_scale > 8192)
+             : layered ? (f->projection_scale < 512 || f->projection_scale > 4096)
+                       : f->projection_scale != 4096)) {
             profile->failed = true;
             return;
         }
         const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
         const uint8_t *raw = castle_display_bank(profile, b, false);
-        KiCastleSprite o = {.x = f->x_q8,
+        KiCastleSprite o = {.x = roof ? (int32_t)(0u - (uint32_t)f->x_q8) : f->x_q8,
                             .sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
                             .height = f->shadow_height_q8,
@@ -937,16 +937,16 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
         first += 156 + 3 * (o.height >= 8192) + (o.height >= 47104) - 2 * (v.frame == 1) -
                  (v.frame == b->frames);
         KiCastleSprite shade = o;
-        if (layered) {
-            /* 1938 keeps the height-dependent multiplier. Full scale
+        if (layered || roof) {
+            /* 1938 keeps the height adjustment only on stage five. Full scale
              * uses the short span loop even on a projected stage. */
             int adjust = (o.height >> 9) - 16;
-            int factor = 196 + (adjust < 0 ? 0 : adjust > 76 ? 76 : adjust);
+            int factor = roof ? 288 : 196 + (adjust < 0 ? 0 : adjust > 76 ? 76 : adjust);
             shade.sy += (int64_t)o.height * ((factor * o.scale) >> 8) >> 4;
             shade.height = 0;
         }
-        first += castle_display_call(profile, layered && o.scale != 4096 ? 2 : i, KI_CASTLE_SHADE,
-                                     shade, 4096, raw, b->bytes, v.frame, false);
+        first += castle_display_call(profile, (roof || layered) && o.scale != 4096 ? 2 : i,
+                                     KI_CASTLE_SHADE, shade, 4096, raw, b->bytes, v.frame, false);
         second += 256 + castle_display_call(profile, i, KI_CASTLE_BODY, o, 4096, raw, b->bytes,
                                             v.frame, false);
         if (v.glow) {
