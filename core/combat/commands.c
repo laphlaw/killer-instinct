@@ -124,29 +124,136 @@ static const uint8_t eyedol_ultra[] = {
     255,  34, 12,  /* End of tokens, action, metadata. */
 };
 
+/* Predicate body through the branch back to 5E70 or to failure at 5F08.
+ * A zero cost means the context lacks enough information to time the path. */
+static unsigned predicate_cycles(const KiCommandContext *c, unsigned op, unsigned a, unsigned b) {
+    const KiCommandActor *s = &c->self, *o = &c->opponent;
+    switch (op) {
+    case 0xe0:
+        return 16 + 2 * c->player + 2;
+    case 0xea:
+        return 15 + 2 * c->player + 2;
+    case 0xe2: {
+        unsigned n = 3;
+        if (s->state_dc) {
+            n += 2;
+            if (s->state_dc == 3) {
+                return n + 2;
+            }
+            n += 3;
+            if (s->state_dc == 2) {
+                n += 3;
+                if (b == 2) {
+                    return n + 4;
+                }
+                n += 2;
+            } else {
+                n += 2;
+                if (!b) {
+                    return n + 4;
+                }
+            }
+        }
+        return n + 5 + c->player + 4 + 3 * !!(o->flags & 16) + 6;
+    }
+    case 0xe3:
+    case 0xe6: {
+        unsigned action = op == 0xe3 ? s->hit_action : s->action;
+        unsigned n = op == 0xe3 ? 1 : 2;
+        return n + (!action ? 2 : action == a ? 6 : action == b ? 9 : 7);
+    }
+    case 0xe4:
+        return 9 + 2;
+    case 0xe5:
+        return 2 + 6;
+    case 0xe7:
+    case 0xeb:
+        return 7 + 2;
+    case 0xe8:
+        return 4 + 3 * !c->player + 3 + 3 * !!(s->flags & 16) + 6;
+    case 0xe9: {
+        unsigned n = 6 + 2 * !c->player;
+        if (!a) {
+            n += 4;
+            if (c->ultra_mode) {
+                return n + 2;
+            }
+            n += 2;
+        } else {
+            n += 4;
+            if (o->character == ARCADE_EYEDOL) {
+                return n + 2;
+            }
+            n += 3;
+            if (a != 3) {
+                n += 2;
+                if (a == 2) {
+                    n += 4;
+                    if (!c->global_finish_625e) {
+                        n += 3;
+                        if (s->second_bar) {
+                            return n + 2;
+                        }
+                    }
+                }
+                n += 3;
+                if (!o->danger) {
+                    return n + 2;
+                }
+                n += 4;
+                if (o->danger_ticks < 75) {
+                    return n + 2;
+                }
+                n += 3;
+                if (!o->finish) {
+                    return n + 2;
+                }
+            }
+            n += 4;
+            if (a != 2) {
+                n += 4;
+                if (c->global_finish_625e) {
+                    return n + 2;
+                }
+            }
+        }
+        return n + 3 + 3 * !!o->second_bar + 2;
+    }
+    default:
+        return 0;
+    }
+}
+
 static KiCommandResult match_bytes(const KiCommandContext *c, uint32_t candidate,
-                                   const uint8_t *data, unsigned length) {
+                                   const uint8_t *data, unsigned length, unsigned *work) {
     KiCommandResult r = {.candidate = candidate,
                          .action = data[length - 2],
                          .metadata = data[length - 1],
                          .matched = true};
+    /* 5CCC dispatch, facing, forward terminator scan and history setup. */
+    unsigned elapsed = 2 + (c->facing > 0 ? 5 : 7) + 5 * (length / 3) + 13;
     unsigned cursor = c->cursor - 1;
     for (unsigned at = length - 3; at;) {
         at -= 3;
         unsigned op = data[at], a = data[at + 1], b = data[at + 2], want, mask;
+        elapsed += 7; /* 5E70 through the branch delay slot at 5E88. */
         if (op == 0xe1) {
+            elapsed += 7 + (b >= 64 ? 8 : b > 10 ? 13 : 12);
             if (!decode(b, c->facing, true, &want, &mask)) {
                 r.error = KI_COMMAND_BAD_TOKEN;
                 break;
             }
             bool found = false;
             for (unsigned n = 0; n < a; ++n) {
+                elapsed += 6;
                 if ((c->history[cursor & 255] & mask) == want) {
                     found = true;
                     break;
                 }
+                elapsed += 3;
                 --cursor;
             }
+            elapsed += 2; /* 5F00 on success or 605C on exhaustion. */
             if (!found) {
                 r.matched = false;
                 break;
@@ -155,6 +262,14 @@ static KiCommandResult match_bytes(const KiCommandContext *c, uint32_t candidate
             if (op > 0xec) {
                 r.error = KI_COMMAND_BAD_TOKEN;
                 break;
+            }
+            if (work) {
+                unsigned cost = predicate_cycles(c, op, a, b);
+                if (!cost) {
+                    *work = 0;
+                    return (KiCommandResult){.error = KI_COMMAND_BAD_TOKEN};
+                }
+                elapsed += 7 + cost;
             }
             if (!predicate(c, op, a, b)) {
                 r.matched = false;
@@ -165,15 +280,18 @@ static KiCommandResult match_bytes(const KiCommandContext *c, uint32_t candidate
                 r.error = KI_COMMAND_BAD_TOKEN;
                 break;
             }
+            elapsed += 2 + (op >= 64 ? 4 + (op >= 128) : 6 + 2 * (op > 10)) + 4;
             if (b == 255) {
                 bool found = false;
                 for (unsigned n = 0; n < a; ++n) {
+                    elapsed += 10;
                     unsigned sample = c->history[cursor-- & 255] >> 16;
                     if (sample & want) {
                         found = true;
                         break;
                     }
                 }
+                elapsed += found ? 2 : 3;
                 if (!found) {
                     r.matched = false;
                     break;
@@ -181,20 +299,27 @@ static KiCommandResult match_bytes(const KiCommandContext *c, uint32_t candidate
             } else {
                 int minimum = (int)a, maximum = (int)b;
                 do {
+                    elapsed += 8;
                     unsigned sample = c->history[cursor & 255] & mask;
                     --minimum;
                     --maximum;
                     if (sample != want) {
                         break;
                     }
+                    elapsed += 2;
                     --cursor;
                 } while (maximum > 0);
+                elapsed += 2;
                 if (minimum >= 0) {
                     r.matched = false;
                     break;
                 }
             }
         }
+    }
+    if (work) {
+        /* End of program at 5F10 or failed token at 5F08, then 5CD4. */
+        *work += elapsed + (r.matched ? 6 : 7);
     }
     if (r.error) {
         r.matched = false;
@@ -209,7 +334,7 @@ static KiCommandResult match(const KiCommandContext *c, const CmdProgram *p) {
     if (!p->address) {
         return (KiCommandResult){.candidate = 0, .action = 255, .metadata = 255, .matched = false};
     }
-    return match_bytes(c, p->address, cmd_bytes + p->offset, p->length);
+    return match_bytes(c, p->address, cmd_bytes + p->offset, p->length, NULL);
 }
 
 static unsigned character(const KiCommandContext *c) {
@@ -231,7 +356,7 @@ KiCommandResult ki_commands_test(const KiCommandContext *c, uint32_t candidate) 
         return (KiCommandResult){.action = -1, .error = KI_COMMAND_BAD_CONTEXT};
     }
     if (candidate == KI_COMMAND_EYEDOL_ULTRA) {
-        return match_bytes(c, candidate, eyedol_ultra, sizeof eyedol_ultra);
+        return match_bytes(c, candidate, eyedol_ultra, sizeof eyedol_ultra, NULL);
     }
     for (unsigned i = 0; i < sizeof(cmd_programs) / sizeof(*cmd_programs); ++i) {
         if (cmd_programs[i].address == candidate) {
@@ -322,7 +447,7 @@ KiCommandResult ki_commands_select(KiCommandContext *c) {
     }
     if (c->self.character == ARCADE_EYEDOL && !c->stance && (pressed & 2)) {
         KiCommandResult r =
-            match_bytes(c, KI_COMMAND_EYEDOL_ULTRA, eyedol_ultra, sizeof eyedol_ultra);
+            match_bytes(c, KI_COMMAND_EYEDOL_ULTRA, eyedol_ultra, sizeof eyedol_ultra, NULL);
         if (r.matched) {
             return gate(c, r, false);
         }
@@ -358,4 +483,96 @@ KiCommandResult ki_commands_select(KiCommandContext *c) {
         }
     }
     return none;
+}
+
+static bool permission_pointer(uint32_t address, uint32_t *value) {
+    uint32_t result = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        uint8_t byte;
+        if (!ki_commands_read_permission_byte(address + i, &byte)) {
+            return false;
+        }
+        result |= (uint32_t)byte << (8 * i);
+    }
+    *value = result;
+    return true;
+}
+
+/* Membership alone cannot time 5D90/5DC8. Count entries in original
+ * order, including the sentinel when the action is absent. */
+static unsigned press_gate_cycles(const KiCommandContext *c, unsigned action) {
+    unsigned n = 2 + 3; /* 5CF8, 5D2C */
+    if (!c->gate) {
+        return n + 6;
+    }
+    unsigned index = c->gate & 63;
+    uint32_t table, list;
+    if (index >= cmd_gate_counts[character(c)] ||
+        !permission_pointer(0x88033d44u + 4 * c->self.character, &table) ||
+        !permission_pointer(table + 4 * index, &list)) {
+        return 0;
+    }
+    n += (index == 14 ? 7 : index < 8 ? 7 : index <= 10 ? 11 : 9) + 11;
+    for (;;) {
+        uint8_t item;
+        if (!ki_commands_read_permission_byte(list++, &item)) {
+            return 0;
+        }
+        if (c->gate < 128) {
+            if (!item) {
+                return n + 3 + 3;
+            }
+            if (item == action) {
+                return n + 5 + 6;
+            }
+        } else {
+            if (item == action) {
+                return n + 3 + 3;
+            }
+            if (!item) {
+                return n + 5 + 2 + 6;
+            }
+        }
+        n += 5;
+    }
+}
+
+bool ki_commands_press_cycles(const KiCommandContext *c, unsigned *cycles) {
+    if (!valid(c) || !cycles || c->fulgore_eye_laser_buffer) {
+        return false;
+    }
+    unsigned pressed = c->pressed & c->permission_mask & 63;
+    if (!pressed || (c->self.character == ARCADE_EYEDOL && !c->stance && (pressed & 2))) {
+        return false;
+    }
+    const CmdTable *t = &cmd_tables[character(c)][c->stance];
+    unsigned work = 8;
+    for (unsigned i = 0; i < t->count; ++i) {
+        const CmdGroup *g = &cmd_groups[t->first + i];
+        if (g->release || !(g->mask & pressed)) {
+            work += g->release ? 12 : 11;
+            continue;
+        }
+        work += 7;
+        for (unsigned j = 0; j < g->count; ++j) {
+            const CmdProgram *p = &cmd_programs[cmd_candidates[g->first + j]];
+            if (!p->address) {
+                return false;
+            }
+            KiCommandResult r = match_bytes(c, p->address, cmd_bytes + p->offset, p->length, &work);
+            if (r.error) {
+                return false;
+            }
+            if (r.matched) {
+                unsigned gate = press_gate_cycles(c, r.action);
+                if (!gate) {
+                    return false;
+                }
+                *cycles = work + gate;
+                return true;
+            }
+        }
+        work += 4;
+    }
+    return false;
 }

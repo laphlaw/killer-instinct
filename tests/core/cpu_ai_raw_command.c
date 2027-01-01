@@ -337,7 +337,45 @@ static void invalid(void) {
 #undef BAD
 }
 
+/* The first search sees six diagonal samples or seven horizontal ones
+ * followed by a neutral press. The latter reaches another direction token. */
+static void press_time(void) {
+    uint32_t history[256] = {0};
+    KiCommandContext c = {.history = history,
+                          .player = 1,
+                          .cursor = 1,
+                          .facing = -2,
+                          .distance_q8 = 90 * 256,
+                          .self = {.character = 8, .flags = 0xc4, .hits = 1, .hit_action = 22},
+                          .opponent = {.character = 2, .flags = 0x14},
+                          .permission_mask = 63,
+                          .gate = 1,
+                          .pressed = 4};
+    history[0] = 4u << 16;
+    unsigned cycles = 0;
+    for (unsigned i = 1; i <= 6; ++i) {
+        history[256 - i] = 320;
+    }
+    assert(ki_commands_press_cycles(&c, &cycles) && cycles == 1199);
+    for (unsigned i = 1; i <= 7; ++i) {
+        history[256 - i] = 256;
+    }
+    assert(ki_commands_press_cycles(&c, &cycles) && cycles == 1252);
+    for (unsigned i = 1; i <= 2; ++i) {
+        history[i] = history[0];
+        c.cursor++;
+        assert(ki_commands_press_cycles(&c, &cycles) && cycles == 1252 + 9 * i);
+    }
+    history[c.cursor++] = history[0];
+    c.gate = 0;
+    assert(ki_commands_press_cycles(&c, &cycles) && cycles == 1081);
+    c.permission_mask = 0;
+    assert(!ki_commands_press_cycles(&c, &cycles) && cycles == 1081);
+    assert(!ki_commands_press_cycles(NULL, &cycles) && !ki_commands_press_cycles(&c, NULL));
+}
+
 int main(void) {
+    press_time();
     invalid();
     for (unsigned p = 0; p < 2; ++p) {
         ordinary(p);
