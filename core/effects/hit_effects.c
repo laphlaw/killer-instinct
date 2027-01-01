@@ -325,7 +325,10 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
             }
             continue;
         }
-        if ((e->type != 17 && e->type != 21 && e->type != 26 && e->type != 29) || !e->frame) {
+        /* 16D0 draws frame one for blood allocated into an already
+         * visited slot. Its script counter stays zero until the next update. */
+        unsigned image = e->type == 17 && !e->frame ? 1 : e->frame;
+        if ((e->type != 17 && e->type != 21 && e->type != 26 && e->type != 29) || !image) {
             continue;
         }
         uint64_t extra_start = KI_RENDER_FX_BEGIN(KI_RENDER_FX_TRANSIENT, e->type == 17   ? 0
@@ -349,12 +352,12 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
             embedded = (KiEffectGroup){62, 0, sizeof ki_sabrewulf_trail_group, base[2]};
             g = &embedded;
         }
-        if (!g || e->frame > g->frames) {
+        if (!g || image > g->frames) {
             ++ki_hit_effects_errors;
             continue;
         }
         const uint8_t *raw = base + g->offset;
-        unsigned offset = render_le32(raw + 4 + e->frame * 4);
+        unsigned offset = render_le32(raw + 4 + image * 4);
         if (offset >= g->bytes) {
             continue;
         }

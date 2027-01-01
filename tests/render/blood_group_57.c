@@ -29,6 +29,20 @@ int main(int argc, char **argv) {
         }
         assert(lit);
     }
+    /* 16D0 selects the first image for a freshly allocated blood
+     * actor whose update slot already passed this tick. */
+    static uint16_t first[320 * 240];
+    e->group = 1;
+    e->frame = 1;
+    memset(pixels, 0, sizeof pixels);
+    ki_hit_effects_draw_state(&surface, &simulation, &effects);
+    memcpy(first, pixels, sizeof first);
+    memset(pixels, 0, sizeof pixels);
+    assert(memcmp(first, pixels, sizeof first));
+    e->frame = 0;
+    ki_hit_effects_draw_state(&surface, &simulation, &effects);
+    assert(!e->frame && !ki_hit_effects_errors && !memcmp(first, pixels, sizeof first));
+    e->group = 57;
     e->frame = 8;
     ki_hit_effects_draw_state(&surface, &simulation, &effects);
     assert(ki_hit_effects_errors == 1);
