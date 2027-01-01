@@ -180,10 +180,14 @@ static void play(unsigned seat, unsigned rival, uint8_t charge, unsigned stage, 
             input.held[seat] = (seat ? 1 : 2) | 32;
         }
         unsigned hits = combat->hit_event.serial;
+        bool falling = game.simulation.stage_fall_ticks != 0;
         assert(ki_game_step_sound(&game, bank, &input, NULL, NULL, NULL, sound, &calls));
         assert(!combat->players[0].error && !combat->players[1].error && !game.effects.errors);
         if (t == 52) {
             assert(combat->announcer.ultra_mode == 1);
+        }
+        if (!falling && game.simulation.stage_fall_ticks) {
+            assert(combat->finish_committed == 1 && combat->danger_lock == 1);
         }
         if (cache && combat->hit_event.serial < 22) {
             assert(!game.simulation.stage_fall_ticks && !game.simulation.stage_fall_eligible);
