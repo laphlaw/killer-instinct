@@ -12,21 +12,14 @@ typedef struct {
 
 /* 12B8 through 1374, excluding interrupt service. The order array in
  * state must carry forward from the last display, including READY. */
-static inline bool roof_active_work(KiRoofActiveWork *out, const KiGame *before,
-                                    const KiGame *after, unsigned pass, bool twice, unsigned clock,
-                                    const KiCastleBanks *banks, const KiProjectedDrawAsset *mesh,
-                                    KiProjectedDrawState *state) {
-    KiRoofActiveWork w = {0};
+static inline bool roof_display_work(KiRoofActiveWork w, KiRoofActiveWork *out,
+                                     const KiGame *before, const KiGame *after, unsigned pass,
+                                     bool twice, const KiCastleBanks *banks,
+                                     const KiProjectedDrawAsset *mesh,
+                                     KiProjectedDrawState *state) {
+
     const KiSimulation *s = &after->simulation;
     unsigned stage = s->stage;
-    unsigned shake = castle_shake_work(after, before->simulation.shake_active, clock);
-    unsigned front = roof_front_slot(before);
-    if (front == 32 || !mesh || !mesh->source || mesh->source->original_stage != stage ||
-        !roof_active_camera(&before->simulation.projected_motion, after, pass, twice, shake,
-                            &w.camera) ||
-        !roof_active_fighters(after, banks, before->effects.order[front], &w.fighters)) {
-        return false;
-    }
     w.setup = roof_setup_cycles(&s->projected_motion, w.camera, twice);
     w.sky = roof_sky_cycles(after);
     w.overlay = roof_overlay(mesh->source, after);
@@ -60,6 +53,23 @@ static inline bool roof_active_work(KiRoofActiveWork *out, const KiGame *before,
             3 * (before->combat.announcer.suppression || after->combat.announcer.suppression);
     *out = w;
     return true;
+}
+
+static inline bool roof_active_work(KiRoofActiveWork *out, const KiGame *before,
+                                    const KiGame *after, unsigned pass, bool twice, unsigned clock,
+                                    const KiCastleBanks *banks, const KiProjectedDrawAsset *mesh,
+                                    KiProjectedDrawState *state) {
+    KiRoofActiveWork w = {0};
+    unsigned stage = after->simulation.stage;
+    unsigned shake = castle_shake_work(after, before->simulation.shake_active, clock);
+    unsigned front = roof_front_slot(before);
+    if (front == 32 || !mesh || !mesh->source || mesh->source->original_stage != stage ||
+        !roof_active_camera(&before->simulation.projected_motion, after, pass, twice, shake,
+                            &w.camera) ||
+        !roof_active_fighters(after, banks, before->effects.order[front], &w.fighters)) {
+        return false;
+    }
+    return roof_display_work(w, out, before, after, pass, twice, banks, mesh, state);
 }
 
 /* 13E8 through 1408, without another display. */

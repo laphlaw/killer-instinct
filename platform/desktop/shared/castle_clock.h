@@ -1,5 +1,6 @@
 #pragma once
 #include "runtime/ai_clock/layered_active.h"
+#include "runtime/ai_clock/roof_opening.h"
 #include <inttypes.h>
 
 /* Headless direct-selection diagnostic. Inputs describe the external
@@ -12,7 +13,12 @@ static struct {
     KiLayeredAsset asset;
     KiLayeredInitial initial;
     unsigned stage, cpu;
-    bool layered;
+    bool layered, rooftop;
+    KiProjectedAsset source;
+    KiProjectedDrawAsset mesh;
+    KiProjectedDrawState visits;
+    KiRoofClock roof;
+    KiRoofTrial step;
     KiCastleBanks banks;
     uint32_t seed;
     bool active, reload;
@@ -86,6 +92,23 @@ static void castleSession(void) {
         }
     }
     castleClock.reload = getenv("KI_CASTLE_RELOAD") != NULL;
+    castleClock.rooftop = stage == KI1_STAGE_CASTLE_ROOFTOP || stage == KI1_STAGE_CHICAGO_ROOFTOP ||
+                          stage == KI1_STAGE_DESERT_ROOFTOP;
+    if (castleClock.rooftop) {
+        if (castleClock.source.original_stage != stage) {
+            KiClockBank data = castleBank(stage == 6   ? "/stage6/cache.bin"
+                                          : stage == 7 ? "/stage7/cache.bin"
+                                                       : "/stage8/cache.bin");
+            if (!ki_projected_asset_open(&castleClock.source, data.data, data.size, stage) ||
+                !ki_projected_draw_asset_open(&castleClock.mesh, &castleClock.source)) {
+                fprintf(stderr, "Invalid rooftop clock assets\n");
+                exit(2);
+            }
+        }
+        ki_projected_draw_state_init(&castleClock.visits, &castleClock.mesh);
+        castleClock.roof =
+            (KiRoofClock){.phase = castleClock.phase, .origin = castleClock.phase.timer.latest};
+    }
     castleClock.active = true;
 }
 
@@ -116,6 +139,41 @@ static bool castleReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 reade
     return true;
 }
 
+/* A trusted, same-process checkpoint. KAC holds the driver, game and
+ * phase. The projected scheduler also owns the stable draw order and
+ * the pending second pass. Clear the live scratch before continuing. */
+static bool rooftopReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 reader) {
+    typedef struct {
+        KiRoofGate boundary;
+        uint64_t origin;
+        unsigned pass;
+        bool twice;
+        KiProjectedDrawState visits;
+    } Display;
+
+    Display *saved = malloc(sizeof *saved);
+    if (!saved) {
+        return false;
+    }
+    KiRoofClock *clock = &castleClock.roof;
+    saved->boundary = clock->boundary;
+    saved->origin = clock->origin;
+    saved->pass = clock->pass;
+    saved->twice = clock->twice;
+    saved->visits = castleClock.visits;
+    castleClock.phase = clock->phase;
+    bool ok = castleReload(driver, game, reader);
+    if (ok) {
+        memset(&castleClock.step, 0, sizeof castleClock.step);
+        *clock = (KiRoofClock){castleClock.phase, saved->boundary, saved->origin, saved->pass,
+                               saved->twice};
+        castleClock.visits = saved->visits;
+        castleClock.reload = true;
+    }
+    free(saved);
+    return ok;
+}
+
 static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *record, bool fight,
                        KiPaletteRead64 reader) {
     unsigned t = record->tick;
@@ -124,6 +182,50 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
     if (fight != (t >= KI_SESSION_CPU_START) || ki_desktop.session.bout ||
         ki_desktop.audioEnabled) {
         return false;
+    }
+    if (castleClock.rooftop) {
+        /* The ordinary scene initializer pre-renders one camera update.
+         * The clocked READY loop owns the first display itself. */
+        if (!t) {
+            bool boot =
+                castleClock.stage == 6
+                    ? ki_projected_scene6_boot(&game->projected_scene6, &castleClock.source)
+                : castleClock.stage == 7
+                    ? ki_projected_scene7_boot(&game->projected_scene7, &castleClock.source)
+                    : ki_projected_scene8_boot(&game->projected_scene8, &castleClock.source);
+            if (!boot) {
+                return false;
+            }
+        }
+        if (fight && castleClock.reload && !rooftopReload(driver, game, reader)) {
+            return false;
+        }
+        KiRoofTrial *step = &castleClock.step;
+        KiRoofClock *clock = &castleClock.roof;
+        bool ok = (fight ? ki_roof_advance : ki_roof_opening_trial)(
+            step, driver, game, &castleClock.banks, &castleClock.mesh, &castleClock.visits, clock,
+            record);
+        if (!ok) {
+            return false;
+        }
+        if (fight) {
+            ki_arcade_ai_publish_update(driver, game, record, NULL, NULL, &step->update);
+        } else {
+            *driver = step->update.ai;
+            *game = step->update.game;
+        }
+        uint64_t start = clock->boundary.extra ? clock->boundary.extra : clock->phase.frame;
+        *clock = step->next;
+        castleClock.visits = step->visits;
+        KiCpuAiTimerWindow timer = step->poll ? clock->phase.timer : clock->boundary.timer;
+        fprintf(driver->trace,
+                "ROOF %u %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64
+                " %" PRIx64 " %" PRIx64 " %x %x %x\n",
+                t, start, fight ? step->update.engine.entry_cycles : 0,
+                fight ? step->update.engine.return_cycles : 0, step->gate, step->poll,
+                step->poll ? clock->phase.frame : clock->boundary.extra, timer.earliest,
+                timer.latest, timer.tick, clock->phase.flip, driver->rng_state);
+        return true;
     }
     if (fight && castleClock.reload &&
         (game->combat.vitals[0].life_q8 < 0x7800 ||
