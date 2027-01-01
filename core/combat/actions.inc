@@ -994,10 +994,28 @@ KI_ALWAYS_INLINE bool prepare_danger_timer(KiCombatRuntime *runtime, const KiCom
     return false;
 }
 
+static void consume_reaction_entry(KiCombatRuntime *runtime, KiCombatState *state,
+                                   KiFighter *fighter, unsigned player) {
+    /* 0x88002d14: deferred reaction entry clears the old attack pool and
+     * horizontal action velocity, then consumes its one-tick flag. */
+    if (state->flags & 32) {
+        for (unsigned i = 0; i < 32; ++i) {
+            if (runtime->attacks[i].owner == player) {
+                runtime->attacks[i].life = 0;
+            }
+        }
+        runtime->commands[player].attack_class = runtime->commands[player].priority = 0;
+        state->flags &= ~32u;
+        state->hit_life = 0;
+        state->hurt = 0;
+        fighter->velocity_x_q8 = 0;
+    }
+}
+
 /* Actor-local lifecycle and command setup must follow original player order. */
 static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                           KiSimulation *simulation, const KiInput input[2], unsigned player,
-                          uint16_t working_pressed) {
+                          uint16_t working_pressed, bool arcade_clock) {
     KiFighter *fighter = &simulation->fighters[player];
     KiCombatState *state = &runtime->players[player];
     KiActorCommands *commands = &runtime->commands[player];
@@ -1043,6 +1061,11 @@ static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     vitals->last_input_mask = mask;
     /* 0x88002cec: accumulated rising edges in the arcade's button layout. */
     runtime->cancels[player].pressed |= (edges >> 4) | ((edges & 15) << 6);
+    /* 02D14 precedes the life checks. A new reaction from 0328C must
+     * retain bit 5 through the next CPU decision. */
+    if (arcade_clock) {
+        consume_reaction_entry(runtime, state, fighter, player);
+    }
     bool revived = false;
     if (reaction_flag) {
         if (commands->received_metadata) {

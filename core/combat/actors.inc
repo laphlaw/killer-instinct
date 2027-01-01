@@ -95,8 +95,8 @@ static void actor_tick_counters(KiCombatActorContext *actor_context, KiCombatRun
     }
 }
 
-static void actor_tick_holds(KiCombatRuntime *runtime, KiCombatState *state, KiFighter *fighter,
-                             unsigned player, bool raw_actor) {
+static void actor_tick_holds(KiCombatRuntime *runtime, KiFighter *fighter, unsigned player,
+                             bool raw_actor) {
     /* 02d3c-02d6c: consume command metadata in actor order, after P1 may
      * have written P2's continuation hold this tick (03834). */
     if (!raw_actor && fighter->boundary_hold) {
@@ -113,20 +113,6 @@ static void actor_tick_holds(KiCombatRuntime *runtime, KiCombatState *state, KiF
         if (fighter->recovery_protection < 0) {
             fighter->recovery_protection = 0;
         }
-    }
-    /* 0x88002d14: deferred reaction entry clears the old attack pool and
-     * horizontal action velocity, then consumes its one-tick flag. */
-    if (state->flags & 32) {
-        for (unsigned i = 0; i < 32; ++i) {
-            if (runtime->attacks[i].owner == player) {
-                runtime->attacks[i].life = 0;
-            }
-        }
-        runtime->commands[player].attack_class = runtime->commands[player].priority = 0;
-        state->flags &= ~32u;
-        state->hit_life = 0;
-        state->hurt = 0;
-        fighter->velocity_x_q8 = 0;
     }
 }
 
@@ -503,8 +489,8 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
     cinematic_advance(runtime, simulation, player);
     uint16_t working_pressed = timer_working_pressed(runtime, hooks, player);
     actor_tick_counters(actor_context, runtime, hooks, simulation, player);
-    bool revived =
-        prepare_actor(runtime, hooks, simulation, actor_context->input, player, working_pressed);
+    bool revived = prepare_actor(runtime, hooks, simulation, actor_context->input, player,
+                                 working_pressed, arcade_clock);
     if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
         return;
     }
@@ -515,7 +501,10 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
     KiCombatState *state = &runtime->players[player];
     KiFighter *fighter = &simulation->fighters[player];
     const KiInput *input = &actor_context->input[player];
-    actor_tick_holds(runtime, state, fighter, player, raw_actor);
+    actor_tick_holds(runtime, fighter, player, raw_actor);
+    if (!arcade_clock) {
+        consume_reaction_entry(runtime, state, fighter, player);
+    }
     if (raw_actor) {
         /* Physical motion must precede033E0/034F0/BF. Defer registered
          * branches, guard/new controls and VM to the source phase hook. */

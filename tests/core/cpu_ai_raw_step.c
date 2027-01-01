@@ -211,9 +211,30 @@ static void retained_retreat(void) {
     }
 }
 
+/* 0328C installs the exhausted first-bar reaction after 02D2C.
+ * The next decision sees the full flags, then 02D2C consumes bit 5. */
+static void first_bar_reaction(void) {
+    static KiGame g;
+    uint8_t span[14] = {0};
+    for (unsigned p = 0; p < 2; ++p) {
+        assert(ki_game_reset_players(&g, p ? KI_CHARACTER_SPINAL : KI_CHARACTER_EYEDOL,
+                                     p ? KI_CHARACTER_EYEDOL : KI_CHARACTER_SPINAL, 0));
+        g.combat.vitals[p].life_q8 = 0;
+        g.combat.round_ticks = 19;
+        for (unsigned t = 0; t < 2; ++t) {
+            KiCombatRawActorHooks actors = {.stamp_actions = true, .frame_clock = t};
+            assert(ki_game_step_raw_actors(&g, bank, t, span, NULL, NULL, NULL, NULL, NULL, NULL,
+                                           &actors));
+            assert(g.combat.players[p].group == 39);
+            assert(g.combat.players[p].flags == (t ? 0x14 : 0x34));
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc >= 3);
     bank = read_file(argv[1]);
+    first_bar_reaction();
     retained_retreat();
     jump_attack();
     unsigned ticks = 0;
