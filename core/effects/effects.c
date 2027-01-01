@@ -1683,6 +1683,14 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
                                    void *u, void (*actor_tick)(void *, KiSimulation *, unsigned),
                                    KiSoundSink sound, void *sound_context, unsigned suppression,
                                    KiCpuAiRandom random, void *random_context) {
+    ki_effects_advance_actors(ctx, bank, s, u, actor_tick, sound, sound_context, suppression,
+                              random, random_context, true);
+}
+
+void ki_effects_advance_actors(KiEffectsState *ctx, const uint8_t *bank, KiSimulation *s, void *u,
+                               void (*actor_tick)(void *, KiSimulation *, unsigned),
+                               KiSoundSink sound, void *sound_context, unsigned suppression,
+                               KiCpuAiRandom random, void *random_context, bool project_now) {
     /* 044E8..044F0 read the source's previous projection. A returning bat
      * can precede its droplet in the loop and already have a new sx. */
     int32_t prior_x[32];
@@ -1871,7 +1879,9 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
         }
         if (e->type == 17 || e->type == 21 || e->type == 26 || e->type == 18 || e->type == 30 ||
             e->type == 31 || e->type == 32 || e->type == 22 || e->type == 29) {
-            project(e, s);
+            if (project_now) {
+                project(e, s);
+            }
         }
     }
     for (unsigned i = 0; i < KI_PARTICLES; ++i) {

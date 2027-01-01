@@ -195,6 +195,8 @@ void ki_simulation_crouch_input(KiFighter *, int direction);
 void ki_simulation_resume_walk(KiSimulation *, unsigned, int direction);
 void ki_simulation_round_retreat(KiSimulation *, unsigned);
 void ki_simulation_finalize(KiSimulation *);
+void ki_simulation_finish_camera(KiSimulation *, unsigned frame_clock, KiProjectedOpening);
+void ki_simulation_finalize_opening(KiSimulation *, unsigned frame_clock, KiProjectedOpening);
 void ki_simulation_finalize_clocked(KiSimulation *, unsigned frame_clock);
 void ki_simulation_tick_inputs(KiSimulation *s, const KiInput inputs[2]);
 typedef void (*KiActorTickHook)(void *, KiSimulation *, unsigned);

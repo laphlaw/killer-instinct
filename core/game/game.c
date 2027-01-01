@@ -159,10 +159,10 @@ static void on_motion(void *u, KiSimulation *s) {
         projectile.particle_random = actor_particle_draw;
         projectile.random_context = c;
     }
-    ki_effects_tick_actors_random(&c->game->effects, c->bank, s, &projectile, on_projectile,
-                                  c->sound, c->sound_context, c->game->combat.announcer.suppression,
-                                  actors ? actors->actor_random : NULL,
-                                  actors ? actors->actor_random_context : NULL);
+    ki_effects_advance_actors(
+        &c->game->effects, c->bank, s, &projectile, on_projectile, c->sound, c->sound_context,
+        c->game->combat.announcer.suppression, actors ? actors->actor_random : NULL,
+        actors ? actors->actor_random_context : NULL, !actors || !actors->opening.extra);
     unsigned counts[2];
     bool hidden[2];
     for (unsigned p = 0; p < 2; ++p) {
@@ -751,7 +751,12 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
             g->cpu_ai_state.selector.bytes[0x10 + i] = (uint8_t)(address >> (i * 8));
         }
     }
-    ki_effects_project(&g->effects, s);
+    if (raw_actors && raw_actors->opening.pass) {
+        ki_simulation_finish_camera(s, raw_actors->frame_clock, raw_actors->opening);
+    }
+    if (!raw_actors || !raw_actors->opening.extra) {
+        ki_effects_project(&g->effects, s);
+    }
     ki_combat_announcer_tick(&g->combat, &hooks, s, g->hud.timer || g->hud.timer_fraction);
     ++g->hud.tick;
     for (unsigned p = 0; p < 2; ++p) {

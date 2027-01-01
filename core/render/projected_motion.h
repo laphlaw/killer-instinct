@@ -12,9 +12,9 @@
  * state, which can be copied. Sky Platform's scene has no animated world
  * objects; its starting points come from the assets. The world tick
  * handles actors off the plane and the stage-fall camera; the older planar
- * tick still refuses those. Camera scripts and special focus are not
- * modelled. Compile with -ffp-contract=off. The game supplies shake,
- * distance and actor positions; drawing never advances them. */
+ * tick still refuses those. The timed rooftop opening supplies scripted yaw. Other camera
+ * scripts and special focus are not modelled. Compile with -ffp-contract=off. The game supplies
+ * shake, distance and actor positions; drawing never advances them. */
 typedef struct {
     KiLayeredCamera camera;
     float origin[3];
@@ -23,12 +23,20 @@ typedef struct {
     int32_t sky_phase, wobble_phase, saved_count;
 } KiProjectedMotion;
 
+/* 13C0 runs another actor pass without advancing the background.
+ * The following display pass sees 622C set. Pass zero uses free motion. */
+typedef struct {
+    unsigned pass;
+    bool extra, double_step, scripted_yaw;
+} KiProjectedOpening;
+
 typedef struct {
     float actor[2][3];
     int32_t distance, shake, ground_height;
     float origin_height, origin_limit;
     unsigned graphics_disable, double_step, special_focus, camera_script;
     bool snap;
+    bool scripted_yaw;
 } KiProjectedMotionInput;
 
 /* 17214 keeps both actors' raw projection scales from the previous camera;
@@ -304,9 +312,16 @@ static inline int ki_projected_motion_tick_world(KiProjectedMotion *s,
         if (in->double_step) {
             step *= 2;
         }
+        /* 1782C..17A08. During the opening sweep the camera script
+         * owns yaw and halves the distance step at 16CE4. */
+        if (in->scripted_yaw) {
+            step >>= 1;
+        }
         q[3] = in->snap ? target : q[3] + step;
         ki_projected_motion_pitch(s, in, (const int32_t (*)[3])actor, height, falling, fall);
-        ki_projected_motion_yaw(s, in, (const int32_t (*)[3])actor, falling, fall);
+        if (!in->scripted_yaw) {
+            ki_projected_motion_yaw(s, in, (const int32_t (*)[3])actor, falling, fall);
+        }
         if (!in->snap) {
             s->wobble_phase = (s->wobble_phase + (in->double_step ? 4 : 2)) & 127;
         }

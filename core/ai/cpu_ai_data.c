@@ -39,3 +39,7 @@ const int32_t (*ki_cpu_ai_flat_actors(unsigned stage))[6] {
         return NULL;
     }
 }
+
+const int32_t *ki_cpu_ai_rooftop_sweep(void) {
+    return ki_rooftop_sweep;
+}

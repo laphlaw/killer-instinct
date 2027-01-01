@@ -958,6 +958,57 @@ static uint32_t timed_damage_count(void *context, unsigned victim, unsigned rang
     return actor_count(context, true, victim, range);
 }
 
+/* 13D90 resets the entrance before the first projection. The ordinary
+ * stage reset has already advanced the camera for standalone fights. */
+static void reset_rooftop_opening(KiSimulation *s) {
+    KiProjectedMotion *m = &s->projected_motion;
+    *m = (KiProjectedMotion){0};
+    ki_projected_motion_reset9(m);
+    m->yaw_base = 0;
+    m->camera.value[1] = s->stage == KI1_STAGE_CHICAGO_ROOFTOP ? 965222 : 939008;
+    m->camera.value[7] = 1966080;
+    m->camera.value[8] = m->camera.value[9] = 524288;
+    m->camera.value[12] = 31;
+    ki_projected_motion_origin(m);
+    s->projected_actor_camera = m->camera;
+    for (unsigned j = 0; j < 2; ++j) {
+        KiFighter *f = &s->fighters[j];
+        f->screen_x_q16 = -f->x_q8;
+        f->screen_x = f->screen_x_q16 / 65536.0f;
+        f->screen_y_q16 = 0;
+        f->screen_y = 0;
+        s->prior_fighters[j] = *f;
+    }
+}
+
+/* 1782C..17A08, third script. Pitch uses an initial velocity of
+ * 1800 and a decrement of 80. The tail decelerates yaw for nine
+ * passes and then subtracts the same increment through pass 36. */
+static KiProjectedOpening rooftop_opening(KiSimulation *s, const KiArcadeAiTiming *time) {
+    KiProjectedOpening opening = {
+        .pass = time->rooftop_pass, .extra = time->extra_update, .double_step = time->double_step};
+    if (!s->tick) {
+        reset_rooftop_opening(s);
+    }
+    if (opening.extra) {
+        return opening;
+    }
+    const int32_t *script = ki_cpu_ai_rooftop_sweep();
+    unsigned length = (unsigned)script[0];
+    int32_t rate = script[1];
+    KiProjectedMotion *m = &s->projected_motion;
+    if (opening.pass <= length) {
+        int n = (int)opening.pass;
+        m->yaw_base = n * rate;
+        m->pitch_base = -2 * (1800 * n - 40 * n * (n - 1));
+        opening.scripted_yaw = true;
+    } else if (opening.pass <= length + 36) {
+        int n = (int)(opening.pass - length);
+        m->yaw_base += n <= 9 ? rate - n * (rate >> 3) : -(rate >> 3);
+    }
+    return opening;
+}
+
 /* Action and opcode 60 hints target the opposite fighter, including in
  * two-CPU demos. Muting sound does not suppress shared simulation draws. */
 static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
@@ -985,16 +1036,18 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
             .opcode60 = ki_cpu_ai_hint_opcode60,
             .read_byte = ki_cpu_ai_data_read_byte,
         };
-        KiCombatRawActorHooks actors = {.frame_clock = (uint16_t)s->frame_clock,
-                                        .stamp_actions = true,
-                                        .original_cancels = time != NULL,
-                                        .actor_random = random,
-                                        .actor_random_context = context,
-                                        .damage_difficulty = &g->cpu_ai_globals.difficulty,
-                                        .damage_count =
-                                            time ? timed_damage_count : experimental_damage_count,
-                                        .damage_context = context,
-                                        .geometry = KI_RAW_GEOMETRY_LEGACY};
+        KiCombatRawActorHooks actors = {
+            .frame_clock = (uint16_t)s->frame_clock,
+            .stamp_actions = true,
+            .opening = time && time->rooftop_pass ? rooftop_opening(&g->simulation, time)
+                                                  : (KiProjectedOpening){0},
+            .original_cancels = time != NULL,
+            .actor_random = random,
+            .actor_random_context = context,
+            .damage_difficulty = &g->cpu_ai_globals.difficulty,
+            .damage_count = time ? timed_damage_count : experimental_damage_count,
+            .damage_context = context,
+            .geometry = KI_RAW_GEOMETRY_LEGACY};
         /* Eyedol's READY idle script exits on the first walking input.
          * The CPU publishes that input now, and the next tick moves him. */
         const unsigned cpu = arcade_cpu_side(s);
@@ -1009,6 +1062,10 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                           arcade_sound, &audio, &hints, &actors);
         /* 01238..012A4 negates the shared axes on a close crossover.
          * The next 00854 may retain them again. Distance at 61F4 stays put. */
+        if (actors.opening.pass) {
+            s->axis_x = signed_word(0u - (uint32_t)g->simulation.axis_x);
+            s->axis_z = signed_word(0u - (uint32_t)g->simulation.axis_z);
+        }
         if (!projected_config(&s->config) && !s->axis_z && !g->simulation.axis_z &&
             (uint32_t)g->simulation.axis_x == 0u - (uint32_t)s->axis_x) {
             s->axis_x = g->simulation.axis_x;
@@ -1136,6 +1193,12 @@ bool ki_arcade_ai_step_clocked(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     if (!time || !time->sample || !input || !g || !s->arcade_profile || s->attract_profile ||
         time->frame < time->epoch || time->entry < time->frame) {
         return stop(s, "session_clock_domain", 0, 0);
+    }
+    if (time->rooftop_pass &&
+        (!projected_config(&s->config) || time->rooftop_pass > input->tick + 1 ||
+         ((!input->tick || time->extra_update) && time->double_step) ||
+         (!input->tick && time->extra_update))) {
+        return stop(s, "rooftop_clock_domain", 0, 0);
     }
     time->engine = (KiCpuAiClock){
         .entry_cycles = time->entry, .count_epoch = time->epoch, .rng_state = s->rng_state};

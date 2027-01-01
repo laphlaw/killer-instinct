@@ -151,6 +151,10 @@ typedef struct {
                        unsigned range);
     void *context;
     KiCpuAiClock engine;
+    /* Optional 13ED0 script 3 route. Caller retains the 1-based display
+     * pass, repeats it for 13C0 and marks the following pass as doubled. */
+    unsigned rooftop_pass;
+    bool extra_update, double_step;
 } KiArcadeAiTiming;
 
 bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,

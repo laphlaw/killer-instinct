@@ -268,7 +268,7 @@ static void project_from_background_camera(KiSimulation *simulation) {
                                    : NULL);
 }
 
-static void update_camera(KiSimulation *simulation, bool snap) {
+static void tick_jitter(KiSimulation *simulation, bool snap) {
     for (unsigned p = 0; p < 2; ++p) {
         KiFighter *fighter = &simulation->fighters[p];
         fighter->jitter_offset = 0;
@@ -276,16 +276,24 @@ static void update_camera(KiSimulation *simulation, bool snap) {
             fighter->jitter_offset = (--fighter->jitter_ticks & 2) ? 2 : -2;
         }
     }
+}
+
+static void update_camera(KiSimulation *simulation, bool snap, KiProjectedOpening opening) {
+    if (!opening.pass) {
+        tick_jitter(simulation, snap);
+    }
     if ((simulation->stage == KI1_STAGE_CASTLE_ROOFTOP ||
          simulation->stage == KI1_STAGE_CHICAGO_ROOFTOP ||
          simulation->stage == KI1_STAGE_DESERT_ROOFTOP ||
          simulation->stage == KI1_STAGE_SKY_PLATFORM)) {
         /* 00f70/0111c project actors with the preceding camera. 14138 then
          * advances the background camera/sky using those same world actors. */
-        if (!snap) {
+        if (!snap && !opening.pass) {
             project_from_background_camera(simulation);
         }
         KiProjectedMotionInput in = {
+            .scripted_yaw = opening.scripted_yaw,
+            .double_step = opening.double_step,
             .distance = simulation->separation_distance_q8,
             .shake = simulation->stage_shake,
             .graphics_disable = simulation->stage_fall_scene.disabled,
@@ -374,11 +382,11 @@ static void update_camera(KiSimulation *simulation, bool snap) {
 }
 
 void ki_simulation_camera_tick(KiSimulation *simulation) {
-    update_camera(simulation, false);
+    update_camera(simulation, false, (KiProjectedOpening){0});
 }
 
 void ki_simulation_snap_camera(KiSimulation *simulation) {
-    update_camera(simulation, true);
+    update_camera(simulation, true, (KiProjectedOpening){0});
 }
 
 void ki_simulation_shake(KiSimulation *simulation, unsigned id) {

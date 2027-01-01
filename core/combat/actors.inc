@@ -1157,8 +1157,23 @@ static void actor_motion_tail(KiCombatActorContext *actor_context, KiSimulation 
             fighter->motion_axis_x * fighter->facing * (player ? -1 : 1) < 0) {
             motion = -motion;
         }
-        ki_simulation_move(simulation, player,
-                           (motion * (fighter->motion_rate ? fighter->motion_rate : 208)) >> 8);
+        if (actor_context->hooks && actor_context->hooks->raw_actors &&
+            actor_context->hooks->raw_actors->opening.pass) {
+            /* 03AFC..03B74 multiplies rate, relative velocity and axis
+             * before the single signed shift. Floor in arcade coordinates. */
+            uint32_t product = (uint32_t)raw_motion_half(fighter->motion_rate) * (uint32_t)motion *
+                               (uint32_t)fighter->facing;
+            if (!player) {
+                product = 0u - product;
+            }
+            int32_t dx = raw_motion_shift(product * (uint32_t)fighter->motion_axis_x, 16);
+            int32_t dz = raw_motion_shift(product * (uint32_t)fighter->motion_axis_z, 16);
+            fighter->x_q8 -= dx;
+            fighter->depth_q8 -= dz;
+        } else {
+            ki_simulation_move(simulation, player,
+                               (motion * (fighter->motion_rate ? fighter->motion_rate : 208)) >> 8);
+        }
         if (fighter->character != KI_CHARACTER_SABREWULF) {
             ki_simulation_clip_viewport(simulation, player);
         }

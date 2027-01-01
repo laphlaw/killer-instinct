@@ -389,13 +389,10 @@ void ki_simulation_finalize(KiSimulation *simulation) {
 }
 
 void ki_simulation_finalize_clocked(KiSimulation *simulation, unsigned frame_clock) {
-    ++simulation->tick;
-    if (simulation->stage_turn_ticks) {
-        --simulation->stage_turn_ticks;
-    }
-    if (simulation->stage_fall_ticks && simulation->stage_fall_ticks < UINT32_MAX) {
-        ++simulation->stage_fall_ticks;
-    }
+    ki_simulation_finalize_opening(simulation, frame_clock, (KiProjectedOpening){0});
+}
+
+static void advance_shake(KiSimulation *simulation, unsigned frame_clock) {
     static const int8_t shakes[8][16] = {{2, -2, 0, 0},
                                          {3, -2, 1, -1, 0, 0},
                                          {3, -3, 2, -2, 1, -1, 1, -1, 0, 0},
@@ -417,11 +414,41 @@ void ki_simulation_finalize_clocked(KiSimulation *simulation, unsigned frame_clo
             ++simulation->shake_index;
         }
     }
-    const bool roof = castle_or_chicago_rooftop(simulation);
+}
+
+void ki_simulation_finish_camera(KiSimulation *simulation, unsigned frame_clock,
+                                 KiProjectedOpening opening) {
+    /* 16B10 samples shake after 08CBC can start it. */
+    advance_shake(simulation, frame_clock);
+    if (!opening.extra) {
+        update_camera(simulation, false, opening);
+    }
+}
+
+void ki_simulation_finalize_opening(KiSimulation *simulation, unsigned frame_clock,
+                                    KiProjectedOpening opening) {
+    ++simulation->tick;
+    if (simulation->stage_turn_ticks) {
+        --simulation->stage_turn_ticks;
+    }
+    if (simulation->stage_fall_ticks && simulation->stage_fall_ticks < UINT32_MAX) {
+        ++simulation->stage_fall_ticks;
+    }
+    if (!opening.pass) {
+        advance_shake(simulation, frame_clock);
+    }
+    const bool roof = opening.pass || castle_or_chicago_rooftop(simulation);
     const KiFighter *p1 = &simulation->fighters[0];
     const KiFighter *p2 = &simulation->fighters[1];
     const bool was_left = roof ? p1->screen_x_q16 < p2->screen_x_q16 : p1->screen_x < p2->screen_x;
-    ki_simulation_camera_tick(simulation);
+    if (opening.pass) {
+        if (!opening.extra) {
+            tick_jitter(simulation, false);
+            project_from_background_camera(simulation);
+        }
+    } else {
+        ki_simulation_camera_tick(simulation);
+    }
     if (simulation->stage == KI1_STAGE_CANYON || simulation->stage == KI1_STAGE_COLISEUM) {
         int32_t x[2] = {simulation->fighters[0].x_q8, simulation->fighters[1].x_q8};
         int32_t air[2] = {simulation->fighters[0].shadow_height_q8,
@@ -436,7 +463,8 @@ void ki_simulation_finalize_clocked(KiSimulation *simulation, unsigned frame_clo
     /* 01238–012a4: a zero-distance publication followed by a projected
      * crossover flips the retained axis before retrying the facing gate. */
     const bool is_left = roof ? p1->screen_x_q16 < p2->screen_x_q16 : p1->screen_x < p2->screen_x;
-    if (!simulation->freeze_actors && was_left != is_left) {
+    if (!simulation->freeze_actors && was_left != is_left &&
+        (!opening.pass || retained_roof_axis(simulation))) {
         if (roof ? retained_roof_axis(simulation)
                  : arcade_flat_axis(simulation) && abs(simulation->prior_gap) < 3000) {
             simulation->axis_x = -simulation->axis_x;

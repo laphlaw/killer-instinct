@@ -586,7 +586,8 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     (void)input;
     if (simulation->defer_finalize) {
         if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
-            ki_simulation_finalize_clocked(simulation, hooks->raw_actors->frame_clock);
+            ki_simulation_finalize_opening(simulation, hooks->raw_actors->frame_clock,
+                                           hooks->raw_actors->opening);
         } else {
             ki_simulation_finalize(simulation);
         }
