@@ -234,6 +234,13 @@ typedef struct {
     uint64_t gate;
 } KiArcadeAiTrial;
 
+/* Resolve CPU and actor samples without publishing a frame. A rooftop
+ * extra update retains the previous FRAME stamp and uses a later entry.
+ * Only the trial game, AI, engine, samples and queued sounds are valid. */
+bool ki_arcade_ai_fit_update(const KiArcadeAi *, const KiGame *, const uint8_t *,
+                             const KiTickInput *, const KiArcadeAiFrame *, uint64_t entry,
+                             KiProjectedOpening, const KiArcadeAiModel *, KiArcadeAiTrial *);
+
 bool ki_arcade_ai_solve_frame(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                               KiSoundSink, void *, KiArcadeAiFrame *, unsigned entry_offset,
                               const KiArcadeAiModel *, KiArcadeAiTrial *);

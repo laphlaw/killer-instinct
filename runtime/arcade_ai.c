@@ -1463,17 +1463,19 @@ static uint64_t predict_sample(void *context, const KiCpuAiClock *engine, bool d
     return engine->return_cycles + plan->offsets[i];
 }
 
-bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *in,
-                              KiSoundSink sound, void *context, KiArcadeAiFrame *frame,
-                              unsigned entry_offset, const KiArcadeAiModel *model,
-                              KiArcadeAiTrial *trial) {
+bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                             const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
+                             KiProjectedOpening opening, const KiArcadeAiModel *model,
+                             KiArcadeAiTrial *trial) {
     if (!s || !g || !in || !bank || !trial || !model || !model->begin || !model->measure ||
-        !model->finish || !valid_frame_phase(frame) || s == &trial->ai || g == &trial->game ||
-        !s->arcade_profile || s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
-        entry_offset >= 1695456u || model->max_delay < 30 || model->max_delay > 128) {
+        !valid_frame_phase(frame) || s == &trial->ai || g == &trial->game || !s->arcade_profile ||
+        s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
+        entry < frame->frame || entry - frame->frame >= 3 * 1695456u ||
+        (opening.extra && opening.double_step) ||
+        (opening.pass && (!projected_config(&s->config) || opening.pass > in->tick + 1)) ||
+        (!opening.pass && (opening.extra || opening.double_step))) {
         return false;
     }
-    uint64_t entry = frame->frame + entry_offset;
     trial->samples = (KiArcadeAiSamples){0};
     for (unsigned attempt = 0; attempt <= KI_AI_FRAME_SAMPLES; ++attempt) {
         trial->game = *g;
@@ -1484,6 +1486,9 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
         KiArcadeAiTiming time = {.frame = frame->frame,
                                  .epoch = frame->epoch,
                                  .entry = entry,
+                                 .rooftop_pass = opening.pass,
+                                 .extra_update = opening.extra,
+                                 .double_step = opening.double_step,
                                  .engine = {.entry_cycles = entry,
                                             .count_epoch = frame->epoch,
                                             .rng_state = s->rng_state},
@@ -1516,32 +1521,46 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
         if (!stable) {
             continue;
         }
-        uint32_t duration;
-        KiArcadeAiProjection projection = frame->projection;
-        if (!model->finish(model->context, g, &trial->game, &projection, &duration) ||
-            duration < last || duration > UINT64_MAX - time.engine.return_cycles) {
-            return false;
-        }
         trial->engine = time.engine;
-        trial->gate = time.engine.return_cycles + duration;
-        if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
-                                     time.engine.return_cycles + last, trial->gate, frame->flip,
-                                     frame->timer, model->max_delay)) {
-            return false;
-        }
-        *s = trial->ai;
-        *g = trial->game;
-        frame->projection = projection;
-        frame->frame = trial->next.frame;
-        frame->timer = trial->next.timer;
-        frame->flip = trial->next.flip;
-        arcade_ai_trace_tick(s, g, in, true);
-        if (sound) {
-            for (unsigned i = 0; i < trial->sound_count; ++i) {
-                sound(context, &trial->sounds[i]);
-            }
-        }
         return true;
     }
     return false;
+}
+
+bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *in,
+                              KiSoundSink sound, void *context, KiArcadeAiFrame *frame,
+                              unsigned entry_offset, const KiArcadeAiModel *model,
+                              KiArcadeAiTrial *trial) {
+    if (!frame || !model || !model->finish || entry_offset >= 1695456u || model->max_delay < 30 ||
+        model->max_delay > 128 ||
+        !ki_arcade_ai_fit_update(s, g, bank, in, frame, frame->frame + entry_offset,
+                                 (KiProjectedOpening){0}, model, trial)) {
+        return false;
+    }
+    unsigned last = trial->samples.count ? trial->samples.offsets[trial->samples.count - 1] : 0;
+    uint32_t duration;
+    KiArcadeAiProjection projection = frame->projection;
+    if (!model->finish(model->context, g, &trial->game, &projection, &duration) ||
+        duration < last || duration > UINT64_MAX - trial->engine.return_cycles) {
+        return false;
+    }
+    trial->gate = trial->engine.return_cycles + duration;
+    if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
+                                 trial->engine.return_cycles + last, trial->gate, frame->flip,
+                                 frame->timer, model->max_delay)) {
+        return false;
+    }
+    *s = trial->ai;
+    *g = trial->game;
+    frame->projection = projection;
+    frame->frame = trial->next.frame;
+    frame->timer = trial->next.timer;
+    frame->flip = trial->next.flip;
+    arcade_ai_trace_tick(s, g, in, true);
+    if (sound) {
+        for (unsigned i = 0; i < trial->sound_count; ++i) {
+            sound(context, &trial->sounds[i]);
+        }
+    }
+    return true;
 }
