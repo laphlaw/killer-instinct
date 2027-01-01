@@ -13,6 +13,11 @@ int main(int argc, char **argv) {
         KiSimulation fight = {0};
         KiEffectsState effects;
         uint8_t hit[32] = {[9] = 1, [11] = 1};
+        KiFighter projectile = {.depth_q8 = victim ? 15 : -15};
+        ki_effects_reset(&effects);
+        ki_effects_spawn_from(&effects, bank, &fight, 1 - victim, victim, 1,
+                              (uint8_t[32]){[25] = 16}, true, &projectile);
+        assert(effects.actors[2].type == 20 && effects.actors[2].z == 68608 + projectile.depth_q8);
         fight.fighters[victim].character = KI_CHARACTER_SPINAL;
         fight.fighters[1 - victim].character = KI_CHARACTER_RIPTOR;
         ki_effects_reset(&effects);

@@ -1530,7 +1530,9 @@ void ki_effects_spawn_from(KiEffectsState *ctx, const uint8_t *bank, const KiSim
         e->type = 20;
         e->script = bank[KI_FX_FLASH_TYPES + (response[24] & 15)];
         e->x = f->x_q8;
-        e->z = 68608 + (rooftop ? f->depth_q8 : 0);
+        /* A5C0 copies source +8. A projectile can be off the
+         * fighter plane even when the stage has a flat axis. */
+        e->z = 68608 + f->depth_q8;
         int height = response[26];
         if (height >= 240) {
             height = -(height ^ 255);
