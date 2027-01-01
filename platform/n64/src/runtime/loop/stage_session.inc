@@ -7,6 +7,9 @@ static void reset_arena_fight(KiN64ArenaRenderer *stage, unsigned cpu_mask) {
 }
 
 static void begin_original_cpu(bool attract, unsigned progression) {
+    if (!attract && frontend.active && frontend.session.mode == KI_SESSION_ARCADE) {
+        game.combat.easy_combo_breakers |= frontend.session.breaker_ports == 3;
+    }
     game.combat.cpu_breaker_frequency =
         attract ? KI_CPU_BREAKERS_ARCADE : ki_n64_cpu_breaker_frequency();
     ki_n64_arcade_cpu_begin(

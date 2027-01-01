@@ -670,6 +670,7 @@ void ki_desktop_host_open_logs(void) {
         /* Commands 4 and 8 are up and down. */
         pressed |= ki_desktop_menu_repeat(p, commands >> 2 & 3, pressed >> 2 & 3) << 2;
         bool start = pad.buttonMenu.pressed;
+        ki_desktop.controllerStart[p] = start;
         bool startPressed = start && !padReset[p];
         padReset[p] = start;
         /* Configure Controls takes the next new press; Start cancels. */

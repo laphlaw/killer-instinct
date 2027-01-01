@@ -35,6 +35,7 @@ static const unsigned CHARACTER_CAROUSEL[] = {
 /* Phase transitions and the source-derived ladder. */
 static void enter_phase(KiSession *session, KiSessionPhase session_phase) {
     if (session_phase == KI_SESSION_LADDER || session_phase == KI_SESSION_SELECT) {
+        session->breaker_ports = 0;
         session->speed_ports = 0;
     }
     session->phase = session_phase;
@@ -157,6 +158,7 @@ bool ki_session_debug_jump_ladder(KiSession *session, unsigned bout) {
         return false;
     }
     ensure_ladder(session);
+    session->breaker_ports = 0;
     session->speed_ports = 0;
     session->bout = bout;
     session->characters[1] = session->opponents[bout];
@@ -1276,12 +1278,14 @@ static bool step_phase(KiSession *session, const KiGame *game, const unsigned he
         break;
     case KI_SESSION_VERSUS_MOVIE:
         /* 25E54 checks each port independently during the portraits.
-         * Right plus the three punches must match exactly. The two
+         * Down + Start and Right + three punches are exact matches. The two
          * confirmations can come on different movie frames. At most 47
          * frames per port means the arcade counter cannot wrap here. */
         if (session->mode == KI_SESSION_ARCADE && !(session->phase_ticks & 1)) {
             for (unsigned p = 0; p < 2; ++p) {
-                if (!(starts & (1u << p)) && held[p] == (INPUT_RIGHT | 0x70)) {
+                if ((starts & (1u << p)) && held[p] == INPUT_DOWN) {
+                    session->breaker_ports |= 1u << p;
+                } else if (!(starts & (1u << p)) && held[p] == (INPUT_RIGHT | 0x70)) {
                     session->speed_ports |= 1u << p;
                 }
             }
@@ -1349,6 +1353,11 @@ static bool session_step(KiSession *session, const KiGame *game, const unsigned 
         }
     } else {
         session->coin_edges = session->start_edges = 0;
+    }
+    /* A held Start during the portraits participates in the two
+     * combinations, without issuing any further cabinet Start edges. */
+    if (session->phase == KI_SESSION_VERSUS_MOVIE) {
+        starts |= session->portrait_starts;
     }
     unsigned cabinet_held[2], cabinet_pressed[2];
     if (session->cabinet && session->mode == KI_SESSION_ARCADE && session->input_player) {

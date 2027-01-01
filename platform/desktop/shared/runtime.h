@@ -48,6 +48,7 @@ typedef struct {
     bool keys[KI_DESKTOP_KEY_COUNT];
     bool paused, boxes;
     bool startRequested, backRequested, audioEnabled;
+    bool controllerStart[2];
 #ifndef KI_SDL_HOST
     KiPresentationSettings *presentationSettings;
 #endif

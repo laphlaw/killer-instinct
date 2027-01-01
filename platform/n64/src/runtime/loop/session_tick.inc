@@ -305,6 +305,14 @@ static bool step_session(GameLoop *loop, GameFrame *frame, KiTickInput *record) 
         .extras_playing = frontend.extras_playing,
     };
     const unsigned local_event = update_local_players(input, frame, held, pressed);
+    frontend.session.portrait_starts = 0;
+    if (before.phase == KI_SESSION_VERSUS_MOVIE && frontend.session.mode == KI_SESSION_ARCADE) {
+        for (unsigned port = 0; port < 2; ++port) {
+            if ((frame->connected_mask & (1u << port)) && frame->held[port].start) {
+                frontend.session.portrait_starts |= 1u << (port ^ local_players.human_port);
+            }
+        }
+    }
     const bool advance = ki_n64_frontend_step(&frontend, &game, held, pressed, input->menu_confirm,
                                               input->menu_back, output);
     follow_session_phase(loop, frame, before.phase);

@@ -251,8 +251,9 @@ static void sampleInput(void) {
             value |= ki_sdl_config.initialsArrows(ki_desktop.keys);
         }
         SDL_GameController *g = pads[p];
+        bool start = g && SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_START);
+        ki_desktop.controllerStart[p] = start;
         if (g) {
-            bool start = SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_START);
             if (padCapture(p, g, start)) {
                 continue;
             }

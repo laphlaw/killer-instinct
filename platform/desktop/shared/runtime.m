@@ -524,6 +524,7 @@ static void stopArcadeDifficulty(KiCpuAiDifficultyResult result) {
 }
 
 static void beginArcadeFight(void) {
+    ki_desktop.game.combat.easy_combo_breakers |= ki_desktop.session.breaker_ports == 3;
     unsigned human_side = ki_session_fight_side(&ki_desktop.session, 0);
     uint8_t progression = (uint8_t)ki_desktop.session.bout;
     uint8_t cpu_flags[2] = {human_side ? 16 : 0, human_side ? 0 : 16};
@@ -1024,7 +1025,8 @@ void ki_desktop_return_to_arcade(KiSessionPhase destination) {
 
 void ki_desktop_request_session_start(unsigned player) {
     unsigned start = 1u << player;
-    if (ki_desktop.session.cabinet || ki_desktop.session.phase == KI_SESSION_VERSUS_CONTINUE ||
+    if (ki_desktop.session.cabinet || ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE ||
+        ki_desktop.session.phase == KI_SESSION_VERSUS_CONTINUE ||
         (ki_desktop.session.mode == KI_SESSION_VERSUS &&
          ki_desktop.session.phase == KI_SESSION_SELECT) ||
         ki_session_can_join(&ki_desktop.session, ki_desktop.session.input_player, start)) {
@@ -1282,7 +1284,8 @@ static void tryEnduranceHandoff(void) {
                                             &ki_desktop.game, ki_desktop_enhanced_gameplay());
     if (enduranceEntry) {
         unsigned cpu_side = ki_session_fight_side(&ki_desktop.session, 1);
-        ki_desktop.game.combat.easy_combo_breakers = ki_desktop.easyComboBreakers;
+        ki_desktop.game.combat.easy_combo_breakers =
+            ki_desktop.easyComboBreakers || ki_desktop.session.breaker_ports == 3;
         ki_desktop.game.combat.bug_fixes = ki_desktop.bugFixes;
         ki_desktop.options.selectedCharacters[cpu_side] = ki_desktop.session.characters[1];
         uint16_t colors[128], gradient[32];
@@ -1389,6 +1392,17 @@ static bool sessionAdvance(unsigned effective[2]) {
         ki_desktop_is_arcade() && !ki_desktop.session.cabinet ? ki_desktop.session.input_player : 0;
     unsigned sessionHeld[2] = {ki_desktop.held[owner], ki_desktop.held[owner ^ 1]};
     unsigned sessionPressed[2] = {ki_desktop.edges[owner], ki_desktop.edges[owner ^ 1]};
+    ki_desktop.session.portrait_starts = 0;
+    if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE) {
+        for (unsigned p = 0; p < 2; ++p) {
+            unsigned port = owner ^ p;
+            bool start = ki_desktop.options.replay ? (replayMenuPrevious[port] & 2048) != 0
+                                                   : ki_desktop.controllerStart[port];
+            if (start) {
+                ki_desktop.session.portrait_starts |= 1u << p;
+            }
+        }
+    }
     ki_desktop.session.cabinet_title_menu =
         ki_desktop.session.cabinet && ki_desktop.session.cabinet_freeplay;
     if (ki_desktop_title_active()) {

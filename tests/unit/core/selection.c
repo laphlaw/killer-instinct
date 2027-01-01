@@ -77,6 +77,11 @@ static void speed_selection(void) {
         tick(&s, ports & 1 ? 0x72 : 0x73, 0x70, 0);
         tick(&s, 0, 0, 0);
         tick(&s, 0xf2, ports & 2 ? 0x72 : 0x71, 0);
+        s.portrait_starts = 3;
+        tick(&s, 0, 0, 0);
+        tick(&s, ports & 2 ? 8 : 24, ports & 1 ? 8 : 10, 0);
+        assert(s.breaker_ports == ((ports >> 1) | ((ports & 1) << 1)));
+        s.portrait_starts = 0;
         while (s.phase == KI_SESSION_VERSUS_MOVIE) {
             tick(&s, 0, 0, 0);
         }
@@ -84,7 +89,7 @@ static void speed_selection(void) {
         s.phase = KI_SESSION_CONFIRM;
         s.phase_ticks = KI_SESSION_CONFIRM_TICKS - 1;
         tick(&s, 0, 0, 0);
-        assert(s.phase == KI_SESSION_LADDER && !s.speed_ports);
+        assert(s.phase == KI_SESSION_LADDER && !s.speed_ports && !s.breaker_ports);
         tick(&s, 0x72, 0x72, 0x70);
         assert(s.phase == KI_SESSION_MATCH_LOAD && !s.speed_ports);
     }
