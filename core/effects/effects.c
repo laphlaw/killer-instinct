@@ -1621,8 +1621,9 @@ void ki_effects_status_tick(KiEffectsState *ctx, const uint8_t *bank, const KiSi
     e->y = f->elevation_q8 + h->height * 256;
     if (rooftop) {
         /* b224–b24c copies the fighter's post-impact position and motion axis. */
-        e->x += (int32_t)(((int64_t)impact * f->impact_axis_x) >> 8);
-        e->z += f->depth_q8 + (int32_t)(((int64_t)impact * f->impact_axis_z) >> 8);
+        int32_t depth;
+        ki_simulation_impact_position(s, p, &e->x, &depth);
+        e->z += depth;
         e->dx = p ? f->motion_axis_x : -f->motion_axis_x;
         e->dz = p ? f->motion_axis_z : -f->motion_axis_z;
     } else {

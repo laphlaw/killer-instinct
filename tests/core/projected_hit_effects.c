@@ -168,5 +168,16 @@ int main(int argc, char **argv) {
         assert(status->x == fighter->x_q8 - 308 && status->z == 68608 + fighter->depth_q8 + 410);
         assert(status->dx == -sign * 154 && status->dz == sign * 205);
         assert(status->y == fighter->elevation_q8 + 7 * 256);
+
+        /* Clocked Desert recoil shifts the signed product in arcade
+         * coordinates before mirroring both horizontal axes. */
+        ki_effects_reset(&fx);
+        s.stage = KI1_STAGE_DESERT_ROOFTOP;
+        s.mirror_depth = true;
+        fighter->impact_impulse_q8 = 513;
+        fx.status[victim] = (KiHitStatus){.ticks = 4, .height = 7};
+        ki_effects_status_tick(&fx, bank, &s, victim);
+        assert(status->type == 26 && status->x == fighter->x_q8 - 308);
+        assert(status->z == 68608 + fighter->depth_q8 + 411);
     }
 }
