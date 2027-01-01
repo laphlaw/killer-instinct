@@ -37,6 +37,9 @@
 #endif
 #include "runtime/arcade_ai.h"
 #include "core/ai/cpu_ai_data.h"
+#ifdef KI_CASTLE_CLOCK
+#include "castle_clock.h"
+#endif
 
 #define sim (ki_desktop.game.simulation)
 
@@ -505,8 +508,13 @@ void ki_desktop_begin_arcade_run(void) {
     openCpuTrace();
     const bool scripted =
         ki_desktop.options.replay || ki_desktop.options.headless || ki_desktop.options.windowTest;
-    ki_arcade_ai_new_seeded_run(&ki_desktop.arcadeCpu, scripted ? 0 : ki_desktop.session.rng,
-                                ki_desktop.options.aiTrace);
+    uint32_t seed = scripted ? 0 : ki_desktop.session.rng;
+#ifdef KI_CASTLE_CLOCK
+    if (castleClock.active) {
+        seed = castleClock.seed;
+    }
+#endif
+    ki_arcade_ai_new_seeded_run(&ki_desktop.arcadeCpu, seed, ki_desktop.options.aiTrace);
     arcadeDifficulty = (KiCpuAiDifficultyState){0};
 }
 
@@ -552,6 +560,18 @@ static void beginArcadeFight(void) {
     ki_desktop.paused =
         !ki_arcade_ai_begin_selected_bout(&ki_desktop.arcadeCpu, &ki_desktop.game, &bout, readHud74,
                                           NULL, ki_desktop.session.speed_ports);
+#ifdef KI_CASTLE_CLOCK
+    if (castleClock.active) {
+        fprintf(ki_desktop.options.aiTrace, "ARCADE_AI CLOCK_OVERRIDE source=CASTLE_SELECTION\n");
+        fprintf(ki_desktop.options.aiTrace, "CASTLE_LADDER");
+        for (unsigned i = 0; i < KI_SESSION_LADDER_BOUTS; ++i) {
+            fprintf(ki_desktop.options.aiTrace, " %u", ki_desktop.session.opponents[i]);
+        }
+        fprintf(ki_desktop.options.aiTrace, "\n");
+        ki_desktop.game.hud.players[0].display_q8 = 0;
+        ki_desktop.game.hud.players[1].display_q8 = 0;
+    }
+#endif
     arcadeDifficulty = ki_desktop.game.cpu_ai_globals.difficulty;
     fprintf(ki_desktop.options.aiTrace,
             "ARCADE_AI ARCADE_BOUT progression=%u "
@@ -988,6 +1008,9 @@ static void refillPracticeInPlace(bool skipPose) {
 
 static void initDesktopSession(unsigned p1, unsigned p2) {
     ki_session_init(&ki_desktop.session, p1, p2);
+#ifdef KI_CASTLE_CLOCK
+    castleSession();
+#endif
     ki_desktop.session.eyedol_victory_available =
         ki_movies_has_victory(&victoryMovies, KI_CHARACTER_EYEDOL);
     if (!ki_desktop.options.replay && !ki_desktop.options.headless &&
@@ -1902,12 +1925,25 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
         if (!cpuFightTick && ki_desktop.session.phase != KI_SESSION_READY) {
             record.held[cpu ^ 1] = record.pressed[cpu ^ 1] = 0;
         }
-        bool stepped =
-            cpuFightTick
-                ? ki_arcade_ai_step(driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
-                                    ki_desktop.audioEnabled ? combatAudio : NULL, NULL)
-                : ki_arcade_ai_step_inactive(driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
-                                          ki_desktop.audioEnabled ? combatAudio : NULL, NULL);
+        bool stepped;
+#ifdef KI_CASTLE_CLOCK
+        if (castleClock.active) {
+            stepped = castleStep(driver, &ki_desktop.game, &record, cpuFightTick, readHud74);
+            if (!stepped) {
+                fprintf(stderr, "CASTLE_CLOCK unsupported tick=%u\n", record.tick);
+                exit(2);
+            }
+        } else
+#endif
+        {
+            stepped =
+                cpuFightTick
+                    ? ki_arcade_ai_step(driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
+                                        ki_desktop.audioEnabled ? combatAudio : NULL, NULL)
+                    : ki_arcade_ai_step_inactive(
+                          driver, &ki_desktop.game, ki_hit_effects_bank(), &record,
+                          ki_desktop.audioEnabled ? combatAudio : NULL, NULL);
+        }
         if (!stepped) {
             ki_desktop.paused = true;
             stopped = true;
