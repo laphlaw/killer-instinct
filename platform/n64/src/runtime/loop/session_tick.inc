@@ -61,7 +61,6 @@ static unsigned update_local_players(LoopInput *input, const GameFrame *frame, u
 }
 
 static void begin_timeout_result(void) {
-    game.combat.round_ticks = game.combat.round_6229 = 0;
     unsigned winner = ki_session_fight_side(&frontend.session, frontend.session.winner);
     bool started = ki_combat_begin_timeout(&game.combat, &game.simulation, winner,
                                            audio_enabled ? ki_n64_audio_event : NULL, NULL);

@@ -1475,7 +1475,6 @@ static void sessionPhaseChanges(SessionStep *step) {
     }
     if (old == KI_SESSION_FIGHT && ki_desktop.session.phase == KI_SESSION_RESULT &&
         ki_desktop.session.timed_out) {
-        ki_desktop.game.combat.round_ticks = ki_desktop.game.combat.round_6229 = 0;
         unsigned winner = ki_session_fight_side(&ki_desktop.session, ki_desktop.session.winner);
         if (!ki_combat_begin_timeout(&ki_desktop.game.combat, &ki_desktop.game.simulation, winner,
                                      ki_desktop.audioEnabled ? combatAudio : NULL, NULL)) {

@@ -79,12 +79,15 @@ bool ki_combat_begin_timeout(KiCombatRuntime *runtime, const KiSimulation *simul
         return false;
     }
 
+    /* 0225C clears the full 6228 word in the delay slot before BF04. */
+    runtime->round_ticks = 0;
+    runtime->round_6229 = 0;
+    runtime->round_loser = 0;
+    runtime->announcer.suppression = 0;
+
     /* BFBC–C008 and 06F5C–06FF8: DA88 is stream 9, DA30 is stream 0. */
     runtime->result_mode = winner == 2 ? KI_RESULT_TIMEOUT_DRAW : KI_RESULT_TIMEOUT;
     cinematic_load(runtime, simulation, loser, 9);
-    finish->result_owner = loser + 8;
-    finish->result_ticks = 240;
-    cinematic_load(runtime, simulation, other, other_index);
     KiCombatHooks hooks = {.sound = sound, .sound_context = context};
     unsigned character = simulation->fighters[loser].character;
     if (!runtime->announcer.ultra_mode) {
@@ -92,6 +95,10 @@ bool ki_combat_begin_timeout(KiCombatRuntime *runtime, const KiSimulation *simul
         runtime->announcer.suppression = 80;
     }
     emit_sound(runtime, &hooks, simulation->tick, character, loser, 3, true, 0x88006fa4);
+    /* 06FB4 and 06FBC publish only after the sound calls return. */
+    finish->result_owner = loser + 8;
+    finish->result_ticks = 240;
+    cinematic_load(runtime, simulation, other, other_index);
     return true;
 }
 

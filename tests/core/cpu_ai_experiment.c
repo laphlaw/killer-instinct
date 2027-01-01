@@ -2987,7 +2987,58 @@ static void signed_redirects(void) {
     }
 }
 
+typedef struct {
+    const KiCombatRuntime *runtime;
+    unsigned loser, calls;
+} TimeoutProbe;
+
+static void timeout_sound(void *context, const KiSoundEvent *event) {
+    TimeoutProbe *p = context;
+    const KiCombatRuntime *runtime = p->runtime;
+    assert(!runtime->round_ticks && !runtime->round_6229 && !runtime->round_loser);
+    assert(!runtime->finishing.result_owner && !runtime->finishing.result_ticks);
+    assert(runtime->finishing.cinematic[p->loser].index == 9);
+    assert(!runtime->finishing.cinematic[1 - p->loser].remaining);
+    assert(event->side == p->loser && event->direct);
+    if (!p->calls && !runtime->announcer.ultra_mode) {
+        assert(event->source == 0x88006f8c && event->value == 5389 && !event->suppression);
+    } else {
+        assert(event->source == 0x88006fa4 && event->value == 3);
+        assert(event->suppression == (runtime->announcer.ultra_mode ? 0 : 80));
+    }
+    ++p->calls;
+}
+
+static void timeout_publication(void) {
+    for (unsigned winner = 0; winner <= 2; ++winner) {
+        for (unsigned ultra = 0; ultra <= 1; ++ultra) {
+            KiGame game;
+            assert(ki_game_reset_players(&game, KI_CHARACTER_COMBO, KI_CHARACTER_JAGO, 0));
+            KiCombatRuntime *runtime = &game.combat;
+            runtime->round_loser = 1;
+            runtime->round_6229 = 111;
+            runtime->round_ticks = 19;
+            runtime->announcer.suppression = 70;
+            runtime->announcer.ultra_mode = ultra;
+            TimeoutProbe probe = {runtime, winner == 1 ? 0u : 1u, 0};
+            assert(
+                ki_combat_begin_timeout(runtime, &game.simulation, winner, timeout_sound, &probe));
+            assert(probe.calls == 2 - ultra);
+            assert(runtime->finishing.result_owner == 8 + probe.loser &&
+                   runtime->finishing.result_ticks == 240);
+            assert(runtime->finishing.cinematic[1 - probe.loser].index == (winner == 2 ? 9u : 0u));
+            assert(runtime->result_mode ==
+                   (winner == 2 ? KI_RESULT_TIMEOUT_DRAW : KI_RESULT_TIMEOUT));
+            KiCombatRuntime before = *runtime;
+            assert(
+                !ki_combat_begin_timeout(runtime, &game.simulation, winner, timeout_sound, &probe));
+            assert(!memcmp(runtime, &before, sizeof before));
+        }
+    }
+}
+
 int main(int argc, char **argv) {
+    timeout_publication();
     signed_redirects();
     assert(argc == 5);
     FILE *f = fopen(argv[1], "rb");
