@@ -274,7 +274,8 @@ typedef struct {
     KiEffect *projectile;
     KiFighter *attacker_fighter, *victim_fighter;
     const unsigned char *response, *visual;
-    bool absorbed, absorb_response, blocked, high, exhausted_air_hit, knockdown_reaction;
+    bool absorbed, absorb_response, overflow_hit, protected_hit, blocked, high, exhausted_air_hit,
+        knockdown_reaction;
     unsigned hit_count, reaction;
 } KiHit;
 
@@ -296,6 +297,7 @@ KI_ALWAYS_INLINE void hit_absorb(KiHit *h) {
                        h->victim, 0x12d, true, 0x880095b4);
         } else if (shield->absorb_overflow) {
             shield->absorb_overflow = 255;
+            h->overflow_hit = true; /* 09594 bypasses both guard tests. */
         } else {
             h->absorbed = h->absorb_response = true;
         }
@@ -309,11 +311,15 @@ KI_ALWAYS_INLINE void hit_guard(KiHit *h, uint8_t blocked_response[32]) {
     KiEffect *projectile = h->projectile;
     const unsigned char *response = h->response;
     unsigned kind = response[19] & 63;
+    h->protected_hit = runtime->reaction_ticks[victim] != 0;
     bool blocked =
+        !h->overflow_hit && !h->absorbed && !h->protected_hit &&
         (runtime->players[victim].flags & 8) && runtime->guards[victim].active &&
         ((kind == 1 && h->attacker_fighter->velocity_y_q8 >= 128) ||
          (kind < 4 && block_eligibility[kind * 8 + runtime->guards[victim].guard_class]));
-    blocked = blocked || h->absorbed;
+    /* 095CC forces a synthesized guard before ordinary eligibility.
+     * Overflow bypasses that test but still meets the later 09834 test. */
+    blocked = blocked || h->absorbed || (!h->overflow_hit && h->protected_hit);
     if (blocked) {
         runtime->jump_gate[victim] = 12; /* 0967C, before synthetic response. */
         runtime->commands[h->attacker].hit_action =
@@ -347,13 +353,12 @@ KI_ALWAYS_INLINE void hit_guard(KiHit *h, uint8_t blocked_response[32]) {
     h->blocked = blocked;
 }
 
-/* Combo count and score base, then 09b38–09bb8 stun, before life damage. */
-KI_ALWAYS_INLINE void hit_count_and_stun(KiHit *h) {
+/* 0978C precedes the protection and absorption exits. */
+KI_ALWAYS_INLINE void hit_count(KiHit *h) {
     KiCombatRuntime *runtime = h->runtime;
     unsigned attacker = h->attacker, victim = h->victim;
     const unsigned char *response = h->response;
-    KiVitalState *attacker_vitals = &runtime->vitals[attacker],
-                 *victim_vitals = &runtime->vitals[victim];
+    KiVitalState *attacker_vitals = &runtime->vitals[attacker];
     unsigned hit_count =
         runtime->commands[victim].previous_reaction ? runtime->commands[attacker].hits : 0;
     if (!(runtime->commands[victim].previous_reaction && (int8_t)response[12] < 0)) {
@@ -373,6 +378,15 @@ KI_ALWAYS_INLINE void hit_count_and_stun(KiHit *h) {
             runtime->commands[attacker].selection_ff = 0xf0;
         }
     }
+    h->hit_count = hit_count;
+}
+
+/* 09B38 uses the response after airborne redirection. */
+KI_ALWAYS_INLINE void hit_stun(KiHit *h) {
+    KiCombatRuntime *runtime = h->runtime;
+    unsigned victim = h->victim;
+    const unsigned char *response = h->response;
+    KiVitalState *victim_vitals = &runtime->vitals[victim];
     KiActorCommands *victim_commands = &runtime->commands[victim];
     unsigned stun = response[12] & 127u;
     if (runtime->announcer.ultra_mode) {
@@ -392,7 +406,6 @@ KI_ALWAYS_INLINE void hit_count_and_stun(KiHit *h) {
         victim_commands->stun = n < 250 ? n : 250;
     }
     runtime->commands[victim].finish = 0;
-    h->hit_count = hit_count;
 }
 
 /* An airborne victim follows the air chain, a combo the combo reaction and a
@@ -400,6 +413,10 @@ KI_ALWAYS_INLINE void hit_count_and_stun(KiHit *h) {
 KI_ALWAYS_INLINE void hit_select_reaction(KiHit *h) {
     const unsigned char *response = h->response;
     KiFighter *victim_fighter = h->victim_fighter;
+    if (h->protected_hit) {
+        h->reaction = 255;
+        return;
+    }
     unsigned reaction = response[0];
     bool high = victim_fighter->shadow_height_q8 > 3072 || victim_fighter->velocity_y_q8 > 256;
     if (reaction != 255 && high) {
@@ -423,8 +440,17 @@ KI_ALWAYS_INLINE void hit_select_reaction(KiHit *h) {
     h->high = high;
 }
 
+/* 09740 reads Count in the delay slot, even for zero range. Use the
+ * guard-adjusted response before the 098CC air redirect. */
+KI_ALWAYS_INLINE uint32_t hit_sample(const KiHit *h) {
+    const KiCombatRawActorHooks *actors = h->hooks ? h->hooks->raw_actors : NULL;
+    return actors && actors->damage_difficulty && actors->damage_count
+               ? actors->damage_count(actors->damage_context, h->victim, h->response[2])
+               : 0;
+}
+
 /* Life damage, score and the finishing locks it can set. Returns the damage. */
-KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
+KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out, uint32_t count) {
     KiCombatRuntime *runtime = h->runtime;
     unsigned attacker = h->attacker, victim = h->victim, hit_count = h->hit_count;
     const unsigned char *response = h->response;
@@ -434,17 +460,24 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
     const KiCombatRawActorHooks *actors = h->hooks ? h->hooks->raw_actors : NULL;
     const KiCpuAiDifficultyState *level = actors ? actors->damage_difficulty : NULL;
     bool special = level && level->special_actor == 0x8808bc00u + 256u * victim;
-    /* 09744 reads Count before the 09914 absorption exit, even for
-     * the synthesized guard response with range zero. */
-    unsigned range = response[2];
+    const unsigned range = h->visual ? h->visual[2] : response[2];
     bool clocked = level && actors->damage_count;
-    uint32_t count = clocked ? actors->damage_count(actors->damage_context, victim, range) : 0;
     /* 097E0..09830 selects the scale bank and first-hit threshold together.
      * Both precede the separate 09A40 damage increase. */
     if (hit_count == 1) {
         victim_vitals->quarter_threshold =
             (int)victim_vitals->life_q8 - (special ? 0x5000 : 0x3000);
     }
+    /* 09834 and 09914 both jump to motion after the Count sample,
+     * chain count and first-contact threshold, before stun and life. */
+    if (h->protected_hit || h->absorb_response) {
+        *prior_life_out = victim_vitals->life_q8;
+        runtime->hit_event = (KiHitEvent){
+            runtime->hit_event.serial + 1, attacker, victim, h->hit_type, 0, victim_fighter->x_q8,
+            victim_fighter->elevation_q8};
+        return 0;
+    }
+    hit_stun(h);
     unsigned next_chain = hit_count + (special ? 0x60 / 2 : 0);
     _Static_assert(sizeof combo_damage_scale / sizeof *combo_damage_scale >= 256 + 0x60 / 2,
                    "Regenerate combat data for the special damage table");
@@ -455,7 +488,6 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
     unsigned prior_life = victim_vitals->life_q8;
     if (runtime->announcer.ultra_mode) {
         context.quarter_threshold = INT16_MIN;
-        victim_vitals->danger_ticks = 0;
     }
     /* 09944–09964 adds two base units only to a human Eyedol victim,
      * including synthesized guard responses. 09bd0's attacker is the physical
@@ -468,7 +500,7 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
                                  !(runtime->cpu_mask & (1u << attacker)) &&
                                  (runtime->cpu_mask & (1u << victim));
     unsigned damage = 0;
-    if (!h->absorb_response && clocked) {
+    if (clocked) {
         uint32_t fraction = range ? count % (range << 8) : 0;
         /* 099A4 checks P2's CPU byte for victim P1, P1's for victim P2. */
         if (range && (runtime->cpu_mask & (1u << attacker))) {
@@ -476,7 +508,7 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
         }
         damage = ki_damage_scaled((base_damage << 8) + fraction, &context, human_eyedol_hits_cpu,
                                   special, level->adjustment);
-    } else if (!h->absorb_response) {
+    } else {
         damage = ki_damage_q8_owned(base_damage, response[2], combat_random_word(runtime, victim),
                                     &context, human_eyedol_hits_cpu);
     }
@@ -510,6 +542,9 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
 /* 09df4–09f30: an exhausting hit publishes the finishing locks, and the
  * knockdown response replaces the reaction where the source forces it. */
 KI_ALWAYS_INLINE void hit_knockdown(KiHit *h, unsigned damage, unsigned prior_life) {
+    if (h->protected_hit || h->absorb_response) {
+        return;
+    }
     KiCombatRuntime *runtime = h->runtime;
     unsigned victim = h->victim;
     KiFighter *victim_fighter = h->victim_fighter;
@@ -528,10 +563,6 @@ KI_ALWAYS_INLINE void hit_knockdown(KiHit *h, unsigned damage, unsigned prior_li
         }
         if (!runtime->finishing.type) {
             runtime->pending_freeze = victim_vitals->danger >= 86 ? 8 : 2;
-        } else {
-            victim_vitals->danger_ticks = h->visual[12] & 127u;
-        }
-        if (!runtime->finishing.type) {
             runtime->commands[0].invulnerability = runtime->commands[1].invulnerability =
                 90; /* 09e00–09e10. */
         }
@@ -621,7 +652,8 @@ KI_ALWAYS_INLINE void hit_victim_state(KiHit *h) {
     unsigned victim = h->victim;
     KiFighter *victim_fighter = h->victim_fighter;
     KiActorCommands *shield = &runtime->commands[victim];
-    if (!h->absorb_response && !(h->blocked && runtime->commands[victim].render_flags == 9)) {
+    if (!h->protected_hit && !h->absorb_response &&
+        !(h->blocked && runtime->commands[victim].render_flags == 9)) {
         runtime->commands[victim].render_flags = 0;
         /* The native hit installs the final reaction once. In the arcade
          * 09940 clears the first glow before 09D20 or 09EEC can call
@@ -629,7 +661,8 @@ KI_ALWAYS_INLINE void hit_victim_state(KiHit *h) {
         runtime->commands[victim].glow_phase =
             h->exhausted_air_hit || h->knockdown_reaction ? 0xc0 : 0;
     }
-    if (victim_fighter->character == KI_CHARACTER_SPINAL && shield->absorb_overflow == 255) {
+    if (!h->protected_hit && h->response[0] != 255 &&
+        victim_fighter->character == KI_CHARACTER_SPINAL && shield->absorb_overflow == 255) {
         shield->absorb_overflow = 0;
         runtime->players[victim].script = 0x88050cec; /* 098dc–09908. */
     }
@@ -887,11 +920,12 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     }
     hit_absorb(&hit);
     hit_guard(&hit, blocked_response);
-    hit_count_and_stun(&hit);
+    uint32_t count = hit_sample(&hit);
+    hit_count(&hit);
     hit_select_reaction(&hit);
     unsigned selected_reaction = hit.reaction;
     unsigned prior_life;
-    unsigned damage = hit_damage(&hit, &prior_life);
+    unsigned damage = hit_damage(&hit, &prior_life, count);
     hit_knockdown(&hit, damage, prior_life);
     hit_present(&hit);
     hit_victim_state(&hit);

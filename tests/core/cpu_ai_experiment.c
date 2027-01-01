@@ -1801,6 +1801,79 @@ static uint32_t shield_damage_count(void *context, unsigned victim, unsigned ran
     return 0;
 }
 
+/* 095CC can force the guard response. A full shield with F5 set bypasses
+ * that test, but 09834 still skips the late damage and reaction work. */
+static void protected_contacts(void) {
+    for (unsigned victim = 0; victim < 2; ++victim) {
+        unsigned attacker = 1 - victim;
+        static KiGame initial, g;
+        reset_arcade(&initial, KI_CHARACTER_SPINAL, KI_CHARACTER_SPINAL, KI1_STAGE_BOXING_GYM);
+        for (unsigned ticks = 0; ticks < 256; ++ticks) {
+            for (unsigned path = 0; path < 4; ++path) {
+                g = initial;
+                KiCombatRuntime *r = &g.combat;
+                KiActorCommands *c = &r->commands[victim];
+                KiVitalState *v = &r->vitals[victim];
+                r->reaction_ticks[victim] = ticks;
+                r->players[victim].flags = 8;
+                r->guards[victim].active = true;
+                r->players[attacker].flags = 0xc4;
+                r->commands[attacker].hit_action = 9;
+                c->absorb_enabled = path != 0;
+                c->charge_count = path >= 2 ? 5 : 4;
+                c->absorb_overflow = path == 3;
+                c->stun = 103;
+                c->finish = 1;
+                c->render_flags = 7;
+                c->glow_phase = 37;
+                v->danger_ticks = 370;
+                v->life_q8 = 0x6500;
+                uint8_t row[32] = {[0] = 5, [1] = 8, [12] = 10, [19] = 0x81, [30] = 4};
+                uint8_t guard[32] = {0};
+                unsigned samples[2] = {0};
+                KiCpuAiDifficultyState level = {.effective_level = 13};
+                KiCombatRawActorHooks actor = {.damage_difficulty = &level,
+                                               .damage_count = shield_damage_count,
+                                               .damage_context = samples};
+                KiCombatHooks hooks = {.raw_actors = &actor};
+                KiHit h = {.runtime = r,
+                           .hooks = &hooks,
+                           .simulation = &g.simulation,
+                           .attacker = attacker,
+                           .victim = victim,
+                           .response = row,
+                           .visual = row,
+                           .attacker_fighter = &g.simulation.fighters[attacker],
+                           .victim_fighter = &g.simulation.fighters[victim]};
+                h.attacker_fighter->velocity_y_q8 = 128;
+                hit_absorb(&h);
+                hit_guard(&h, guard);
+                assert(h.blocked == (path != 3) && h.absorbed == (path == 1 || path == 2));
+                assert(h.response == (path == 3 ? row : guard));
+                assert(c->charge_count == (path ? 5 : 4));
+                assert(r->commands[attacker].hit_action == (path == 3 ? 9 : 0));
+                uint32_t sample = hit_sample(&h);
+                hit_count(&h);
+                hit_select_reaction(&h);
+                unsigned prior;
+                unsigned damage = hit_damage(&h, &prior, sample);
+                assert(samples[victim] == 1 && !samples[attacker]);
+                assert(prior == 0x6500 && v->quarter_threshold == 0x3500 && h.hit_count == 1);
+                if (ticks || h.absorbed) {
+                    hit_knockdown(&h, damage, prior);
+                    hit_victim_state(&h);
+                    assert(!damage && v->life_q8 == prior && h.reaction == 255);
+                    assert(c->stun == 103 && c->finish && v->danger_ticks == 370);
+                    assert(c->render_flags == 7 && c->glow_phase == 37);
+                    assert(c->absorb_overflow == (path == 3 ? 255 : 0));
+                } else {
+                    assert(damage && !c->finish && v->danger_ticks == (path == 3 ? 10 : 0));
+                }
+            }
+        }
+    }
+}
+
 static void knockdown_glow(void) {
     for (unsigned victim = 0; victim < 2; ++victim) {
         for (unsigned stun = 100; stun <= 101; ++stun) {
@@ -1854,7 +1927,7 @@ static void arcade_special_damage(void) {
             hit.hit_count = chain;
             v->life_q8 = chain == 1 ? 0x6500 : 0x6100;
             unsigned prior;
-            assert(hit_damage(&hit, &prior) == 0 && prior == v->life_q8);
+            assert(hit_damage(&hit, &prior, hit_sample(&hit)) == 0 && prior == v->life_q8);
             assert(samples[victim] == chain && !samples[attacker]);
             assert(v->quarter_threshold == 0x3500);
         }
@@ -1875,7 +1948,7 @@ static void arcade_special_damage(void) {
                     hit.hit_count = chain;
                     v->life_q8 = g.combat.vitals[attacker].life_q8 = 0x7800;
                     unsigned prior;
-                    unsigned damage = hit_damage(&hit, &prior);
+                    unsigned damage = hit_damage(&hit, &prior, hit_sample(&hit));
                     assert(prior == 0x7800 && v->quarter_threshold == (special ? 0x2800 : 0x4800));
                     unsigned units = special ? (adjustment == 10 ? 12 : 15) : 10;
                     unsigned expected = units * combo_damage_scale[chain + (special ? 48 : 0)];
@@ -1883,7 +1956,8 @@ static void arcade_special_damage(void) {
                     if (chain == 2) {
                         /* Between the two thresholds, only ordinary damage is quartered. */
                         v->life_q8 = g.combat.vitals[attacker].life_q8 = 0x3800;
-                        assert(hit_damage(&hit, &prior) == (special ? expected : expected >> 2));
+                        assert(hit_damage(&hit, &prior, hit_sample(&hit)) ==
+                               (special ? expected : expected >> 2));
                     }
                 }
             }
@@ -3113,6 +3187,7 @@ int main(int argc, char **argv) {
     knockdown_glow();
     arcade_special_damage();
     contact_draw();
+    protected_contacts();
     freeze_transfer();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
