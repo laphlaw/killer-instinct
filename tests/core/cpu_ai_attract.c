@@ -251,13 +251,44 @@ static void operator_levels(Reader template) {
         assert(ki_game_reset_players(&g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 3));
         g.simulation.stage = 10;
         assert(ki_arcade_ai_attract_operator(&e, &g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10, i,
-                                             hud, &r, trace));
+                                             0, hud, &r, trace));
         assert(e.config.effective_level == levels[i] &&
                g.cpu_ai_globals.difficulty.effective_level == levels[i]);
         for (unsigned tick = 0; tick <= 80; tick++) {
             advance(&e, &g, tick >= 80);
         }
         assert(e.calls == 2 && e.called_slots == 3);
+    }
+}
+
+static void warm_demo(Reader template) {
+    static const unsigned levels[] = {31, 41, 46, 46, 46};
+    for (unsigned i = 0; i < KI_ARCADE_DIFFICULTY_COUNT; ++i) {
+        for (unsigned loss = 0; loss < 2; ++loss) {
+            KiGame g;
+            KiArcadeAi e;
+            Reader r = template;
+            r.fail = UINT_MAX;
+            KiCpuAiDifficultyState prior = {.adjustment = loss ? 0 : 14};
+            assert(ki_cpu_ai_difficulty_adjust_slots(&prior, 8, 1, 1).status ==
+                   KI_CPU_AI_DIFFICULTY_RESET_REQUIRED);
+            assert(ki_game_reset_players(&g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 3));
+            g.simulation.stage = 10;
+            assert(ki_arcade_ai_attract_operator(&e, &g, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 10,
+                                                 i, prior.adjustment, hud, &r, trace));
+            unsigned expected = loss ? levels[i] : (i == 0 ? 45 : 50);
+            uint32_t special = !loss && i >= 2 ? 0x8808bc00u : 0;
+            for (unsigned t = 0; t <= 81; ++t) {
+                assert(e.config.effective_level == expected &&
+                       g.cpu_ai_globals.difficulty.effective_level == expected &&
+                       g.cpu_ai_globals.difficulty.adjustment == prior.adjustment &&
+                       g.cpu_ai_globals.difficulty.special_actor == special);
+                if (t < 81) {
+                    advance(&e, &g, t >= 80);
+                }
+            }
+            assert(e.calls == 2 && e.called_slots == 3);
+        }
     }
 }
 
@@ -411,6 +442,7 @@ int main(int argc, char **argv) {
     log_order();
     demo_hints(r);
     operator_levels(r);
+    warm_demo(r);
     failures(r);
     demo_sound_option(r);
     fclose(trace);

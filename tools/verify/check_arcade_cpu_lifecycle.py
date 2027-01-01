@@ -98,6 +98,22 @@ def next_opponent(app, root):
     check_reset(text)
 
 
+def demo_after_loss(app, root):
+    # Let Continue expire. The first cabinet demo inherits the result adjustment.
+    words = [[0, 0] for _ in range(10500)]
+    for tick in (12, 32):
+        words[tick][1] = 1024
+    words[100][1] = 2048
+    for tick in (200, 300, 500):
+        words[tick][1] = 16
+    text, log = play(app, root, words, "--arcade", "--cabinet")
+    assert "phase=game-over " in log and "phase=attract-demo " in log
+    assert text.count("winner=1 source_A1=1 adjustment=fc") == 1
+    assert "level=46 adjustment=252 special=00000000" in text
+    assert "level=46 enabled_slots=3" in text
+    assert "ATTRACT_DECISION tick=80 slot=1" in text
+
+
 def demo(app, root, setting, level):
     text, _ = play(app, root, [(0, 0)] * 5300, "--attract", "--cabinet",
                    "--arcade-difficulty", str(setting))
@@ -115,6 +131,7 @@ def main():
         for side in (0, 1):
             retry(app, root, side)
         next_opponent(app, root)
+        demo_after_loss(app, root)
         for setting, level in enumerate((35, 45, 50, 50, 50)):
             demo(app, root, setting, level)
     print("Both cabinet sides, paid retries, next opponent and five demo settings passed")

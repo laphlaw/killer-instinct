@@ -88,9 +88,11 @@ bool ki_arcade_ai_begin_bout(KiArcadeAi *, KiGame *, const KiArcadeAiBout *, KiP
  * pair/stage/level selection. Physical controls must remain neutral. */
 bool ki_arcade_ai_attract_begin(KiArcadeAi *, KiGame *, unsigned p1, unsigned p2, unsigned stage,
                                 uint8_t level, KiPaletteRead64, void *, FILE *);
-/* Cold demo entry publishes progression 9 and enables both slots. */
+/* Demo entry publishes progression 9 and enables both slots. The 0294 reset
+ * clears the special actor but retains DC2E. Pass zero on cold boot. */
 bool ki_arcade_ai_attract_operator(KiArcadeAi *, KiGame *, unsigned p1, unsigned p2, unsigned stage,
-                                   uint8_t setting, KiPaletteRead64, void *, FILE *);
+                                   uint8_t setting, uint8_t adjustment, KiPaletteRead64, void *,
+                                   FILE *);
 
 /* Caller supplies native reset Game with tick0/configured roster/stage0,3,6,8 or14.
  * Stage6/8 require actual projected reset/scene, not a changed flat-stage ID.

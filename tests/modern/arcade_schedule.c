@@ -35,7 +35,7 @@ static void start(Run *r) {
     assert(ki_game_reset_players(&r->game, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO, 3));
     r->game.simulation.stage = 10;
     assert(ki_arcade_ai_attract_operator(&r->ai, &r->game, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO,
-                                         10, 2, hud, NULL, trace));
+                                         10, 2, 0, hud, NULL, trace));
 }
 
 static void step(Run *r) {
