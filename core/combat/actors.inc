@@ -8,7 +8,7 @@ typedef struct {
     const KiCombatHooks *hooks;
     KiInput *input;
     unsigned guard_advanced, guard_finished_crouch, order_notice, landing_input, landing_crouch;
-    unsigned jump_before_direct, arcade_direct;
+    unsigned jump_before_direct, arcade_direct, deferred_jump_move;
     KiAnimation prior_animation[2];
     KiWorkingInputToken working[2]; /* Raw-mode02870..02088 lifetime per actor. */
     unsigned raw_prepared, raw_completed;
@@ -747,6 +747,12 @@ static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simul
             commands->queued_action = 0;
             select_action(actor->runtime, hooks, simulation, player, action, 0);
         }
+        /* 033B0 initializes motion, but 03840 can replace the jump script
+         * before the single 03B68 movement. Defer even if selection fails. */
+        if (actor->runtime->players[player].pending_attacks) {
+            actor->deferred_jump_move |= 1u << player;
+            return KI_ACTOR_PHASE_DEFER_JUMP_MOVE;
+        }
         return KI_ACTOR_PHASE_CONTINUE;
     }
     KiRawActorPhaseResult *result = &hooks->raw_actors->results[player];
@@ -1148,8 +1154,9 @@ static void actor_motion_tail(KiCombatActorContext *actor_context, KiSimulation 
      * cleanup, except flag4. Free airborne movement must consume this new value. */
     cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
     if ((runtime->players[player].active && (runtime->players[player].flags & 2)) ||
-        (fighter->character == KI_CHARACTER_CINDER && fighter->animation == KI_ANIM_JUMP &&
-         !fighter->combat_lock)) {
+        ((fighter->character == KI_CHARACTER_CINDER ||
+          (actor_context->deferred_jump_move & (1u << player))) &&
+         fighter->animation == KI_ANIM_JUMP && !fighter->combat_lock)) {
         int32_t motion = fighter->velocity_x_q8;
         /* 03ae4–03b80 consumes relative velocity along retained actor74.
          * While an Ultra overlaps or crosses, sprite facing can lag that axis. */

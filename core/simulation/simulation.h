@@ -208,6 +208,7 @@ typedef unsigned (*KiActorAfterHook)(void *, KiSimulation *, unsigned);
 
 typedef enum {
     KI_ACTOR_PHASE_CONTINUE,
+    KI_ACTOR_PHASE_DEFER_JUMP_MOVE, /* The after hook consumes the jump velocity. */
     KI_ACTOR_PHASE_HANDLED,
     KI_ACTOR_PHASE_STOP
 } KiActorPhaseResult;

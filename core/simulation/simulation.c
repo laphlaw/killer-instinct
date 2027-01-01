@@ -80,12 +80,15 @@ static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput input
          * actorA0 is a later rest-height world write, not this surface. */
         int32_t motion_ground = ki_simulation_ground(simulation, i);
         advance_vertical_motion(simulation, fighter, motion_ground);
+        bool defer_jump_move = false;
         if (phase) {
             KiActorPhaseResult result = phase(context, simulation, i, motion_ground);
             if (result == KI_ACTOR_PHASE_STOP) {
                 return false;
             }
-            assert(result == KI_ACTOR_PHASE_CONTINUE || result == KI_ACTOR_PHASE_HANDLED);
+            defer_jump_move = result == KI_ACTOR_PHASE_DEFER_JUMP_MOVE;
+            assert(defer_jump_move || result == KI_ACTOR_PHASE_CONTINUE ||
+                   result == KI_ACTOR_PHASE_HANDLED);
             if (result == KI_ACTOR_PHASE_HANDLED) {
                 goto actor_done;
             }
@@ -159,7 +162,7 @@ static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput input
                 ki_simulation_crouch_input(fighter, direction);
             }
             /* Active flag2 actions move after their VM writes velocity. */
-            if (fighter->animation == KI_ANIM_JUMP && !fighter->combat_lock &&
+            if (!defer_jump_move && fighter->animation == KI_ANIM_JUMP && !fighter->combat_lock &&
                 fighter->character != KI_CHARACTER_CINDER) {
                 ki_simulation_move(
                     simulation, i,

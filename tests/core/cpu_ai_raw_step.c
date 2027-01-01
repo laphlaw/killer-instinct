@@ -177,9 +177,25 @@ static void raw_only(void) {
     assert(sample(&g, 1) == 0x00020180u);
 }
 
+static void jump_attack(void) {
+    static KiGame g;
+    for (unsigned attack = 0; attack < 2; ++attack) {
+        assert(ki_game_reset_players(&g, KI_CHARACTER_FULGORE, KI_CHARACTER_SPINAL, 0));
+        uint8_t span[14] = {0};
+        put32(span + 4, 0x01400140u | (attack ? 0x40004u : 0));
+        int start = g.simulation.fighters[1].x_q8;
+        assert(ki_game_step_raw(&g, bank, g.simulation.tick, span, NULL, NULL, NULL, NULL, NULL));
+        assert(g.simulation.fighters[1].x_q8 == start - 832);
+        assert(g.simulation.fighters[1].velocity_y_q8 == 2688);
+        assert(g.combat.players[1].active == attack);
+        assert(g.combat.commands[1].action == (attack ? 33u : 28u));
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc >= 3);
     bank = read_file(argv[1]);
+    jump_attack();
     unsigned ticks = 0;
     for (int i = 2; i < argc; ++i) {
         ticks += equivalence(argv[i]);
