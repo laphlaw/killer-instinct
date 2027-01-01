@@ -92,6 +92,6 @@ static inline unsigned roof_setup_cycles(const KiProjectedMotion *m, unsigned ca
  * and 143BC..12E4. Chicago refreshes the monitor every tenth display. */
 static inline unsigned roof_aux_cycles(unsigned stage, unsigned pass, bool twice) {
     unsigned layers = stage == 6 ? 1398 : stage == 7 ? 2088 : 1878;
-    unsigned monitor = stage == 7 ? 29725 + 10363 * (pass % 10 == 0) : 15;
+    unsigned monitor = stage == 7 ? 29725 + 10363 * (pass % 10 == 0) + (pass % 180 == 0) : 15;
     return layers + (twice ? 0 : 7) + 28 + 11 + 12 + 7 + monitor + 19 + 14 + 14;
 }

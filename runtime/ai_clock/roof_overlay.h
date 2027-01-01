@@ -62,7 +62,7 @@ static inline unsigned roof_screen_sprite(const KiProjectedAsset *asset, unsigne
     return castle_regular(&d, &o, r, end - frame);
 }
 
-/* 162C8, only for the opening sweep. Castle suppresses its
+/* 162C8. Castle suppresses its
  * additive sprite during READY. Chicago installs the shared
  * palette once and advances all six lights and two overlays. */
 static inline unsigned roof_overlay(const KiProjectedAsset *asset, const KiGame *g) {
@@ -84,9 +84,22 @@ static inline unsigned roof_overlay(const KiProjectedAsset *asset, const KiGame 
     if (g->simulation.stage == 6) {
         const KiProjectedScreen6 *s = &g->projected_scene6.screen;
         if (!s->draw_enabled) {
-            return 45;
+            return 45 + (s->x < 13);
         }
-        return 140 + 5 * (s->elapsed == 0) + 3 * (s->delay != 0) + 2 * (s->flash_request != 0);
+        unsigned sprite = 0;
+        if (g->simulation.tick > KI_SESSION_CPU_START) {
+            KiProjectedScreen6Asset a;
+            if (!ki_projected_screen6_open(&a, asset) || (unsigned)s->draw_frame >= 3 ||
+                s->center >= -30) {
+                return 0;
+            }
+            /* 16418 takes the short left exit, then 165DC draws the
+             * additive layer that was disabled during READY. */
+            sprite = 19 + roof_screen_sprite(asset, a.frame[s->draw_frame], a.end[s->draw_frame],
+                                             s->center, s->y, true);
+        }
+        return sprite + 140 + 5 * (s->elapsed == 0) + 3 * (s->delay != 0) +
+               2 * (s->flash_request != 0);
     }
     KiProjectedScreen7Asset a;
     const KiProjectedScreen7 *s = &g->projected_scene7.screen;

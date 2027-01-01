@@ -23,7 +23,7 @@ static inline int roof_anchor(const int32_t *r, int32_t x, int32_t z, bool castl
 }
 
 /* 14294 includes first-call setup. Charge five more at 142AC.
- * READY never reaches the 240-update target change. */
+ * The target advances every 240 updates, including doubled steps. */
 static inline unsigned roof_castle_objects(KiProjectedWorld6 *world, const KiGame *g) {
     KiProjectedWorld6 before = *world;
     ki_projected_world6_tick(world);
@@ -35,7 +35,7 @@ static inline unsigned roof_castle_objects(KiProjectedWorld6 *world, const KiGam
         x += lrintf(pos[0] * 65536.0f);
         z += lrintf(pos[2] * 65536.0f);
     }
-    int cycles = 1974;
+    int cycles = 1974 + 9 * !world->elapsed;
     for (unsigned i = 0; i < 8; i++) {
         const int32_t *a = before.object[i].value, *r = world->object[i].value;
         cycles += (abs(r[0] - a[0]) == 1000) + (abs(r[2] - a[2]) == 1000) + (r[4] == 0);
