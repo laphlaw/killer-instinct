@@ -410,7 +410,14 @@ static void advance_projectile_script(KiCombatRuntime *runtime, const KiCombatHo
             effect->pc += 4;
             break;
         case 37:
-            ki_simulation_shake(simulation, x);
+            /* A projectile can start a shake after fighter motion, before
+             * projection. The rooftop camera samples it after collision. */
+            if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions &&
+                !hooks->raw_actors->opening.pass && !hooks->raw_actors->opening.extra) {
+                ki_simulation_shake_clocked(simulation, x, hooks->raw_actors->frame_clock);
+            } else {
+                ki_simulation_shake(simulation, x);
+            }
             effect->pc += 4;
             break;
         case 20:

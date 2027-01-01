@@ -154,6 +154,7 @@ typedef struct {
     /* Optional 13ED0 script 3 route. Caller retains the 1-based display
      * pass, repeats it for 13C0 and marks the following pass as doubled. */
     unsigned rooftop_pass;
+    /* 13C0 repeats the actors without projection on all stages. */
     bool extra_update, double_step;
 } KiArcadeAiTiming;
 

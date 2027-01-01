@@ -196,6 +196,7 @@ void ki_simulation_crouch_input(KiFighter *, int direction);
 void ki_simulation_resume_walk(KiSimulation *, unsigned, int direction, unsigned speed_character);
 void ki_simulation_round_retreat(KiSimulation *, unsigned);
 void ki_simulation_finalize(KiSimulation *);
+void ki_simulation_finish_mesh(KiSimulation *);
 void ki_simulation_finish_camera(KiSimulation *, unsigned frame_clock, KiProjectedOpening);
 void ki_simulation_finalize_opening(KiSimulation *, unsigned frame_clock, KiProjectedOpening);
 void ki_simulation_finalize_clocked(KiSimulation *, unsigned frame_clock);
@@ -238,6 +239,7 @@ void ki_simulation_camera_tick(KiSimulation *s);
 /* Reframe on the current fighters immediately, without advancing the scene. */
 void ki_simulation_snap_camera(KiSimulation *s);
 void ki_simulation_project(KiSimulation *s);
+void ki_simulation_shake_clocked(KiSimulation *, unsigned id, unsigned frame_clock);
 void ki_simulation_shake_now(KiSimulation *, unsigned);
 void ki_simulation_shake(KiSimulation *s, unsigned id);
 /* Ends an action: resumes the crouch step or starts a new idle script. */

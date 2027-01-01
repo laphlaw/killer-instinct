@@ -1045,8 +1045,9 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         KiCombatRawActorHooks actors = {
             .frame_clock = (uint16_t)s->frame_clock,
             .stamp_actions = true,
-            .opening = time && time->rooftop_pass ? rooftop_opening(&g->simulation, time)
-                                                  : (KiProjectedOpening){0},
+            .opening = time && time->rooftop_pass
+                           ? rooftop_opening(&g->simulation, time)
+                           : (KiProjectedOpening){.extra = time && time->extra_update},
             .original_cancels = time != NULL,
             .actor_random = random,
             .actor_random_context = context,
@@ -1200,10 +1201,12 @@ bool ki_arcade_ai_step_clocked(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
         time->frame < time->epoch || time->entry < time->frame) {
         return stop(s, "session_clock_domain", 0, 0);
     }
+    if (time->extra_update && (!input->tick || time->double_step)) {
+        return stop(s, "extra_update_domain", 0, 0);
+    }
     if (time->rooftop_pass &&
         (!projected_config(&s->config) || time->rooftop_pass > input->tick + 1 ||
-         ((!input->tick || time->extra_update) && time->double_step) ||
-         (!input->tick && time->extra_update))) {
+         (!input->tick && time->double_step))) {
         return stop(s, "rooftop_clock_domain", 0, 0);
     }
     time->engine = (KiCpuAiClock){

@@ -587,8 +587,10 @@ void ki_combat_simulate_state(KiCombatRuntime *runtime, const KiCombatHooks *hoo
 void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                           KiSimulation *simulation, const KiInput input[2]) {
     (void)input;
+    bool finish_mesh = false;
     if (simulation->defer_finalize) {
         if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+            finish_mesh = !hooks->raw_actors->opening.extra;
             ki_simulation_finalize_opening(simulation, hooks->raw_actors->frame_clock,
                                            hooks->raw_actors->opening);
         } else {
@@ -599,6 +601,10 @@ void ki_combat_tick_state(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     finishing_scene_tick(runtime, hooks, simulation);
     if (hooks && hooks->motion) {
         hooks->motion(hooks->context, simulation);
+    }
+    if (finish_mesh) {
+        /* Particles sample the old deck at 08528 before the world pass. */
+        ki_simulation_finish_mesh(simulation);
     }
     if (runtime->pending_freeze) {
         runtime->freeze_ticks = runtime->pending_freeze - 1;

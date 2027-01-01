@@ -48,6 +48,28 @@ int main(void) {
         assert(effects.particles[2].vy == -512);
     }
 
+    /* A Canyon deck one eighth of a unit below zero only catches
+     * particles within its half-open depth interval. */
+    scene.stage = KI1_STAGE_CANYON;
+    for (unsigned i = 0; i < sizeof scene.stage_mesh.node / sizeof scene.stage_mesh.node[0]; ++i) {
+        scene.stage_mesh.node[i][1] = 2.875f;
+    }
+    ki_effects_reset(&effects);
+    const int depth[] = {208 * 256 - 1, 208 * 256, 315 * 256 - 1, 315 * 256};
+    for (unsigned i = 0; i < 4; ++i) {
+        effects.particles[i] =
+            (KiParticle){.type = 1, .life = 19, .z = depth[i], .y = -8192, .vy = -512};
+    }
+    effects.particles[4] =
+        (KiParticle){.type = 1, .life = 19, .z = depth[0], .y = -0x40000, .vy = -1};
+    ki_effects_tick(&effects, bank, &scene);
+    for (unsigned i = 0; i < 4; ++i) {
+        bool on_deck = i == 1 || i == 2;
+        assert(effects.particles[i].y == (on_deck ? -8192 : -8704));
+        assert(effects.particles[i].vy == (on_deck ? 256 : -512));
+    }
+    assert(!effects.particles[4].type);
+
     scene.stage = 3;
     ki_effects_reset(&effects);
     effects.particles[0] = (KiParticle){.type = 2, .life = 19, .z = 110592, .vy = -512};

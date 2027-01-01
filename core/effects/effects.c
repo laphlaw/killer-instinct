@@ -1196,12 +1196,16 @@ static void particle_tick(KiParticle *p, const KiSimulation *s) {
     p->vy = vy;
     p->y += vy;
     bool rooftop = s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_SKY_PLATFORM;
-    int32_t ground = rooftop ? ki_simulation_ground_at(s, p->x, p->z, 0) : 0;
-    if (p->y < ground) {
-        if (p->y < -0x40000) {
-            memset(p, 0, sizeof(*p));
-            return;
-        }
+    int32_t ground = ki_simulation_ground_at(s, p->x, p->z, 0);
+    /* 05550..0557C: particles beyond the deck fall past the sampled
+     * ground. 05548 still retires them below the world limit. */
+    bool off_deck = (s->stage == KI1_STAGE_CANYON || s->stage == KI1_STAGE_COLISEUM) &&
+                    (p->z < 208 * 256 || p->z >= 315 * 256);
+    if (p->y < ground && p->y < -0x40000) {
+        memset(p, 0, sizeof(*p));
+        return;
+    }
+    if (p->y < ground && !off_deck) {
         p->y = ground;
         /* 558C/55A4 round down before reflecting the roof axes. */
         p->vx = rooftop ? -((-p->vx) >> 1) : p->vx >> 1;

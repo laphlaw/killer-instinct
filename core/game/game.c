@@ -15,7 +15,7 @@ typedef struct {
     void *random_context;
     KiSoundSink sound;
     void *sound_context;
-    const KiCombatRawActorHooks *actors;
+    KiCombatRawActorHooks *actors;
     int idle_choice[2];
 } TickContext;
 
@@ -140,6 +140,7 @@ static void on_projectile(void *u, KiSimulation *s, unsigned actor) {
                            .sound = c->sound,
                            .sound_context = c->sound_context,
                            .effect_bank = c->bank,
+                           .raw_actors = c->actors,
                            .projectile_ground_burst = on_projectile_ground_burst};
     ki_combat_projectile_tick(&c->game->combat, &hooks, &c->game->effects, s, actor);
     projectile_clashes(c, actor);

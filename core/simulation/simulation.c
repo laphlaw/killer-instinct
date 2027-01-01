@@ -393,8 +393,23 @@ void ki_simulation_finalize(KiSimulation *simulation) {
     ki_simulation_finalize_clocked(simulation, simulation->tick + 222);
 }
 
+void ki_simulation_finish_mesh(KiSimulation *simulation) {
+    if (simulation->stage == KI1_STAGE_CANYON || simulation->stage == KI1_STAGE_COLISEUM) {
+        int32_t x[2] = {simulation->fighters[0].x_q8, simulation->fighters[1].x_q8};
+        int32_t air[2] = {simulation->fighters[0].shadow_height_q8,
+                          simulation->fighters[1].shadow_height_q8};
+        if (!planar_mesh_tick(simulation, x, air)) {
+            ki_layered_mesh_tick_state(&simulation->stage_mesh,
+                                       simulation->stage == KI1_STAGE_COLISEUM, x, air);
+        }
+        project_layered_simulation(simulation, simulation->stage_mesh.vertex,
+                                   simulation->stage_points, 45);
+    }
+}
+
 void ki_simulation_finalize_clocked(KiSimulation *simulation, unsigned frame_clock) {
     ki_simulation_finalize_opening(simulation, frame_clock, (KiProjectedOpening){0});
+    ki_simulation_finish_mesh(simulation);
 }
 
 static void advance_shake(KiSimulation *simulation, unsigned frame_clock) {
@@ -451,19 +466,8 @@ void ki_simulation_finalize_opening(KiSimulation *simulation, unsigned frame_clo
             tick_jitter(simulation, false);
             project_from_background_camera(simulation);
         }
-    } else {
+    } else if (!opening.extra) {
         ki_simulation_camera_tick(simulation);
-    }
-    if (simulation->stage == KI1_STAGE_CANYON || simulation->stage == KI1_STAGE_COLISEUM) {
-        int32_t x[2] = {simulation->fighters[0].x_q8, simulation->fighters[1].x_q8};
-        int32_t air[2] = {simulation->fighters[0].shadow_height_q8,
-                          simulation->fighters[1].shadow_height_q8};
-        if (!planar_mesh_tick(simulation, x, air)) {
-            ki_layered_mesh_tick_state(&simulation->stage_mesh,
-                                       simulation->stage == KI1_STAGE_COLISEUM, x, air);
-        }
-        project_layered_simulation(simulation, simulation->stage_mesh.vertex,
-                                   simulation->stage_points, 45);
     }
     /* 01238–012a4: a zero-distance publication followed by a projected
      * crossover flips the retained axis before retrying the facing gate. */

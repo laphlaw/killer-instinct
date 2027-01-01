@@ -397,7 +397,7 @@ void ki_simulation_shake(KiSimulation *simulation, unsigned id) {
     }
 }
 
-void ki_simulation_shake_now(KiSimulation *simulation, unsigned id) {
+void ki_simulation_shake_clocked(KiSimulation *simulation, unsigned id, unsigned frame_clock) {
     static const int8_t first[] = {2, 3, 3, 6, 1, 4, -1, -1};
     if (!id || id > 8) {
         return;
@@ -416,10 +416,14 @@ void ki_simulation_shake_now(KiSimulation *simulation, unsigned id) {
             simulation->stage_shake * 256;
         simulation->camera_y_q8 = simulation->stage_camera.camera.value[1];
     }
-    if (((simulation->tick + 221) & 3) == 0) {
+    if ((frame_clock & 3) == 0) {
         ++simulation->shake_index;
     }
     ki_simulation_project(simulation);
+}
+
+void ki_simulation_shake_now(KiSimulation *simulation, unsigned id) {
+    ki_simulation_shake_clocked(simulation, id, simulation->tick + 221);
 }
 
 void ki_simulation_reset_fighter(KiFighter *fighter, unsigned player) {
