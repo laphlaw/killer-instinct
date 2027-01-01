@@ -178,6 +178,20 @@ static void actual(const uint8_t *bank, unsigned p) {
     assert(ki_game_step(&g, bank, &neutral) && g.combat.floor_refresh[p] == 20);
 }
 
+static void castle_contact(const uint8_t *bank, unsigned p) {
+    KiGame g;
+    initialize(&g, p);
+    g.simulation.stage = KI1_STAGE_CASTLE_INTERIOR;
+    KiTickInput neutral = {0};
+    assert(ki_game_step(&g, bank, &neutral));
+    assert(g.combat.floor_refresh[p] == 20);
+    g.simulation.fighters[p].elevation_q8 = 4096;
+    g.simulation.fighters[p].velocity_y_q8 = 0;
+    neutral.tick = g.simulation.tick;
+    assert(ki_game_step(&g, bank, &neutral));
+    assert(g.combat.floor_refresh[p] == 19);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     corpus(argv[1]);
@@ -192,6 +206,7 @@ int main(int argc, char **argv) {
     for (unsigned p = 0; p < 2; ++p) {
         jump_gate(p);
         actual(bank, p);
+        castle_contact(bank, p);
     }
     free(bank);
     puts("PASS floor9E original96cases/prefix observer order/raw "

@@ -720,7 +720,7 @@ static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simul
         const unsigned stage = simulation->stage;
         /* Mountain Temple here includes every KI2 stage. */
         if ((stage == KI1_STAGE_BOXING_GYM || stage == KI1_STAGE_MOUNTAIN_TEMPLE ||
-             stage == KI1_STAGE_CANYON) &&
+             stage == KI1_STAGE_CASTLE_INTERIOR || stage == KI1_STAGE_CANYON) &&
             !fighter->ground_drop_q8 && fighter->elevation_q8 == motion_ground) {
             /* 032f0–03308: refresh actor9e after a grounded motion step.
              * On Canyon, expired contacts load the springs before mesh physics. */
