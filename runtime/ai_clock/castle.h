@@ -36,9 +36,8 @@ static bool castle_finish(void *context, const KiGame *before, const KiGame *aft
            planar_particle_time(p->banks, after, projection, duration);
 }
 
-static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCastleBanks *banks,
-                                         const KiGame *game, KiArcadeAiModel *model,
-                                         unsigned *entry) {
+static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBanks *banks,
+                                    const KiGame *game, KiArcadeAiModel *model, unsigned *entry) {
     if (!provider || !banks || !game || !model || !entry || !clock_active_pair(game)) {
         return false;
     }
@@ -62,4 +61,11 @@ static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCas
                                .finish = castle_finish,
                                .max_delay = 64};
     return true;
+}
+
+static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCastleBanks *banks,
+                                         const KiGame *game, KiArcadeAiModel *model,
+                                         unsigned *entry) {
+    return game && !clock_layered_stage(game->simulation.stage) &&
+           clock_pair_model(provider, banks, game, model, entry);
 }

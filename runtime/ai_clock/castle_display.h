@@ -527,12 +527,10 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
         ++c;
     }
     int skipped = (y >> 12) - 239;
-    if (skipped >= rows) {
-        if (!grow || !o->mirror) {
-            profile->failed = true;
-            return 0;
-        }
-        return 131;
+    /* 10B44 rejects strictly below the screen. At equality the
+     * source still decodes every skipped row. */
+    if (skipped > rows) {
+        return 129 + !grow + 2 * o->mirror;
     }
     while (skipped > 0) {
         for (;;) {
@@ -892,12 +890,19 @@ static const uint8_t *castle_display_bank(KiCastleDisplay *profile, const KiFigh
 static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     const uint8_t *fx_bank = profile->banks->effects.data;
     /* Fixed work includes the two 2424 calls and the 32 priority slots. */
+    bool layered = clock_layered_stage(g->simulation.stage);
     unsigned first = 18, second = 4473;
+    if (layered) {
+        /* Both rope sprite calls are charged separately. */
+        second += 480 + (g->simulation.fighters[0].projection_scale <
+                         g->simulation.fighters[1].projection_scale);
+    }
     for (unsigned i = 0; i < 2; i++) {
         const KiFighter *f = &g->simulation.fighters[i];
         KiFighterVisual v = ki_game_visual(g, i);
         if (f->character >= KI_FIGHTER_ASSET_CHARACTERS || v.group >= 200 ||
-            f->projection_scale != 4096) {
+            (layered ? (f->projection_scale < 512 || f->projection_scale > 4096)
+                     : f->projection_scale != 4096)) {
             profile->failed = true;
             return;
         }
@@ -907,14 +912,23 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                             .sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
                             .height = f->shadow_height_q8,
-                            .scale = 4096,
+                            .scale = f->projection_scale,
                             .stretch = 4096,
                             .mirror = f->facing < 0};
         /* 1920 checks height in two-pixel units, 1930 caps the shear adjustment. */
         first += 156 + 3 * (o.height >= 8192) + (o.height >= 47104) - 2 * (v.frame == 1) -
                  (v.frame == b->frames);
-        first += castle_display_call(profile, i, KI_CASTLE_SHADE, o, 4096, raw, b->bytes, v.frame,
-                                     false);
+        KiCastleSprite shade = o;
+        if (layered) {
+            /* 1938 keeps the height-dependent multiplier. Full scale
+             * uses the short span loop even on a projected stage. */
+            int adjust = (o.height >> 9) - 16;
+            int factor = 196 + (adjust < 0 ? 0 : adjust > 76 ? 76 : adjust);
+            shade.sy += (int64_t)o.height * ((factor * o.scale) >> 8) >> 4;
+            shade.height = 0;
+        }
+        first += castle_display_call(profile, layered && o.scale != 4096 ? 2 : i, KI_CASTLE_SHADE,
+                                     shade, 4096, raw, b->bytes, v.frame, false);
         second += 256 + castle_display_call(profile, i, KI_CASTLE_BODY, o, 4096, raw, b->bytes,
                                             v.frame, false);
         if (v.glow) {
@@ -1080,6 +1094,10 @@ typedef struct {
 
 static KiPlanarDisplay planar_display_profile(unsigned stage) {
     switch (stage) {
+    case KI1_STAGE_CANYON:
+        return (KiPlanarDisplay){false, 0, 14573};
+    case KI1_STAGE_COLISEUM:
+        return (KiPlanarDisplay){false, 0, 13968};
     case KI1_STAGE_CASTLE_INTERIOR:
         return (KiPlanarDisplay){false, 0, 14526};
     case KI1_STAGE_MOUNTAIN_TEMPLE:
@@ -1238,7 +1256,8 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
         work->hud = work->hud - 14526 + planar_display_profile(after->simulation.stage).labels;
     }
     uint64_t total =
-        (uint64_t)render + work->display + work->hud + 1477 +
+        (uint64_t)render + work->display + work->hud +
+        (clock_layered_stage(after->simulation.stage) ? 25 : 1477) +
         3 * (after->combat.announcer.suppression || before->combat.announcer.suppression);
     if (display.failed || total > UINT32_MAX) {
         return false;

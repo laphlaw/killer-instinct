@@ -733,7 +733,9 @@ static inline bool clock_active_pair(const KiGame *game) {
         return false;
     }
     unsigned stage = game->simulation.stage, cpu = game->simulation.fighters[1].character;
-    return (stage == KI1_STAGE_CASTLE_INTERIOR && cpu == KI_CHARACTER_SABREWULF) ||
+    return (stage == KI1_STAGE_CANYON && cpu == KI_CHARACTER_THUNDER) ||
+           (stage == KI1_STAGE_COLISEUM && cpu == KI_CHARACTER_EYEDOL) ||
+           (stage == KI1_STAGE_CASTLE_INTERIOR && cpu == KI_CHARACTER_SABREWULF) ||
            (stage == KI1_STAGE_TIGER_SHRINE && cpu == KI_CHARACTER_JAGO) ||
            (stage == KI1_STAGE_ALTAR && cpu == KI_CHARACTER_RIPTOR) ||
            (stage == KI1_STAGE_LAVA_BRIDGE && cpu == KI_CHARACTER_EYEDOL) ||
@@ -741,7 +743,7 @@ static inline bool clock_active_pair(const KiGame *game) {
            (stage == KI1_STAGE_INDUSTRIAL_WAREHOUSE && cpu == KI_CHARACTER_FULGORE);
 }
 
-/* Accept only the qualified planar pairs with a single right-side CPU.
+/* Accept only the qualified pairs with a single right-side CPU.
  * Callers record work in execution order and must reject unknown paths.
  * No caller-visible partial sample list on unsupported work. */
 static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
