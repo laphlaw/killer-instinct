@@ -1372,7 +1372,7 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             if (operand_x == 0x3c) {
                 /* 08430 reads signed LH. SB preserves the upper byte. */
                 fighter->gravity = opcode == 1
-                                       ? operand_y
+                                       ? (int32_t)operand_y
                                        : raw_motion_half((fighter->gravity & 0xff00) | operand_y);
             }
             if (operand_x == 0x84) {
