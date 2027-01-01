@@ -96,6 +96,17 @@ static void corpus(const char *path) {
     printf("PASS %u original-word BF0 comparison cases\n", count);
 }
 
+static void guard_group(unsigned p) {
+    KiGame g;
+    assert(ki_game_reset_players(&g, KI_CHARACTER_COMBO, KI_CHARACTER_COMBO, 0));
+    KiFighter *f = &g.simulation.fighters[p];
+    g.combat.guards[p] = (KiGuardState){.source = 2 - p, .kind = 5, .selection = 255};
+    g.combat.base_group[p] = 1;
+    KiInput input = {.direction = -f->facing};
+    assert(actor_guard_select(&g.combat, NULL, &g.simulation, p, &input, false));
+    assert(g.combat.base_group[p] == g.combat.players[p].group && g.combat.base_group[p] != 1);
+}
+
 static void phase(unsigned p) {
     for (unsigned branch = 0; branch < 3; ++branch) {
         bool expired = branch == 1, bypass = branch == 2;
@@ -237,6 +248,7 @@ int main(int argc, char **argv) {
     assert(bank && fread(bank, 1, (size_t)n, file) == (size_t)n);
     fclose(file);
     for (unsigned p = 0; p < 2; ++p) {
+        guard_group(p);
         phase(p);
         actual(bank, p, false);
         actual(bank, p, true);

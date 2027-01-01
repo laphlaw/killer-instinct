@@ -322,6 +322,9 @@ static bool actor_guard_select(KiCombatRuntime *runtime, const KiCombatHooks *ho
                     runtime->commands[player].links = 0;
             runtime->commands[player].attack = runtime->commands[player].defense =
                 runtime->commands[player].attack_class = 0;
+            /* 036A4 enters the common loader. 06514 writes +1C
+             * before 06518 publishes the full pose group at +34. */
+            runtime->base_group[player] = d[4];
             guard->selection = id;
             guard->guard_class = d[7];
             guard->active = 1;
