@@ -1133,7 +1133,7 @@ static void reset_arcade(KiGame *g, unsigned human_character, unsigned cpu_chara
 typedef struct {
     uint64_t cycle;
     unsigned draws;
-    bool repeat, reject_plan;
+    bool repeat, reject_plan, check_pad;
     unsigned plans;
     const KiGame *game;
 } SampleClock;
@@ -1144,6 +1144,10 @@ static bool plan_ready_clock(void *context, const KiCpuAiClock *engine, const Ki
     assert(!samples->plans && !samples->draws && game == samples->game);
     assert(engine->entry_cycles == 10140 && !engine->return_cycles);
     assert(!trail_ticks[0] && !trail_ticks[1] && !game->simulation.tick);
+    if (samples->check_pad) {
+        const uint8_t pads[14] = {[10] = 0x35, [11] = 0xa6};
+        assert(!memcmp(game->cpu_ai_output, pads, sizeof pads));
+    }
     ++samples->plans;
     return !samples->reject_plan;
 }
@@ -1246,7 +1250,10 @@ static void castle_measurement(void) {
 }
 
 static void arcade_timing(const uint8_t *bank, FILE *trace) {
-    for (unsigned test = 0; test < 4; ++test) {
+    for (unsigned replay = 0; replay < 5; ++replay) {
+        /* Repeat the successful READY step with a between-poll tap
+         * and a nonzero gap between the two release words. */
+        unsigned test = replay == 4 ? 0 : replay;
         KiGame g;
         reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
         KiArcadeAi e;
@@ -1279,7 +1286,21 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
         if (test == 2) {
             time.entry = time.frame - 1;
         }
+        if (replay == 4) {
+            samples.check_pad = true;
+            in.pressed[0] = 0x10;
+            g.cpu_ai_output[10] = 0x35;
+            g.cpu_ai_output[11] = 0xa6;
+        }
         bool ok = ki_arcade_ai_step_clocked(&e, &g, bank, &in, NULL, NULL, &time);
+        if (replay == 4) {
+            const uint8_t pads[14] = {[10] = 0x35, [11] = 0xa6};
+            assert(!memcmp(e.sampled, pads, sizeof pads));
+            assert(!memcmp(e.published, pads, sizeof pads));
+            /* The READY gate then selects zero at 298C. 2990
+             * clears the entire first release word, including the gap. */
+            assert(!memcmp(g.cpu_ai_output, (uint8_t[14]){0}, sizeof pads));
+        }
         assert(samples.plans == (test == 0 || test == 3));
         assert(probe.next == (test == 0 ? 33u : 0u));
         if (test == 3) {

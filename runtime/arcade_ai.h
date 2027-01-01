@@ -194,6 +194,9 @@ typedef struct {
     const struct KiCombatWorkHooks *combat_work;
 } KiArcadeAiTiming;
 
+/* All timed updates derive presses and releases from the previously
+ * published pad words and input->held. A host edge alone is not a
+ * separate cabinet sample. */
 bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                                KiSoundSink, void *sound_context, KiArcadeAiTiming *);
 

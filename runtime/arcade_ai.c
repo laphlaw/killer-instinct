@@ -723,7 +723,7 @@ static bool admit_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTi
 static bool arcade_ai_game_step(KiArcadeAi *, KiGame *, const uint8_t *, const KiTickInput *,
                                 KiSoundSink, void *, KiArcadeAiTiming *);
 
-static void arcade_ai_sample(KiArcadeAi *, KiGame *, const KiTickInput *);
+static void arcade_ai_sample(KiArcadeAi *, KiGame *, const KiTickInput *, bool clocked);
 
 static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
                          KiSoundSink sound, void *sound_context, bool session,
@@ -743,7 +743,7 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
         (!human && (input->held[cpu ^ 1] || input->pressed[cpu ^ 1]))) {
         return stop(s, "nonneutral_session_input", 0, 0);
     }
-    arcade_ai_sample(s, g, input);
+    arcade_ai_sample(s, g, input, time != NULL);
     memcpy(s->published, s->sampled, 14);
     s->before_BF = s->queued_BF = g->combat.commands[cpu].queued_action;
     if (ready) {
@@ -860,16 +860,25 @@ static bool arcade_ai_axes(KiArcadeAi *s, KiGame *g) {
     return true;
 }
 
-/* Samples both pads into the raw held, pressed and released words. */
-static void arcade_ai_sample(KiArcadeAi *s, KiGame *g, const KiTickInput *input) {
+/* 8234 samples levels once per update. 826C..8274 leave the
+ * halfword between the two releases untouched. Ordinary host input
+ * additionally admits press events between polls. */
+static void arcade_ai_sample(KiArcadeAi *s, KiGame *g, const KiTickInput *input, bool clocked) {
     uint8_t sampled[14] = {0};
+    if (clocked) {
+        sampled[10] = g->cpu_ai_output[10];
+        sampled[11] = g->cpu_ai_output[11];
+    }
     for (unsigned p = 0; p < 2; ++p) {
         uint16_t old = (uint16_t)word(g->cpu_ai_output + p * 4), now = physical(input->held[p]);
-        uint16_t pressed = (uint16_t)((now & ~old) | physical(input->pressed[p]));
-        put32(sampled + p * 4, now | (uint32_t)pressed << 16);
+        uint16_t pressed = (uint16_t)(now & ~old);
+        if (!clocked) {
+            pressed |= physical(input->pressed[p]);
+        }
         uint16_t release = (uint16_t)(old & ~now);
         sampled[8 + p * 4] = (uint8_t)release;
         sampled[9 + p * 4] = (uint8_t)(release >> 8);
+        put32(sampled + p * 4, now | (uint32_t)pressed << 16);
     }
     memcpy(s->sampled, sampled, 14);
     memcpy(g->cpu_ai_output, sampled, 14);
@@ -1181,7 +1190,7 @@ static bool step_active(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiT
     if (!arcade_ai_axes(s, g)) {
         return false;
     }
-    arcade_ai_sample(s, g, input);
+    arcade_ai_sample(s, g, input, time != NULL);
     KiCpuAiNativeEngineContext ctx = {.boundary = {.game = g,
                                                    .self_slot = 1,
                                                    .round_ticks = (uint8_t)g->combat.round_ticks,
