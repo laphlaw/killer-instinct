@@ -1367,7 +1367,7 @@ bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
 
 enum { AI_CLOCK_HEADER_BYTES = 42 };
 
-static bool valid_frame_phase(const KiArcadeAiFrame *f) {
+bool ki_arcade_ai_valid_phase(const KiArcadeAiFrame *f) {
     return f && f->epoch <= f->timer.earliest && f->timer.earliest <= f->timer.latest &&
            f->timer.latest <= f->frame && f->frame <= UINT64_MAX - 4 * 1695456u &&
            f->timer.tick < 60 && f->flip <= 1;
@@ -1385,7 +1385,7 @@ static uint64_t read_cycles(const uint8_t *p) {
 size_t ki_arcade_ai_save_clocked(const KiArcadeAi *s, const KiGame *g, const KiArcadeAiFrame *f,
                                  void *out, size_t capacity) {
     size_t payload = ki_arcade_ai_save(s, g, NULL, 0);
-    if (!payload || !valid_frame_phase(f)) {
+    if (!payload || !ki_arcade_ai_valid_phase(f)) {
         return 0;
     }
     const KiArcadeAiProjection empty = {0};
@@ -1433,7 +1433,7 @@ bool ki_arcade_ai_load_clocked(KiArcadeAi *s, KiGame *g, KiArcadeAiFrame *f, con
     if (extended) {
         memcpy(&next.projection, p + AI_CLOCK_HEADER_BYTES, sizeof next.projection);
     }
-    if (!valid_frame_phase(&next) ||
+    if (!ki_arcade_ai_valid_phase(&next) ||
         !ki_arcade_ai_load(s, g, p + header, size - header, reader, context, trace)) {
         return false;
     }
@@ -1487,8 +1487,8 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
                              KiProjectedOpening opening, const KiArcadeAiModel *model,
                              KiArcadeAiTrial *trial) {
     if (!s || !g || !in || !bank || !trial || !model || !model->begin || !model->measure ||
-        !valid_frame_phase(frame) || s == &trial->ai || g == &trial->game || !s->arcade_profile ||
-        s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
+        !ki_arcade_ai_valid_phase(frame) || s == &trial->ai || g == &trial->game ||
+        !s->arcade_profile || s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
         entry < frame->frame || entry - frame->frame >= 3 * 1695456u ||
         (opening.extra && opening.double_step) ||
         (opening.pass && (!projected_config(&s->config) || opening.pass > in->tick + 1)) ||
@@ -1548,10 +1548,9 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
     return false;
 }
 
-bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *in,
-                              KiSoundSink sound, void *context, KiArcadeAiFrame *frame,
-                              unsigned entry_offset, const KiArcadeAiModel *model,
-                              KiArcadeAiTrial *trial) {
+bool ki_arcade_ai_plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                             const KiTickInput *in, KiArcadeAiFrame *frame, unsigned entry_offset,
+                             const KiArcadeAiModel *model, KiArcadeAiTrial *trial) {
     if (!frame || !model || !model->finish || entry_offset >= 1695456u || model->max_delay < 30 ||
         model->max_delay > 128 ||
         !ki_arcade_ai_fit_update(s, g, bank, in, frame, frame->frame + entry_offset,
@@ -1600,6 +1599,16 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
     frame->frame = trial->next.frame;
     frame->timer = trial->next.timer;
     frame->flip = trial->next.flip;
+    return true;
+}
+
+bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *in,
+                              KiSoundSink sound, void *context, KiArcadeAiFrame *frame,
+                              unsigned entry_offset, const KiArcadeAiModel *model,
+                              KiArcadeAiTrial *trial) {
+    if (!ki_arcade_ai_plan_frame(s, g, bank, in, frame, entry_offset, model, trial)) {
+        return false;
+    }
     ki_arcade_ai_publish_update(s, g, in, sound, context, trial);
     return true;
 }

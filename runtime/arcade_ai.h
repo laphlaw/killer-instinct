@@ -258,6 +258,14 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *, const KiGame *, const uint8_t *
 void ki_arcade_ai_publish_update(KiArcadeAi *, KiGame *, const KiTickInput *, KiSoundSink, void *,
                                  const KiArcadeAiTrial *);
 
+bool ki_arcade_ai_valid_phase(const KiArcadeAiFrame *);
+
+/* Advance a disposable clock copy on success. State and sound stay in
+ * trial until the provider has accepted all stage-specific work. */
+bool ki_arcade_ai_plan_frame(const KiArcadeAi *, const KiGame *, const uint8_t *bank,
+                             const KiTickInput *, KiArcadeAiFrame *, unsigned entry_offset,
+                             const KiArcadeAiModel *, KiArcadeAiTrial *);
+
 bool ki_arcade_ai_solve_frame(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                               KiSoundSink, void *, KiArcadeAiFrame *, unsigned entry_offset,
                               const KiArcadeAiModel *, KiArcadeAiTrial *);

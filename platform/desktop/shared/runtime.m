@@ -575,8 +575,6 @@ static void beginArcadeFight(void) {
             fprintf(ki_desktop.options.aiTrace, " %u", ki_desktop.session.opponents[i]);
         }
         fprintf(ki_desktop.options.aiTrace, "\n");
-        ki_desktop.game.hud.players[0].display_q8 = 0;
-        ki_desktop.game.hud.players[1].display_q8 = 0;
     }
 #endif
     arcadeDifficulty = ki_desktop.game.cpu_ai_globals.difficulty;
