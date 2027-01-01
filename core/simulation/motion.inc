@@ -191,6 +191,8 @@ void ki_simulation_finish_action(KiFighter *fighter, unsigned player, bool crouc
         return;
     }
     if (crouch) {
+        /* 06830 reopens 0330C jump selection on the next input pass. */
+        fighter->motion_controls = true;
         fighter->animation = KI_ANIM_CROUCH;
         fighter->crouching = true;
         fighter->action_mask = fighter->command_mask = 127;

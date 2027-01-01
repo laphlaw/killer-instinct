@@ -343,6 +343,7 @@ static void spinal(const uint8_t *bank, FILE *trace) {
 typedef struct {
     KiGame *game;
     unsigned calls, late_calls;
+    unsigned ticks[7];
 } CinderLogical1;
 
 static bool cinder_initial_logical1(void *context, uint32_t address, uint8_t *value) {
@@ -353,7 +354,8 @@ static bool cinder_initial_logical1(void *context, uint32_t address, uint8_t *va
             r->game->simulation.tick, address, r->game->simulation.tick == 0,
             r->game->simulation.tick == 0 ? "00" : "UNAVAILABLE");
     if (r->game->simulation.tick) {
-        ++r->late_calls;
+        assert(r->late_calls < 7);
+        r->ticks[r->late_calls++] = r->game->simulation.tick;
         return false;
     }
     *value = 0;
@@ -585,11 +587,12 @@ static void cinder(const uint8_t *bank, FILE *trace) {
             ++representatives;
         }
     }
-    /* Every reached representative needs an exact log. The count pins this
-     * native-combat trajectory, which 5b65ea67 changed from seven to six when a
-     * held jump began replacing landing recovery (original 0330c-033c4). */
-    assert(representatives == reads.late_calls && representatives == 6 &&
-           !fseek(trace, end, SEEK_SET));
+    /* The first-bar retreat respects an active move at 1052. On the
+     * previous route, free crouch also held the jump gate shut at 1534.
+     * Pin each denial as well as the exact number of logged reads. */
+    static const unsigned expected[] = {233, 359, 821, 1277, 1311, 1548, 1788};
+    assert(representatives == reads.late_calls && representatives == 7 &&
+           !memcmp(reads.ticks, expected, sizeof expected) && !fseek(trace, end, SEEK_SET));
     fprintf(stderr, "CINDER explicit_F368_representatives=%u strict_late_denials=%u\n",
             representatives, reads.late_calls);
 }
@@ -1456,17 +1459,17 @@ static void arcade_trail(const uint8_t *bank, FILE *trace) {
         hooks.effect_bank = bank;
         KiCombatActorContext actor = {.hooks = &hooks, .runtime = &g.combat};
         g.combat.commands[slot].charge_count = 0;
-        sabrewulf_trail(&actor, &g.simulation, slot, 4);
+        sabrewulf_trail(&actor, &g.simulation, slot, 4, g.combat.input.held[slot]);
         assert(!pool.actors[2].type);
         assert(draws == 1 && e.trail_ticks[slot] == 199);
-        sabrewulf_trail(&actor, &g.simulation, slot, 0);
+        sabrewulf_trail(&actor, &g.simulation, slot, 0, g.combat.input.held[slot]);
         assert(draws == 3 && e.trail_ticks[slot] == 198);
         e.trail_ticks[slot] = 1;
-        sabrewulf_trail(&actor, &g.simulation, slot, 0);
+        sabrewulf_trail(&actor, &g.simulation, slot, 0, g.combat.input.held[slot]);
         assert(draws == 4 && !e.trail_ticks[slot]);
         assert(pool.actors[2].type == 29 && pool.actors[2].script == 1 && !pool.actors[3].type);
         g.combat.commands[slot].charge_count = 1;
-        sabrewulf_trail(&actor, &g.simulation, slot, 0);
+        sabrewulf_trail(&actor, &g.simulation, slot, 0, g.combat.input.held[slot]);
         assert(pool.actors[3].type == 29 && pool.actors[3].script == 15 && !pool.actors[4].type);
         ki_effects_tick(&pool, bank, &g.simulation);
         assert(pool.actors[2].group == 1 && pool.actors[2].frame == 7);
