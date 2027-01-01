@@ -546,8 +546,76 @@ static void rates(unsigned p, unsigned op, unsigned flag, unsigned fail) {
     }
 }
 
+/* Synthetic opcode 84 after a short frame. A hold leaves +20 at the
+ * last frame's successor, even when setup instructions precede the wait. */
+typedef struct {
+    unsigned reads, fail, id;
+} AirWait;
+
+static bool air_operand(void *context, uint32_t address, uint8_t *value) {
+    AirWait *test = context;
+    const uint32_t start = 0x88047b4au;
+    const uint8_t code[] = {3, 1, 0, 18, 0xaa, 7, 0, 84, 24, 60, 4, 2};
+    unsigned pos = test->reads++;
+    if (pos < 8) {
+        assert(address == start + pos);
+    } else if (pos == 8) {
+        assert(address == start + 9);
+    } else if (pos == 9 && address == 0x88033ec1u + test->id) {
+        *value = 31;
+        return test->fail != pos;
+    } else if (pos != 10 || address != start + 8) {
+        assert(address == start + 10 || address == start + 11);
+    }
+    if (test->fail && pos == test->fail) {
+        return false;
+    }
+    *value = code[address - start];
+    return true;
+}
+
+static void air_wait(unsigned p, unsigned variant, unsigned fail) {
+    KiGame g;
+    init(&g, p, KI_CHARACTER_SPINAL, 0x88047b4au);
+    KiFighter *self = &g.simulation.fighters[p];
+    KiFighter *other = &g.simulation.fighters[1 - p];
+    self->shadow_height_q8 = (60 << 8) + (variant == 1);
+    self->velocity_y_q8 = variant == 2 ? 0 : 1;
+    self->facing = p ? -1 : 1;
+    self->velocity_x_q8 = variant == 3 ? 0 : -self->facing;
+    other->shadow_height_q8 = variant == 4;
+    g.simulation.separation_distance_q8 = (56 << 8) - (variant != 5);
+    AirWait test = {.id = ki_character_original(other->character), .fail = fail};
+    KiCombatVmReadContext read = {air_operand, &test};
+    KiCombatVmResult r;
+    KiInput input = {0};
+    advance_fighter_script_run(&g.combat, NULL, &g.simulation, p, &input, true, &read, &r);
+    assert(r.reads_qualified && g.combat.commands[p].priority == 7);
+    if (fail) {
+        assert(test.reads == fail + 1 && r.status == KI_COMBAT_VM_STOPPED);
+        assert(r.source_address == (fail == 8   ? 0x88008130u
+                                    : fail == 9 ? 0x8800819cu
+                                                : 0x880081a8u));
+    } else {
+        assert(r.status == KI_COMBAT_VM_RETURNED);
+        assert(test.reads == (variant == 5 ? 13 : 11));
+        if (!variant) {
+            assert(!g.combat.players[p].timer_q8);
+        }
+    }
+    assert(r.stored_script == (variant ? 0x88047b56u : 0x88047b4cu));
+    assert(r.local_cursor == (variant ? 0x88047b56u : 0x88047b50u));
+    assert(g.combat.players[p].frame == (variant ? 4 : 3));
+}
+
 int main(int argc, char **argv) {
     for (unsigned p = 0; p < 2; ++p) {
+        for (unsigned variant = 0; variant <= 5; ++variant) {
+            air_wait(p, variant, 0);
+        }
+        for (unsigned fail = 8; fail <= 10; ++fail) {
+            air_wait(p, 0, fail);
+        }
         for (unsigned op = 27; op <= 32; ++op) {
             for (unsigned flag = 0; flag <= 64; flag += 64) {
                 for (unsigned fail = 0; fail <= 3; ++fail) {

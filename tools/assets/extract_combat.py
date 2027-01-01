@@ -19,6 +19,11 @@ def main(ram, output=None):
     out = [
         "/* Generated from private arcade RAM by tools/assets/extract_combat.py. Do not publish. */"
     ]
+    # 0819C indexes by original fighter ID, including the unused slot zero.
+    air_radius = r[0x33EC1 : 0x33EC1 + 12]
+    out.append(
+        "static const unsigned char air_wait_radius[] = {" + ",".join(map(str, air_radius)) + "};"
+    )
     # Scripts start at an action, reaction, guard or crouch-pose root, jump to
     # absolute addresses they hold, and branch back at most 255 bytes. No root
     # and no address held in a script window lies in the fade tables, and

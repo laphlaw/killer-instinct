@@ -78,6 +78,7 @@ static const uint8_t ki_audio_stage_mountain_temple[4] = {0};
 static const KiAudioSourceTable ki_audio_source_tables[11] = {{0, 0, 0, 0}};
 """,
     "combat_data.h": f"""
+static const unsigned char air_wait_radius[{CHARACTERS + 1}] = {{0}};
 static const unsigned char script_bank[1] = {{0}};
 static const uint32_t script_base[{CHARACTERS}] = {{0}};
 static const unsigned char *const script_data[{CHARACTERS}] = {{

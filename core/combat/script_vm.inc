@@ -722,6 +722,7 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
     KiFighter *fighter = &simulation->fighters[player];
     bool source_call = entry == VM_SOURCE;
     uint32_t local_cursor = state->script;
+    uint32_t stored_script = state->script;
     uint32_t *cursor = source_call ? &local_cursor : &state->script;
     KiCombatVmResult ignored = {0};
     if (!diagnostic) {
@@ -847,6 +848,7 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 VM_STOP(0x880067c4u, 0);
             }
             state->frame = frame;
+            stored_script = *cursor;
             if (source_call) {
                 state->script = *cursor; /* SW067D0. */
             }
@@ -986,6 +988,37 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 runtime->players[1 - player].command_gate = operand | gate_mask;
             }
             (*cursor) += 4;
+            continue;
+        }
+        if (opcode == 84) {
+            /* 08130: hold a rising backward attack close to a grounded
+             * opponent. Only a frame publishes the interpreter cursor,
+             * so the next pass repeats the preceding setup commands. */
+            const KiFighter *other = &simulation->fighters[1 - player];
+            unsigned height;
+            VM_READ(height, address + 3, 0x88008130u);
+            uint16_t motion =
+                (uint16_t)((uint32_t)fighter->velocity_x_q8 * (uint32_t)fighter->facing);
+            if (fighter->shadow_height_q8 <= (int32_t)(height << 8) && fighter->velocity_y_q8 > 0 &&
+                raw_motion_half(motion) < 0 && !other->shadow_height_q8) {
+                unsigned id = ki_character_original(other->character);
+                unsigned radius, distance;
+                if (id >= sizeof air_wait_radius) {
+                    VM_STOP(0x8800819cu, 0x88033ec1u + id);
+                }
+                if (source_call && context && context->read_byte) {
+                    VM_READ(radius, 0x88033ec1u + id, 0x8800819cu);
+                } else {
+                    radius = air_wait_radius[id];
+                }
+                VM_READ(distance, address + 2, 0x880081a8u);
+                if ((simulation->separation_distance_q8 >> 8) <= (int32_t)(distance + radius)) {
+                    state->timer_q8 = 0; /* 081BC supplies 256 to 067E0. */
+                    state->script = stored_script;
+                    VM_RETURN();
+                }
+            }
+            *cursor += 4;
             continue;
         }
         if (source_call && opcode == 42) {
@@ -2099,7 +2132,6 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             (*cursor) += 4;
             break;
         case 39:
-        case 84: /* Non-audio gameplay bookkeeping; still unrecovered. */
         case 60: /* Reached only without hint hooks; see above. */
             /* Adaptive-opponent and combo bookkeeping not yet recovered. In
              * the arcade, opcode 60 also draws from the RNG, which this path
