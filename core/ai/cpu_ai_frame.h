@@ -172,13 +172,32 @@ static inline bool ki_cpu_ai_frame_advance(KiCpuAiFrameAdvance *out, uint64_t ep
      * at the two endpoints. Both put the same 291 or 302 cycles into
      * the six-cycle polling loop's base. Reject any possible extra pass,
      * second service or overlap with the last sample or video edge. */
-    if (timer.earliest >= timer.latest ||
-        !ki_cpu_ai_frame_window_bounded(
-            &early, epoch, frame, safe_after, work_end, flip,
-            (KiCpuAiTimerWindow){timer.earliest, timer.earliest, timer.tick}, max_delay) ||
-        !ki_cpu_ai_frame_window_bounded(
-            &late, epoch, frame, safe_after, work_end, flip,
-            (KiCpuAiTimerWindow){timer.latest, timer.latest, timer.tick}, max_delay) ||
+    if (timer.earliest > timer.latest || timer.latest > frame || frame > work_end ||
+        work_end > UINT64_MAX - 4 * 1695456u) {
+        return false;
+    }
+    /* A deadline near 1370 can leave either endpoint inside the
+     * single-gate exclusion zone. Prove both orders on a superset:
+     * extend to the first admissible deadline on each side. The
+     * 320-cycle margins at the last draw and video edge still apply
+     * to that entire superset. Do not widen a proof near either edge. */
+    const uint64_t period = 2 * 0xcb735u;
+    uint64_t first = timer.earliest, last = timer.latest;
+    if (work_end >= period + 321 && first + period <= work_end + 320 &&
+        last + period + 320 >= work_end) {
+        if (first + period + 320 >= work_end) {
+            first = work_end - period - 321;
+        }
+        if (last + period <= work_end + 320) {
+            last = work_end - period + 321;
+        }
+    }
+    if (first >= last ||
+        !ki_cpu_ai_frame_window_bounded(&early, epoch, frame, safe_after, work_end, flip,
+                                        (KiCpuAiTimerWindow){first, first, timer.tick},
+                                        max_delay) ||
+        !ki_cpu_ai_frame_window_bounded(&late, epoch, frame, safe_after, work_end, flip,
+                                        (KiCpuAiTimerWindow){last, last, timer.tick}, max_delay) ||
         !early.service_in_work || early.service_in_wait || late.service_in_work ||
         !late.service_in_wait || early.frame != late.frame || early.timer.tick != late.timer.tick ||
         early.gate != late.gate + 291 + 11 * early.rollover) {
@@ -190,6 +209,8 @@ static inline bool ki_cpu_ai_frame_advance(KiCpuAiFrameAdvance *out, uint64_t ep
     if (upper + 320 >= frame + 1695456 - frame % 1695456) {
         return false;
     }
+    /* Retain the real input interval for the returned Compare samples. */
+    early.timer.earliest = timer.earliest + period + 30;
     early.timer.latest = upper;
     *out = (KiCpuAiFrameAdvance){late.gate, early.gate, early.frame, early.timer, early.flip};
     return true;

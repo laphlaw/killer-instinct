@@ -79,6 +79,25 @@ static void frame_advance(void) {
     }
     assert(ki_cpu_ai_frame_advance(&next, 0, 1500000, 1510000, 1680000, 0, timer, 64));
     assert(next.gate_before == next.gate_after && next.timer.tick == 0);
+    /* A Compare deadline inside the gate guard may still yield an exact
+     * following frame. Test every phase through the guard and rollover. */
+    for (unsigned second = 58; second <= 59; ++second) {
+        KiCpuAiTimerWindow span = {679, 1321, second};
+        KiCpuAiFrameAdvance both;
+        assert(ki_cpu_ai_frame_advance(&both, 0, 1500000, 1510000, gate, 0, span, 64));
+        for (unsigned sample = 680; sample <= 1320; ++sample) {
+            KiCpuAiTimerWindow point = {sample, sample, second};
+            assert(
+                !ki_cpu_ai_frame_window_bounded(&strict, 0, 1500000, 1510000, gate, 0, point, 64));
+            assert(ki_cpu_ai_frame_advance(&next, 0, 1500000, 1510000, gate, 0, point, 64));
+            assert(next.frame == both.frame && next.flip == both.flip);
+            assert(next.gate_before == gate && next.gate_after == gate + 291 + 11 * (second == 58));
+            assert(next.timer.earliest == sample + period + 30 &&
+                   next.timer.latest == sample + period + 64);
+            assert(next.timer.tick == (second + 1) % 60);
+            assert(!ki_cpu_ai_frame_advance(&next, 0, 1500000, gate - 320, gate, 0, point, 64));
+        }
+    }
 }
 
 static void frame_boundary(void) {
