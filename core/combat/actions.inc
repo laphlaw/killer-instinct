@@ -109,6 +109,33 @@ static KiCommandActor command_actor(const KiCombatRuntime *runtime, const KiSimu
 
 enum { ACTION_LEGACY, ACTION_RAW_COMMAND, ACTION_RAW_DIRECT, ACTION_RAW_QUEUED };
 
+static uint32_t read_le32(const unsigned char *b) {
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+/* 06410..06430 uses the current ID even when the strategy was selected
+ * before Spinal copied the opponent. The action index can land in the
+ * adjacent reaction or guard table. Only read retained eight-byte records.
+ * Cinder has movement data in the four slots before the reaction table. */
+static const unsigned char *copied_action_bytes(unsigned character, unsigned action,
+                                                unsigned saved_id) {
+    if (saved_id != ki_character_original(KI_CHARACTER_SPINAL) ||
+        action >= action_counts[KI_CHARACTER_SPINAL]) {
+        return NULL;
+    }
+    unsigned first = action_counts[character] + (character == KI_CHARACTER_CINDER ? 4 : 0);
+    unsigned count = character == KI_CHARACTER_EYEDOL ? 58 : 64;
+    if (action < first || action - first >= count) {
+        return NULL;
+    }
+    return reaction_defs[character][action - first];
+}
+
+bool ki_combat_queued_action_valid(unsigned character, unsigned action, unsigned saved_id) {
+    return character < KI_CHARACTER_COUNT &&
+           (action < action_counts[character] || copied_action_bytes(character, action, saved_id));
+}
+
 /* A queued move and its opponent's input-selected move must use the
  * same unsigned F6 time for the collision priority comparisons. */
 static uint16_t action_clock(const KiCombatHooks *hooks, const KiSimulation *simulation) {
@@ -129,9 +156,26 @@ static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks 
         !ki_combat_ai_hints_ready(hooks->ai_hints, false)) {
         return false;
     }
-    if (action >= action_counts[fighter->character]) {
-        state->error = 0xc1000000u | action;
-        return false;
+    KiActionDef copied;
+    const KiActionDef *definition;
+    if (action < action_counts[fighter->character]) {
+        definition = &action_defs[fighter->character][action];
+    } else {
+        const unsigned char *bytes =
+            entry == ACTION_RAW_QUEUED
+                ? copied_action_bytes(fighter->character, action, commands->morph_character)
+                : NULL;
+        if (!bytes) {
+            state->error = 0xc1000000u | action;
+            return false;
+        }
+        /* Interpret bytes 4..7 as an action, even on a reaction record. */
+        copied = (KiActionDef){.script = read_le32(bytes),
+                               .group = bytes[4],
+                               .hint_category = bytes[5],
+                               .flags = bytes[6],
+                               .combo = bytes[7]};
+        definition = &copied;
     }
     if ((entry == ACTION_RAW_COMMAND || entry == ACTION_RAW_QUEUED) && hooks && hooks->order) {
         hooks->order(hooks->context, player, 1); /* 063ec->06314 precedes063fc. */
@@ -144,7 +188,6 @@ static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks 
     if (entry == ACTION_LEGACY) {
         commands->action_tick = action_clock(hooks, simulation);
     }
-    const KiActionDef *definition = &action_defs[fighter->character][action];
     if (hooks && hooks->ai_hints) {
         const KiCombatAiHintHooks *ai = hooks->ai_hints;
         assert(ki_combat_ai_hints_ready(ai, false));
@@ -173,7 +216,7 @@ static bool select_action_ordered(KiCombatRuntime *runtime, const KiCombatHooks 
     commands->priority = 0;
     commands->previous_reaction = commands->defense = commands->attack_class = 0;
     commands->pending = commands->links = 0;
-    commands->combo = action_defs[fighter->character][action].combo;
+    commands->combo = definition->combo;
     runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
     runtime->guards[player].active = runtime->guards[player].selection =
         runtime->guards[player].guard_class = 0;
@@ -359,7 +402,8 @@ KiRawDirectResult ki_combat_consume_direct_raw_state(KiCombatRuntime *runtime,
         return (KiRawDirectResult){KI_RAW_DIRECT_EMPTY, 0, 0x88003568u};
     }
     commands->queued_action = 0; /* 03564 delay slot before03838/063EC. */
-    if (action >= action_counts[simulation->fighters[player].character]) {
+    unsigned character = simulation->fighters[player].character;
+    if (!ki_combat_queued_action_valid(character, action, commands->morph_character)) {
         /* The port's limit, not an arcade bounds check. Keep the +BF, draw
          * order, +1E and +88 writes made before the descriptor load at 6430;
          * do not start or retry another action. */
@@ -577,10 +621,6 @@ static void restore_morph(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     commands->morph_character = commands->morph_palette = commands->queued_action = 0;
     select_action(runtime, hooks, simulation, player, action,
                   0); /* 0794c→03838 includes order/F6 and then executes the new VM. */
-}
-
-static uint32_t read_le32(const unsigned char *b) {
-    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
 
 /* 036c8–03778, result poses with cinematics enabled.

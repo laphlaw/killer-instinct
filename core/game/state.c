@@ -362,10 +362,7 @@ static bool fighters_valid(const KiGame *g) {
         if (!q->body_palette || !(q->body_palette & 127) || (q->body_palette & 127) >= 67) {
             return false;
         }
-        /* 03554 starts the +BF action for the AI as well as for morphs. Check
-         * the action against the current character's table, without needing
-         * a saved Spinal morph. */
-        if (q->queued_action >= ki_combat_action_count(character)) {
+        if (!ki_combat_queued_action_valid(character, q->queued_action, q->morph_character)) {
             return false;
         }
         if (q->morph_character) {

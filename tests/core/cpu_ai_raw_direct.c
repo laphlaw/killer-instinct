@@ -199,6 +199,48 @@ static void restore(unsigned p) {
            !memcmp(a, b, n));
 }
 
+static void copied(unsigned p) {
+    /* The queue holds an operand from the previous identity. Select with
+     * the new ID, preserving the action interpretation of bytes 4 and 5. */
+    static const struct {
+        unsigned character, action, index;
+    } cases[] = {
+        {KI_CHARACTER_COMBO, 89, 6}, {KI_CHARACTER_CINDER, 113, 15}, {KI_CHARACTER_EYEDOL, 96, 55}};
+
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        KiGame g;
+        unsigned id = cases[i].character, action = cases[i].action;
+        initialize(&g, p, action);
+        g.simulation.fighters[p].character = id;
+        g.hud.players[p].character = KI_CHARACTER_SPINAL;
+        g.combat.commands[p].morph_character = ki_character_original(KI_CHARACTER_SPINAL);
+        g.combat.commands[p].morph_palette = ki_combat_default_palette(KI_CHARACTER_SPINAL);
+        g.combat.commands[p].body_palette = 128 | ki_combat_default_palette(id);
+        uint8_t wire[KI_GAME_STATE_CAPACITY];
+        size_t length = ki_game_save(&g, wire, sizeof wire);
+        KiGame resumed;
+        assert(length && ki_game_load(&resumed, wire, length));
+        assert(resumed.combat.commands[p].queued_action == action);
+        g = resumed;
+        Observe o;
+        KiCombatAiHintHooks ai;
+        KiCombatHooks h = hooks(&g, &o, &ai, p, action, 255);
+        KiRawDirectResult r =
+            ki_combat_consume_direct_raw_state(&g.combat, &h, &g.simulation, p, 42);
+        assert(r.status == KI_RAW_DIRECT_DISPATCHED && r.action == action && o.orders == 1);
+        const unsigned char *bytes = reaction_defs[id][cases[i].index];
+        const KiCombatState *state = &g.combat.players[p];
+        assert(state->script == read_le32(bytes) && state->group == bytes[4]);
+        assert(state->flags == bytes[6] && !state->reaction && state->action == action);
+        assert(g.combat.commands[p].combo == bytes[7] && g.combat.commands[p].action_tick == 42);
+    }
+    unsigned saved = ki_character_original(KI_CHARACTER_SPINAL);
+    assert(!copied_action_bytes(KI_CHARACTER_CINDER, 95, saved));
+    assert(!copied_action_bytes(KI_CHARACTER_CINDER, 96, saved));
+    assert(!copied_action_bytes(KI_CHARACTER_EYEDOL, 113, saved));
+    assert(!copied_action_bytes(KI_CHARACTER_COMBO, 89, 0));
+}
+
 static void invalid(unsigned p) {
     KiGame g, before;
     initialize(&g, p, 87); /* First descriptor outside the retained Sabre action bank. */
@@ -246,6 +288,7 @@ int main(void) {
         dispatch(p, 32, 255);
         restore(p);
         invalid(p);
+        copied(p);
     }
     puts("PASS raw BF consumer both slots/consume-once/precleanup painter/opponent47/F6/no "
          "regate/partial stop/codec; SOURCE-CONDITIONED");

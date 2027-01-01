@@ -403,6 +403,9 @@ void ki_combat_projectile_prepare(KiCombatRuntime *, KiEffectsState *, const KiS
 void ki_combat_projectile_tick(KiCombatRuntime *, const KiCombatHooks *, KiEffectsState *,
                                KiSimulation *, unsigned);
 unsigned ki_combat_action_count(unsigned character);
+/* BF may retain a strategy operand across a copy. saved_id is the original
+ * ID in BC, zero outside a copy. Only the raw queued path permits this. */
+bool ki_combat_queued_action_valid(unsigned character, unsigned action, unsigned saved_id);
 unsigned ki_combat_default_palette(unsigned character);
 void ki_combat_orbit_bootstrap(KiCombatRuntime *, KiEffectsState *, KiSimulation *);
 void ki_combat_orbit_reset_for_ready(KiCombatRuntime *, KiEffectsState *);
