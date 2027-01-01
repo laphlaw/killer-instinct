@@ -1420,18 +1420,32 @@ static void contact_draw(void) {
                  .reaction = 255};
     hit.victim_fighter->velocity_y_q8 = 0xf00;
     hit_present(&hit);
+    hit_sounds(&hit);
     assert(step == 3);
     hooks.sound = NULL;
     hit.victim_fighter->velocity_y_q8 = -1536;
     hit_present(&hit);
+    hit_sounds(&hit);
     assert(step == 4);
     hit.projectile = &(KiEffect){.type = 18};
     hit_present(&hit);
+    hit_sounds(&hit);
     assert(step == 4);
     hit.projectile = NULL;
     hit.victim_fighter->velocity_y_q8 = 0xf01;
     hit_present(&hit);
+    hit_sounds(&hit);
     assert(step == 4);
+    row[6] = 22;
+    g.combat.breaker_force = g.combat.breaker_notice = 1;
+    hit.victim_fighter->velocity_y_q8 = -1536;
+    hit_present(&hit);
+    hit_victim_state(&hit);
+    hit_impact_motion(&hit, 0, -1536);
+    assert(g.combat.breaker_force && g.combat.breaker_notice);
+    hit_sounds(&hit);
+    assert(!g.combat.breaker_force && !g.combat.breaker_notice);
+    assert(hit.victim_fighter->velocity_y_q8 == 5632 && step == 4);
 }
 
 static void arcade_trail(const uint8_t *bank, FILE *trace) {

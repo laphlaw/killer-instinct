@@ -551,8 +551,11 @@ bool ki_combat_simulate_state_raw_actors(KiCombatRuntime *runtime, const KiComba
                      KiActorPhaseHook, KiActorGateHook) =
         prepared ? ki_simulation_tick_interleaved_prepared_axis_phase
                  : ki_simulation_tick_interleaved_phase;
-    if (!simulate(simulation, working, &actor_context, actor_before, actor_after,
-                  actor_post_vertical, hooks && hooks->raw_actors ? actor_raw_gate : NULL)) {
+    simulation->mirror_depth = hooks && hooks->raw_actors && hooks->raw_actors->opening.pass;
+    bool moved = simulate(simulation, working, &actor_context, actor_before, actor_after,
+                          actor_post_vertical, hooks && hooks->raw_actors ? actor_raw_gate : NULL);
+    simulation->mirror_depth = false;
+    if (!moved) {
         return false;
     }
     if (simulation->stage_fall_ticks == 1) { /* A lethal hit may already have committed inputs. */

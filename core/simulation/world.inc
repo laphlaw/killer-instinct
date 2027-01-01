@@ -171,14 +171,14 @@ void ki_simulation_move(KiSimulation *simulation, unsigned p, int32_t delta) {
     int factor = fighter->facing * (p ? -1 : 1);
     x *= factor;
     z *= factor;
-    /* 03b5c/03b74 floor in arcade coordinates. Castle Rooftop and Chicago Rooftop mirror X
-     * and use arcade Z directly as native depth. */
+    /* 03B5C/03B74 floor before mirroring. Clocked entrances use
+     * mirrored depth on all three rooftops, including free walking. */
     if (simulation->planar_world.depth_enabled) {
         fighter->x_q8 += (int32_t)(((int64_t)delta * x) >> 8);
         fighter->depth_q8 += (int32_t)(((int64_t)delta * z) >> 8);
     } else {
         fighter->x_q8 -= (int32_t)((-(int64_t)delta * x) >> 8);
-        if (castle_or_chicago_rooftop(simulation)) {
+        if (castle_or_chicago_rooftop(simulation) && !simulation->mirror_depth) {
             fighter->depth_q8 += (int32_t)(((int64_t)delta * z) >> 8);
         } else {
             fighter->depth_q8 -= (int32_t)((-(int64_t)delta * z) >> 8);

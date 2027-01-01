@@ -552,7 +552,7 @@ KI_ALWAYS_INLINE void hit_knockdown(KiHit *h, unsigned damage, unsigned prior_li
     }
 }
 
-/* Effects, flash, sounds and the victim's reaction. */
+/* Effects, flash and the victim's reaction. */
 KI_ALWAYS_INLINE void hit_present(KiHit *h) {
     KiCombatRuntime *runtime = h->runtime;
     const KiCombatHooks *hooks = h->hooks;
@@ -588,21 +588,6 @@ KI_ALWAYS_INLINE void hit_present(KiHit *h) {
         hooks->hit(hooks->context, simulation, attacker, victim, fx, h->blocked,
                    h->attacker_fighter);
     }
-    /* A630..A674: a non-projectile hit below the signed velocity
-     * cutoff advances the shared stream. The sound selector load in
-     * the call delay slot replaces the computed value, even when muted. */
-    const KiCombatRawActorHooks *actors = hooks ? hooks->raw_actors : NULL;
-    if (actors && actors->actor_random && (!projectile || projectile->type != 18) &&
-        h->victim_fighter->velocity_y_q8 < 0xf01) {
-        (void)actors->actor_random(actors->actor_random_context);
-    }
-    /* A674/A69c use the stored contact sound data, not an airborne redirect.
-     * The special finishing-response override is handled elsewhere. */
-    emit_sound(runtime, hooks, simulation->tick, h->victim_fighter->character, victim, visual[8],
-               false, 0x8800a674);
-    emit_sound(runtime, hooks, simulation->tick, h->character, attacker, visual[18], false,
-               0x8800a69c);
-    runtime->breaker_force = runtime->breaker_notice = 0; /* A6a8 word clear. */
     runtime->vitals[victim].chain_hits = h->hit_count;
     ++runtime->vitals[victim].received_hits;
     if (h->reaction != 255) {
@@ -666,10 +651,17 @@ KI_ALWAYS_INLINE void hit_impact_axis(KiHit *h, bool fall_response) {
             /* A1CC–A244 rotates the arcade X/Z basis before publication.
              * Native X is mirrored. Mirror around the integer
              * rotation to preserve the source table and rounding. */
+            bool mirror_depth = hooks->raw_actors && hooks->raw_actors->opening.pass;
             ax = -ax;
+            if (mirror_depth) {
+                az = -az;
+            }
             ki_projected_turn_axis(hooks->effect_bank + KI_FX_COSINES, roof_turn_angle(simulation),
                                    &ax, &az);
             ax = -ax;
+            if (mirror_depth) {
+                az = -az;
+            }
         } else {
             unsigned angle =
                 ki2                                                                           ? 16
@@ -779,6 +771,32 @@ KI_ALWAYS_INLINE void hit_impact_motion(KiHit *h, int prior_impact_impulse, int 
     }
 }
 
+/* 09F68 and the airborne redirects publish velocity before A644.
+ * In particular, a launcher can skip the draw even for a grounded victim. */
+KI_ALWAYS_INLINE void hit_sounds(KiHit *h) {
+    const KiCombatHooks *hooks = h->hooks;
+    KiCombatRuntime *runtime = h->runtime;
+    KiSimulation *simulation = h->simulation;
+    unsigned attacker = h->attacker, victim = h->victim;
+    KiEffect *projectile = h->projectile;
+    const unsigned char *visual = h->visual;
+    /* A630..A674: a non-projectile hit below the signed velocity
+     * cutoff advances the shared stream. The sound selector load in
+     * the call delay slot replaces the computed value, even when muted. */
+    const KiCombatRawActorHooks *actors = hooks ? hooks->raw_actors : NULL;
+    if (actors && actors->actor_random && (!projectile || projectile->type != 18) &&
+        h->victim_fighter->velocity_y_q8 < 0xf01) {
+        (void)actors->actor_random(actors->actor_random_context);
+    }
+    /* A674/A69c use the stored contact sound data, not an airborne redirect.
+     * The special finishing-response override is handled elsewhere. */
+    emit_sound(runtime, hooks, simulation->tick, h->victim_fighter->character, victim, visual[8],
+               false, 0x8800a674);
+    emit_sound(runtime, hooks, simulation->tick, h->character, attacker, visual[18], false,
+               0x8800a69c);
+    runtime->breaker_force = runtime->breaker_notice = 0; /* A6a8 word clear. */
+}
+
 static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                       KiSimulation *simulation, unsigned attacker, unsigned hit_type,
                       KiEffect *projectile) {
@@ -839,4 +857,5 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
         hit_impact_axis(&hit, fall_response);
     }
     hit_impact_motion(&hit, prior_impact_impulse, prior_velocity_y);
+    hit_sounds(&hit);
 }

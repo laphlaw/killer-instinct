@@ -283,7 +283,8 @@ void ki_simulation_crouch_input(KiFighter *fighter, int direction) {
     advance_walk_phase(fighter, direction ? (direction == fighter->facing ? 260 : -260) : 0);
 }
 
-void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int direction) {
+void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int direction,
+                               unsigned speed_character) {
     retain_motion_axis(simulation, i);
     KiFighter *fighter = &simulation->fighters[i];
     KiAnimation animation = direction == 0                 ? KI_ANIM_IDLE
@@ -316,17 +317,19 @@ void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int directi
                                      frames +
                                  1);
     }
+    /* 02CFC..02D1C selects the speed table before the fighter VM.
+     * 039C8 reloads identity for the walk phase, but 03A78..03AC0
+     * still use the original speed on a mid-update morph. */
     int32_t speed =
         animation == KI_ANIM_FORWARD
-            ? (fighter->character == 10  ? 494
-               : fighter->character == 9 ? 325
-               : (fighter->character == 5 || fighter->character == 6 || fighter->character == 8)
-                   ? 442
-               : (fighter->character == 3 || fighter->character == 4) ? 494
-               : fighter->character == 2                              ? 468
-                                                                      : KI_FORWARD_Q8)
-        : fighter->character == 10 ? 416
-                                   : KI_BACKWARD_Q8;
+            ? (speed_character == 10                                                    ? 494
+               : speed_character == 9                                                   ? 325
+               : (speed_character == 5 || speed_character == 6 || speed_character == 8) ? 442
+               : (speed_character == 3 || speed_character == 4)                         ? 494
+               : speed_character == 2                                                   ? 468
+                                      : KI_FORWARD_Q8)
+        : speed_character == 10 ? 416
+                                : KI_BACKWARD_Q8;
     int32_t step = direction * speed;
     /* 03b50–03b80 moves along actor74/78 even on flat stages. The
      * projected facing used to choose backwalk can oppose that world axis. */

@@ -182,7 +182,7 @@ static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput input
         if (fighter->combat_lock) {
             goto actor_done;
         }
-        ki_simulation_resume_walk(simulation, i, direction);
+        ki_simulation_resume_walk(simulation, i, direction, simulation->fighters[i].character);
     actor_done: {
         unsigned flags = after ? after(context, simulation, i) : (fighter->reaction_lock ? 16 : 0);
         finalize_actor(simulation, i, flags);
@@ -270,7 +270,9 @@ static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags)
             const int64_t advance_x = (int64_t)speed * fighter->impact_axis_x;
             fighter->x_q8 += castle_or_chicago_rooftop(simulation) ? -(int32_t)((-advance_x) >> 8)
                                                                    : (int32_t)(advance_x >> 8);
-            fighter->depth_q8 += (int32_t)(((int64_t)speed * fighter->impact_axis_z) >> 8);
+            const int64_t advance_z = (int64_t)speed * fighter->impact_axis_z;
+            fighter->depth_q8 += simulation->mirror_depth ? -(int32_t)((-advance_z) >> 8)
+                                                          : (int32_t)(advance_z >> 8);
         } else {
             fighter->x_q8 += speed * fighter->impact_direction;
         }

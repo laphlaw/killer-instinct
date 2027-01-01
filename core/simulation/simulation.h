@@ -117,6 +117,7 @@ typedef struct {
     unsigned shake_id;
     bool defer_finalize, freeze_actors;
     uint8_t body_push_disabled; /* arcade 0xA578, shared; set by script opcode 78. */
+    bool mirror_depth;          /* Transient during clocked rooftop actor movement. */
     KiFighter prior_fighters[2];
     int32_t prior_gap;
     unsigned stage; /* 0: Mountain Temple;5: Canyon;20: Coliseum;9: runtime6 variant9. */
@@ -192,7 +193,7 @@ void ki_simulation_face_opponent(KiSimulation *s, unsigned player);
 unsigned ki_simulation_jump_impulse(KiSimulation *simulation, unsigned player, int direction);
 void ki_simulation_tick(KiSimulation *s, int p1_direction, int p2_direction);
 void ki_simulation_crouch_input(KiFighter *, int direction);
-void ki_simulation_resume_walk(KiSimulation *, unsigned, int direction);
+void ki_simulation_resume_walk(KiSimulation *, unsigned, int direction, unsigned speed_character);
 void ki_simulation_round_retreat(KiSimulation *, unsigned);
 void ki_simulation_finalize(KiSimulation *);
 void ki_simulation_finish_camera(KiSimulation *, unsigned frame_clock, KiProjectedOpening);

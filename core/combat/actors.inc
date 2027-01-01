@@ -1188,6 +1188,7 @@ static void actor_after_action(void *context, KiSimulation *simulation, unsigned
     if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
         return;
     }
+    unsigned speed_character = simulation->fighters[player].character;
     unsigned was_active = 0;
     if (!(actor_context->raw_completed & (1u << player)) &&
         !actor_action_phase(actor_context, simulation, player, &was_active)) {
@@ -1213,7 +1214,8 @@ static void actor_after_action(void *context, KiSimulation *simulation, unsigned
                                            fighter->forced_control ? 0 : input[player].direction);
             } else {
                 ki_simulation_resume_walk(simulation, player,
-                                          fighter->forced_control ? 0 : input[player].direction);
+                                          fighter->forced_control ? 0 : input[player].direction,
+                                          speed_character);
             }
         }
     }
