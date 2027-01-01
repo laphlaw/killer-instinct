@@ -418,6 +418,32 @@ static void source_boundaries(void) {
     exact_game(&g, &e); /* Shared engine callbacks clear both halves, preserve +64. */
 }
 
+static void hit_counter_binding(void) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned hits = 0; hits <= UINT8_MAX; ++hits) {
+            KiGame game;
+            initialize(&game);
+            KiCpuAiNativeEngineContext ctx = bind(&game, slot);
+            game.combat.commands[slot].hits = hits;
+            game.combat.commands[1 - slot].hits = UINT8_MAX - hits;
+            game.combat.players[1 - slot].flags = 0x10;
+            game.combat.vitals[1 - slot].danger = 0;
+            game.combat.vitals[1 - slot].second_bar = 1;
+            game.combat.vitals[1 - slot].life_q8 = 0x1fff;
+            KiCpuAiEngineResult r = ki_cpu_ai_native_engine_game(&ctx);
+            assert(game.combat.commands[slot].queued_action == 0x25);
+            assert(r.stage == KI_CPU_AI_ENGINE_INITIAL);
+            if (hits < 3) {
+                assert(r.event == KI_CPU_AI_ENGINE_RETURN_QUEUED);
+            } else {
+                assert(r.event == KI_CPU_AI_ENGINE_UNSUPPORTED &&
+                       r.stage_status == KI_CPU_AI_INITIAL_UNSUPPORTED_RANDOM &&
+                       r.source_address == 0x8800fa68u);
+            }
+        }
+    }
+}
+
 static void danger_timer_binding(void) {
     const unsigned timers[] = {79, 80, UINT16_MAX, 65536, 65536 + 80, UINT32_MAX};
     for (unsigned slot = 0; slot < 2; ++slot) {
@@ -644,6 +670,7 @@ int main(int argc, char **argv) {
     stage3_admission();
     actor_byte_binding();
     decision_results();
+    hit_counter_binding();
     danger_timer_binding();
     restore_interleave();
     if (argc >= 4) {
