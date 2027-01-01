@@ -2,11 +2,10 @@
 #include "castle_ready.h"
 #include "idle.h"
 
-/* Only the four still-camera layouts admitted by ki_direct_idle_draws.
- * No additional pool actors, shake, stage draws or gameplay passes. */
+/* Stationary openings only. Mountain Temple admits Glacius frost. */
 typedef struct {
     KiIdleDraws draws;
-    unsigned cursor;
+    unsigned cursor, work_delay;
     uint64_t epoch;
 } KiPlanarReady;
 
@@ -15,7 +14,7 @@ static bool planar_ready_plan(void *context, const KiCpuAiClock *engine, const K
     KiPlanarReady *plan = context;
     plan->epoch = engine->count_epoch;
     return !trails[0] && !trails[1] && !engine->return_cycles &&
-           ki_direct_idle_draws(&plan->draws, game, engine->entry_cycles);
+           ki_direct_idle_draws(&plan->draws, game, engine);
 }
 
 static uint64_t planar_ready_sample(void *context, const KiCpuAiClock *engine, bool damage,
@@ -56,8 +55,12 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
         game->simulation.tick != input->tick + 1) {
         return false;
     }
+    unsigned frost = 0;
     for (unsigned i = 2; i < 32; i++) {
-        if (game->effects.actors[i].type) {
+        if (game->effects.actors[i].type == 22 &&
+            game->simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE) {
+            ++frost;
+        } else if (game->effects.actors[i].type) {
             return false;
         }
     }
@@ -65,7 +68,34 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
      * 1460 profile drawing. Only the stationary opening is measured. */
     unsigned decode, labels;
     int setup;
+    unsigned delay = 64;
     switch (game->simulation.stage) {
+    case KI1_STAGE_MOUNTAIN_TEMPLE: {
+        uint64_t lo = phase->timer.earliest + 2 * 0xcb735u;
+        uint64_t hi = phase->timer.latest + 2 * 0xcb735u;
+        uint64_t start = phase->frame + plan->draws.actor_cycles + 3935 + 92 * frost;
+        /* 30C30 loads two strips, then 30C38 walks forty tiles.
+         * The odd displacement path costs 112 additional cycles.
+         * Only narrow the measured delay if the entire deadline
+         * range lies in a single pass. */
+        decode = 169;
+        for (unsigned i = 0; i < 30; ++i) {
+            unsigned strips = 4605 + (i == 0 ? 32 : 0);
+            unsigned tiles = (i == 29 ? 2796 : 2805) + 112 * ki_castle_temple_rows[i];
+            if (lo >= start + decode && hi + 32 < start + decode + strips) {
+                delay = 32;
+            }
+            decode += strips;
+            if (lo >= start + decode && hi + 40 < start + decode + tiles) {
+                delay = 40;
+            }
+            decode += tiles;
+        }
+        decode += 22;
+        setup = 92 * (int)frost - 4;
+        labels = 14342;
+        break;
+    }
     case KI1_STAGE_TIGER_SHRINE:
         decode = 290421;
         setup = 2;
@@ -92,7 +122,8 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
     KiClockWork work = {0};
     KiCastleDisplay display = {.banks = banks,
                                .work = &work,
-                               .reflected = game->simulation.stage == KI1_STAGE_TIGER_SHRINE ||
+                               .reflected = game->simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE ||
+                                            game->simulation.stage == KI1_STAGE_TIGER_SHRINE ||
                                             game->simulation.stage == KI1_STAGE_ALTAR};
     planar_display_work(&display, game);
     castle_hud_pass(&display, game, input->tick, last_round, 0, last_clock);
@@ -104,6 +135,15 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
      * nameplate contribution with the selected pair's measured cost. */
     uint64_t display_end = actors + 3946 + decode + work.display + setup;
     uint64_t gate = display_end + work.hud + 1477 + labels - 14526;
+    if (frost) {
+        uint64_t due = phase->timer.earliest + 2 * 0xcb735u;
+        if (due > display_end) {
+            delay = 37;
+        } else if (due > display_end - work.display) {
+            delay = 40;
+        }
+    }
+    plan->work_delay = delay;
     /* A partial first interval can cross the video edge during drawing.
      * At 1418 the first Cause read then succeeds. Do not extend this
      * shortcut across a timer service or an extra simulation pass. */
@@ -119,7 +159,7 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
         return true;
     }
     if (!ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, actors, gate, phase->flip,
-                                        phase->timer, 64)) {
+                                        phase->timer, delay)) {
         return false;
     }
     /* The READY voice masks interrupts from 03E54 through 03F58.

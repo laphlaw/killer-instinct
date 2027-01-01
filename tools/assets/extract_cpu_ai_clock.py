@@ -68,6 +68,18 @@ def motion(bundle):
     return keys, odd
 
 
+def temple_rows(bundle, camera):
+    # 30B4C loads one displacement per eight-pixel tile. An odd
+    # displacement takes the longer horizontal interpolation branch.
+    maps = 4 + struct.unpack_from("<I", bundle, 4)[0]
+    index, phase = divmod(camera, 8)
+    if not phase or index >= struct.unpack_from(">I", bundle, maps + 8)[0]:
+        raise ValueError("Unexpected Mountain Temple opening camera")
+    start = maps + struct.unpack_from(">I", bundle, maps + 12 + 4 * index)[0]
+    tiles = struct.unpack_from("1200b", bundle, start)
+    return [sum(((d * phase) >> 3) & 1 for d in tiles[i:i + 40]) for i in range(0, 1200, 40)]
+
+
 def extract(ram_path, disk_path):
     ram = ram_path.read_bytes()
     arcade_ram.check_main(ram)
@@ -89,6 +101,9 @@ def extract(ram_path, disk_path):
         props = struct.unpack_from("<IH", ram, 0xE37C + 8)
         keys, odd = motion(read(*stage))
         runs = scenery(read(*props))
+        temple = struct.unpack_from("<II", ram, 0xE230 + 16 * 3)
+        divisor = struct.unpack_from("<H", ram, 0xE424 + 2 * 3)[0]
+        rows = temple_rows(read(*temple), (264 << 8) // divisor)
         for i in range(3):
             kernel = struct.unpack_from("<I", ram, 0x356E8 + 4 * i)[0] - 0x88000000
             if not 0 <= kernel <= len(ram) - 4 or struct.unpack_from("<I", ram, kernel)[0] != 3:
@@ -118,6 +133,7 @@ def extract(ram_path, disk_path):
     lines.extend(["};", "#define ki_castle_transfers (ki_selection_profiles[0] + 2)"])
     for name, bits, values in (
         ("stages", 8, ram[0xE528:0xE554]),
+        ("temple_rows", 8, rows),
         ("keys", 8, keys),
         ("odd", 16, odd),
         ("runs", 8, runs),

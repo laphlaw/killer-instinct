@@ -921,6 +921,18 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                             .stretch = e->stretch_x ? e->stretch_x : 4096,
                             .mirror = e->facing < 0};
         unsigned sy = e->stretch_y ? e->stretch_y : 4096;
+        if (type == 22 && g->simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE) {
+            if (group != 2 || e->character != KI_CHARACTER_GLACIUS || e->glow != 96) {
+                profile->failed = true;
+                return;
+            }
+            const KiFighterGroup *b = &ki_fighter_groups[KI_CHARACTER_GLACIUS][group];
+            const uint8_t *raw = castle_display_bank(profile, b, false);
+            first += 89 - 2 * (frame == 1) - (frame == b->frames);
+            second += 268 + castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, raw, b->bytes,
+                                                frame, true);
+            continue;
+        }
         if (i < 6) {
             if (type != (i == 5 ? 24 : 23)) {
                 profile->failed = true;
