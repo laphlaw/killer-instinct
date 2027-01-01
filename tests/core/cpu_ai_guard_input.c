@@ -96,6 +96,29 @@ static void corpus(const char *path) {
     printf("PASS %u original-word BF0 comparison cases\n", count);
 }
 
+/* Compare the complete byte domains at 03568 with the same transition
+ * checked against both original images by the field contract audit. */
+static void guard_countdown(unsigned p) {
+    KiGame g;
+    initialize(&g, p);
+    g.combat.players[p].flags = 4;
+    KiGuardState *guard = &g.combat.guards[p];
+    for (unsigned round = 0; round < 256; ++round) {
+        g.combat.round_ticks = 0x1200u | round;
+        for (unsigned ticks = 0; ticks < 256; ++ticks) {
+            *guard = (KiGuardState){
+                .source = 3, .held_source = 4, .kind = 5, .ticks = ticks, .source_air = 1};
+            assert(!raw_actor_guard_input(&g.combat, &g.simulation, p));
+            bool expired = round <= 32 && ticks <= 1;
+            assert(guard->ticks == ticks - (round <= 32 && ticks != 0));
+            assert(guard->source == (expired ? 0u : 3u));
+            assert(guard->held_source == (expired ? 0u : 4u));
+            assert(guard->kind == (expired ? 0u : 5u));
+            assert(guard->source_air == 1);
+        }
+    }
+}
+
 static void guard_group(unsigned p) {
     KiGame g;
     assert(ki_game_reset_players(&g, KI_CHARACTER_COMBO, KI_CHARACTER_COMBO, 0));
@@ -248,6 +271,7 @@ int main(int argc, char **argv) {
     assert(bank && fread(bank, 1, (size_t)n, file) == (size_t)n);
     fclose(file);
     for (unsigned p = 0; p < 2; ++p) {
+        guard_countdown(p);
         guard_group(p);
         phase(p);
         actual(bank, p, false);
