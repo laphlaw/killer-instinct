@@ -1947,6 +1947,9 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
                 fprintf(stderr, "CASTLE_CLOCK unsupported tick=%u\n", record.tick);
                 exit(2);
             }
+            const KiActorCommands *commands = ki_desktop.game.combat.commands;
+            fprintf(driver->trace, "GLOW %u %u %u\n", record.tick, commands[0].glow_override,
+                    commands[1].glow_override);
         } else
 #endif
         {

@@ -2055,6 +2055,30 @@ static uint32_t idle_draw(void *context) {
     return (*calls)++ ? 4u : 12u;
 }
 
+static void idle_glow(const uint8_t *bank) {
+    const unsigned ids[] = {KI_CHARACTER_GLACIUS, KI_CHARACTER_CINDER, KI_CHARACTER_ORCHID,
+                            KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO};
+    const unsigned expected[] = {2, 2, 7, 8, 10};
+    for (unsigned side = 0; side < 2; side++) {
+        for (unsigned i = 0; i < sizeof ids / sizeof ids[0]; i++) {
+            KiGame game;
+            reset_arcade(&game, side ? KI_CHARACTER_COMBO : ids[i],
+                         side ? ids[i] : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+            game.animation[0].script_active = game.animation[1].script_active = 0;
+            game.combat.commands[side].glow_override = 10;
+            KiCombatRawActorHooks actors = {.stamp_actions = true};
+            uint8_t input[14] = {0};
+            assert(ki_game_step_raw_actors(&game, bank, 0, input, NULL, NULL, NULL, NULL, NULL,
+                                           NULL, &actors));
+            assert(game.combat.commands[side].glow_override == expected[i]);
+            game.combat.commands[side].glow_override = 9;
+            assert(ki_game_step_raw_actors(&game, bank, 1, input, NULL, NULL, NULL, NULL, NULL,
+                                           NULL, &actors));
+            assert(game.combat.commands[side].glow_override == 9);
+        }
+    }
+}
+
 static void arcade_idle(const uint8_t *bank) {
     KiGame game;
     reset_arcade(&game, KI_CHARACTER_CINDER, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM);
@@ -3008,6 +3032,7 @@ int main(int argc, char **argv) {
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
+    idle_glow(bank);
     arcade_ambient(bank);
     rooftop_render_order();
     rooftop_extra_pass(bank);

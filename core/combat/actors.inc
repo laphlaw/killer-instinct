@@ -1198,6 +1198,22 @@ static void actor_idle_entry(KiCombatActorContext *actor_context, KiSimulation *
         state->glow = 0;
         runtime->guards[player].block_script = 0; /* 06738 */
         if (hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+            /* Before the first idle frame, these scripts write +8E.
+             * Walking can restart the script after an attack changed
+             * the gradient. Other fighters retain the previous byte.
+             * The native field reserves zero for no override. */
+            switch (fighter->character) {
+            case KI_CHARACTER_GLACIUS:
+            case KI_CHARACTER_CINDER:
+                commands->glow_override = 1 + 1;
+                break;
+            case KI_CHARACTER_FULGORE:
+                commands->glow_override = 7 + 1;
+                break;
+            case KI_CHARACTER_ORCHID:
+                commands->glow_override = 6 + 1;
+                break;
+            }
             runtime->base_group[player] = 0; /* 0677C SB */
             state->group = 0;                /* 06784 SW */
         }
