@@ -1039,7 +1039,7 @@ void ki_effects_glacius_tail(KiEffectsState *c, KiSimulation *s, unsigned p, uns
  * replay. It never injects particle state or alters ordinary native play. */
 void ki_effects_particle_burst(KiEffectsState *c, const uint8_t *bank, int32_t x, int32_t y,
                                int32_t z, unsigned intensity, unsigned colors, int dx, int dz,
-                               KiParticleRandom rng, void *u) {
+                               bool mirrored, KiParticleRandom rng, void *u) {
     intensity &= 0x7f80;
     if (intensity < 0x380) {
         intensity = 0x380;
@@ -1066,8 +1066,11 @@ void ki_effects_particle_burst(KiEffectsState *c, const uint8_t *bank, int32_t x
         }
         p->vy = ((int)r + (int8_t)d[2]) * d[1];
         p->gravity = d[4];
-        p->vx = ((int)particle_random(c, rng, u) - 128) * d[0] + dx;
-        p->vz = ((int)particle_random(c, rng, u) - 128) * d[0] + dz;
+        /* ADE0/ADFC sample arcade X and Z. The projectile bias is already
+         * in native coordinates. Only the random component needs mirroring. */
+        int scale = mirrored ? -d[0] : d[0];
+        p->vx = ((int)particle_random(c, rng, u) - 128) * scale + dx;
+        p->vz = ((int)particle_random(c, rng, u) - 128) * scale + dz;
         --count;
     }
 }
@@ -1151,7 +1154,7 @@ bool ki_effects_projectile_overlap(const uint8_t *bank, const KiEffect *a, const
 }
 
 void ki_effects_projectile_impact(KiEffectsState *c, const uint8_t *bank, const KiEffect *e,
-                                  KiParticleRandom rng, void *u) {
+                                  bool mirrored, KiParticleRandom rng, void *u) {
     int32_t x = e->x, z = e->z;
     int dx = 0, dz = 0;
     unsigned intensity = (uint16_t)e->speed + 0x680;
@@ -1174,8 +1177,8 @@ void ki_effects_projectile_impact(KiEffectsState *c, const uint8_t *bank, const 
             intensity = e->style << 4;
         }
     }
-    ki_effects_particle_burst(c, bank, x, e->y + 1024, z, intensity, e->color * 257, dx, dz, rng,
-                              u);
+    ki_effects_particle_burst(c, bank, x, e->y + 1024, z, intensity, e->color * 257, dx, dz,
+                              mirrored, rng, u);
 }
 
 /* 054ec: type1/type2 particles step after actors, including new bursts. */
@@ -1200,8 +1203,9 @@ static void particle_tick(KiParticle *p, const KiSimulation *s) {
             return;
         }
         p->y = ground;
-        p->vx >>= 1;
-        p->vz >>= 1;
+        /* 558C/55A4 round down before reflecting the roof axes. */
+        p->vx = rooftop ? -((-p->vx) >> 1) : p->vx >> 1;
+        p->vz = rooftop ? -((-p->vz) >> 1) : p->vz >> 1;
         vy = (-p->vy) >> 1;
         if (vy < 385 && p->life >= 12) {
             p->life = 12;

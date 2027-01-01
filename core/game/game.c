@@ -26,6 +26,11 @@ static void on_hit(void *u, const KiSimulation *s, unsigned a, unsigned v, const
                           c->game->combat.vitals[v].chain_hits + 1, r, blocked, source);
 }
 
+static bool mirrored_projectiles(const TickContext *c) {
+    unsigned stage = c->game->simulation.stage;
+    return stage >= KI1_STAGE_CASTLE_ROOFTOP && stage <= KI1_STAGE_SKY_PLATFORM;
+}
+
 /* aaa0: the clash sounds come before the shared particle burst; ordinary
  * shots are not filtered by owner. Particle randomness uses the usual
  * particle RNG. */
@@ -48,8 +53,8 @@ static void on_projectile_clash(void *u, const KiEffect *a, const KiEffect *b, i
     int sa = a->speed ? a->speed : 0x300, sb = b->speed ? b->speed : 0x300;
     if (c->bank) {
         ki_effects_particle_burst(&c->game->effects, c->bank, x, (a->y + b->y) >> 1, z, sa + sb,
-                                  (b->color << 8) | a->color, 0, 0, c->particle_random,
-                                  c->random_context);
+                                  (b->color << 8) | a->color, 0, 0, mirrored_projectiles(c),
+                                  c->particle_random, c->random_context);
     }
 }
 
@@ -60,7 +65,6 @@ static void projectile_clashes(TickContext *c, unsigned actor) {
         return;
     }
     bool flying_bat = a->kind == 22;
-    unsigned stage = c->game->simulation.stage;
     for (unsigned i = 2; i < 32; ++i) {
         KiEffect *b = &c->game->effects.actors[i];
         int32_t midpoint[2];
@@ -70,9 +74,7 @@ static void projectile_clashes(TickContext *c, unsigned actor) {
             (flying_bat && (b->kind != 22 || a->owner == b->owner))) {
             continue;
         }
-        if (!ki_effects_projectile_overlap(
-                c->bank, a, b, stage >= KI1_STAGE_CASTLE_ROOFTOP && stage <= KI1_STAGE_SKY_PLATFORM,
-                midpoint)) {
+        if (!ki_effects_projectile_overlap(c->bank, a, b, mirrored_projectiles(c), midpoint)) {
             continue;
         }
         a->flags = b->flags = 64;
@@ -99,7 +101,7 @@ static void on_projectile_ground_burst(void *u, const KiEffect *e, int dx, int d
     if (c->bank) {
         ki_effects_particle_burst(&c->game->effects, c->bank, e->x, e->y + 0x400, e->z,
                                   2 * (uint16_t)e->speed, e->color * 257, dx, dz,
-                                  c->particle_random, c->random_context);
+                                  mirrored_projectiles(c), c->particle_random, c->random_context);
     }
 }
 
@@ -131,8 +133,8 @@ static void on_projectile(void *u, KiSimulation *s, unsigned actor) {
      * Like04c98's variant2 clipping path, they bypass the generic04d0c burst. */
     if (e->type == 18 && (e->flags & 64) && e->variant != 2 && e->kind != 20 && e->kind != 21 &&
         e->kind != 22) {
-        ki_effects_projectile_impact(&c->game->effects, c->bank, e, c->particle_random,
-                                     c->random_context);
+        ki_effects_projectile_impact(&c->game->effects, c->bank, e, mirrored_projectiles(c),
+                                     c->particle_random, c->random_context);
     }
     KiCombatHooks hooks = {.context = c,
                            .sound = c->sound,

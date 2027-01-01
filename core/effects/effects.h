@@ -377,7 +377,7 @@ void ki_effects_status_tick(KiEffectsState *, const uint8_t *, const KiSimulatio
  * shift. */
 void ki_effects_project_point(const KiSimulation *, int32_t, int32_t, int32_t, int32_t[3]);
 void ki_effects_particle_burst(KiEffectsState *, const uint8_t *, int32_t, int32_t, int32_t,
-                               unsigned, unsigned, int, int, KiParticleRandom, void *);
+                               unsigned, unsigned, int, int, bool, KiParticleRandom, void *);
 /* Glacius, 03ce8/0af3c: the ambient effect's life also sets the low byte of
  * +38. */
 void ki_effects_glacius_tail(KiEffectsState *, KiSimulation *, unsigned, unsigned, KiParticleRandom,
@@ -386,7 +386,7 @@ void ki_effects_glacius_tail(KiEffectsState *, KiSimulation *, unsigned, unsigne
 void ki_effects_cinder_embers(KiEffectsState *, const KiSimulation *, unsigned, unsigned,
                               KiParticleRandom, void *);
 void ki_effects_cinder_bootstrap(KiEffectsState *, const KiSimulation *);
-void ki_effects_projectile_impact(KiEffectsState *, const uint8_t *, const KiEffect *,
+void ki_effects_projectile_impact(KiEffectsState *, const uint8_t *, const KiEffect *, bool,
                                   KiParticleRandom, void *);
 /* a9f4/a844: whether two ordinary shots overlap, and the midpoint where they
  * burst. Bats (kind 22) recoil and filter by owner elsewhere. */
