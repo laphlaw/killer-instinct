@@ -4,10 +4,10 @@
 #include "runtime/session.h"
 
 /* READY only, including both idle scripts and the actor pass through 09A4.
- * No stage drawing or following frame is inferred here. */
+ * Extra passes end at 1408. A normal pass excludes stage drawing. */
 typedef struct {
     uint64_t cycles[7];
-    unsigned count, actor_cycles;
+    unsigned count, actor_cycles, extra_cycles;
 } KiIdleDraws;
 
 static inline bool ki_direct_idle_draws(KiIdleDraws *out, const KiGame *g,
@@ -188,53 +188,60 @@ static inline bool ki_spatial_idle_draws(KiIdleDraws *out, const KiGame *g,
         draws.cycles[draws.count++] = cycle + 57;
         draws.cycles[draws.count++] = cycle + 79;
     }
-    if (!extra) {
-        /* Entry to 09A4. The extra pass starts at 13C0 and
-         * continues through the shorter second display instead. */
-        unsigned work;
-        if (desert) {
-            /* The even pass adds a new ember before particle traversal.
-             * An expiring particle skips its last motion and projection. */
-            work = 2877;
-            for (unsigned i = 0; i < KI_PARTICLES; ++i) {
-                const KiParticle *p = &g->effects.particles[i];
-                if (p->type) {
-                    if (p->type != 2) {
-                        return false;
-                    }
-                    work += p->life ? 81 : 34;
+    /* Entry to 09A4. The extra pass starts at 13C0 and
+     * continues through the shorter second display instead. */
+    unsigned work;
+    if (desert) {
+        /* The even pass adds a new ember before particle traversal.
+         * An expiring particle skips its last motion and projection. */
+        work = 2877;
+        for (unsigned i = 0; i < KI_PARTICLES; ++i) {
+            const KiParticle *p = &g->effects.particles[i];
+            if (p->type) {
+                if (p->type != 2) {
+                    return false;
                 }
+                work += p->life ? 81 : 34;
             }
-            if (!(tick & 1)) {
-                work += 81 + 127 + scan;
-            }
-            work += !tick ? 209 : (g->simulation.fighters[1].facing < 0);
-        } else if (canyon) {
-            /* The opening springs fall faster than the fighters for
-             * two updates. Both actors skip the grounded 3310 path.
-             * Previous height still affects the landing pass. */
-            bool high[2];
-            for (unsigned p = 0; p < 2; ++p) {
-                const KiFighter *f = &g->simulation.fighters[p];
-                int64_t rate = f->motion_rate ? f->motion_rate : 208;
-                int64_t velocity = (int64_t)f->velocity_y_q8 * 256 - f->gravity * rate;
-                high[p] = f->elevation_q8 + ((velocity * rate) >> 16) >
-                          ki_simulation_ground(&g->simulation, p);
-            }
-            bool prior = g->simulation.fighters[0].shadow_height_q8 != 0;
-            if (high[0] != high[1] || prior != (g->simulation.fighters[1].shadow_height_q8 != 0)) {
-                return false;
-            }
-            work = !tick ? 3518 : high[0] ? (prior ? 3163 : 3165) : prior ? 3193 : 3198;
-        } else if (bridge) {
-            work = 2738 + (!tick ? 288 : 0);
-        } else if (cpu == KI_CHARACTER_SPINAL) {
-            work = 2868 + (!tick ? 507 : 0);
-        } else {
-            work = 2850 + (!tick ? 193 : 0);
         }
-        draws.actor_cycles =
-            work + pose[0] + pose[1] + 140 - (roof && g->simulation.fighters[1].facing > 0);
+        if (!(tick & 1)) {
+            work += 81 + 127 + scan;
+        }
+        work += !tick ? 209 : (g->simulation.fighters[1].facing < 0);
+    } else if (canyon) {
+        /* The opening springs fall faster than the fighters for
+         * two updates. Both actors skip the grounded 3310 path.
+         * Previous height still affects the landing pass. */
+        bool high[2];
+        for (unsigned p = 0; p < 2; ++p) {
+            const KiFighter *f = &g->simulation.fighters[p];
+            int64_t rate = f->motion_rate ? f->motion_rate : 208;
+            int64_t velocity = (int64_t)f->velocity_y_q8 * 256 - f->gravity * rate;
+            high[p] = f->elevation_q8 + ((velocity * rate) >> 16) >
+                      ki_simulation_ground(&g->simulation, p);
+        }
+        bool prior = g->simulation.fighters[0].shadow_height_q8 != 0;
+        if (high[0] != high[1] || prior != (g->simulation.fighters[1].shadow_height_q8 != 0)) {
+            return false;
+        }
+        work = !tick ? 3518 : high[0] ? (prior ? 3163 : 3165) : prior ? 3193 : 3198;
+    } else if (bridge) {
+        work = 2738 + (!tick ? 288 : 0);
+    } else if (cpu == KI_CHARACTER_SPINAL) {
+        work = 2868 + (!tick ? 507 : 0);
+    } else {
+        work = 2850 + (!tick ? 193 : 0);
+    }
+    unsigned cycles =
+        work + pose[0] + pose[1] + 140 - (roof && g->simulation.fighters[1].facing > 0);
+    if (extra) {
+        /* 13C0 through 1408, no 09A4 world pass. The abbreviated
+         * HUD path still plays the READY voice at tick 31. */
+        unsigned actors = cycles + 274 + 3 * (g->clock_half != 0x2200) + 32 * (pose[1] == 122);
+        unsigned hud = 354 - 3 * (tick >= 32) + 10275 * (tick == 31);
+        draws.extra_cycles = actors + hud;
+    } else {
+        draws.actor_cycles = cycles;
     }
     *out = draws;
     return true;
