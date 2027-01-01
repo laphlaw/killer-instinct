@@ -237,7 +237,35 @@ static void actual(const uint8_t *bank, unsigned p, bool invalid_) {
            !memcmp(a, b, n));
 }
 
+static KiWorkingInputGates fall_gates(void *context, unsigned player) {
+    Probe *q = context;
+    return ki_game_working_input_gates(q->game, player);
+}
+
+static void fall_before_second_actor(void) {
+    KiGame game;
+    initialize(&game, 1);
+    Probe q;
+    KiCombatAiHintHooks ai;
+    KiCombatRawActorHooks raw;
+    KiCombatHooks h = hooks(&game, 1, &q, &ai, &raw);
+    h.working_gates = fall_gates;
+    h.working_input14 = game.cpu_ai_output;
+    game.match_clock = 1;
+    game.simulation.stage = KI1_STAGE_CASTLE_ROOFTOP;
+    game.simulation.stage_fall_ticks = 1;
+    game.simulation.stage_fall_player = 0;
+    game.combat.danger_lock = 77;
+    KiInput input[2] = {{0}, {.direction = 1}};
+    KiCombatActorContext actor = {.runtime = &game.combat, .hooks = &h, .input = input};
+    actor_before(&actor, &game.simulation, 1);
+    assert(actor.working[1].selection.decision_address == 0x8800290cu);
+    assert(game.combat.finish_committed == 1 && game.combat.danger_lock == 1);
+    assert(!input[1].direction);
+}
+
 int main(int argc, char **argv) {
+    fall_before_second_actor();
     assert(argc == 3);
     corpus(argv[1]);
     FILE *file = fopen(argv[2], "rb");

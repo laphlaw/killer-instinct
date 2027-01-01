@@ -574,10 +574,9 @@ bool ki_combat_simulate_state_raw_actors(KiCombatRuntime *runtime, const KiComba
     }
     if (simulation->stage_fall_ticks == 1) { /* A lethal hit may already have committed inputs. */
         unsigned player = simulation->stage_fall_player;
-        /* 088C4 and 088C8 replace both bytes before the falling sound.
-         * The next clock and AI gates read 8521 independently of 8520. */
-        runtime->finish_committed = 1;
-        runtime->danger_lock = 1;
+        if (player == 1) {
+            publish_fall_locks(runtime);
+        }
         emit_sound(runtime, hooks, simulation->tick + 1, simulation->fighters[player].character,
                    player, 1317, true, 0x880088cc);
         if (!cinematic_load(runtime, simulation, player, 13)) {

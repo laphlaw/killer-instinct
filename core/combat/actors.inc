@@ -457,9 +457,19 @@ static void actor_advance_guard(KiCombatActorContext *actor_context, KiCombatRun
     }
 }
 
+/* 088C4 and 088C8 replace both bytes on the first crossing. Publish
+ * before the next fighter can read 8520, even within the same pass. */
+static void publish_fall_locks(KiCombatRuntime *runtime) {
+    runtime->finish_committed = 1;
+    runtime->danger_lock = 1;
+}
+
 static void actor_before(void *context, KiSimulation *simulation, unsigned player) {
     KiCombatActorContext *actor_context = context;
     KiCombatRuntime *runtime = actor_context->runtime;
+    if (player == 1 && simulation->stage_fall_ticks == 1 && simulation->stage_fall_player == 0) {
+        publish_fall_locks(runtime);
+    }
     const KiCombatHooks *hooks = actor_context->hooks;
     if (hooks && runtime->players[player].error &&
         (ki_combat_ai_hints_checked(hooks->ai_hints) ||
