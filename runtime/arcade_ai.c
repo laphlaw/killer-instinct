@@ -1328,3 +1328,66 @@ bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
     *s = next;
     return true;
 }
+
+enum { AI_CLOCK_HEADER_BYTES = 42 };
+
+static bool valid_frame_phase(const KiArcadeAiFrame *f) {
+    return f && f->epoch <= f->timer.earliest && f->timer.earliest <= f->timer.latest &&
+           f->timer.latest <= f->frame && f->frame <= UINT64_MAX - 4 * 1695456u &&
+           f->timer.tick < 60 && f->flip <= 1;
+}
+
+static void put_cycles(uint8_t *p, uint64_t cycles) {
+    put32(p, (uint32_t)cycles);
+    put32(p + 4, (uint32_t)(cycles >> 32));
+}
+
+static uint64_t read_cycles(const uint8_t *p) {
+    return word(p) | (uint64_t)word(p + 4) << 32;
+}
+
+size_t ki_arcade_ai_save_clocked(const KiArcadeAi *s, const KiGame *g, const KiArcadeAiFrame *f,
+                                 void *out, size_t capacity) {
+    size_t payload = ki_arcade_ai_save(s, g, NULL, 0);
+    if (!payload || !valid_frame_phase(f)) {
+        return 0;
+    }
+    size_t size = AI_CLOCK_HEADER_BYTES + payload;
+    if (!out) {
+        return size;
+    }
+    uint8_t *p = out;
+    if (capacity < size || ki_arcade_ai_save(s, g, p + AI_CLOCK_HEADER_BYTES, payload) != payload) {
+        return 0;
+    }
+    memcpy(p, "KAC1", 4);
+    put_cycles(p + 8, f->frame);
+    put_cycles(p + 16, f->epoch);
+    put_cycles(p + 24, f->timer.earliest);
+    put_cycles(p + 32, f->timer.latest);
+    p[40] = f->timer.tick;
+    p[41] = f->flip;
+    put32(p + 4, checkpoint_digest(p + 8, size - 8));
+    return size;
+}
+
+bool ki_arcade_ai_load_clocked(KiArcadeAi *s, KiGame *g, KiArcadeAiFrame *f, const void *data,
+                               size_t size, KiPaletteRead64 reader, void *context, FILE *trace) {
+    const uint8_t *p = data;
+    if (!s || !g || !f || !p ||
+        size != AI_CLOCK_HEADER_BYTES + AI_HEADER_BYTES + ki_game_save(g, NULL, 0) ||
+        memcmp(p, "KAC1", 4) || word(p + 4) != checkpoint_digest(p + 8, size - 8)) {
+        return false;
+    }
+    KiArcadeAiFrame next = {.frame = read_cycles(p + 8),
+                            .epoch = read_cycles(p + 16),
+                            .timer = {read_cycles(p + 24), read_cycles(p + 32), p[40]},
+                            .flip = p[41]};
+    if (!valid_frame_phase(&next) ||
+        !ki_arcade_ai_load(s, g, p + AI_CLOCK_HEADER_BYTES, size - AI_CLOCK_HEADER_BYTES, reader,
+                           context, trace)) {
+        return false;
+    }
+    *f = next;
+    return true;
+}

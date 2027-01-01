@@ -1432,6 +1432,32 @@ static void arcade_continuation(KiArcadeAi *e, KiGame *g, const uint8_t *bank, F
     }
     assert(ki_arcade_ai_save(&resumed, &restored, actual, size) == size &&
            !memcmp(saved, actual, size));
+    KiArcadeAiFrame phase = {.frame = (1ull << 35) + 71,
+                             .epoch = (1ull << 33),
+                             .timer = {1ull << 35, (1ull << 35) + 31, 59},
+                             .flip = 1};
+    size_t bytes = ki_arcade_ai_save_clocked(e, g, &phase, NULL, 0);
+    assert(bytes > size);
+    uint8_t *image = malloc(bytes);
+    assert(image && !ki_arcade_ai_save_clocked(e, g, &phase, image, bytes - 1));
+    assert(ki_arcade_ai_save_clocked(e, g, &phase, image, bytes) == bytes);
+    KiArcadeAiFrame loaded = {0};
+    assert(!ki_arcade_ai_load_clocked(&resumed, &restored, &loaded, saved, size, hud74_read, &row,
+                                      trace));
+    image[32] ^= 1;
+    assert(!ki_arcade_ai_load_clocked(&resumed, &restored, &loaded, image, bytes, hud74_read, &row,
+                                      trace));
+    assert(!loaded.frame && ki_arcade_ai_save(&resumed, &restored, actual, size) == size &&
+           !memcmp(saved, actual, size));
+    image[32] ^= 1;
+    assert(ki_arcade_ai_load_clocked(&resumed, &restored, &loaded, image, bytes, hud74_read, &row,
+                                     trace));
+    assert(loaded.frame == phase.frame && loaded.epoch == phase.epoch && loaded.flip == phase.flip);
+    assert(loaded.timer.earliest == phase.timer.earliest &&
+           loaded.timer.latest == phase.timer.latest && loaded.timer.tick == phase.timer.tick);
+    free(image);
+    phase.timer.latest = phase.frame + 1;
+    assert(!ki_arcade_ai_save_clocked(e, g, &phase, NULL, 0));
     unsigned draws = e->draws;
     for (unsigned tick = 0; tick < 180; ++tick) {
         KiTickInput in = {.tick = g->simulation.tick};

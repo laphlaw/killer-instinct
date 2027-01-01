@@ -1,6 +1,7 @@
 #ifndef KI_ARCADE_AI_H
 #define KI_ARCADE_AI_H
 #include "core/ai/cpu_ai_native.h"
+#include "core/ai/cpu_ai_frame.h"
 #include "core/stages.h"
 #include <stdio.h>
 
@@ -131,6 +132,20 @@ bool ki_arcade_ai_bind_hud74_phase(KiArcadeAi *, KiPaletteRead64, void *);
 size_t ki_arcade_ai_save(const KiArcadeAi *, const KiGame *, void *out, size_t capacity);
 bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRead64, void *,
                        FILE *trace);
+
+/* At the next single-pass frame boundary. KAC1 wraps a complete KAI2
+ * checkpoint and its Count phase, including both timer endpoints. The
+ * caller must restore the same timing model and immutable game assets. */
+typedef struct {
+    uint64_t frame, epoch;
+    KiCpuAiTimerWindow timer;
+    uint8_t flip;
+} KiArcadeAiFrame;
+
+size_t ki_arcade_ai_save_clocked(const KiArcadeAi *, const KiGame *, const KiArcadeAiFrame *,
+                                 void *out, size_t capacity);
+bool ki_arcade_ai_load_clocked(KiArcadeAi *, KiGame *, KiArcadeAiFrame *, const void *, size_t,
+                               KiPaletteRead64, void *, FILE *trace);
 
 /* Physical input uses KiTickInput native10-bit layout, including tap edges.
  * Canonical post-engine raw32 words/releases go to existing raw history once;
