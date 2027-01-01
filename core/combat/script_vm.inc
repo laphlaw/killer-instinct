@@ -1480,12 +1480,13 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             unsigned mask = opcode == 24 ? 128 : 192;
             if (opcode == 42) {
                 runtime->guards[player].block_script = target;
-                runtime->guards[player].block_group = state->group;
+                runtime->guards[player].block_group = (uint8_t)state->group;
             }
             bool taken = opcode == 42 ? (state->flags & mask) == 64 : (state->flags & mask) != 0;
             (*cursor) = taken ? target : next;
             if (taken && opcode == 42) {
                 runtime->guards[player].block_script = 0;
+                runtime->guards[player].block_group = 0; /* SB0760C in the jump delay slot. */
             }
             break;
         }

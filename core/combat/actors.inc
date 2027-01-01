@@ -169,7 +169,8 @@ static bool actor_cancel_redirect(KiCombatRuntime *runtime, KiSimulation *simula
 /* 0x880034c0: a registered block branch interrupts the frame timer on
  * the next actor tick, provided its originating group is still selected. */
 static bool actor_block_branch(KiCombatState *state, KiGuardState *guard) {
-    if (guard->block_script && (state->flags & 192) == 64 && state->group == guard->block_group) {
+    if (guard->block_script && (state->flags & 192) == 64 &&
+        (uint8_t)state->group == (uint8_t)guard->block_group) {
         state->script = guard->block_script;
         state->timer_q8 = 0;
         guard->block_script = 0;

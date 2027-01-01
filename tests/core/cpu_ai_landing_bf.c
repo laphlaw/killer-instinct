@@ -501,6 +501,37 @@ static void explicit_vm_groups(const uint8_t *bank) {
          "nonzero/canaries/phase/readcount/codec/rebound cases; no naturalgroupgetter");
 }
 
+/* Combo's blocked low strike reaches opcode 42 with the block bit already set.
+ * A later block takes the actor branch instead and preserves the saved byte. */
+static void native_guard(unsigned p) {
+    for (unsigned blocked = 0; blocked < 2; ++blocked) {
+        KiGame g;
+        initialize(&g, 1 - p);
+        KiCombatState *state = &g.combat.players[p];
+        KiGuardState *guard = &g.combat.guards[p];
+        state->script = 0x88047ef8u;
+        state->flags = blocked ? 0x45 : 5;
+        state->group = 0x113;
+        state->active = true;
+        KiInput input = {0};
+        advance_fighter_script(&g.combat, NULL, &g.simulation, p, &input);
+        assert(!state->error);
+        if (blocked) {
+            assert(!guard->block_group && !guard->block_script && state->script == 0x88047f26u);
+        } else {
+            assert(guard->block_group == 0x13 && guard->block_script);
+            unsigned target = guard->block_script;
+            state->flags = 0x45;
+            state->group = 0x212;
+            assert(!actor_block_branch(state, guard));
+            state->group = 0x213;
+            assert(actor_block_branch(state, guard));
+            assert(state->script == target && !state->timer_q8 && !guard->block_script &&
+                   guard->block_group == 0x13);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     FILE *file = fopen(argv[1], "rb");
@@ -512,6 +543,7 @@ int main(int argc, char **argv) {
     assert(bank && fread(bank, 1, (size_t)bytes, file) == (size_t)bytes);
     fclose(file);
     for (unsigned p = 0; p < 2; ++p) {
+        native_guard(p);
         actual(p);
         unsupported(p);
         restore(p);
