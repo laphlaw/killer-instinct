@@ -1321,6 +1321,11 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 fighter->velocity_x_q8 =
                     (int16_t)((fighter->velocity_x_q8 & 255) | (operand_y << 8));
             }
+            /* Jago and Thunder can replace +14 before the next
+             * frame fetch. A stopped fetch must retain that store. */
+            if (operand_x == 0x14 && opcode == 1) {
+                state->frame = operand_y;
+            }
             if (operand_x == 0x34) {
                 /* Checked scripts took this store above. Ordinary fighter
                  * scripts must also retain the high word across SH 0682C. */
@@ -1365,7 +1370,10 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 fighter->guard_interrupt = (operand_y & 2) != 0;
             }
             if (operand_x == 0x3c) {
-                fighter->gravity = operand_y;
+                /* 08430 reads signed LH. SB preserves the upper byte. */
+                fighter->gravity = opcode == 1
+                                       ? operand_y
+                                       : raw_motion_half((fighter->gravity & 0xff00) | operand_y);
             }
             if (operand_x == 0x84) {
                 fighter->impact_speed_q8 = operand_y;
@@ -1374,7 +1382,13 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 fighter->impact_speed_q8 = (fighter->impact_speed_q8 & 255) + (operand_y << 8);
             }
             if (operand_x == 0x86) {
-                fighter->impact_decay_q8 = operand_y;
+                /* 041E8 reads unsigned decay. The two byte stores
+                 * at +86 and +87 need not complete together. */
+                fighter->impact_decay_q8 =
+                    opcode == 1 ? operand_y : (fighter->impact_decay_q8 & 0xff00) | operand_y;
+            }
+            if (operand_x == 0x87) {
+                fighter->impact_decay_q8 = (fighter->impact_decay_q8 & 255) | (operand_y << 8);
             }
             (*cursor) += 4;
             break;

@@ -1467,6 +1467,41 @@ static void copied_sprite_scale(void) {
     }
 }
 
+static bool single_store_byte(void *u, uint32_t address, uint8_t *value) {
+    unsigned index = address - 0x880a1000u;
+    if (index >= 4) {
+        return false;
+    }
+    *value = ((const uint8_t *)u)[index];
+    return true;
+}
+
+static void interrupted_indexed_stores(void) {
+    for (unsigned slot = 0; slot < 2; slot++) {
+        uint8_t stores[][4] = {{0, 1, 0x14, 7},  {0, 18, 0x3c, 5}, {0, 18, 0x86, 1},
+                               {0, 18, 0x87, 0}, {0, 1, 0x86, 4},  {0, 1, 0x3c, 3}};
+        for (unsigned i = 0; i < sizeof stores / sizeof stores[0]; i++) {
+            KiGame g;
+            reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_JAGO, KI1_STAGE_BOXING_GYM);
+            KiCombatState *state = &g.combat.players[slot];
+            state->active = 1;
+            state->frame = 2;
+            state->script = 0x880a1000u;
+            KiFighter *f = &g.simulation.fighters[slot];
+            f->gravity = -256;
+            f->impact_decay_q8 = 0x3456;
+            KiCombatVmReadContext reader = {single_store_byte, stores[i]};
+            KiCombatVmResult result;
+            advance_fighter_script_run(&g.combat, &(KiCombatHooks){0}, &g.simulation, slot,
+                                       &(KiInput){0}, true, &reader, &result);
+            assert(result.status == KI_COMBAT_VM_STOPPED && result.read_address == 0x880a1004u);
+            assert(state->frame == (i == 0 ? 7u : 2u));
+            assert(f->gravity == (i == 1 ? -251 : i == 5 ? 3 : -256));
+            assert(f->impact_decay_q8 == (i == 2 ? 0x3401 : i == 3 ? 0x56 : i == 4 ? 4 : 0x3456));
+        }
+    }
+}
+
 static void palette_halfword_neighbors(void) {
     for (unsigned slot = 0; slot < 2; slot++) {
         for (unsigned reaction = 0; reaction < 3; reaction++) {
@@ -2949,6 +2984,7 @@ int main(int argc, char **argv) {
     opponent_jitter_store();
     copied_riptor_velocity();
     copied_sprite_scale();
+    interrupted_indexed_stores();
     palette_halfword_neighbors();
     bat_selection_expiry();
     arcade_adapter(bank, trace);
