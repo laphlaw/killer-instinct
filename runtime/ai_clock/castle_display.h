@@ -1074,8 +1074,9 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
             scale = round * 256;
             y = round * 1344;
         }
-        intro = 8 + 205 + 47 + (age >= 26) + (age >= 94) + 9 * (age >= 95) + 10274 * (age == 31) +
-                21 + castle_label_work(profile, &ki_combo_ready[age >= 94], scale, y) + 8;
+        intro = 8 + 205 + 47 + (age >= 26) + (age >= 94) + 9 * (age >= 95) +
+                (10274 + (t == age)) * (age == 31) + 21 +
+                castle_label_work(profile, &ki_combo_ready[age >= 94], scale, y) + 8;
     }
     const KiAnnouncerState *a = &g->combat.announcer;
     unsigned scores = 11096 + 3430 * (((18 + t) & 31) >= 13);
@@ -1086,9 +1087,9 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
     if (a->timer[1] || last_timer) {
         scores += castle_combo_work(profile, a->timer[1], a->count[1]);
     }
-    /* Each half of bars includes 88 common cycles, leaving one
-     * shared cycle after integer division. B3B0 tests actual life. */
-    unsigned life = 1;
+    /* Before full scale the common bar setup is even. At full
+     * scale the shared odd cycle survives the two half-width sums. */
+    unsigned life = t >= 32;
     for (unsigned i = 0; i < 2; i++) {
         const KiHudPlayer *p = &g->hud.players[i];
         life += castle_bars(profile, t, p->display_q8) / 2 + 100 * p->flash_tip + 2 * p->second_bar;
@@ -1104,7 +1105,8 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
         }
     }
     unsigned clock = g->match_clock;
-    unsigned timer = 387 + 8 * (!(last_clock & 255)) + castle_clock_glyph(profile, t, clock >> 16) +
+    unsigned timer = 387 + 3 * (t < 34) + 8 * (!(last_clock & 255)) +
+                     castle_clock_glyph(profile, t, clock >> 16) +
                      castle_clock_glyph(profile, t, (clock >> 8) & 255);
     profile->work->hud = intro + scores + life + 10 + timer + 1293;
 }

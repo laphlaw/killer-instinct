@@ -1,0 +1,344 @@
+#pragma once
+#include "castle.h"
+#include "core/simulation/animation.h"
+#include "core/simulation/flat_effect_projection.h"
+#include "runtime/session.h"
+
+/* The direct selection path supplies 04C4 and the last timer and
+ * cylinder. These inputs are machine state, independent of difficulty. */
+typedef struct {
+    uint64_t now, timer;
+    unsigned tick, cylinder;
+} KiCastleSelection;
+
+static uint64_t castle_start_due(KiCastleSelection *c) {
+    return c->timer + 2 * 0xcb735u;
+}
+
+static unsigned castle_start_service(KiCastleSelection *c, uint64_t stamp) {
+    c->timer = stamp;
+    c->tick = (c->tick + 1) % 60;
+    return 291 + 11 * (c->tick == 59);
+}
+
+/* MAME 0.289 ATA at 100 MHz. 2DB58 encodes 14 heads x 40 sectors.
+ * Each command begins with a seven-cycle Cause poll. The device
+ * deadline continues during service, even when the CPU stops polling. */
+static unsigned castle_start_wait(unsigned delta, unsigned paused) {
+    if (!delta) {
+        return 39;
+    }
+    unsigned numerator = (130000 - 6 - paused) * 419 + 1300000 * delta;
+    return paused + 4 + 7 * ((numerator + 7 * 419 - 1) / (7 * 419));
+}
+
+static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count) {
+
+    if (count >= 65536 || lba > 419 * 560 - count) {
+        return false;
+    }
+    if (!count) {
+        c->now += 3;
+    } else {
+        if (!(count % 256)) {
+            return false;
+        }
+    }
+    for (unsigned block = count % 256; count; block = 256) {
+        c->now += 4112;
+        if (castle_start_due(c) < c->now) {
+            /* 2DB64/2DB84 have two-cycle branch loops. A deadline
+             * inside the final divide stalls until the register read.
+             * Only one such phase has been verified. */
+            unsigned left = c->now - castle_start_due(c);
+            if (!(left == 23 || (left > 100 && left < 2000) || (left > 2100 && left < 4000))) {
+                return false;
+            }
+            unsigned delay = left == 23 ? 46 : 30 + (left & 1);
+            c->now += castle_start_service(c, castle_start_due(c) + delay);
+        }
+
+        c->now += 2;
+        unsigned delta = abs((int)(lba / 560) - (int)c->cylinder);
+        unsigned wait = castle_start_wait(delta, 0);
+        count -= block;
+        lba += block;
+        c->cylinder = (lba - 1) / 560;
+        for (unsigned i = 0; i < block; i++) {
+            if (castle_start_due(c) < c->now) {
+                return false;
+            }
+            uint64_t d = castle_start_due(c) - c->now;
+            if (d < wait) {
+                unsigned phase = d + 30;
+                while (phase % 7 != 4 && phase % 7 != 5) {
+                    phase++;
+                }
+                unsigned cost = castle_start_service(c, c->now + phase);
+                if (phase + cost < wait) {
+                    if (!delta) {
+                        return false;
+                    }
+                    wait = castle_start_wait(delta, cost);
+                } else {
+                    if (!i || phase % 7 != 4 || phase - 28 > wait) {
+                        return false;
+                    }
+                    wait = phase - 28 + cost;
+                }
+            }
+            c->now += wait;
+            wait = 32;
+            /* 2DBDC through 2D978, including 256 halfword copies.
+             * A service after the final store can cover the next poll. */
+            unsigned transfer = 1295 + (i + 1 < block ? 2 : 0);
+            if (castle_start_due(c) < c->now + transfer) {
+                unsigned offset = castle_start_due(c) - c->now;
+                unsigned phase = offset + 30;
+                if (offset == 8) {
+                    phase--;
+                } else {
+                    if (offset < 10 || offset > 1293) {
+                        return false;
+                    }
+                    while (phase % 5 != 2 && phase % 5 != 4) {
+                        phase++;
+                    }
+                }
+                transfer += castle_start_service(c, c->now + phase);
+                if (offset == 1293) {
+                    if (i + 1 >= block) {
+                        return false;
+                    }
+                    transfer++;
+                    wait = 4;
+                }
+            }
+            c->now += transfer;
+        }
+        if (count) {
+            c->now++;
+        }
+    }
+
+    return true;
+}
+
+static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
+                                    KiArcadeAiFrame *frame, uint32_t *seed) {
+    KiCastleSelection *c = &selection;
+    if (!frame || !seed || c->tick >= 60 || c->cylinder >= 419 || c->timer < epoch ||
+        c->timer >= c->now || c->now > UINT64_MAX - UINT32_MAX ||
+        castle_start_due(c) <= c->now + 120) {
+        return false;
+    }
+    const uint32_t *p = ki_castle_transfers;
+    uint32_t rng = ki_cpu_ai_random_mix(0, (c->now + 2 + 7 - epoch) >> 1);
+    c->now += 15 + 18 + 34 + 52;
+    if (!castle_start_read(c, p[0], p[1])) {
+        return false;
+    }
+    c->now += 6 + 16;
+    if (!castle_start_read(c, p[2], p[3])) {
+        return false;
+    }
+    c->now += 13 + 739 + 29;
+    if (!castle_start_read(c, p[4], p[5])) {
+        return false;
+    }
+    c->now += 31;
+    if (!castle_start_read(c, p[7], p[8])) {
+        return false;
+    }
+    c->now += 11 + 219 + 589;
+    /* 105B0 masks interrupts around IDENTIFY before 10770 walks both lists. */
+    if (castle_start_due(c) <= c->now) {
+        return false;
+    }
+    if (castle_start_due(c) < c->now + 1812) {
+        c->now += castle_start_service(c, c->now + 1842);
+    }
+    c->now += 3454 + 10 * p[6] + 3458 + 10 * p[9];
+    c->now += 7 + 5 + 10 + 61 + 10263 + 2;
+    if (castle_start_due(c) <= c->now) {
+        return false;
+    }
+    *frame = (KiArcadeAiFrame){
+        .frame = c->now, .epoch = epoch, .timer = {c->timer, c->timer, c->tick}, .flip = 1};
+    *seed = rng;
+    return true;
+}
+
+typedef struct {
+    uint64_t cycles[3], actors, epoch;
+    unsigned expected, cursor;
+    uint32_t rng;
+} KiCastleReady;
+
+static bool castle_ready_plan(void *context, const KiCpuAiClock *engine, const KiGame *g,
+                              const uint8_t trails[2]) {
+    KiCastleReady *s = context;
+    uint64_t entry = engine->entry_cycles;
+    if (engine->return_cycles || s->expected || trails[1] || entry > UINT64_MAX - 1695456u ||
+        entry < engine->count_epoch || g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR ||
+        g->combat.cpu_mask != 2 || g->simulation.fighters[0].character != KI_CHARACTER_COMBO ||
+        g->simulation.fighters[1].character != KI_CHARACTER_SABREWULF ||
+        g->simulation.tick >= KI_SESSION_CPU_START ||
+        g->combat.round_ticks != KI_SESSION_READY_TICKS - g->simulation.tick) {
+        return false;
+    }
+    s->epoch = engine->count_epoch;
+    unsigned tick = g->simulation.tick;
+    bool first = !tick;
+    uint64_t cycle = entry + 36; /* EBAC early return to 0918 */
+    for (unsigned p = 0; p < 2; p++) {
+        const KiAnimationState *a = &g->animation[p];
+        const KiFighter *f = &g->simulation.fighters[p];
+        unsigned start = ki_animation_idle_entry(a, p, f);
+        if (first != (start == 1)) {
+            return false;
+        }
+        if (!p) {
+            /* 0918 to 2060, then through 384C to 6670. */
+            cycle += 33 + 276 + (first ? 11 : 0);
+        } else {
+            /* First actor 3C28 through 2060, then the Sabre prefix. */
+            cycle += 219 + 284;
+            unsigned bats = g->combat.commands[p].orbit_count;
+            if (!(tick & 31) && bats < 3) {
+                /* 2B54 / 5044. Six cycles per extra occupied slot,
+                 * with a different first initialization path. */
+                cycle += first ? 276 : 265 + 6 * bats;
+            }
+        }
+
+        if (start) {
+            s->cycles[s->expected++] = cycle + (first ? 33 : 62);
+        }
+        /* 6670..67E0. A new timed pose includes DIVU, and the
+         * script end runs cleanup and reselects before that pose. */
+        cycle += first ? 99 : start ? 131 : a->timer_q8 < 256 ? 59 : 9;
+        cycle += (p ? 439 : 64) + (first ? 3 : 0);
+    }
+    s->cycles[s->expected++] = cycle + 19; /* 3C28 to 3CA4 sample */
+    s->rng = engine->rng_state;
+    for (unsigned i = 0; i < s->expected; ++i) {
+        ki_cpu_ai_random_advance(&s->rng, (s->cycles[i] - s->epoch) >> 1);
+    }
+    KiCastleClock cost = {0};
+    uint8_t order[32];
+    bool uncharged_check = !(s->rng & 15);
+    memcpy(order, g->effects.order, 32);
+    castle_reorder(&cost, order, 1, 1); /* The idle pair reasserts its priority at 0399C. */
+    unsigned elapsed = 217 + (uncharged_check ? 12 : 0); /* 03CB8 uncharged check. */
+    unsigned intervals[9];
+    elapsed += castle_object_cost(&cost, g, order, intervals);
+    unsigned bats = g->combat.commands[1].orbit_count;
+    if (!(tick & 31) && bats < 3) {
+        /* 050C4 fresh script setup, initial height and scale. */
+        if (!castle_reorder(&cost, order, 6 + bats, 30)) {
+            return false;
+        }
+        elapsed += 729;
+        bats++;
+    }
+
+    s->actors = s->cycles[s->expected - 1] + elapsed + 8 * (26 - bats) + 1224;
+    return !cost.failed;
+}
+
+static uint64_t castle_ready_sample(void *context, const KiCpuAiClock *engine, bool damage,
+                                    unsigned victim, unsigned range) {
+    (void)victim;
+    (void)range;
+    KiCastleReady *s = context;
+    if (damage || engine->count_epoch != s->epoch || s->cursor >= s->expected) {
+        return 0;
+    }
+    return s->cycles[s->cursor++];
+}
+
+/* Direct 09A4..1300 with two idle fighters, four stationary stage
+ * objects and no camera shake. 19F44 visits all occupied actors, but
+ * a bat can fail either the near-plane or X-range check. */
+static unsigned castle_ready_world(const KiGame *g, unsigned decode) {
+    unsigned bats = g->combat.commands[1].orbit_count;
+
+    unsigned projection = 652 + 29 * (bats - 1);
+    for (unsigned i = 6; i < 6 + bats; i++) {
+        const KiEffect *bat = &g->effects.actors[i];
+        if (bat->scale) {
+            projection += 27;
+        } else {
+            const float c = 0.998451173305511474609375f;
+            const float sn = 0.0556353218853473663330078125f;
+            const float cz = (68608.0f - 58368.0f * c) / 65536.0f;
+            const KiFlatEffectCamera view =
+                ki_flat_effect_camera(g->simulation.camera_x_q8, g->simulation.camera_y_q8);
+            float y = (bat->y * 0.0000152f + 3.0f) - view.y;
+            float z = bat->z * 0.0000152f - cz;
+            if (z * c - y * sn >= 0.05f) {
+                projection += 12;
+            }
+        }
+    }
+    unsigned prepare = 12 + 1821 + 15 * (bats - 1) + 12 + 7;
+    unsigned background = 2 + 1192 + 453 + 21 * (bats - 1) + 8 + 205 + 2 + decode + 9 + 2;
+    /* 0EEC selects the higher P2. 0F00..0F04 run when the
+     * higher fighter is at least 32 pixels above the floor. */
+    int y0 = g->simulation.fighters[0].elevation_q8;
+    int y1 = g->simulation.fighters[1].elevation_q8;
+    unsigned height = (y1 > y0) + 2 * ((y1 > y0 ? y1 : y0) >= 32 * 256);
+    return prepare + projection + background + height;
+}
+
+/* READY has a single timer gate and two nines on the HUD. The digit
+ * setup shortens after frame 33. The first voice uses one additional
+ * cycle relative to the second call. */
+static inline bool ki_castle_ready_finish(const KiCastleReady *ready, const KiCastleBanks *banks,
+                                          const KiGame *before, const KiGame *after,
+                                          const KiArcadeAiFrame *phase, KiCpuAiFrameWindow *next) {
+    unsigned t = before->simulation.tick;
+    if (t >= KI_SESSION_CPU_START || after->simulation.tick != t + 1 ||
+        after->combat.commands[1].orbit_count != 1 + t / 32 || !ready->expected ||
+        ready->cursor != ready->expected || ready->epoch != phase->epoch ||
+        after->simulation.camera_x_q8 < 0 || ready->actors > UINT64_MAX - 2 * 1695456u) {
+        return false;
+    }
+    KiCastleClock cost = {0};
+    unsigned camera = castle_camera_cost(&cost, after->simulation.camera_x_q8);
+    unsigned world = castle_ready_world(after, camera);
+    uint32_t duration;
+    if (cost.failed ||
+        !ki_castle_display_time(banks, &cost.work, before, after, world, &duration)) {
+        return false;
+    }
+    uint64_t gate = ready->actors + duration;
+    return ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, ready->actors, gate,
+                                          phase->flip, phase->timer, 64);
+}
+
+/* Run on a disposable trial, like ki_arcade_ai_step_clocked. A rejected
+ * step must not replace the live state. Buffer any external sound sink. */
+static inline bool ki_castle_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
+                                         KiSoundSink sound, void *context,
+                                         const KiCastleBanks *banks, const KiGame *before,
+                                         const KiArcadeAiFrame *phase, KiCastleReady *ready,
+                                         KiCpuAiFrameWindow *next) {
+    if (!game || !ai || !input || !before || before == game || !phase || !ready || !next ||
+        !banks || !banks->effects.data || banks->effects.size < KI_FX_BYTES ||
+        phase->frame > UINT64_MAX - 1695456u || input->tick >= KI_SESSION_CPU_START ||
+        input->tick != before->simulation.tick || input->tick != game->simulation.tick) {
+        return false;
+    }
+    *ready = (KiCastleReady){0};
+    KiArcadeAiTiming time = {.frame = phase->frame,
+                             .entry = phase->frame + 140,
+                             .epoch = phase->epoch,
+                             .plan_actors = castle_ready_plan,
+                             .sample = castle_ready_sample,
+                             .context = ready};
+    return ki_arcade_ai_step_clocked(ai, game, banks->effects.data, input, sound, context, &time) &&
+           ai->rng_state == ready->rng &&
+           ki_castle_ready_finish(ready, banks, before, game, phase, next);
+}
