@@ -82,6 +82,31 @@ typedef struct {
 /* bank is the effect data, loaded beforehand and never changed. Ticks do no
  * I/O. */
 void ki_effects_reset(KiEffectsState *);
+
+/* 1A20..1AA0. Keep the previous overlap order while the scales
+ * are close. The first fighter in the table is drawn last. Only
+ * exchange the two fighter slots, leaving all effects in place. */
+static inline void ki_effects_rooftop_order(KiEffectsState *effects, unsigned a, unsigned b) {
+    unsigned gap = a < b ? b - a : a - b;
+    if (gap < ((a + b) >> 5)) {
+        return;
+    }
+    for (unsigned i = 0; i < 32; i++) {
+        if (effects->order[i] >= 2) {
+            continue;
+        }
+        if (effects->order[i] != (a < b)) {
+            for (unsigned j = i + 1; j < 32; j++) {
+                if (effects->order[j] < 2) {
+                    effects->order[i] ^= 1;
+                    effects->order[j] ^= 1;
+                    return;
+                }
+            }
+        }
+        return;
+    }
+}
 void ki_effects_begin_tick(KiEffectsState *, const KiSimulation *);
 void ki_effects_order(KiEffectsState *, unsigned, unsigned);
 void ki_effects_spawn(KiEffectsState *, const uint8_t *bank, const KiSimulation *, unsigned,

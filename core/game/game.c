@@ -836,6 +836,11 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
     const KiProjectedOpening opening = raw_actors ? raw_actors->opening : (KiProjectedOpening){0};
     bool display = !opening.pass || !opening.extra;
     bool twice = opening.pass && opening.double_step;
+    if (display && s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_DESERT_ROOFTOP &&
+        !s->stage_fall_scene.disabled) {
+        ki_effects_rooftop_order(&g->effects, s->fighters[0].projection_scale,
+                                 s->fighters[1].projection_scale);
+    }
     if (display && s->stage == KI1_STAGE_CASTLE_ROOFTOP) {
         if (twice) {
             ki_projected_world6_tick(&g->projected_scene6.objects);

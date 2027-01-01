@@ -193,11 +193,13 @@ static inline void ki_shadow_draw_stage(uint16_t *pixels, const KiFighter *fight
     int screen_x_q8 = (fighter->projection_scale ? fighter->screen_x_q16
                                                  : (int32_t)(fighter->screen_x * 65536.0f)) >>
                       8;
-    /* 018e8..019dc: Canyon uses its height-dependent anchor and a negative
-     * framebuffer stride. Other stages use the Mountain Temple path. */
-    int downward = stage == KI1_STAGE_CANYON;
+    /* 018E8..019DC. Rooftops share Canyon's negative framebuffer
+     * stride but retain the standard ground offset. Their native
+     * horizontal coordinate is opposite the actor's physical X. */
+    int roof = stage >= KI1_STAGE_CASTLE_ROOFTOP && stage <= KI1_STAGE_DESERT_ROOFTOP;
+    int downward = stage == KI1_STAGE_CANYON || roof;
     unsigned coefficient = 288;
-    if (downward) {
+    if (stage == KI1_STAGE_CANYON) {
         int extra = (int)((uint32_t)fighter->shadow_height_q8 >> 9) - 16;
         if (extra < 0) {
             extra = 0;
@@ -211,7 +213,8 @@ static inline void ki_shadow_draw_stage(uint16_t *pixels, const KiFighter *fight
     int vertical = scale >> 1;
     int origin_y = (((oy - 4) * vertical) >> 12) * vertical;
     int yy = screen_y_q8 * 16 + 2048 + (downward ? -origin_y : origin_y);
-    int shear = ((fighter->x_q8 >> 8) - 400) * 256;
+    int32_t physical_x = roof ? (int32_t)(0u - (uint32_t)fighter->x_q8) : fighter->x_q8;
+    int shear = ((physical_x >> 8) - 400) * 256;
     /* 109d0 applies fractional-row shear before saving6254. The scaled
      * 10c2c path keeps that x accumulator and mirrors only the run phase. */
     int xx = screen_x_q8 * 16 + 2048 - direction * ox * scale;

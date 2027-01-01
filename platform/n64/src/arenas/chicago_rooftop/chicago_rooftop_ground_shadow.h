@@ -7,7 +7,7 @@
 static __attribute__((noinline)) bool
 ki_chicago_rooftop_shadow_interior(uint16_t *pixels, const KiFighter *fighter, const uint8_t *raw,
                                    unsigned bytes, KiScaledSpriteFrame *validated,
-                                   unsigned min_scale) {
+                                   unsigned min_scale, bool rooftop) {
     const unsigned scale = fighter->projection_scale ? fighter->projection_scale : 4096;
     /* Small shadows are cheaper through the existing painter. */
     if (scale < min_scale || scale > 4352 || bytes < 14) {
@@ -26,17 +26,19 @@ ki_chicago_rooftop_shadow_interior(uint16_t *pixels, const KiFighter *fighter, c
     const int ground_y = ki_shadow_ground_y_q8(fighter, scale, 288);
     const int vertical = scale >> 1;
     const int origin_y = (int16_t)ki_shadow_le16(raw + 2);
-    const int yy = ground_y * 16 + 2048 + ((((origin_y - 4) * vertical) >> 12) * vertical);
+    const int offset = (((origin_y - 4) * vertical) >> 12) * vertical;
+    const int yy = ground_y * 16 + 2048 + (rooftop ? -offset : offset);
     const int fraction = yy & 4095;
-    const int shear = ((fighter->x_q8 >> 8) - 400) * 256;
+    const int32_t physical_x = rooftop ? (int32_t)(0u - (uint32_t)fighter->x_q8) : fighter->x_q8;
+    const int shear = ((physical_x >> 8) - 400) * 256;
     const int origin_x = (int16_t)ki_shadow_le16(raw);
     const int xx = (screen_x >> 8) * 16 + 2048 - direction * origin_x * (int)scale +
-                   ((fraction * shear) >> 16);
+                   (((rooftop ? (fraction ^ 4095) : fraction) * shear) >> 16);
     const int row_step = scale >> 2;
-    const int initial_phase = fraction ^ 4095;
+    const int initial_phase = rooftop ? fraction : fraction ^ 4095;
     const int outputs = (initial_phase + height * row_step) >> 12;
     int y = yy >> 12;
-    if (outputs == 0 || y >= 240 || y + 1 < outputs) {
+    if (outputs == 0 || y < 0 || y >= 240 || (rooftop ? 240 - y : y + 1) < outputs) {
         return false;
     }
 
@@ -57,7 +59,8 @@ ki_chicago_rooftop_shadow_interior(uint16_t *pixels, const KiFighter *fighter, c
     const uint8_t *next = raw + 8;
     const int horizontal_phase = (xx & 4095) ^ (direction < 0 ? 4095 : 0);
     int phase = initial_phase + 4096;
-    for (int output = 0; output < outputs; ++output, --y, x_accumulator += shear) {
+    for (int output = 0; output < outputs;
+         ++output, y += rooftop ? 1 : -1, x_accumulator += shear) {
         const uint8_t *row;
         phase -= 4096;
         do {
@@ -82,6 +85,9 @@ ki_chicago_rooftop_shadow_interior(uint16_t *pixels, const KiFighter *fighter, c
             const int count = span_phase >> 12;
             span_phase &= 4095;
             if (!count) {
+                if (rooftop) {
+                    ki_ground_shadow_edge(line + x);
+                }
                 continue;
             }
             ki_ground_shadow_edge(line + x - direction);

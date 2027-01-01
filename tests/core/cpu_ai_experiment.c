@@ -7,6 +7,7 @@
 #include "runtime/session.h"
 #include "core/combat/combat.c"
 #include "core/stages.h"
+#include "core/effects/shadow_draw.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2028,6 +2029,48 @@ static uint32_t ambient_draw(void *context) {
     return ++*calls;
 }
 
+static void rooftop_render_order(void) {
+    static KiEffectsState effects;
+    ki_effects_reset(&effects);
+    ki_effects_order(&effects, 3, 1);
+    ki_effects_order(&effects, 2, 3);
+    uint8_t original[32];
+    memcpy(original, effects.order, 32);
+    ki_effects_rooftop_order(&effects, 481, 511);
+    assert(!memcmp(original, effects.order, 32));
+    ki_effects_rooftop_order(&effects, 489, 520);
+    assert(effects.order[0] == 3 && effects.order[1] == 1 && effects.order[2] == 2 &&
+           effects.order[3] == 0);
+    ki_effects_rooftop_order(&effects, 520, 519);
+    assert(effects.order[1] == 1);
+    ki_effects_rooftop_order(&effects, 520, 489);
+    assert(!memcmp(original, effects.order, 32));
+
+    /* At ground height Canyon and the rooftops share a stride,
+     * but their simulation X coordinates have opposite signs. */
+    uint8_t raw[8 + 8 * 24] = {2, 0, 4, 0, 4, 0, 24, 0};
+    for (unsigned i = 8; i < sizeof raw; i += 8) {
+        raw[i] = 8;
+        raw[i + 3] = 4;
+    }
+    static uint16_t expected[320 * 240], actual[320 * 240];
+    KiSpriteFrame frame = {.raw_bytes = sizeof raw, .reserved = 1};
+    KiFighter fighter = {.projection_scale = 4096,
+                         .facing = 1,
+                         .x_q8 = 96 * 256,
+                         .screen_x_q16 = 160 << 16,
+                         .screen_y_q16 = 100 << 16};
+    memset(expected, 255, sizeof expected);
+    ki_shadow_draw_stage(expected, &fighter, &frame, raw, KI1_STAGE_CANYON);
+    assert(expected[104 * 320 + 154] != 65535);
+    fighter.x_q8 = -fighter.x_q8;
+    for (unsigned stage = 6; stage <= 8; stage++) {
+        memset(actual, 255, sizeof actual);
+        ki_shadow_draw_stage(actual, &fighter, &frame, raw, stage);
+        assert(!memcmp(actual, expected, sizeof actual));
+    }
+}
+
 static void rooftop_extra_pass(const uint8_t *bank) {
     static KiGame game;
     unsigned calls = 0;
@@ -2912,6 +2955,7 @@ int main(int argc, char **argv) {
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
     arcade_ambient(bank);
+    rooftop_render_order();
     rooftop_extra_pass(bank);
     arcade_projectile_draws(bank);
     arcade_groups(bank);

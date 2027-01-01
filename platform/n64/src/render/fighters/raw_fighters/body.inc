@@ -264,7 +264,9 @@ void ki_fighters_draw_begin(KiSurface *frame, const KiSimulation *sim) {
                 !surface_bgr && !ki_feedback_region_mode && !sim->stage_fall_scene.disabled &&
                 ki_chicago_rooftop_shadow_interior(pixels, &sim->fighters[p], frames[p].raw,
                                                    frames[p].shadow_bytes, &frames[p].scaled_frame,
-                                                   shockwave_shadows ? 2048 : 3584)) {
+                                                   shockwave_shadows ? 2048 : 3584,
+                                                   sim->stage >= KI1_STAGE_CASTLE_ROOFTOP &&
+                                                       sim->stage <= KI1_STAGE_DESERT_ROOFTOP)) {
                 continue;
             }
             const KiSpriteFrame metadata = {
