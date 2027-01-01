@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate private selection and Castle Interior clock inputs from the v1.5d assets.
+"""Generate private selection and planar clock inputs from the v1.5d assets.
 
 Store disk geometry and sprite run lengths, without colors, transfer times,
 actor choices or per-tick schedules. Each camera phase uses the number of
@@ -52,14 +52,14 @@ def motion(bundle):
     maps = 4 + struct.unpack_from("<I", bundle, 4)[0]
     count = struct.unpack_from(">I", bundle, maps + 8)[0]
     if count != 99:
-        raise ValueError("Unexpected Castle motion map count")
+        raise ValueError("Unexpected planar motion map count")
     keys = []
     for i in range(count + 1):
         entry = 8 + 4 * i
         frame = entry + struct.unpack_from("<I", bundle, entry)[0]
         flag = struct.unpack_from("<h", bundle, frame)[0]
         if flag not in (-1, 0):
-            raise ValueError("Invalid Castle frame type")
+            raise ValueError("Invalid planar frame type")
         keys.append(int(flag != 0))
     odd = []
     for offset in struct.unpack_from(f">{count}I", bundle, maps + 12):
@@ -97,13 +97,19 @@ def extract(ram_path, disk_path):
                 raise ValueError("Truncated disk bank")
             return data
 
-        stage = struct.unpack_from("<II", ram, 0xE230 + 16)
         props = struct.unpack_from("<IH", ram, 0xE37C + 8)
-        keys, odd = motion(read(*stage))
         runs = scenery(read(*props))
-        temple = struct.unpack_from("<II", ram, 0xE230 + 16 * 3)
-        divisor = struct.unpack_from("<H", ram, 0xE424 + 2 * 3)[0]
-        rows = temple_rows(read(*temple), (264 << 8) // divisor)
+        maps = []
+        for index in (1, 3, 10, 12, 14, 15):
+            stage = struct.unpack_from("<II", ram, 0xE230 + 16 * index)
+            divisor = struct.unpack_from("<H", ram, 0xE424 + 2 * index)[0]
+            if not divisor:
+                raise ValueError(f"Missing camera divisor for stage {index}")
+            bundle = read(*stage)
+            keys, odd = motion(bundle)
+            maps.append((index, divisor, keys, odd))
+            if index == 3:
+                rows = temple_rows(bundle, (264 << 8) // divisor)
         for i in range(3):
             kernel = struct.unpack_from("<I", ram, 0x356E8 + 4 * i)[0] - 0x88000000
             if not 0 <= kernel <= len(ram) - 4 or struct.unpack_from("<I", ram, kernel)[0] != 3:
@@ -131,11 +137,25 @@ def extract(ram_path, disk_path):
     for profile in profiles:
         lines.append("{" + ",".join(map(str, profile)) + "},")
     lines.extend(["};", "#define ki_castle_transfers (ki_selection_profiles[0] + 2)"])
+    lines.extend([
+        "static const struct {",
+        "    uint16_t divisor, odd[99 * 7];",
+        "    uint8_t keys[100];",
+        "} ki_planar_motion[16] = {",
+    ])
+    for index, divisor, keys, odd in maps:
+        lines.append(f"[{index}] = {{ {divisor}, {{")
+        for i in range(0, len(odd), 24):
+            lines.append(",".join(map(str, odd[i : i + 24])) + ",")
+        lines.extend(["}, {", ",".join(map(str, keys)), "} },"])
+    lines.extend([
+        "};",
+        "#define ki_castle_keys (ki_planar_motion[1].keys)",
+        "#define ki_castle_odd (ki_planar_motion[1].odd)",
+    ])
     for name, bits, values in (
         ("stages", 8, ram[0xE528:0xE554]),
         ("temple_rows", 8, rows),
-        ("keys", 8, keys),
-        ("odd", 16, odd),
         ("runs", 8, runs),
     ):
         lines.append(f"static const uint{bits}_t ki_castle_{name}[] = {{")
