@@ -1,4 +1,5 @@
 #include "core/effects/effects.h"
+#include "core/stages.h"
 #include "core/generated/hit_effects_data.h"
 #include <assert.h>
 #include <stdio.h>
@@ -94,6 +95,21 @@ int main(int argc, char **argv) {
         assert(blood->type == 17 && blood->y == -512 && blood->vy == -512);
         assert(blood->shadow_height == 16776704);
         assert(blood->frame == 15 && blood->pc == 0x208);
+        KiSimulation castle = {.stage = KI1_STAGE_CASTLE_INTERIOR};
+        KiEffectsState steps;
+        ki_effects_reset(&steps);
+        steps.actors[2] = (KiEffect){.type = 17,
+                                     .x = -0x6600,
+                                     .z = 68608,
+                                     .y = 1200,
+                                     .vy = -80,
+                                     .timer = 512,
+                                     .speed = 256,
+                                     .dx = 256};
+        ki_effects_tick(&steps, bank, &castle);
+        assert(steps.actors[2].shadow_height == 96 && steps.actors[2].x == -0x6500);
+        ki_effects_tick(&steps, bank, &castle);
+        assert(steps.actors[2].shadow_height == 1040);
 
         ki_effects_reset(&fx);
         KiFighter *fighter = &s.fighters[victim];

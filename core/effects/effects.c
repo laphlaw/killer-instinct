@@ -1390,7 +1390,10 @@ static KiEffectVmResult vm(KiEffectsState *ctx, const uint8_t *bank, unsigned ac
         switch (p[1]) {
         case 11: {
             int32_t height =
-                (e->type == 29 || (e->type == 17 && rooftop_effects(s))) ? e->shadow_height : e->y;
+                (e->type == 29 ||
+                 (e->type == 17 && (rooftop_effects(s) || s->stage == KI1_STAGE_CASTLE_INTERIOR)))
+                    ? e->shadow_height
+                    : e->y;
             if (height > p[3] * 256 || e->vy >= 0) {
                 e->pc -= p[2];
             } else {
@@ -1834,7 +1837,11 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
             } /* 04510->045AC->054D0. */
             e->vy -= e->gravity;
             e->y += e->vy;
-            int32_t ground = rooftop ? ki_simulation_ground_at(s, e->x, e->z, 0) : 0;
+            /* 0455C/04564 sample the ground before horizontal motion.
+             * Castle Interior droplets can cross a stair independently. */
+            int32_t ground = rooftop || s->stage == KI1_STAGE_CASTLE_INTERIOR
+                                 ? ki_simulation_ground_at(s, e->x, e->z, 0)
+                                 : 0;
             if (e->y <= ground) {
                 e->y = ground;
                 e->vy = -1536;
