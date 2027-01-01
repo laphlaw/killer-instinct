@@ -34,6 +34,8 @@ typedef struct {
 /* Caller retains bundle for the asset lifetime. Open rejects malformed data;
  * a failed result must not be consumed. Source data is never mutated. */
 int ki_projected_asset_open(KiProjectedAsset *, const uint8_t *, size_t, unsigned original_stage);
+/* Return the four back roots in painter order, or zero on invalid input. */
+int ki_projected_root_order(const KiProjectedAsset *, float height, unsigned order[4]);
 /* Boot templates, not an accepted original match-reset lifecycle yet. */
 void ki_projected_scene_init(KiProjectedScene *, const KiProjectedAsset *);
 /* Original immutable Desert Rooftop constructor plus source19c3c object writes.

@@ -38,6 +38,28 @@ static int word(const KiProjectedAsset *a, uint32_t pointer, uint32_t *out) {
     return 1;
 }
 
+/* 15C80 copies five boundaries, 18668 converts them to world units.
+ * 148F0 skips the lower sentinel. Paint from both ends toward the
+ * camera band. Equality enters the next band. */
+int ki_projected_root_order(const KiProjectedAsset *a, float height, unsigned order[4]) {
+    if (!a || !a->bundle || a->back_count != 4 || !order || !range(a, a->root[2], 20, NULL)) {
+        return 0;
+    }
+    for (unsigned pivot = 0; pivot < 4; pivot++) {
+        uint32_t limit;
+        if (!word(a, a->root[2] + 4 * (pivot + 1), &limit)) {
+            return 0;
+        }
+        if (height < (float)(int32_t)limit / 250.0f) {
+            for (unsigned i = 0; i < 4; i++) {
+                order[i] = i < pivot ? i : 3 - (i - pivot);
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int remember(uint32_t *list, unsigned *count, uint32_t pointer) {
     for (unsigned i = 0; i < *count; ++i) {
         if (list[i] == pointer) {

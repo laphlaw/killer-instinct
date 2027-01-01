@@ -4483,6 +4483,19 @@ void ki_stage_render(uint16_t *pixels, unsigned scroll, int offset) {
     }
 }
 
+/* The ordinary entrance camera can also cross below the deck.
+ * Fall composition owns its repeated projection and victim pass. */
+static void rooftop_order(const KiGame *g, unsigned order[4]) {
+    if (g->simulation.stage_fall_ticks) {
+        for (unsigned i = 0; i < 4; i++) {
+            order[i] = i;
+        }
+    } else {
+        assert(ki_projected_root_order(&projected_asset, g->simulation.projected_motion.origin[1],
+                                       order));
+    }
+}
+
 static int compose_chicago_rooftop(uint16_t *p, const KiGame *g, KiStageActorsDraw actors,
                                    void *context) {
     const KiProjectedScene7 *z = &g->projected_scene7;
@@ -4522,19 +4535,30 @@ static int compose_chicago_rooftop(uint16_t *p, const KiGame *g, KiStageActorsDr
     memcpy(view.origin, motion.origin, sizeof view.origin);
     /* During a fall the original common actor pass precedes the tower.
      * Its opaque walls can cover the survivor, then only the victim returns. */
-    if (actors && !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR, context)) {
+    if (g->simulation.stage_fall_ticks && actors &&
+        !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR, context)) {
         return 0;
     }
-    for (unsigned i = 0; i < 3; ++i) {
+    unsigned order[4];
+    rooftop_order(g, order);
+    for (unsigned i = 0; i < 4; ++i) {
+        if (order[i] == 3) {
+            if (!g->simulation.stage_fall_ticks && actors &&
+                !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR, context)) {
+                return 0;
+            }
+            continue;
+        }
         assert(ki_projected_draw_root7(layered_pixels, &projected_draw, &state, &scene, &view,
-                                       &projected_materials, projected_sprites7, i, &stats));
+                                       &projected_materials, projected_sprites7, order[i], &stats));
     }
     if (g->simulation.stage_fall_ticks) {
         assert(ki_projected_draw_fall7(layered_pixels, &projected_draw, &state, &scene, &motion,
                                        &view, &projected_materials, projected_sprites7, &stats));
     }
-    if (actors && !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR | KI_PROJECTED_ACTORS_FALL_VICTIM,
-                          context)) {
+    if (g->simulation.stage_fall_ticks && actors &&
+        !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR | KI_PROJECTED_ACTORS_FALL_VICTIM,
+                context)) {
         return 0;
     }
     for (unsigned i = 0; i < N; ++i) {
@@ -4544,7 +4568,7 @@ static int compose_chicago_rooftop(uint16_t *p, const KiGame *g, KiStageActorsDr
 }
 
 /* Desert Rooftop background and overlays, sorted geometry, and flying objects. */
-static int desert_rooftop_back(uint16_t *p, const KiGame *g, KiStageActorsDraw behind_roof,
+static int desert_rooftop_back(uint16_t *p, const KiGame *g, KiStageActorsDraw actors,
                                void *context) {
     const KiProjectedScene8 *z = &g->projected_scene8;
     assert(g->simulation.stage == KI1_STAGE_DESERT_ROOFTOP && z->initialized);
@@ -4568,7 +4592,8 @@ static int desert_rooftop_back(uint16_t *p, const KiGame *g, KiStageActorsDraw b
     for (unsigned i = 0; i < 3; ++i) {
         assert(ki_projected_screen8_overlay(layered_pixels, &projected_screen8, &z->screen, i));
     }
-    if (behind_roof && !behind_roof(layered_pixels, g, KI_STAGE_ACTORS_BGR, context)) {
+    if (g->simulation.stage_fall_ticks && actors &&
+        !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR, context)) {
         return 0;
     }
     KiProjectedDrawView view = {.palette = (const uint16_t (*)[16])projected_palette8,
@@ -4577,15 +4602,26 @@ static int desert_rooftop_back(uint16_t *p, const KiGame *g, KiStageActorsDraw b
                                 .palette_sizes = palette8_sizes,
                                 .palette7 = &projected_palette7_memory};
     memcpy(view.origin, g->simulation.projected_motion.origin, sizeof view.origin);
-    for (unsigned i = 0; i < 3; ++i) {
-        assert(ki_projected_draw_root_materials(layered_pixels, &projected_draw, &state, &scene,
-                                                &view, &projected_materials, i, &stats));
-    }
-    scene.point_count = KI_DESERT_ROOFTOP_POINTS;
-    for (unsigned i = 0; i < 4; ++i) {
-        for (unsigned shadow = 0; shadow < 2; ++shadow) {
-            assert(ki_projected_world8_draw(layered_pixels, &projected_world8, &z->objects, &scene,
-                                            i, shadow));
+    unsigned order[4];
+    rooftop_order(g, order);
+    for (unsigned pass = 0; pass < 4; ++pass) {
+        if (order[pass] != 3) {
+            assert(ki_projected_draw_root_materials(layered_pixels, &projected_draw, &state, &scene,
+                                                    &view, &projected_materials, order[pass],
+                                                    &stats));
+            continue;
+        }
+        scene.point_count = KI_DESERT_ROOFTOP_POINTS;
+        for (unsigned i = 0; i < 4; ++i) {
+            for (unsigned shadow = 0; shadow < 2; ++shadow) {
+                assert(ki_projected_world8_draw(layered_pixels, &projected_world8, &z->objects,
+                                                &scene, i, shadow));
+            }
+        }
+        scene.point_count = KI_DESERT_ROOFTOP_STATIC_POINTS;
+        if (!g->simulation.stage_fall_ticks && actors &&
+            !actors(layered_pixels, g, KI_STAGE_ACTORS_BGR, context)) {
+            return 0;
         }
     }
     for (unsigned i = 0; i < N; ++i) {
@@ -5213,11 +5249,13 @@ static int compose_castle_rooftop(uint16_t *p, const KiGame *g, KiStageActorsDra
                                     .palette_sizes = palette8_sizes,
                                     .palette7 = &projected_palette7_memory};
         memcpy(view.origin, g->simulation.projected_motion.origin, sizeof view.origin);
+        unsigned order[4];
+        rooftop_order(g, order);
         Mixed6 mixed = {g, actors, context, &scene, actors_behind_roof};
         for (unsigned i = 0; i < 4; ++i) {
             if (!ki_projected_draw_root6(layered_pixels, &projected_draw, &state, &scene, &view,
                                          &projected_materials, projected_sprites7, z->actor_scale,
-                                         mixed6_actors, &mixed, i, &stats)) {
+                                         mixed6_actors, &mixed, order[i], &stats)) {
                 return 0;
             }
         }
@@ -5246,6 +5284,14 @@ int ki_stage_compose(uint16_t *p, const KiGame *g, KiStageActorsDraw actors, voi
     }
     if (ki2_has_bridge()) {
         return compose_bridge(p, g, actors, context);
+    }
+    if (!g->simulation.stage_fall_ticks && (is_chicago_rooftop() || is_desert_rooftop())) {
+        unsigned order[4];
+        rooftop_order(g, order);
+        if (order[3] != 3) {
+            return is_chicago_rooftop() ? compose_chicago_rooftop(p, g, actors, context)
+                                        : desert_rooftop_back(p, g, actors, context);
+        }
     }
     if (is_chicago_rooftop() && g->simulation.stage_fall_ticks) {
         return compose_chicago_rooftop(p, g, actors, context);
