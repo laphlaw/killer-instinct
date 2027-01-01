@@ -800,10 +800,13 @@ static bool step_result(KiSession *session, const KiGame *game, bool confirm) {
             session->fight_ticks <= UINT16_MAX * KI_SESSION_SECOND / 100u) {
             centiseconds = session->fight_ticks * 100 / KI_SESSION_SECOND;
         }
+        /* 7040 skips both +E7 loads on fast bouts. 263F4..26414
+         * still forward the combo amounts alongside the zero hits. */
+        bool fast = session->mode == KI_SESSION_ARCADE && session->speed_ports == 3;
         session->pending_record =
             (KiRecord){.score = game->combat.vitals[side].score,
                        .amount = game->combat.announcer.best_combo_amount[side],
-                       .hits = game->combat.commands[side].best_combo,
+                       .hits = fast ? 0 : game->combat.commands[side].best_combo,
                        .character = session->characters[record_player],
                        .initials = "   ",
                        .centiseconds = centiseconds};

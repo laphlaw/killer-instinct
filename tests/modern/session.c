@@ -726,6 +726,28 @@ static void qualification_notice(unsigned flags, const char *expected) {
     assert(session.phase == KI_SESSION_CONTINUE && session.submitted_record_flags == flags);
 }
 
+static void speed_records(void) {
+    for (unsigned ports = 0; ports < 4; ++ports) {
+        KiRecords records;
+        clear();
+        ki_records_init(&records);
+        session.records = &records;
+        start();
+        session.speed_ports = ports;
+        defeat(0);
+        game.combat.vitals[0].score = 60000;
+        game.combat.commands[0].best_combo = 12;
+        game.combat.announcer.best_combo_amount[0] = 1234;
+        assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+        assert(!step(true, false));
+        assert(session.record_flags & KI_RECORD_SCORE);
+        assert(session.pending_record.score == 60000 && session.pending_record.amount == 1234);
+        assert(session.pending_record.hits == (ports == 3 ? 0 : 12));
+        assert(!!(session.record_flags & KI_RECORD_COMBO) == (ports != 3));
+        assert(game.combat.commands[0].best_combo == 12);
+    }
+}
+
 static void ladder_records(bool blank) {
     const char *expected = blank ? "   " : "ABC";
     KiRecords records;
@@ -844,6 +866,7 @@ static void solo_colors(void) {
 
 int main(void) {
     solo_colors();
+    speed_records();
     ladder_records(false);
     ladder_records(true);
     versus_records();
