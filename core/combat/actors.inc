@@ -1246,9 +1246,6 @@ static void actor_motion_tail(KiCombatActorContext *actor_context, KiSimulation 
             ki_simulation_move(simulation, player,
                                (motion * (fighter->motion_rate ? fighter->motion_rate : 208)) >> 8);
         }
-        if (fighter->character != KI_CHARACTER_SABREWULF) {
-            ki_simulation_clip_viewport(simulation, player);
-        }
     }
 }
 

@@ -252,6 +252,31 @@ static void impact_position(void *context, const KiSimulation *s, unsigned p, un
     *(unsigned *)context |= 1u << p;
 }
 
+/* An airborne fighter can start beyond the edge after body separation.
+ * A returning impulse must consume that overhang before the 020E0 clip. */
+static void airborne_edge_impact(void) {
+    KiSimulation s;
+    ki_simulation_reset(&s);
+    s.defer_finalize = true;
+    s.body_push_disabled = true;
+    KiFighter *f = &s.fighters[1];
+    f->character = KI_CHARACTER_JAGO;
+    f->combat_lock = true;
+    f->animation = KI_ANIM_JUMP;
+    f->elevation_q8 = 32 * 256;
+    f->airborne = true;
+    int edge = s.target_x_q8 + 128 * 256;
+    f->x_q8 = edge + 64;
+    f->impact_impulse_q8 = 128;
+    f->impact_direction = -1;
+    for (unsigned p = 0; p < 2; ++p) {
+        s.prior_fighters[p] = s.fighters[p];
+    }
+    KiInput input[2] = {0};
+    assert(ki_simulation_tick_observed(&s, input, NULL, NULL, NULL, NULL, NULL, false, NULL));
+    assert(f->x_q8 == edge - 64 && !f->boundary_hold);
+}
+
 static void desert_impact(void) {
     KiSimulation s;
     ki_simulation_reset(&s);
@@ -344,6 +369,7 @@ static void fall_before_second_actor(void) {
 }
 
 int main(int argc, char **argv) {
+    airborne_edge_impact();
     desert_impact();
     coliseum_jump();
     fall_before_second_actor();
