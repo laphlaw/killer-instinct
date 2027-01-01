@@ -1,0 +1,511 @@
+#pragma once
+#include "runtime/arcade_ai.h"
+#include "work.h"
+#include <stdlib.h>
+#include "build/generated/audio_data.h"
+
+/* Castle Interior single-player profile. All times are relative to
+ * the current CPU return except the phase of paired sound commands. */
+typedef struct {
+    uint64_t base, elapsed;
+    KiArcadeAiSamples samples;
+    bool failed;
+} KiClockCost;
+
+static void clock_draw(KiClockCost *c, unsigned delay, bool damage) {
+    if (c->samples.count >= KI_AI_FRAME_SAMPLES || c->elapsed + delay > UINT32_MAX) {
+        c->failed = true;
+        return;
+    }
+    unsigned t = c->elapsed + delay;
+    if (c->samples.count && t <= c->samples.offsets[c->samples.count - 1]) {
+        c->failed = true;
+        return;
+    }
+    c->samples.offsets[c->samples.count] = t;
+    c->samples.damage[c->samples.count++] = damage;
+}
+
+static unsigned clock_selector(KiClockCost *c, unsigned p, unsigned selector, bool *found) {
+    KiAudioRange r = ki_audio_ranges[p ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO];
+    for (unsigned i = 0; i < r.count; i++) {
+        if (ki_audio_entries[r.start + i].selector == selector) {
+            if (found) {
+                *found = true;
+            }
+            return 10 * i;
+        }
+    }
+    if (!found) {
+        c->failed = true;
+        return 0;
+    }
+    *found = false;
+    return 10 * r.count;
+}
+
+static unsigned clock_retry(KiClockCost *c, unsigned first, unsigned second) {
+    unsigned exit = first + 10249;
+    if (c->elapsed >= 1695456u) {
+        c->failed = true;
+        return 0;
+    }
+    if (second <= exit || second - exit >= 600) {
+        c->failed = true;
+        return 0;
+    }
+    /* First ten-cycle boundary 36..45 cycles after 3F5C. */
+    unsigned phase = 36 + (10 - (c->base + exit + 36) % 10) % 10;
+    unsigned remaining = (phase + 600 - (second - exit) - 1) % 50 + 1;
+    return remaining <= 6;
+}
+
+static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+    static const unsigned char fixed[85] = {
+        [1] = 17,  [4] = 59,  [6] = 16,  [7] = 16,  [10] = 19, [12] = 17, [14] = 16, [16] = 35,
+        [17] = 40, [18] = 17, [22] = 44, [23] = 29, [33] = 15, [34] = 14, [37] = 16, [41] = 28,
+        [42] = 23, [43] = 30, [54] = 18, [61] = 84, [62] = 70, [84] = 24};
+    if (f->n > sizeof f->ops / sizeof f->ops[0]) {
+        c->failed = true;
+        return;
+    }
+    if ((f->script.timer >= 256) != (f->n == 0)) {
+        c->failed = true;
+        return;
+    }
+    unsigned sounds[2], count = 0;
+    c->elapsed += f->n ? 11 : 9;
+    for (unsigned i = 0; i < f->n; i++) {
+        const KiClockOp *op = &f->ops[i];
+        bool last = i + 1 == f->n;
+        unsigned code = op->code, arg = op->x + 256 * op->y;
+        if (op->x > 255 || op->y > 255) {
+            c->failed = true;
+            return;
+        }
+        if (op->frame) {
+            c->elapsed += 48 + 3 * !last;
+            continue;
+        }
+        switch (code) {
+        case 0:
+            if (!f->idle || !last) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 51 + 4 * !!(op->flags & 16);
+            clock_draw(c, 0, false);
+            c->elapsed += 69;
+            break;
+        case 3:
+            if (!p || !last) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += f->ops[0].code == 12 ? (f->script.down ? 57 : 54) : 40;
+            break;
+        case 8:
+            if (op->x >= 255) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 64 + (15 + !!op->height) * (llabs((long long)op->dx) <= (int)op->x);
+            break;
+        case 11:
+            if (op->height <= (int)op->y * 256 && op->vy >= 0) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 20 + 5 * (op->height <= (int)op->y * 256);
+            break;
+        case 24:
+            c->elapsed += 19 + !!(op->flags & 128);
+            break;
+        case 25:
+            if (!op->life) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 23;
+            if (op->danger >= 300) {
+                clock_draw(c, 17, false);
+                c->elapsed += 47;
+            }
+            break;
+        case 44:
+        case 48: {
+            unsigned side = p ^ (code == 48);
+            c->elapsed += (code == 44 ? 42 : 38) + clock_selector(c, side, arg, NULL);
+            clock_draw(c, 0, false);
+            if (count >= 2) {
+                c->failed = true;
+                return;
+            }
+            sounds[count++] = c->elapsed + 57 + side;
+            c->elapsed += 10311 + side;
+            break;
+        }
+        case 45:
+            c->elapsed += 24 + 4 * (arg >= 4000);
+            if (count >= 2) {
+                c->failed = true;
+                return;
+            }
+            sounds[count++] = c->elapsed;
+            c->elapsed += 10254;
+            break;
+        case 51:
+            if (count || arg != 65 || p) {
+                c->failed = true;
+                return;
+            }
+            sounds[count++] = c->elapsed + 27;
+            sounds[count++] = c->elapsed + 10291;
+            c->elapsed += 20548;
+            break;
+        case 49:
+            if (op->bar) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 26 + 2 * !op->life;
+            break;
+        case 57:
+            c->elapsed += 25 + 6 * !!op->x;
+            break;
+        case 77:
+            c->elapsed += 31 + !p;
+            break;
+        default:
+            if (code >= sizeof fixed || !fixed[code]) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += fixed[code];
+            break;
+        }
+    }
+    c->elapsed += 7;
+    if (count == 2) {
+        c->elapsed += clock_retry(c, sounds[0], sounds[1]);
+    }
+}
+
+static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+    const KiClockScript *s = &f->script;
+    const KiClockPrior *old = &f->prior;
+    unsigned anim = s->animation;
+    if (anim == 4 || anim == 5) {
+        if (!p) {
+            c->failed = true;
+            return;
+        }
+        if (anim == 4 && old->animation != 4) {
+            c->elapsed += 11 + 31 + 17 + 55;
+        } else if (old->animation == anim && old->remaining >= 256) {
+            c->elapsed += 16;
+        } else {
+            c->elapsed += 66 + 16 * (anim == 5 && s->index == 3);
+        }
+        return;
+    }
+    if (anim == 3 ||
+        (old->animation == 3 && f->idle && old->group == 11 && old->frame == 1 && !s->down)) {
+        if (!p) {
+            c->failed = true;
+            return;
+        }
+        if (old->animation != 3) {
+            c->elapsed += 11 + 17 + 17 + 16 + 17 + 55;
+            return;
+        }
+        c->elapsed += 11 + 146 * s->returning + 16 + 31;
+        if (!s->down && old->group == 11 && old->frame == 1) {
+            clock_draw(c, 63, false);
+            c->elapsed += 63 + 76;
+            return;
+        }
+        if (!s->down) {
+            c->elapsed += old->group == 11 ? 46 : 54;
+        } else if (old->group == 11 && old->frame < 5) {
+            c->elapsed += 40;
+        } else {
+            c->elapsed += 53 + 2 * (old->frame != 5) + ((int64_t)old->phase + 48 >= 2560);
+        }
+        c->elapsed += 7;
+        return;
+    }
+    if (f->idle) {
+        c->elapsed += (f->idle == 3 || old->animation == 5) ? 62 : 33;
+        clock_draw(c, 0, false);
+        c->elapsed += 76;
+    } else {
+        if (!s->on) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += s->animation_timer >= 256 ? 16 : 66;
+    }
+}
+
+static void clock_actors(KiClockCost *c, const KiClockWork *w) {
+    c->elapsed += 33;
+    bool frozen = w->fighters[0].frozen != 0;
+    for (unsigned p = 0; p < 2; p++) {
+        const KiClockFighter *f = &w->fighters[p];
+        if (frozen != (f->frozen != 0)) {
+            c->failed = true;
+            return;
+        }
+        if (frozen) {
+            c->elapsed += f->frozen;
+            continue;
+        }
+        if (!f->admit || !f->movement || !f->tail) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += f->admit + f->before_land;
+        if (f->landed) {
+            if (!p || f->prior.animation != 4) {
+                c->failed = true;
+                return;
+            }
+            bool blocked = f->air_flags & 128;
+            c->elapsed += 30 + blocked;
+            if (!blocked) {
+                c->elapsed += 23 + 42 + clock_selector(c, p, 106, NULL);
+                clock_draw(c, 0, false);
+                c->elapsed += 10312;
+            }
+            /* Fixed Sabrewulf landing descriptor and return through 67E0. */
+            c->elapsed += 310 + 55;
+        }
+        c->elapsed += f->after_land + f->match;
+        if (f->action_draw) {
+            clock_draw(c, 346 + f->action_draw, false);
+        }
+        c->elapsed += f->action + 2;
+        if (f->script.active && (f->n || f->script.animation != 5)) {
+            clock_combat(c, p, f);
+        } else {
+            clock_motion(c, p, f);
+        }
+        c->elapsed += f->tail;
+        if (p) {
+            clock_draw(c, 0, false);
+            if (w->allocation) {
+                clock_draw(c, w->allocation, false);
+            }
+            c->elapsed += w->trail;
+        }
+        c->elapsed += f->movement + 5;
+    }
+    for (unsigned slot = 2; slot < 32; slot++) {
+        if (w->spread & (1u << slot)) {
+            for (unsigned j = 0; j < 3; j++) {
+                clock_draw(c, 19 + 22 * j, false);
+            }
+        }
+        if (!w->slot[slot]) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += w->slot[slot];
+    }
+    c->elapsed += 1224 + w->world;
+}
+
+/* 9140 does the divisions before rejecting disjoint bounding boxes.
+ * A zero denominator returns the original signed DIV quotient. */
+static int64_t clock_div(int64_t n, int64_t d) {
+    return d ? n / d : n >= 0 ? -1 : 1;
+}
+
+typedef struct {
+    int64_t x, y, u, v, m, b;
+} KiClockEdge;
+
+static KiClockEdge clock_edge(const int *poly, unsigned i) {
+    unsigned j = (i + 1) % 4;
+    int64_t x = poly[2 * i], y = poly[2 * i + 1], u = poly[2 * j], v = poly[2 * j + 1];
+    return (KiClockEdge){
+        x, y, u, v, clock_div((y - v) * 256, x - u), clock_div(x * v - y * u, x - u)};
+}
+
+static bool clock_cross(KiClockCost *c, KiClockEdge a, KiClockEdge b) {
+    int64_t x = clock_div((a.b - b.b) * 256, b.m - a.m);
+    int64_t ax = a.x < a.u ? a.x : a.u, bx = a.x < a.u ? a.u : a.x;
+    int64_t ay = a.y < a.v ? a.y : a.v, by = a.y < a.v ? a.v : a.y;
+    int64_t cx = b.x < b.u ? b.x : b.u, dx = b.x < b.u ? b.u : b.x;
+    int64_t cy = b.y < b.v ? b.y : b.v, dy = b.y < b.v ? b.v : b.y;
+    c->elapsed += 44 + 2 * (b.v < b.y);
+    if (dy < ay) {
+        return false;
+    }
+    c->elapsed += 2;
+    if (by < cy) {
+        return false;
+    }
+    c->elapsed += 8 + 3 * (b.u < b.x);
+    if (bx < cx) {
+        return false;
+    }
+    c->elapsed += 2;
+    if (dx < ax) {
+        return false;
+    }
+    c->elapsed += 9 + (cx < ax) + (bx < dx);
+    if (x < ax || x < cx) {
+        return false;
+    }
+    if (x > bx || x > dx) {
+        c->elapsed += 2;
+        return false;
+    }
+    c->elapsed -= 4;
+    return true;
+}
+
+static unsigned clock_allocate(KiClockCost *c, unsigned *mask) {
+    unsigned i = 0;
+    while (i < 23 && (*mask & (1u << i))) {
+        ++i;
+    }
+    if (i >= 23) {
+        c->failed = true;
+        return 0;
+    }
+    *mask |= 1u << i;
+    return 6 * i;
+}
+
+static void clock_impact(KiClockCost *c, KiClockImpact h) {
+    if (!h.hits || h.hits > 4) {
+        c->failed = true;
+        return;
+    }
+    c->elapsed += 43 + h.fall;
+    clock_draw(c, 16, true);
+    c->elapsed += 3 + 7 + 76 + 36 - 4 * h.previous;
+    c->elapsed += 48 + 4 * h.skip + 8 * h.clear - 2 * h.retain;
+    c->elapsed += 14 + 41 + 18 + 23 + 7 * h.ahead + 20 + (h.finish ? 13 : 27) + 9 + 12;
+    c->elapsed += h.projectile ? 38 : 11 + 5 * h.underflow;
+    if (h.knockdown) {
+        if (h.hits != 1 || !h.launch) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += 14 + 7 + 60 + 16;
+    } else {
+        c->elapsed += h.hits == 1 ? 12 : 8;
+    }
+    c->elapsed += (h.launch ? 11 : 10) + 9 + 5;
+    c->elapsed += h.projectile ? 46 : 41 + h.negative + 3 * h.forward;
+    if (h.spread) {
+        c->elapsed += 340 + clock_allocate(c, &h.occupied);
+    }
+    c->elapsed += 302 + clock_allocate(c, &h.occupied) + 3 * h.shake;
+    if (!h.projectile) {
+        c->elapsed += 18;
+        clock_draw(c, 0, false);
+    }
+    c->elapsed += (h.projectile ? 9 : 12) + 22 + clock_selector(c, 0, h.victim, NULL);
+    clock_draw(c, 0, false);
+    unsigned first = c->elapsed + 57;
+    c->elapsed += 57 + 10249 + 2 + 6 + 2 * h.projectile;
+    bool found;
+    unsigned lookup = clock_selector(c, 1, h.attacker, &found);
+    if (found) {
+        c->elapsed += 22 + lookup;
+        clock_draw(c, 0, false);
+        c->elapsed += 58 + 10249 + 2 + clock_retry(c, first, c->elapsed + 58);
+    } else {
+        if (!h.projectile) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += 16 + lookup;
+    }
+    c->elapsed += 217 + (h.hits < 2) + (h.hits >= 4 ? 4 + 2 * h.bonus : 0);
+}
+
+static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
+    if (!hit->life) {
+        if (hit->vertices || hit->impact.hits) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed += 205;
+        return;
+    }
+    if (hit->owner != 1 && hit->owner != 6) {
+        c->failed = true;
+        return;
+    }
+    c->elapsed += 36 - (hit->life == 240) + 19 * (hit->life == 1);
+    if (hit->vertices) {
+        if (hit->vertices != 16) {
+            c->failed = true;
+            return;
+        }
+        for (unsigned i = 0; i < 16; ++i) {
+            if (hit->polygons[i] < INT16_MIN || hit->polygons[i] > INT16_MAX) {
+                c->failed = true;
+                return;
+            }
+        }
+        c->elapsed += 35 + 2 * (hit->orient < 0) + 101 + 7 + 5 + 404;
+        for (unsigned i = 0; i < 4; i++) {
+            KiClockEdge a = clock_edge(hit->polygons, i);
+            c->elapsed += 23 + 2 * (hit->orient != hit->facing) + 2 * (i == 3);
+            for (unsigned j = 0; j < 4; j++) {
+                c->elapsed += j ? 7 : 100 + 3 * (a.u < a.x) + 3 * (a.v < a.y);
+                if (clock_cross(c, a, clock_edge(hit->polygons + 8, j))) {
+                    if (!hit->allowed) {
+                        c->failed = true;
+                        return;
+                    }
+                    c->elapsed += 48 - 2 * hit->unequal + (hit->owner == 6 ? 29 : 7);
+                    clock_impact(c, hit->impact);
+                    return;
+                }
+            }
+        }
+        c->elapsed += 8;
+    } else {
+        c->elapsed += 24;
+    }
+    if (hit->impact.hits) {
+        c->failed = true;
+        return;
+    }
+    c->elapsed += 3 + (hit->owner == 1 ? 2 : 4) + 196;
+}
+
+/* Accept only the planar Castle profile with a single right-side CPU.
+ * Callers record work in execution order and must reject unknown paths.
+ * No caller-visible partial sample list on unsupported work. */
+static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
+                                           const KiClockWork *work, KiArcadeAiSamples *samples,
+                                           unsigned *render) {
+    if (!game || !engine || !engine->return_cycles || !work || !samples || !render ||
+        game->simulation.stage != KI1_STAGE_CASTLE_INTERIOR || game->combat.cpu_mask != 2 ||
+        game->simulation.fighters[0].character != KI_CHARACTER_COMBO ||
+        game->simulation.fighters[1].character != KI_CHARACTER_SABREWULF || !work->world ||
+        !work->background) {
+        return false;
+    }
+    KiClockCost cost = {.base = engine->return_cycles};
+    clock_actors(&cost, work);
+    if (cost.failed || cost.elapsed >= 1695456u) {
+        return false;
+    }
+    clock_contact(&cost, &work->contact);
+    if (cost.failed || cost.elapsed + work->background >= 1695456u) {
+        return false;
+    }
+    *render = cost.elapsed + work->background;
+    *samples = cost.samples;
+    return true;
+}

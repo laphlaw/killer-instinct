@@ -1,0 +1,61 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+/* Transient observations from one native actor pass. A new provisional
+ * pass discards the previous record, including any tentative effects. */
+typedef struct {
+    unsigned address, frame, code, flags, x, y;
+    int height, vy, dx;
+    unsigned life, danger, bar;
+} KiClockOp;
+
+typedef struct {
+    unsigned entry, active;
+    int timer;
+    unsigned on;
+    int animation_timer;
+    unsigned flags, animation;
+    int motion_timer;
+    unsigned index, frame, group;
+    int phase;
+    unsigned down, returning, variant;
+} KiClockScript;
+
+typedef struct {
+    unsigned animation;
+    int remaining;
+    unsigned index, frame, group;
+    int phase;
+} KiClockPrior;
+
+typedef struct {
+    unsigned admit, before_land, after_land, match, action, action_draw, tail, movement, frozen;
+    bool landed;
+    unsigned air_flags, idle;
+    KiClockPrior prior;
+    KiClockScript script;
+    KiClockOp ops[64];
+    unsigned n;
+} KiClockFighter;
+
+typedef struct {
+    unsigned projectile, previous, fall, skip, clear, retain, ahead, finish, underflow, hits;
+    unsigned knockdown, launch, negative, forward, spread, occupied, shake, victim, attacker, bonus;
+} KiClockImpact;
+
+typedef struct {
+    unsigned owner, life;
+    int orient, facing;
+    bool allowed, unequal;
+    int polygons[16];
+    unsigned vertices;
+    KiClockImpact impact;
+} KiClockContact;
+
+typedef struct {
+    KiClockFighter fighters[2];
+    unsigned player, trail, allocation, slot[32], spread;
+    unsigned world, background, display, hud;
+    KiClockContact contact;
+} KiClockWork;

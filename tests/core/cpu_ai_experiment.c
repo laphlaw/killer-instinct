@@ -1,6 +1,7 @@
 /* Functional experiment: recovered strategy, provisional deterministic clock,
  * native actors. No claim of arcade Count/full actor/session parity. */
 #include "runtime/arcade_ai.h"
+#include "runtime/ai_clock/castle_cost.h"
 #include "core/generated/hit_effects_data.h"
 #include "runtime/projected_stage.h"
 #include "runtime/session.h"
@@ -1216,6 +1217,31 @@ static void effect_probe(void *context, const KiSimulation *s, unsigned i, const
     assert(i == probe->next && i >= 2 && i < 32 && !spread);
     assert(prior[i] == probe->game->effects.actors[i].sx);
     ++probe->next;
+}
+
+static void castle_measurement(void) {
+    KiGame g;
+    reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+    g.combat.cpu_mask = 2;
+    KiClockWork w = {.world = 1, .background = 1};
+    KiCpuAiClock clock = {.return_cycles = 1};
+    KiArcadeAiSamples samples = {.count = 3};
+    unsigned render = 42;
+    w.fighters[0].frozen = w.fighters[1].frozen = 1;
+    for (unsigned i = 2; i < 31; ++i) {
+        w.slot[i] = 1;
+    }
+    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    w.slot[31] = 1;
+    w.fighters[1].frozen = 0;
+    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    w.fighters[1].frozen = 1;
+    g.combat.cpu_mask = 1;
+    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    assert(render == 42 && samples.count == 3);
+    g.combat.cpu_mask = 2;
+    assert(ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    assert(render > 42 && samples.count == 0);
 }
 
 static void arcade_timing(const uint8_t *bank, FILE *trace) {
@@ -2747,6 +2773,7 @@ int main(int argc, char **argv) {
     eyedol_hud_phase(bank, trace);
     session_quiet(bank, trace);
     arcade_speed(bank, trace);
+    castle_measurement();
     arcade_timing(bank, trace);
     arcade_ready_flat(bank, trace);
     arcade_ready_bats(bank, trace);
