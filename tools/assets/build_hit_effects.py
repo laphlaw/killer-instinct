@@ -54,7 +54,7 @@ def main():
         ),
     )
     entries = []
-    trail = None
+    blood57 = trail = None
     p = 0x94E00
     while p < 0xA0000:
         group, count = r[p], r[p + 2]
@@ -63,6 +63,8 @@ def main():
             break
         if group in [1, 6, 10, 50, 51, 54, 56]:
             entries.append((group, add("GROUP_" + str(group), r[p : p + size]), size, count))
+        if group == 57:
+            blood57 = r[p : p + size]
         if group == 62:
             trail = r[p : p + size]
         p += size
@@ -136,8 +138,14 @@ def main():
     add("FINISHER_SCRIPTS", tail)
     rows.append(f"#define KI_FX_FINISHER_SCRIPTS_BYTES {len(tail)}u")
     rows.append(f"#define KI_FX_SCRIPT_COUNT {len(effect_roots)}u")
-    # The fixed playable bundle has no group 62. Keep the small group with
-    # its palette in the private generated header, preserving the bank digest.
+    # Keep both missing groups in the private header. The fixed playable
+    # bundle retains its existing byte offsets and digest.
+    if not blood57 or len(blood57) != 692 or blood57[2] != 7:
+        raise ValueError("Invalid group 57 blood animation")
+    for frame in range(blood57[2]):
+        offset = struct.unpack_from("<I", blood57, 8 + frame * 4)[0]
+        if not 8 + 4 * blood57[2] <= offset <= len(blood57) - 8:
+            raise ValueError("Invalid blood frame offset")
     assert trail and len(trail) == struct.unpack_from("<I", trail, 4)[0]
     trail_palette = struct.unpack_from("<128H", r, 0x90100 + 41 * 256)
     pointers = struct.unpack_from("<12I", r, 0x343B4)
@@ -185,6 +193,9 @@ def main():
         *rows,
         "static const unsigned short ki_riptor_blood_palette[128] = {"
         + ",".join(map(str, riptor_blood))
+        + "};",
+        "static const unsigned char ki_blood_group_57[] = {"
+        + ",".join(map(str, blood57))
         + "};",
         "static const unsigned char ki_sabrewulf_trail_group[] = {"
         + ",".join(map(str, trail))

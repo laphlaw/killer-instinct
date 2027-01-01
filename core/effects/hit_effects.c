@@ -339,11 +339,15 @@ void ki_hit_effects_draw_state(KiSurface *frame, const KiSimulation *s,
             }
         }
         const uint8_t *base = bank;
-        KiEffectGroup trail;
-        if (e->type == 29 && e->group == 62) {
+        KiEffectGroup embedded;
+        if (e->type == 17 && e->group == 57) {
+            base = ki_blood_group_57;
+            embedded = (KiEffectGroup){57, 0, sizeof ki_blood_group_57, base[2]};
+            g = &embedded;
+        } else if (e->type == 29 && e->group == 62) {
             base = ki_sabrewulf_trail_group;
-            trail = (KiEffectGroup){62, 0, sizeof ki_sabrewulf_trail_group, base[2]};
-            g = &trail;
+            embedded = (KiEffectGroup){62, 0, sizeof ki_sabrewulf_trail_group, base[2]};
+            g = &embedded;
         }
         if (!g || e->frame > g->frames) {
             ++ki_hit_effects_errors;
