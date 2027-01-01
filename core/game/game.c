@@ -153,6 +153,16 @@ static unsigned actor_particle_draw(void *context) {
     return c->actors->actor_random(c->actors->actor_random_context);
 }
 
+static bool project_effects_this_tick(const TickContext *c) {
+    const KiFinishingState *f = &c->game->combat.finishing;
+    /* 0238C/02394 branch to 0702C before 0120C. The actors have
+     * moved, but retain their previous screen coordinates and scale.
+     * A delayed finisher reloads 195 before the decrement. */
+    bool handoff = f->result_owner && !(f->type && f->delay) &&
+                   (f->result_ticks == 61 || f->result_ticks == 1);
+    return !handoff && (!c->actors || !c->actors->opening.extra);
+}
+
 static void on_motion(void *u, KiSimulation *s) {
     TickContext *c = u;
     const KiCombatRawActorHooks *actors = c->actors;
@@ -166,7 +176,7 @@ static void on_motion(void *u, KiSimulation *s) {
     ki_effects_advance_actors(
         &c->game->effects, c->bank, s, &projectile, on_projectile, c->sound, c->sound_context,
         c->game->combat.announcer.suppression, actors ? actors->actor_random : NULL,
-        actors ? actors->actor_random_context : NULL, !actors || !actors->opening.extra);
+        actors ? actors->actor_random_context : NULL, project_effects_this_tick(c));
     unsigned counts[2];
     bool hidden[2];
     for (unsigned p = 0; p < 2; ++p) {
@@ -765,7 +775,7 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
     if (raw_actors && raw_actors->opening.pass) {
         ki_simulation_finish_camera(s, raw_actors->frame_clock, raw_actors->opening);
     }
-    if (!raw_actors || !raw_actors->opening.extra) {
+    if (project_effects_this_tick(&context)) {
         ki_effects_project(&g->effects, s);
     }
     ki_combat_announcer_tick(&g->combat, &hooks, s, g->hud.timer || g->hud.timer_fraction);

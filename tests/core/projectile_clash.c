@@ -66,6 +66,33 @@ static void verify_clash(const uint8_t *bank, bool two_bats) {
     assert(0 && "The fireball must clash with and return the flying bat");
 }
 
+static void result_projection(const uint8_t *bank) {
+    for (unsigned countdown = 61; countdown <= 62; ++countdown) {
+        KiGame game;
+        assert(ki_game_reset_characters(&game, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF));
+        for (unsigned i = 0; i < 90; ++i) {
+            KiTickInput in = {.tick = game.simulation.tick};
+            assert(ki_game_step(&game, bank, &in));
+        }
+        game.combat.finishing.result_owner = 8;
+        game.combat.finishing.result_ticks = countdown;
+        unsigned slot = 2;
+        while (slot < 32 && game.effects.actors[slot].type != 18) {
+            ++slot;
+        }
+        assert(slot < 32);
+        KiEffect before = game.effects.actors[slot];
+        KiTickInput in = {.tick = game.simulation.tick};
+        assert(ki_game_step(&game, bank, &in));
+        const KiEffect *after = &game.effects.actors[slot];
+        assert(after->type == 18 && (before.x != after->x || before.y != after->y));
+        assert(game.combat.finishing.result_ticks == countdown - 1);
+        bool projected = before.sx != after->sx || before.sy != after->sy ||
+                         before.scale != after->scale;
+        assert(projected == (countdown == 62));
+    }
+}
+
 static void bat_contact(const uint8_t *bank, unsigned round, unsigned flags, int speed) {
     KiGame game;
     assert(ki_game_reset_characters(&game, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF));
@@ -100,6 +127,7 @@ int main(int argc, char **argv) {
     FILE *file = fopen(argv[1], "rb");
     assert(file && fread(bank, 1, sizeof(bank), file) == sizeof(bank));
     fclose(file);
+    result_projection(bank);
     bat_contact(bank, 32, 192, 0);
     bat_contact(bank, 33, 192, 0);
     bat_contact(bank, 31, 64, 0);
