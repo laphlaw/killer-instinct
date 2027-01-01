@@ -227,7 +227,18 @@ static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch,
         return false;
     }
     uint32_t rng = ki_cpu_ai_random_mix(0, (c->now + 2 + 7 - epoch) >> 1);
-    c->now += 15 + 18 + 34 + 52 + (stage == 5);
+    /* 04DC selects one of two stage pairs before E188 loads the
+     * background. E16C changes 6238 to Canyon but keeps the original
+     * stage 20 transfer. Reject an incompatible requested profile. */
+    if (opponent >= sizeof ki_castle_stages / 4 ||
+        ki_castle_stages[4 * opponent + (rng & 2)] != stage) {
+        return false;
+    }
+    bool alternate = stage == 20;
+    c->now += 15 + 18 + 34 + 52 + (stage == 5) + 4 * alternate;
+    if (alternate) {
+        stage = 5;
+    }
     if (!castle_start_read(c, p[0], p[1])) {
         return false;
     }
@@ -257,7 +268,9 @@ static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch,
             return false;
         }
     } else {
-        c->now += (stage < 6 ? 7 : 10) + (stage == 5 ? 116 : 5) + 10 + (stage == 5 ? 847 : 61);
+        /* 0744 indexes different Canyon setup data for the boss. */
+        unsigned scene = alternate ? 144 : stage == 5 ? 116 : 5;
+        c->now += (stage < 6 ? 7 : 10) + scene + 10 + (stage == 5 ? 847 : 61);
     }
     c->now += 10263 + 2;
     if (castle_start_due(c) <= c->now) {

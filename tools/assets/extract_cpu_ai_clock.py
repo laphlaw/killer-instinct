@@ -103,10 +103,12 @@ def extract(ram_path, disk_path):
         first = fighter(1)
         profiles = []
         for stage_id, opponent in (
-            (1, 7), (3, 4), (5, 3), (6, 2), (7, 8), (8, 6), (10, 0), (12, 9), (14, 10), (15, 5)
+            (1, 7), (3, 4), (5, 3), (6, 2), (7, 8), (8, 6), (10, 0), (12, 9), (14, 10), (15, 5), (20, 10)
         ):
             stage = struct.unpack_from("<II", ram, 0xE230 + 16 * stage_id)
-            props = struct.unpack_from("<IH", ram, 0xE37C + 8 * stage_id)
+            # E16C aliases the boss Canyon layout only after the first transfer is selected.
+            layout = 5 if stage_id == 20 else stage_id
+            props = struct.unpack_from("<IH", ram, 0xE37C + 8 * layout)
             profiles.append((stage_id, opponent, *stage, *props, *first, *fighter(opponent)))
 
     lines = ["/* Private generated timing inputs. */", "#pragma once", "#include <stdint.h>"]
@@ -115,6 +117,7 @@ def extract(ram_path, disk_path):
         lines.append("{" + ",".join(map(str, profile)) + "},")
     lines.extend(["};", "#define ki_castle_transfers (ki_selection_profiles[0] + 2)"])
     for name, bits, values in (
+        ("stages", 8, ram[0xE528:0xE554]),
         ("keys", 8, keys),
         ("odd", 16, odd),
         ("runs", 8, runs),

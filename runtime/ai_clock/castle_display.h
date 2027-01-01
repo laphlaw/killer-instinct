@@ -18,7 +18,7 @@ typedef struct {
 typedef struct {
     const KiCastleBanks *banks;
     KiClockWork *work;
-    bool failed;
+    bool failed, reflected;
 } KiCastleDisplay;
 
 static unsigned castle_edge(unsigned weight, unsigned setup) {
@@ -706,13 +706,16 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
         return 146;
     }
     int anchor = (o->sy + ((int64_t)o->height * (fighter ? 4608 : sx) >> 4)) >> 8;
-    int y = anchor * 16 + 2048 - ((((int16_t)castle_word(r + 2) - 4) * s >> 12) * s);
-    int avail = 240 - (y >> 12);
+    /* 019D4 selects a positive stride. 1082C and 109C4 reverse the
+     * vertical origin and fractional shear together for those stages. */
+    int origin = (((int16_t)castle_word(r + 2) - 4) * s >> 12) * s;
+    int y = anchor * 16 + 2048 + (profile->reflected ? origin : -origin);
+    int avail = profile->reflected ? (y >> 12) + 1 : 240 - (y >> 12);
     if (avail <= 0) {
         return 48;
     }
     int shear = ((o->x >> 8) - 400) * 256;
-    int phase = y & 4095;
+    int phase = (y & 4095) ^ (profile->reflected ? 4095 : 0);
     int x0 = (o->sx >> 8) * 16 + 2048 - dir * (int16_t)castle_word(r) * sx +
              (((4095 - phase) * shear) >> 16);
     int acc = x0 * 16;
@@ -863,12 +866,8 @@ static const uint8_t *castle_display_bank(KiCastleDisplay *profile, const KiFigh
     return b.data + g->offset;
 }
 
-static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
+static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     const uint8_t *fx_bank = profile->banks->effects.data;
-    if (g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR) {
-        profile->failed = true;
-        return;
-    }
     /* Fixed work includes the two 2424 calls and the 32 priority slots. */
     unsigned first = 18, second = 4473;
     for (unsigned i = 0; i < 2; i++) {
@@ -1003,6 +1002,14 @@ static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
         second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, raw, size, frame, flash);
     }
     profile->work->display = first + second;
+}
+
+static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
+    if (g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR) {
+        profile->failed = true;
+        return;
+    }
+    planar_display_work(profile, g);
 }
 
 static unsigned castle_label_work(KiCastleDisplay *profile, const KiComboGlyph *glyph,
