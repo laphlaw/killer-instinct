@@ -369,6 +369,10 @@ static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatR
     bool landing_edge = (runtime->input.pressed[player] & 63) ||
                         (runtime->input.released[player] & 63) || commands->pending;
     if (!fighter->forced_control && !runtime->vitals[player].defeated &&
+        /* On a free, grounded recovery with an open attack mask, 03838
+         * dispatches before the landing VM can finish and walk at 039E8. */
+        !(fighter->animation == KI_ANIM_LANDING && !state->active && !fighter->shadow_height_q8 &&
+          (runtime->input.pressed[player] & fighter->action_mask & 63)) &&
         (landing_edge || held_crouch) &&
         ((state->active && !state->reaction && state->air && fighter->reaction_landing) ||
          fighter->animation == KI_ANIM_LANDING || fighter->shadow_height_q8 > 0)) {
@@ -1082,7 +1086,14 @@ static bool actor_action_phase(KiCombatActorContext *actor_context, KiSimulation
     KiFighter *fighter = &simulation->fighters[player];
     actor_crouch_entry(actor_context, simulation, player);
     actor_jump_entry(actor_context, simulation, player);
+    bool copied = runtime->commands[player].morph_character != 0;
     actor_landing_entry(actor_context, simulation, player);
+    if (copied && !runtime->commands[player].morph_character) {
+        /* Landing opcode 54 jumps from 0354C to 03838. The landing
+         * VM already dispatched and advanced the restored action. */
+        *was_active = 1;
+        return !runtime->players[player].error;
+    }
     actor_landing_exit(actor_context, simulation, player);
     if (actor_context->guard_advanced & (1u << player)) {
         if (actor_context->guard_finished_crouch & (1u << player)) {
