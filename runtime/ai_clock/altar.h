@@ -109,13 +109,14 @@ static inline unsigned altar_tile(unsigned target, unsigned phase, bool odd) {
 
 /* Offset from 12DC to the Compare deadline. Zero means the
  * deadline lies outside the qualified portion of the decoder. */
-static inline unsigned altar_decode_delay(unsigned view, unsigned offset) {
+static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsigned stage,
+                                           const uint8_t *tiles) {
     if (view > 792 || offset > 500000) {
         return 0;
     }
     unsigned phase = view & 7, frame = view >> 3;
-    bool key = ki_planar_motion[KI1_STAGE_ALTAR].keys[frame];
-    unsigned pos = 172 + !phase + 32;
+    bool key = ki_planar_motion[stage].keys[frame];
+    unsigned pos = 169 + 3 * (stage >= 10) + !phase + 32;
     if (offset + 1 <= pos) {
         return 0;
     }
@@ -133,7 +134,7 @@ static inline unsigned altar_decode_delay(unsigned view, unsigned offset) {
         }
         for (unsigned i = 0; i < 40; i++) {
             unsigned tile = row * 40 + i;
-            unsigned pair = phase ? ki_castle_altar_tiles[frame * 600 + tile / 2] : 0;
+            unsigned pair = phase ? tiles[frame * 600 + tile / 2] : 0;
             bool odd = ((pair >> (4 * (tile & 1))) * phase) & 8;
             unsigned cost = 69 + phase + 112 * odd;
             if (offset + 1 <= pos + cost) {
@@ -150,4 +151,8 @@ static inline unsigned altar_decode_delay(unsigned view, unsigned offset) {
         }
     }
     return 0;
+}
+
+static inline unsigned altar_decode_delay(unsigned view, unsigned offset) {
+    return planar_decode_delay(view, offset, KI1_STAGE_ALTAR, ki_castle_altar_tiles);
 }

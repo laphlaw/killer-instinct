@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_display.h"
+#include "altar.h"
 
 /* Opt-in active-frame provider for the planar Castle pair. The model
  * borrows the provider and the banks until solve_frame returns. Keep
@@ -70,4 +71,29 @@ static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCas
                                          unsigned *entry) {
     return game && !clock_layered_stage(game->simulation.stage) &&
            clock_pair_model(provider, banks, game, model, entry);
+}
+
+/* Inside the planar decoder, service occurs at the first instruction
+ * group boundary after Compare. This rounding is monotone, so both
+ * ends of the incoming window suffice. Keep the full generic window
+ * at transitions, including a possible second service in the wait. */
+static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTimerWindow *timer,
+                                          KiCpuAiTimerWindow prior, KiArcadeAiTrial *trial) {
+    uint64_t end = trial->engine.return_cycles + p->render;
+    uint64_t scene = end - p->clock.work.background + 2;
+    uint64_t lo = prior.earliest + 2 * 0xcb735u, hi = prior.latest + 2 * 0xcb735u;
+    if (lo < scene || hi >= end || timer->tick != (prior.tick + 1) % 60 ||
+        trial->next.gate_before != trial->next.gate_after) {
+        return;
+    }
+    unsigned stage = KI1_STAGE_CASTLE_INTERIOR;
+    unsigned view = trial->game.simulation.camera_x_q8 / ki_planar_motion[stage].divisor;
+    unsigned lower = planar_decode_delay(view, lo - scene, stage, ki_castle_interior_tiles);
+    unsigned upper = planar_decode_delay(view, hi - scene, stage, ki_castle_interior_tiles);
+    if (lower && upper && lo + lower >= timer->earliest && hi + upper <= timer->latest &&
+        lo + lower <= hi + upper) {
+        timer->earliest = lo + lower;
+        timer->latest = hi + upper;
+        trial->next.timer = *timer;
+    }
 }

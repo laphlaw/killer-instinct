@@ -37,11 +37,13 @@ static KiClockBank castleBank(const char *path) {
 static void castleSession(void) {
     const char *arg = getenv("KI_CASTLE_PHASE");
     const char *pair = getenv("KI_CLOCK_PAIR");
+    const char *portrait = getenv("KI_CASTLE_PORTRAIT");
+    const char *prompt = getenv("KI_CASTLE_PROMPT");
     if (pair && !arg) {
         fprintf(stderr, "Diagnostic pair requires KI_CASTLE_PHASE\n");
         exit(2);
     }
-    if (!arg) {
+    if (!arg && !portrait) {
         return;
     }
     /* The paired MAME diagnostics change the CPU choice at 0490,
@@ -61,11 +63,33 @@ static void castleSession(void) {
     uint64_t epoch;
     uint32_t count;
     char extra;
+    unsigned blink = 17;
+    if (portrait) {
+        uint64_t boot;
+        KiCastlePortrait prediction;
+        unsigned passes;
+        if (arg || pair || prompt ||
+            sscanf(portrait, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u,%u%c", &boot,
+                   &epoch, &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
+                   &passes, &extra) != 7 ||
+            boot < epoch || boot >= selection.timer ||
+            !ki_castle_portrait(&selection, passes, &prediction)) {
+            fprintf(stderr, "Unsupported Castle portrait phase\n");
+            exit(2);
+        }
+        blink = prediction.prompt;
+        fprintf(stderr, "CASTLE_VIDEO %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 "\n",
+                prediction.video, prediction.samples[0], prediction.samples[1],
+                prediction.samples[2]);
+        count = (uint32_t)((boot - epoch) >> 1);
+    } else if (sscanf(arg, "%" SCNx32 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u%c", &count,
+                      &epoch, &selection.timer, &selection.tick, &selection.now,
+                      &selection.cylinder, &extra) != 6) {
+        fprintf(stderr, "Invalid Castle selection input\n");
+        exit(2);
+    }
     if (!ki_desktop.options.headless || !ki_desktop.options.mute ||
         !ki_desktop.options.arcadeRequested || !ki_desktop.options.replay ||
-        sscanf(arg, "%" SCNx32 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u%c", &count, &epoch,
-               &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
-               &extra) != 6 ||
         !ki_direct_select(selection, epoch, stage, ki_character_original(cpu) - 1,
                           &castleClock.phase, &castleClock.seed) ||
         !castleClock.seed) {
@@ -81,13 +105,16 @@ static void castleSession(void) {
                                             .hud = castleBank("/hud.bin"),
                                             .combo = castleBank("/combo.bin")};
     }
-    const char *prompt = getenv("KI_CASTLE_PROMPT");
     if (prompt &&
         (pair || (strcmp(prompt, "13") && strcmp(prompt, "14") && strcmp(prompt, "17")))) {
         fprintf(stderr, "Unsupported Castle display phase\n");
         exit(2);
     }
-    castleClock.banks.initial_prompt = prompt ? (unsigned)atoi(prompt) : 17;
+    castleClock.banks.initial_prompt = prompt ? (unsigned)atoi(prompt) : blink;
+    if (portrait) {
+        fprintf(stderr, "CASTLE_PORTRAIT %x %" PRIx64 " %x %" PRIx64 " %u\n", count,
+                selection.timer, selection.tick, selection.now, blink);
+    }
     if (castleClock.layered && castleClock.initial.original_stage != stage) {
         KiClockBank data =
             castleBank(stage == KI1_STAGE_COLISEUM ? "/reactor/cache.bin" : "/canyon/cache.bin");
@@ -289,9 +316,17 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
             if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {
                 castleClock.provider.timer = &castleClock.phase.timer;
             }
+            KiCpuAiTimerWindow prior = castleClock.phase.timer;
             if (!ok || !ki_arcade_ai_solve_frame(driver, game, ki_hit_effects_bank(), record, NULL,
                                                  NULL, &castleClock.phase, entry, &model, trial)) {
                 return false;
+            }
+            if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {
+                ki_castle_decode_timer(&castleClock.provider, &castleClock.phase.timer, prior,
+                                       trial);
+                fprintf(driver->trace, "CASTLE_TIMER %u %" PRIx64 " %" PRIx64 " %x\n", t,
+                        castleClock.phase.timer.earliest, castleClock.phase.timer.latest,
+                        castleClock.phase.timer.tick);
             }
         }
         fprintf(driver->trace,

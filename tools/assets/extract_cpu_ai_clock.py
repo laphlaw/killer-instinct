@@ -126,6 +126,8 @@ def extract(ram_path, disk_path):
             bundle = read(*stage)
             keys, odd = motion(bundle)
             maps.append((index, divisor, keys, odd))
+            if index == 1:
+                interior = tile_phases(bundle)
             if index == 12:
                 altar = tile_phases(bundle)
             if index == 3:
@@ -177,6 +179,7 @@ def extract(ram_path, disk_path):
         ("stages", 8, ram[0xE528:0xE554]),
         ("temple_rows", 8, rows),
         ("altar_tiles", 8, altar),
+        ("interior_tiles", 8, interior),
         ("runs", 8, runs),
     ):
         lines.append(f"static const uint{bits}_t ki_castle_{name}[] = {{")

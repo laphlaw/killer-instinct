@@ -21,6 +21,70 @@ static unsigned castle_start_service(KiCastleSelection *c, uint64_t stamp) {
     return 291 + 11 * (c->tick == 59);
 }
 
+typedef struct {
+    uint64_t video, samples[3];
+    unsigned prompt;
+} KiCastlePortrait;
+
+/* Cold single-player Combo selection, after the penultimate portrait draw.
+ * The input at 2B178 precedes the final video wait. Times below measure
+ * work in the two 2419C calls, excluding timer service. The decoder has
+ * only been checked near these instruction blocks. Reject other deadlines
+ * instead of moving them to a nearby boundary. */
+static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned passes,
+                                      KiCastlePortrait *result) {
+    if (!selection || !result || (passes != 407 && passes != 408)) {
+        return false;
+    }
+    KiCastleSelection c = *selection;
+    /* The preceding portrait takes 3524647 cycles from VIDEO.
+     * VIDEO follows the edge by one through six cycles. */
+    const unsigned video = 1695456, previous = 3524647 % video;
+    if (c.now > UINT64_MAX - 4 * video || c.timer >= c.now || c.tick != passes - 404 ||
+        c.cylinder >= 419 || c.now % video <= previous || c.now % video > previous + 6) {
+        return false;
+    }
+    /* 12624 and 12638 poll Cause in six-cycle steps. No timer can
+     * intervene before this edge on the supported selection paths. */
+    uint64_t edge = c.now + video - c.now % video;
+    c.now = edge + 6 - (edge - c.now) % 6;
+    if (castle_start_due(&c) <= c.now) {
+        return false;
+    }
+    /* First portrait starts 25362 cycles after the video poll. Second
+     * starts after 1451910 more. The spans end at 322AC, 31814,
+     * 31AF8, 323B0, 31B68 and 3228C respectively. */
+    const unsigned left = 25362, right = left + 1451910;
+    const unsigned spans[][2] = {{left + 2626, 7},     {left + 31595, 19},   {right + 217111, 19},
+                                 {right + 246098, 32}, {right + 1883533, 2}, {right + 1912533, 3}};
+    const unsigned portrait = right + 2197677 + 6;
+    KiCastlePortrait prediction = {.video = c.now, .prompt = (passes + 1) % 79};
+    unsigned service = 0, n = 0;
+    for (unsigned i = 0; i < sizeof spans / sizeof spans[0]; ++i) {
+        uint64_t start = c.now + spans[i][0] + service;
+        uint64_t end = start + spans[i][1];
+        uint64_t due = castle_start_due(&c);
+        if (due <= start) {
+            return false;
+        }
+        if (due <= end) {
+            if (n == 3) {
+                return false;
+            }
+            prediction.samples[n++] = end + 29;
+            service += castle_start_service(&c, end + 29);
+        }
+    }
+    /* 2B228 to 2B3BC, selection exit, sound, 398, 490 and 4C4. */
+    c.now += portrait + service + 17244 + 13 + 10357 + 28 + 38 + 13;
+    if (n != 3 || castle_start_due(&c) <= c.now) {
+        return false;
+    }
+    *selection = c;
+    *result = prediction;
+    return true;
+}
+
 /* MAME 0.289 ATA at 100 MHz. 2DB58 encodes 14 heads x 40 sectors.
  * Each command begins with a seven-cycle Cause poll. The device
  * deadline continues during service, even when the CPU stops polling. */
