@@ -1,6 +1,7 @@
 /* Actual fighter73/74 producers; source-boundary contexts are conditioned.
  * This does not accept complete finishing handlers, expiry or AI scheduling. */
 #include "core/game/game.h"
+#include "core/stages.h"
 #include "core/combat/combat.c"
 #include <stdio.h>
 
@@ -44,6 +45,7 @@ static void sound(void *context, const KiSoundEvent *event) {
     assert(o->game->combat.finishing.type == o->expected);
     if (o->expected == 5) {
         assert(o->game->cpu_ai_state.selector.bytes[0] == 0xa5);
+        assert(o->game->combat.commands[event->side].ultra_score_ticks == 111);
     }
     ++o->calls;
 }
@@ -92,9 +94,79 @@ static void ultra(unsigned player, unsigned raw, unsigned projection, bool borro
     unsigned before = borrow ? raw : projection;
     uint16_t expected = (uint16_t)(before == 1 ? 2 : 1);
     assert(g.combat.announcer.ultra_mode == expected);
+    assert(g.combat.finishing.hold == (before == 1 ? 0 : 255));
+    assert(g.combat.finishing.display == (before == 1 ? 0 : 3));
     assert(g.combat.commands[player].ultra_score_ticks == (before == 1 ? 111u : 200u));
     assert(half(p + 2) == (borrow ? expected : raw));
     other_bytes(&g, old, true);
+}
+
+typedef struct {
+    unsigned opcode, value, reads;
+    bool missing;
+} Operand;
+
+static bool finisher_byte(void *context, uint32_t address, uint8_t *value) {
+    Operand *op = context;
+    unsigned i = address - 0x880a1000u;
+    unsigned order[] = {0, 1, 2, 4, 5};
+    assert(op->reads < 5 && i == order[op->reads++]);
+    if (i == 2 && op->missing) {
+        return false;
+    }
+    *value = (uint8_t[]){0, op->opcode, op->value, 0, 3, 2}[i];
+    return true;
+}
+
+static void checked_finisher(unsigned player, unsigned opcode, unsigned value, bool missing,
+                             bool claimed, bool special) {
+    KiGame game;
+    setup(&game, player, 0x880a1000u);
+    KiCombatRuntime *runtime = &game.combat;
+    KiFinishingState *finish = &runtime->finishing;
+    uint8_t *locks = game.cpu_ai_state.reserved + 8;
+    locks[0] = special ? 5 : 1;
+    finish->type = opcode == 75 ? (special ? 1 : 5) : locks[0];
+    unsigned old_type = finish->type;
+    game.simulation.stage = KI1_STAGE_CASTLE_ROOFTOP;
+    finish->delay = 17;
+    finish->result_owner = claimed ? 8 + player : 0;
+    finish->result_ticks = 67;
+    finish->display = 42;
+    uint8_t prior[4];
+    memcpy(prior, locks, sizeof prior);
+    runtime->reaction_ticks[1 - player] = 4;
+    game.simulation.fighters[player].script_rate = 208;
+    Operand op = {opcode, value, 0, missing};
+    KiCombatVmReadContext reader = {finisher_byte, &op};
+    KiCombatVmResult result;
+    KiCombatHooks hooks = {.finishing_locks = locks, .match_clock = &game.match_clock};
+    advance_fighter_script_run(runtime, &hooks, &game.simulation, player, &(KiInput){0}, true,
+                               &reader, &result);
+    assert(finish->display == (opcode == 73 ? 1 : 42));
+    assert(!memcmp(locks + 1, prior + 1, 3));
+    if (missing) {
+        assert(op.reads == 3 && result.status == KI_COMBAT_VM_STOPPED);
+        assert(result.source_address == (opcode == 73 ? 0x88007d9cu : 0x88007ee4u));
+        assert(vm_source_support_stop(result.source_address) && result.read_address == 0x880a1002u);
+        assert(locks[0] == prior[0] && finish->type == old_type && finish->delay == 17);
+        assert(runtime->reaction_ticks[1 - player] == 4 && finish->result_ticks == 67);
+        return;
+    }
+    assert(op.reads == 5 && result.status == KI_COMBAT_VM_RETURNED);
+    assert(runtime->players[player].script == 0x880a1006u);
+    if (opcode == 73) {
+        assert(locks[0] == value && finish->type == value);
+        assert(runtime->vitals[1 - player].danger_ticks == 200 &&
+               !runtime->reaction_ticks[1 - player]);
+        assert(finish->hold == 255 && finish->delay == 17);
+        assert(game.simulation.stage_turn_ticks == 255);
+    } else {
+        assert(locks[0] == prior[0]);
+        assert(finish->delay == (special ? 250u : value > 120 ? value - 90 : 30u));
+        assert(finish->result_owner == (claimed ? 8 + player : (player ^ 9)));
+        assert(finish->result_ticks == (claimed ? 67 : 230));
+    }
 }
 
 static void retained(void) {
@@ -126,6 +198,14 @@ static void retained(void) {
 
 int main(void) {
     for (unsigned player = 0; player < 2; ++player) {
+        checked_finisher(player, 73, 5, true, false, false);
+        checked_finisher(player, 75, 120, true, false, true);
+        for (unsigned value = 0; value < 256; ++value) {
+            checked_finisher(player, 73, value, false, false, false);
+            for (unsigned flags = 0; flags < 4; ++flags) {
+                checked_finisher(player, 75, value, false, flags & 1, flags & 2);
+            }
+        }
         finisher(player, false);
         finisher(player, true);
         ultra(player, 0, 1, true);

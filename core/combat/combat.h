@@ -345,8 +345,8 @@ typedef struct {
     void (*ambient)(void *, KiSimulation *, unsigned);
     void (*afterimage)(void *, const KiSimulation *, unsigned);
     /* Optional: the four bytes at arcade 0x9F10..13, for this call only
-     * (KiGame.cpu_ai_state.reserved[8..11]). Opcode 73 writes byte 0; opcode
-     * 74 and actor expiry read the little-endian halfword at byte 2. NULL
+     * (KiGame.cpu_ai_state.reserved[8..11]). Opcode 73 writes byte 0 and 75 reads it.
+     * Opcode 74 and actor expiry read the little-endian halfword at byte 2. NULL
      * keeps combat's own copies. */
     uint8_t *finishing_locks;
     /* Opcode 73 also stores the victim ID at 0x9F18, the first byte

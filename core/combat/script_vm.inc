@@ -1,9 +1,14 @@
 /* Fighter bytecode interpreter and width-sensitive original actor field writes.
  * Private implementation included by ../combat.c; do not compile separately. */
 
-/* 07e60..74, the raw clock part of the shared73/74 helper. Preserve nonzero
- * words including high-byte-only values. This does not schedule the countdown. */
-static void publish_finishing_clock(const KiCombatHooks *hooks) {
+/* 07E50..78 sets 622D on both entries and preserves nonzero clock words,
+ * including high-byte-only values. */
+static void publish_finishing_clock(KiCombatRuntime *runtime, KiSimulation *simulation,
+                                    const KiCombatHooks *hooks) {
+    runtime->finishing.hold = 255;
+    if (simulation->stage == KI1_STAGE_CASTLE_ROOFTOP) {
+        simulation->stage_turn_ticks = 255;
+    }
     if (hooks && hooks->match_clock && !*hooks->match_clock) {
         *hooks->match_clock = 1;
     }
@@ -137,6 +142,8 @@ static bool vm_source_support_stop(uint32_t error) {
     case 0x8800721cu:
     case 0x880077d8u:
     case 0x880077e8u:
+    case 0x88007d9cu:
+    case 0x88007ee4u:
     case 0x88007f5cu:
     case 0x88007f70u:
     case 0x88007f80u:
@@ -1183,6 +1190,14 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 *cursor += 4u; /* SB0779C precedes common067A4. */
                 continue;
             }
+        } else if (opcode == 73 || opcode == 75) {
+            /* The type store follows the operand read, but the display store
+             * precedes it. 07EE4 reads even for a fixed type-five delay. */
+            if (opcode == 73) {
+                runtime->finishing.display = 1;
+            }
+            diagnostic->reads_qualified = false; /* Downstream helpers are separate. */
+            VM_READ(operand_x, address + 2, opcode == 73 ? 0x88007d9cu : 0x88007ee4u);
         } else if (source_call && (opcode == 17 || opcode == 35 || opcode == 61)) {
             /* Program bytes for the recovered motion commands. Other callers
              * keep their own readers. */
@@ -1972,13 +1987,11 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
         }
         case 73: {
             KiFinishingState *g = &runtime->finishing;
-            g->display = 1;
             g->type = operand_x;
             if (hooks && hooks->finishing_locks) {
                 hooks->finishing_locks[0] = (uint8_t)operand_x; /* 07da4 SB. */
             }
             if (runtime->commands[player].hits < 3) {
-                runtime->commands[player].ultra_score_ticks = operand_x == 5 ? 250 : 100;
                 if (operand_x == 5) {
                     g->display_ticks = 100;
                     if (hooks && hooks->sound) {
@@ -1987,13 +2000,15 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                         hooks->sound(hooks->sound_context, &e);
                     }
                 }
+                /* 07DD4 follows the optional 07DC8 sound call. */
+                runtime->commands[player].ultra_score_ticks = operand_x == 5 ? 250 : 100;
             }
             runtime->vitals[1 - player].danger_ticks = 200;
             runtime->commands[player].invulnerability = 200;
             runtime->reaction_ticks[1 - player] = 0; /* 07DF4, before shared-clock publication. */
             runtime->announcer.suppression = 0;
-            g->hold = 255;
-            publish_finishing_clock(hooks); /* 07dfc call, after optional5520 sound. */
+            publish_finishing_clock(runtime, simulation,
+                                    hooks); /* 07dfc call, after optional5520 sound. */
             g->owner = player ^ 17;
             if (hooks && hooks->finishing_victim) {
                 *hooks->finishing_victim = (uint8_t)g->owner; /* 07E14 SB, after 07DFC. */
@@ -2003,7 +2018,8 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
         }
         case 75: {
             KiFinishingState *g = &runtime->finishing;
-            g->delay = g->type == 5 ? 250 : (operand_x > 120 ? operand_x - 90 : 30);
+            unsigned type = hooks && hooks->finishing_locks ? hooks->finishing_locks[0] : g->type;
+            g->delay = type == 5 ? 250 : (operand_x > 120 ? operand_x - 90 : 30);
             if (!g->result_owner) {
                 g->result_owner = player ^ 9;
                 g->result_ticks = 230;
@@ -2093,11 +2109,9 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 runtime->announcer.ultra_mode = 1;
                 runtime->reaction_ticks[1 - player] =
                     0; /* 07EB0, mode==1 skips this entry clear. */
-                if (simulation->stage == KI1_STAGE_CASTLE_ROOFTOP) {
-                    simulation->stage_turn_ticks =
-                        255; /* Castle Rooftop 07E58, before the frame decrement. */
-                }
-                publish_finishing_clock(hooks); /* 07ebc call, before07ecc SH. */
+                runtime->finishing.display = 3; /* 07EC0, delay slot before 07E50. */
+                publish_finishing_clock(runtime, simulation,
+                                        hooks); /* 07ebc call, before07ecc SH. */
             }
             if (hooks && hooks->finishing_locks) { /* 07ecc SH, after entry effects. */
                 hooks->finishing_locks[2] = (uint8_t)runtime->announcer.ultra_mode;
