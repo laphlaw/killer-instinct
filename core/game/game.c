@@ -701,6 +701,8 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
         .afterimage = on_afterimage,
         .finishing_locks = &g->cpu_ai_state.reserved[8],
         .finishing_victim = g->cpu_ai_state.selector.bytes,
+        .contact_attacker =
+            raw_actors && raw_actors->stamp_actions ? g->cpu_ai_globals.selection_latch : NULL,
         .fall_victim =
             raw_actors && raw_actors->stamp_actions ? &g->cpu_ai_state.selector.bytes[0x18] : NULL,
         .contact_response =

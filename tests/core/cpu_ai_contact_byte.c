@@ -115,8 +115,10 @@ static void contact(unsigned attacker, unsigned danger, unsigned type, unsigned 
     b.combat.danger_lock = 211;
     unsigned expected = publishes ? (uint8_t)danger : 197u;
     Observer o = {&a.combat, victim, expected, 0};
-    KiCombatHooks hooks = {.context = &o, .hit = observed};
+    uint8_t credited[4] = {1, 0xff, 0xff, 0xff}; /* Selector ran before contact. */
+    KiCombatHooks hooks = {.context = &o, .hit = observed, .contact_attacker = credited};
     apply_hit(&a.combat, &hooks, &a.simulation, attacker, 1, NULL);
+    assert(word(credited) == 0x8808bc00u + 256u * attacker);
     apply_hit(&b.combat, NULL, &b.simulation, attacker, 1, NULL);
     assert(o.seen == 1 && a.combat.danger_lock == expected);
     assert((a.combat.hit_event.damage_q8 > life) == (life == 1));

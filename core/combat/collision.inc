@@ -816,6 +816,14 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     int prior_velocity_y = victim_fighter->velocity_y_q8;
     unsigned character =
         projectile ? projectile->character : simulation->fighters[attacker].character;
+    /* 094A8 publishes the credited fighter, including for a projectile.
+     * This replaces the whole word even when FF8C just set its low byte. */
+    if (hooks && hooks->contact_attacker) {
+        uint32_t address = 0x8808bc00u + 256u * attacker;
+        for (unsigned i = 0; i < 4; ++i) {
+            hooks->contact_attacker[i] = (uint8_t)(address >> (8 * i));
+        }
+    }
     uint8_t action = runtime->commands[attacker].action; /* arcade +0x1E: 094ac load. */
     /* 094b0 stores a zero word at the credited player's +D4, for projectile
      * contacts too. That clears +D4/D5/D6/D7 together; +D8 and the other

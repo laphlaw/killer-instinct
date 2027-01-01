@@ -350,6 +350,8 @@ typedef struct {
     /* Opcode 73 also stores the victim ID at 0x9F18, the first byte
      * of the strategy selector. Borrow this byte only for this step. */
     uint8_t *finishing_victim;
+    /* Four bytes at 7B78. The low byte doubles as the AI selection latch. */
+    uint8_t *contact_attacker;
     /* Four borrowed selector bytes at 9F30, written on every hit. */
     uint8_t *fall_victim;
     /* Two bytes at 9F24. Contact reuses the AI's delayed input byte. */
