@@ -892,8 +892,8 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
         /* Opcode 24 and 42 see the preceding air flags even after the
          * attack script has returned to free jump motion. */
         unsigned air_flags = runtime->players[player].flags;
-        if (!runtime->players[player].active) {
-            /* The free landing root publishes actor2c=4 before input selection. */
+        if (!runtime->players[player].active || runtime->players[player].reaction) {
+            /* 06D30 replaces reaction flags as well as free jump flags. */
             runtime->players[player].flags = 4;
         }
         /* 03520 calls05430 before either normal or special landing VM. */
@@ -917,7 +917,7 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
          * registered by opcode 42 before the landing changes +34. */
         if (!script_landing &&
             (actor_context->prior_animation[player] == KI_ANIM_JUMP ||
-             runtime->players[player].air) &&
+             runtime->players[player].air || runtime->players[player].reaction) &&
             hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
             uint32_t pc = landing_scripts[fighter->character];
             if (fighter->character == KI_CHARACTER_SABREWULF) {
