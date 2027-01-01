@@ -466,9 +466,11 @@ static void prepare_after_history(KiCombatRuntime *runtime, const KiCombatHooks 
         fighter->forced_control = finishing_input_locked(runtime) ||
                                   (runtime->finishing.type != 90 && runtime->round_ticks >= 32);
         /* 02944: the opening countdown has no first-bar retreat.
-         * 06E54 sets 6229 together with 6228 only on bar recovery. */
+         * 06E54 sets 6229 together with 6228 only on bar recovery.
+         * Ordinary inputs retain the saved direction even when inactive.
+         * Motion consumes it only under forced control. */
         fighter->forced_direction =
-            (fighter->forced_control && (!raw || runtime->round_6229) &&
+            ((!raw || (fighter->forced_control && runtime->round_6229)) &&
              !runtime->finish_committed && player != runtime->round_loser &&
              abs(simulation->fighters[1].x_q8 - simulation->fighters[0].x_q8) <= 192 * 256)
                 ? -fighter->facing
