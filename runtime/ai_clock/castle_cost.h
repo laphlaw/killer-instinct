@@ -320,6 +320,15 @@ static void clock_before_queue(KiClockCost *c, unsigned p, const KiClockFighter 
     }
 }
 
+/* 3554 through the call to 6670. A redirect jumps to 384C. */
+static void clock_dispatch(KiClockCost *c, const KiClockFighter *f) {
+    c->elapsed += f->after_land + f->match;
+    if (f->action_draw) {
+        clock_draw(c, f->action_draw, false);
+    }
+    c->elapsed += f->action + 2;
+}
+
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
     c->elapsed += 33;
     bool frozen = w->fighters[0].frozen != 0;
@@ -342,11 +351,7 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
             return;
         }
         clock_before_queue(c, p, f);
-        c->elapsed += f->after_land + f->match;
-        if (f->action_draw) {
-            clock_draw(c, 346 + f->action_draw, false);
-        }
-        c->elapsed += f->action + 2;
+        clock_dispatch(c, f);
         if (f->script.active && (f->n || f->script.animation != 5)) {
             clock_combat(c, p, f);
         } else {

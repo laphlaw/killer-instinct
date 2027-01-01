@@ -372,6 +372,16 @@ static void press_time(void) {
     c.permission_mask = 0;
     assert(!ki_commands_press_cycles(&c, &cycles) && cycles == 1081);
     assert(!ki_commands_press_cycles(NULL, &cycles) && !ki_commands_press_cycles(&c, NULL));
+    assert(ki_commands_eyedol_idle_cycles(0) == 213);
+    assert(ki_commands_eyedol_idle_cycles(1) == 87);
+    assert(ki_commands_eyedol_idle_cycles(2) == 21);
+    assert(!ki_commands_eyedol_idle_cycles(3));
+    c.self.character = 11;
+    c.stance = 2;
+    c.permission_mask = 63;
+    assert(ki_commands_press_cycles(&c, &cycles) && cycles == 21);
+    KiCommandResult empty = ki_commands_select(&c);
+    assert(!empty.error && !empty.matched && empty.action == -1);
 }
 
 int main(void) {

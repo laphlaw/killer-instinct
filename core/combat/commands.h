@@ -63,10 +63,12 @@ enum {
  * gate, pending, mask and +0xFF updates to the supplied view. It does not
  * start the action or advance history, physics, RNG, scripts or clocks. */
 KiCommandResult ki_commands_select(KiCommandContext *);
-/* Original 5C08 through return for a recognized press, without changing
+/* Original 5C08 through return for a recognized press or empty table, without changing
  * the command state. Excludes the caller and action startup. Returns false
  * for unsupported paths, including projectile scans and port-only moves. */
 bool ki_commands_press_cycles(const KiCommandContext *, unsigned *cycles);
+/* 37C4 sends Eyedol through the table even with no attack edges. */
+unsigned ki_commands_eyedol_idle_cycles(unsigned stance);
 KiCommandResult ki_commands_test(const KiCommandContext *, uint32_t candidate);
 /* Reads a byte of the arcade permission tables: the roots, pointer tables and
  * terminated lists. It decides nothing itself, and covers only the tables

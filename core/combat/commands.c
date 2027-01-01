@@ -537,15 +537,35 @@ static unsigned press_gate_cycles(const KiCommandContext *c, unsigned action) {
     }
 }
 
+unsigned ki_commands_eyedol_idle_cycles(unsigned stance) {
+    if (stance >= 3) {
+        return 0;
+    }
+    KiCommandContext c = {.self.character = ARCADE_EYEDOL};
+    const CmdTable *t = &cmd_tables[character(&c)][stance];
+    /* Eight setup instructions and the zero-mask terminator through 5CC8. */
+    unsigned cycles = 8 + 13;
+    for (unsigned i = 0; i < t->count; ++i) {
+        cycles += cmd_groups[t->first + i].release ? 12 : 11;
+    }
+    return cycles;
+}
+
 bool ki_commands_press_cycles(const KiCommandContext *c, unsigned *cycles) {
     if (!valid(c) || !cycles || c->fulgore_eye_laser_buffer) {
         return false;
     }
     unsigned pressed = c->pressed & c->permission_mask & 63;
-    if (!pressed || (c->self.character == ARCADE_EYEDOL && !c->stance && (pressed & 2))) {
+    if (!pressed || (c->self.character == ARCADE_EYEDOL && !c->stance && (pressed & 2) &&
+                     ki_commands_test(c, KI_COMMAND_EYEDOL_ULTRA).matched)) {
         return false;
     }
     const CmdTable *t = &cmd_tables[character(c)][c->stance];
+    if (!t->count) {
+        /* The empty airborne table still reads its zero-mask sentinel. */
+        *cycles = 8 + 13;
+        return true;
+    }
     unsigned work = 8;
     for (unsigned i = 0; i < t->count; ++i) {
         const CmdGroup *g = &cmd_groups[t->first + i];

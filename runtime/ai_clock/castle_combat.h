@@ -10,7 +10,7 @@ typedef struct {
     const KiGame *game;
     const uint8_t *trails;
     KiClockWork work;
-    unsigned jump_test[2];
+    unsigned jump_test[2], front[2];
     bool pending_stun, pending_jump;
     unsigned prior_notice[2], intervals[9], next;
     bool failed;
@@ -81,6 +81,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     unsigned flags = r->players[p].flags;
     KiClockFighter *work = &profile->work.fighters[p];
     work->character = f->character;
+    profile->front[p] = profile->game->effects.order[0];
     unsigned warning = 4;
     if (v->life_q8 <= 0x2000) {
         warning = 7;
@@ -343,6 +344,10 @@ static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntim
     }
     if (r->input.pressed[p] & permission & 63) {
         scan = 10 + (height > 0 ? 4 : jump ? 7 : held & 128 ? 11 : 12);
+    } else if (f->character == KI_CHARACTER_EYEDOL) {
+        bool up = height > 0;
+        unsigned stance = up ? 2 : (held & 128) ? 1 : 0;
+        scan = 21 + (up ? 6 : stance ? 13 : 14) + ki_commands_eyedol_idle_cycles(stance) + 2;
     } else if (held & permission & 128) {
         scan = 27;
     } else {
@@ -524,7 +529,7 @@ static void castle_record_controls(void *ctx, const KiCombatRuntime *r, const Ki
 static void castle_record_command(void *ctx, unsigned p, unsigned cycles,
                                   const KiCommandResult *result) {
     KiCastleClock *profile = ctx;
-    if (!cycles || !result->matched || result->error) {
+    if (!cycles || result->error || (!result->matched && cycles != 21)) {
         profile->failed = true;
         return;
     }
@@ -544,20 +549,28 @@ static void castle_record_action(void *ctx, const KiActionWork *a) {
             49 + 10 * a->published + (chance + ((256 - chance) >> 3) + 4 >= 256);
         return;
     }
+    unsigned order = profile->front[a->player] == a->player ? 15 : 346;
     if (a->free_crouch) {
-        profile->work.fighters[a->player].action = 346 + 41 + 3;
+        profile->work.fighters[a->player].action = order + 41 + 3;
         profile->work.fighters[a->player].action_draw = 0;
         return;
     }
-    if (!a->player || a->category >= 40 || profile->game->combat.finishing.result_owner) {
+    if (!a->player || profile->game->combat.finishing.result_owner) {
         profile->failed = true;
         return;
     }
     unsigned chance = a->prior_chance;
-    unsigned cost =
-        a->category ? 91 + 10 * a->published + (chance + ((256 - chance) >> 3) + 4 >= 256) : 42;
-    profile->work.fighters[a->player].action = 346 + cost - (a->action == 11) + 3;
-    profile->work.fighters[a->player].action_draw = a->category ? 44 : 0;
+    KiClockFighter *f = &profile->work.fighters[a->player];
+    unsigned cost = 42;
+    if (a->category >= 40) {
+        cost += 2;
+    } else if (a->category && ki_character_original(f->character) < 3) {
+        cost += 6;
+    } else if (a->category) {
+        cost = 91 + 10 * a->published + (chance + ((256 - chance) >> 3) + 4 >= 256);
+        f->action_draw = order + 44;
+    }
+    f->action = order + cost - (a->action == 11) + 3;
 }
 
 static void castle_record_land(void *ctx, unsigned p, unsigned flags) {

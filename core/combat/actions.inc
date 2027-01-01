@@ -353,7 +353,7 @@ static KiCommandResult select_command(KiCombatRuntime *runtime, const KiCombatHo
     }
     const KiCombatWorkHooks *work = combat_work(hooks);
     unsigned search = 0;
-    bool observed = work && work->command && mask;
+    bool observed = work && work->command && (mask & view.permission_mask & 63);
     bool qualified = observed && ki_commands_press_cycles(&view, &search);
     KiCommandResult result = ki_commands_select(&view);
     if (observed) {
