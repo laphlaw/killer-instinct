@@ -275,7 +275,15 @@ static bool actor_free_jump(KiCombatActorContext *actor, KiSimulation *simulatio
      * actions22/15/23 through063fc; it does not enter the regular free-jump VM.
      * Preserve F6 and omit painter insertion, as that entry does. */
     if (free_jump && eyedol && !fighter->forced_control && !runtime->vitals[player].defeated) {
-        unsigned variant = input->direction == 0 ? 0 : input->direction == fighter->facing ? 1 : 2;
+        int toward = fighter->facing;
+        if (hooks && hooks->raw_actors && hooks->raw_actors->stamp_actions) {
+            /* 0335C..03378 compares the projected X positions before
+             * choosing the jump. At equality the right input wins. */
+            uint32_t gap = (uint32_t)simulation->fighters[player ^ 1].screen_x_q16 -
+                           (uint32_t)fighter->screen_x_q16;
+            toward = gap >> 31 ? -1 : 1;
+        }
+        unsigned variant = input->direction == 0 ? 0 : input->direction == toward ? 1 : 2;
         unsigned action = variant == 0 ? 22 : variant == 1 ? 15 : 23;
         fighter->velocity_x_q8 = fighter->velocity_y_q8 = fighter->gravity = 0;
         if (!select_action_ordered(runtime, hooks, simulation, player, action, 0, ACTION_RAW_DIRECT,

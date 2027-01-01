@@ -2055,6 +2055,34 @@ static uint32_t idle_draw(void *context) {
     return (*calls)++ ? 4u : 12u;
 }
 
+static void scripted_jump_side(void) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (int gap = -1; gap <= 1; gap++) {
+            for (int direction = -1; direction <= 1; ++direction) {
+                KiGame game;
+                reset_arcade(&game, slot ? KI_CHARACTER_COMBO : KI_CHARACTER_EYEDOL,
+                             slot ? KI_CHARACTER_EYEDOL : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+                KiCombatRawActorHooks raw = {.stamp_actions = true};
+                KiCombatHooks hooks = {.raw_actors = &raw};
+                KiCombatActorContext actor = {.runtime = &game.combat, .hooks = &hooks};
+                KiSimulation *sim = &game.simulation;
+                KiFighter *f = sim->fighters + slot;
+                sim->fighters[slot ^ 1].screen_x_q16 = f->screen_x_q16 + gap * 65536;
+                int toward = gap < 0 ? -1 : 1;
+                f->facing = -toward;
+                f->motion_controls = true;
+                f->action_mask = 255;
+                KiInput input = {.up = true, .direction = direction};
+                assert(actor_free_jump(&actor, sim, slot, &input));
+                assert(actor.eyedol_jump == (1u << slot));
+                assert(game.combat.commands[slot].action == (!direction            ? 22
+                                                             : direction == toward ? 15
+                                                                                   : 23));
+            }
+        }
+    }
+}
+
 static void idle_glow(const uint8_t *bank) {
     const unsigned ids[] = {KI_CHARACTER_GLACIUS, KI_CHARACTER_CINDER, KI_CHARACTER_ORCHID,
                             KI_CHARACTER_FULGORE, KI_CHARACTER_JAGO};
@@ -3033,6 +3061,7 @@ int main(int argc, char **argv) {
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
     idle_glow(bank);
+    scripted_jump_side();
     arcade_ambient(bank);
     rooftop_render_order();
     rooftop_extra_pass(bank);
