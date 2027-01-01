@@ -38,10 +38,7 @@ static bool castle_finish(void *context, const KiGame *before, const KiGame *aft
 static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCastleBanks *banks,
                                          const KiGame *game, KiArcadeAiModel *model,
                                          unsigned *entry) {
-    if (!provider || !banks || !game || !model || !entry ||
-        game->simulation.stage != KI1_STAGE_CASTLE_INTERIOR || game->combat.cpu_mask != 2 ||
-        game->simulation.fighters[0].character != KI_CHARACTER_COMBO ||
-        game->simulation.fighters[1].character != KI_CHARACTER_SABREWULF) {
+    if (!provider || !banks || !game || !model || !entry || !clock_active_pair(game)) {
         return false;
     }
     /* 0854 uses the same planar distance routine as the gym. Only the

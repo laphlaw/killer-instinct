@@ -1,5 +1,6 @@
 #pragma once
 #include "runtime/arcade_ai.h"
+#include "core/stages.h"
 #include "work.h"
 #include <stdlib.h>
 #include "build/generated/audio_data.h"
@@ -510,7 +511,14 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
         return;
     }
     /* 21DC reports the start of the final slot increment. */
-    c->elapsed += w->slot[slot] - 5 * (slot == 31);
+    c->elapsed += w->slot[slot];
+    if (slot == 31) {
+        if (c->elapsed < 5) {
+            c->failed = true;
+            return;
+        }
+        c->elapsed -= 5;
+    }
 }
 
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
@@ -719,17 +727,25 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
     c->elapsed += 3 + (hit->owner == 1 ? 2 : 4) + 196;
 }
 
-/* Accept only the planar Castle profile with a single right-side CPU.
+static inline bool clock_active_pair(const KiGame *game) {
+    if (!game || game->combat.cpu_mask != 2 ||
+        game->simulation.fighters[0].character != KI_CHARACTER_COMBO) {
+        return false;
+    }
+    unsigned stage = game->simulation.stage, cpu = game->simulation.fighters[1].character;
+    return (stage == KI1_STAGE_CASTLE_INTERIOR && cpu == KI_CHARACTER_SABREWULF) ||
+           (stage == KI1_STAGE_TIGER_SHRINE && cpu == KI_CHARACTER_JAGO) ||
+           (stage == KI1_STAGE_ALTAR && cpu == KI_CHARACTER_RIPTOR);
+}
+
+/* Accept only the qualified planar pairs with a single right-side CPU.
  * Callers record work in execution order and must reject unknown paths.
  * No caller-visible partial sample list on unsupported work. */
 static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
                                            const KiClockWork *work, KiArcadeAiSamples *samples,
                                            unsigned *render) {
     if (!game || !engine || !engine->return_cycles || !work || !samples || !render ||
-        game->simulation.stage != KI1_STAGE_CASTLE_INTERIOR || game->combat.cpu_mask != 2 ||
-        game->simulation.fighters[0].character != KI_CHARACTER_COMBO ||
-        game->simulation.fighters[1].character != KI_CHARACTER_SABREWULF || !work->world ||
-        !work->background) {
+        !clock_active_pair(game) || !work->world || !work->background) {
         return false;
     }
     KiClockCost cost = {.base = engine->return_cycles};

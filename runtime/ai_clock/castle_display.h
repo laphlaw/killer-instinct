@@ -943,7 +943,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                                                 frame, true);
             continue;
         }
-        if (i < 6) {
+        if (g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR && i < 6) {
             if (type != (i == 5 ? 24 : 23)) {
                 profile->failed = true;
                 return;
@@ -989,7 +989,10 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
         }
         const uint8_t *raw = ki_sabrewulf_trail_group;
         unsigned size = sizeof ki_sabrewulf_trail_group;
-        if (group != 62) {
+        if (type == 17 && group == 57) {
+            raw = ki_blood_group_57;
+            size = sizeof ki_blood_group_57;
+        } else if (group != 62) {
             const KiEffectGroup *bank = NULL;
             for (unsigned j = 0; j < sizeof ki_effect_groups / sizeof *ki_effect_groups; j++) {
                 if (ki_effect_groups[j].group == group) {
@@ -1008,7 +1011,8 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             profile->failed = true;
             return;
         }
-        if (group != 1 && group != 6 && group != 10 && group != 51 && group != 54 && group != 62) {
+        if (group != 1 && group != 6 && group != 10 && group != 51 && group != 54 && group != 56 &&
+            group != 57 && group != 62) {
             profile->failed = true;
             return;
         }
@@ -1017,6 +1021,8 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                           : group == 10 ? 94
                           : group == 51 ? 118
                           : group == 54 ? 124
+                          : group == 56 ? 136
+                          : group == 57 ? 142
                                         : 106;
         first += lookup - 2 * (frame == 1) - (frame == raw[2]);
         bool flash = type == 21 || type == 26;
@@ -1027,11 +1033,15 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
 }
 
 static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
-    if (g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR) {
+    if (!clock_active_pair(g)) {
         profile->failed = true;
         return;
     }
+    profile->reflected = g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR;
     planar_display_work(profile, g);
+    if (!profile->failed && profile->reflected) {
+        profile->work->display += g->simulation.stage == KI1_STAGE_ALTAR ? 6 : 2;
+    }
 }
 
 static unsigned castle_label_work(KiCastleDisplay *profile, const KiComboGlyph *glyph,
@@ -1155,6 +1165,13 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
     }
     castle_hud_pass(&display, after, before->simulation.tick, before->combat.round_ticks,
                     before->combat.announcer.timer[1], before->match_clock);
+    if (display.reflected) {
+        if (work->hud < 14526) {
+            return false;
+        }
+        work->hud =
+            work->hud - 14526 + (after->simulation.stage == KI1_STAGE_ALTAR ? 13924 : 13388);
+    }
     uint64_t total =
         (uint64_t)render + work->display + work->hud + 1477 +
         3 * (after->combat.announcer.suppression || before->combat.announcer.suppression);
