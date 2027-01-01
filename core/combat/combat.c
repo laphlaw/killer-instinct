@@ -549,13 +549,11 @@ bool ki_combat_simulate_state_raw_actors(KiCombatRuntime *runtime, const KiComba
     KiCombatActorContext actor_context = {.runtime = runtime, .hooks = hooks, .input = working};
     bool prepared =
         hooks && hooks->raw_actors && hooks->raw_actors->geometry == KI_RAW_GEOMETRY_PREPARED;
-    bool (*simulate)(KiSimulation *, const KiInput[2], void *, KiActorTickHook, KiActorAfterHook,
-                     KiActorPhaseHook, KiActorGateHook) =
-        prepared ? ki_simulation_tick_interleaved_prepared_axis_phase
-                 : ki_simulation_tick_interleaved_phase;
-    simulation->mirror_depth = hooks && hooks->raw_actors && hooks->raw_actors->opening.pass;
-    bool moved = simulate(simulation, working, &actor_context, actor_before, actor_after,
-                          actor_post_vertical, hooks && hooks->raw_actors ? actor_raw_gate : NULL);
+    const KiCombatRawActorHooks *raw = hooks ? hooks->raw_actors : NULL;
+    simulation->mirror_depth = raw && raw->opening.pass;
+    bool moved = ki_simulation_tick_observed(
+        simulation, working, &actor_context, actor_before, actor_after, actor_post_vertical,
+        raw ? actor_raw_gate : NULL, prepared, raw ? raw->work : NULL);
     simulation->mirror_depth = false;
     if (!moved) {
         return false;

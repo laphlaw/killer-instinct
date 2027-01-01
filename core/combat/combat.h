@@ -663,6 +663,7 @@ struct KiCombatRawActorHooks {
      * already stored before the actors ran, and stay the same for both
      * actors. Set per call. */
     KiRawActorGeometry geometry;
+    const KiActorWorkHooks *work;
 };
 
 /* The arcade actor code after physics, 0x880032e8..03850, for one fighter.

@@ -220,6 +220,22 @@ typedef enum {
  * finalize, the next actor and the shared finalization. ground is the floor
  * sampled at 03294, not a later rest height. */
 typedef KiActorPhaseResult (*KiActorPhaseHook)(void *, KiSimulation *, unsigned, int32_t ground);
+
+/* Read-only observations for the arcade actor clock. The caller owns
+ * the context for one tick. No pointer is kept in the simulation. */
+typedef struct {
+    void *context;
+    void (*movement)(void *, const KiSimulation *, unsigned player, unsigned flags);
+    /* prior_x is valid only through slot. Spread emitters report the third
+     * random byte immediately before allocation, other slots pass zero. */
+    void (*effect)(void *, const KiSimulation *, unsigned slot, const uint8_t *bank,
+                   const int32_t *prior_x, unsigned spread);
+} KiActorWorkHooks;
+
+bool ki_simulation_tick_observed(KiSimulation *, const KiInput[2], void *, KiActorTickHook,
+                                 KiActorAfterHook, KiActorPhaseHook, KiActorGateHook,
+                                 bool prepared_axis, const KiActorWorkHooks *);
+
 /* The same, when the caller has already stored the distance and both axes:
  * skips the refresh at the start and never recomputes them between actors.
  * Hooks, physics, STOP and finalization are as in the next function. */

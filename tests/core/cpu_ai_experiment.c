@@ -1187,6 +1187,28 @@ static void arcade_speed(const uint8_t *bank, FILE *trace) {
     }
 }
 
+typedef struct {
+    const KiGame *game;
+    const uint8_t *bank;
+    unsigned next;
+} ActorProbe;
+
+static void movement_probe(void *context, const KiSimulation *s, unsigned p, unsigned flags) {
+    ActorProbe *probe = context;
+    (void)flags;
+    assert(s == &probe->game->simulation && p == probe->next && p < 2);
+    ++probe->next;
+}
+
+static void effect_probe(void *context, const KiSimulation *s, unsigned i, const uint8_t *bank,
+                         const int32_t *prior, unsigned spread) {
+    ActorProbe *probe = context;
+    assert(s == &probe->game->simulation && bank == probe->bank);
+    assert(i == probe->next && i >= 2 && i < 32 && !spread);
+    assert(prior[i] == probe->game->effects.actors[i].sx);
+    ++probe->next;
+}
+
 static void arcade_timing(const uint8_t *bank, FILE *trace) {
     for (unsigned test = 0; test < 4; ++test) {
         KiGame g;
@@ -1206,7 +1228,10 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
         g.simulation.fighters[0].motion_rate = 96;
         g.simulation.fighters[0].script_rate = 128;
         SampleClock samples = {.repeat = test == 1, .reject_plan = test == 3, .game = &g};
+        ActorProbe probe = {.game = &g, .bank = bank};
+        const KiActorWorkHooks work = {&probe, movement_probe, effect_probe};
         KiArcadeAiTiming time = {.frame = 10000,
+                                 .work = test == 1 ? NULL : &work,
                                  .epoch = 100,
                                  .entry = 10140,
                                  .sample = sample_actor_clock,
@@ -1218,6 +1243,7 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
         }
         bool ok = ki_arcade_ai_step_clocked(&e, &g, bank, &in, NULL, NULL, &time);
         assert(samples.plans == (test == 0 || test == 3));
+        assert(probe.next == (test == 0 ? 32u : 0u));
         if (test == 3) {
             assert(!g.simulation.tick && !e.frame_clock);
         }

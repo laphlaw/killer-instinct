@@ -184,10 +184,11 @@ static void on_motion(void *u, KiSimulation *s) {
         projectile.particle_random = actor_particle_draw;
         projectile.random_context = c;
     }
-    ki_effects_advance_actors(
-        &c->game->effects, c->bank, s, &projectile, on_projectile, c->sound, c->sound_context,
-        c->game->combat.announcer.suppression, actors ? actors->actor_random : NULL,
-        actors ? actors->actor_random_context : NULL, project_effects_this_tick(c));
+    ki_effects_advance_actors(&c->game->effects, c->bank, s, &projectile, on_projectile, c->sound,
+                              c->sound_context, c->game->combat.announcer.suppression,
+                              actors ? actors->actor_random : NULL,
+                              actors ? actors->actor_random_context : NULL,
+                              project_effects_this_tick(c), actors ? actors->work : NULL);
     unsigned counts[2];
     bool hidden[2];
     for (unsigned p = 0; p < 2; ++p) {

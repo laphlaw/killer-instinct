@@ -33,12 +33,12 @@ static int32_t floor_shift(int32_t x, unsigned bits) {
 #include "core/simulation/motion_data.inc"
 #include "core/simulation/motion.inc"
 
-static void finalize_actor(KiSimulation *, unsigned, unsigned);
+static void finalize_actor(KiSimulation *, unsigned, unsigned, const KiActorWorkHooks *);
 
-static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput inputs[2], void *context,
-                                   KiActorTickHook before, KiActorAfterHook after,
-                                   KiActorPhaseHook phase, KiActorGateHook gate,
-                                   bool prepared_axis) {
+bool ki_simulation_tick_observed(KiSimulation *simulation, const KiInput inputs[2], void *context,
+                                 KiActorTickHook before, KiActorAfterHook after,
+                                 KiActorPhaseHook phase, KiActorGateHook gate, bool prepared_axis,
+                                 const KiActorWorkHooks *work) {
     if (!simulation->defer_finalize) {
         simulation->prior_fighters[0] = simulation->fighters[0];
         simulation->prior_fighters[1] = simulation->fighters[1];
@@ -188,7 +188,7 @@ static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput input
         ki_simulation_resume_walk(simulation, i, direction, simulation->fighters[i].character);
     actor_done: {
         unsigned flags = after ? after(context, simulation, i) : (fighter->reaction_lock ? 16 : 0);
-        finalize_actor(simulation, i, flags);
+        finalize_actor(simulation, i, flags, work);
     }
     }
     if (!simulation->defer_finalize) {
@@ -200,7 +200,7 @@ static bool tick_interleaved_phase(KiSimulation *simulation, const KiInput input
 bool ki_simulation_tick_interleaved_phase(KiSimulation *s, const KiInput in[2], void *c,
                                           KiActorTickHook before, KiActorAfterHook after,
                                           KiActorPhaseHook phase, KiActorGateHook gate) {
-    return tick_interleaved_phase(s, in, c, before, after, phase, gate, false);
+    return ki_simulation_tick_observed(s, in, c, before, after, phase, gate, false, NULL);
 }
 
 bool ki_simulation_tick_interleaved_prepared_axis_phase(KiSimulation *s, const KiInput in[2],
@@ -208,7 +208,7 @@ bool ki_simulation_tick_interleaved_prepared_axis_phase(KiSimulation *s, const K
                                                         KiActorAfterHook after,
                                                         KiActorPhaseHook phase,
                                                         KiActorGateHook gate) {
-    return tick_interleaved_phase(s, in, c, before, after, phase, gate, true);
+    return ki_simulation_tick_observed(s, in, c, before, after, phase, gate, true, NULL);
 }
 
 void ki_simulation_tick_interleaved(KiSimulation *simulation, const KiInput inputs[2],
@@ -265,7 +265,8 @@ void ki_simulation_round_retreat(KiSimulation *simulation, unsigned p) {
 
 /* Original 020e0/021b8 finishes each actor before the next actor runs.
  * P1 must not observe opponent script writes from later in this same tick. */
-static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags) {
+static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags,
+                           const KiActorWorkHooks *work) {
     KiFighter *fighter = &simulation->fighters[i],
               *other = i ? &simulation->fighters[0] : &simulation->prior_fighters[1];
     if (fighter->impact_impulse_q8 || fighter->impact_speed_q8) {
@@ -291,6 +292,9 @@ static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags)
     /* 020e0–02130 runs after every fighter handler, including the tick
      * recovery ends with residual impact speed. 02110 shifts the delta
      * from target-0xa000; its0x120 threshold is exactly target+0x8000. */
+    if (work && work->movement) {
+        work->movement(work->context, simulation, i, flags);
+    }
     ki_simulation_world_tick(simulation, i, flags);
     /* 021ac..021bc stores the clipped point before the body separation at
      * 05914. The opponent copy taken at the start of the tick includes later

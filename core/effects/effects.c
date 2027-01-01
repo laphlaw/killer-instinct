@@ -1706,19 +1706,23 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
                                    KiSoundSink sound, void *sound_context, unsigned suppression,
                                    KiCpuAiRandom random, void *random_context) {
     ki_effects_advance_actors(ctx, bank, s, u, actor_tick, sound, sound_context, suppression,
-                              random, random_context, true);
+                              random, random_context, true, NULL);
 }
 
 void ki_effects_advance_actors(KiEffectsState *ctx, const uint8_t *bank, KiSimulation *s, void *u,
                                void (*actor_tick)(void *, KiSimulation *, unsigned),
                                KiSoundSink sound, void *sound_context, unsigned suppression,
-                               KiCpuAiRandom random, void *random_context, bool project_now) {
+                               KiCpuAiRandom random, void *random_context, bool project_now,
+                               const KiActorWorkHooks *work) {
     /* 044E8..044F0 read the source's previous projection. A returning bat
      * can precede its droplet in the loop and already have a new sx. */
     int32_t prior_x[32];
     for (unsigned i = 2; i < 32; ++i) {
         KiEffect *e = &ctx->actors[i];
         prior_x[i] = e->sx;
+        if (work && work->effect && e->type != 16) {
+            work->effect(work->context, s, i, bank, prior_x, 0);
+        }
         if ((e->type == 18 || e->type == 19) && actor_tick) {
             actor_tick(u, s, i);
         }
@@ -1790,6 +1794,9 @@ void ki_effects_advance_actors(KiEffectsState *ctx, const uint8_t *bank, KiSimul
             if (s->fighters[e->victim].character == KI_CHARACTER_SPINAL) {
                 memset(e, 0, sizeof(*e));
                 continue;
+            }
+            if (work && work->effect) {
+                work->effect(work->context, s, i, bank, prior_x, ra);
             }
             emit_with_random(ctx, bank, i, s, ry, rs, ra);
             continue;

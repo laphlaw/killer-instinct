@@ -166,6 +166,8 @@ typedef struct {
      * false to stop the session before any actor consumes a sample. */
     bool (*plan_actors)(void *context, const KiCpuAiClock *engine, const KiGame *game,
                         const uint8_t trail_ticks[2]);
+    /* Optional observation of movement and effect work in execution order. */
+    const KiActorWorkHooks *work;
 } KiArcadeAiTiming;
 
 bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
