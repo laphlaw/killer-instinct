@@ -266,7 +266,7 @@ typedef struct {
     KiEffect *projectile;
     KiFighter *attacker_fighter, *victim_fighter;
     const unsigned char *response, *visual;
-    bool absorbed, absorb_response, blocked, high, exhausted_air_hit;
+    bool absorbed, absorb_response, blocked, high, exhausted_air_hit, knockdown_reaction;
     unsigned hit_count, reaction;
 } KiHit;
 
@@ -544,12 +544,14 @@ KI_ALWAYS_INLINE void hit_knockdown(KiHit *h, unsigned damage, unsigned prior_li
             victim_fighter->ground_drop_q8 = 1024;
         } else {
             h->reaction = 47;
+            h->knockdown_reaction = true;
         }
     }
     if (!boss_death && !runtime->finishing.type &&
         (response_knockdown || runtime->commands[victim].stun >= 101 ||
          (h->hit_count < 2 && victim_vitals->danger_ticks >= 350))) {
         if ((int8_t)h->response[6] < 3) {
+            h->knockdown_reaction = true;
             h->response = hit_defs[h->character][knockdown_responses[h->character]];
             h->reaction = h->response[0];
         }
@@ -613,7 +615,11 @@ KI_ALWAYS_INLINE void hit_victim_state(KiHit *h) {
     KiActorCommands *shield = &runtime->commands[victim];
     if (!h->absorb_response && !(h->blocked && runtime->commands[victim].render_flags == 9)) {
         runtime->commands[victim].render_flags = 0;
-        runtime->commands[victim].glow_phase = 0;
+        /* The native hit installs the final reaction once. In the arcade
+         * 09940 clears the first glow before 09D20 or 09EEC can call
+         * 06598 again. That second 06650 starts from a cleared byte. */
+        runtime->commands[victim].glow_phase =
+            h->exhausted_air_hit || h->knockdown_reaction ? 0xc0 : 0;
     }
     if (victim_fighter->character == KI_CHARACTER_SPINAL && shield->absorb_overflow == 255) {
         shield->absorb_overflow = 0;

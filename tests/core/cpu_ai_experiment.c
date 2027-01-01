@@ -1501,6 +1501,31 @@ static uint32_t shield_damage_count(void *context, unsigned victim, unsigned ran
     return 0;
 }
 
+static void knockdown_glow(void) {
+    for (unsigned victim = 0; victim < 2; ++victim) {
+        for (unsigned stun = 100; stun <= 101; ++stun) {
+            for (unsigned launch = 2; launch <= 3; ++launch) {
+                KiGame g;
+                reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM);
+                uint8_t response[32] = {[6] = launch};
+                KiHit hit = {.runtime = &g.combat,
+                             .simulation = &g.simulation,
+                             .character = g.simulation.fighters[1 - victim].character,
+                             .attacker = 1 - victim,
+                             .victim = victim,
+                             .victim_fighter = &g.simulation.fighters[victim],
+                             .response = response};
+                KiActorCommands *commands = &g.combat.commands[victim];
+                commands->stun = stun;
+                commands->glow_phase = 0xd5;
+                hit_knockdown(&hit, 0, 0x7800);
+                hit_victim_state(&hit);
+                assert(commands->glow_phase == (stun == 101 && launch == 2 ? 0xc0 : 0));
+            }
+        }
+    }
+}
+
 static void arcade_special_damage(void) {
     for (unsigned victim = 0; victim < 2; ++victim) {
         KiGame g;
@@ -2551,6 +2576,7 @@ int main(int argc, char **argv) {
     arcade_action_clock(bank, trace);
     shake_clock(bank);
     emitter_draws(bank);
+    knockdown_glow();
     arcade_special_damage();
     contact_draw();
     freeze_transfer();
