@@ -2028,6 +2028,39 @@ static uint32_t ambient_draw(void *context) {
     return ++*calls;
 }
 
+static void rooftop_extra_pass(const uint8_t *bank) {
+    static KiGame game;
+    unsigned calls = 0;
+    for (unsigned desert = 0; desert < 2; desert++) {
+        if (desert) {
+            reset_cinder(&game);
+        } else {
+            reset_spinal(&game, NULL);
+        }
+        KiProjectedScene6 six = game.projected_scene6;
+        KiProjectedScene8 eight = game.projected_scene8;
+        KiCombatRawActorHooks actors = {.opening = {.pass = 1, .extra = true},
+                                        .actor_random = ambient_draw,
+                                        .actor_random_context = &calls};
+        uint8_t input[14] = {0};
+        assert(ki_game_step_raw_actors(&game, bank, 0, input, NULL, NULL, NULL, NULL, NULL, NULL,
+                                       &actors));
+        assert(!memcmp(&six, &game.projected_scene6, sizeof six));
+        assert(!memcmp(&eight, &game.projected_scene8, sizeof eight));
+        actors.opening = (KiProjectedOpening){.pass = 2, .double_step = true};
+        assert(ki_game_step_raw_actors(&game, bank, 1, input, NULL, NULL, NULL, NULL, NULL, NULL,
+                                       &actors));
+        if (desert) {
+            for (unsigned i = 0; i < 2; i++) {
+                ki_projected_world8_tick(&eight.objects, &game.simulation.projected_motion.camera);
+            }
+            assert(!memcmp(&eight.objects, &game.projected_scene8.objects, sizeof eight.objects));
+        } else {
+            assert(game.projected_scene6.objects.elapsed == six.objects.elapsed + 2);
+        }
+    }
+}
+
 static void arcade_projectile_draws(const uint8_t *bank) {
     for (unsigned n = 0; n < 7; ++n) {
         KiGame g;
@@ -2879,6 +2912,7 @@ int main(int argc, char **argv) {
     arcade_projectile_hints(bank, trace);
     arcade_idle(bank);
     arcade_ambient(bank);
+    rooftop_extra_pass(bank);
     arcade_projectile_draws(bank);
     arcade_groups(bank);
     arcade_action_clock(bank, trace);

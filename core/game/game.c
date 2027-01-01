@@ -830,7 +830,16 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
         ki_layered_scene_tick_mode(&g->layered_scene, s->stage_points[0][0] >> 16, s->stage_shake,
                                    s->stage == KI1_STAGE_COLISEUM);
     }
-    if (s->stage == KI1_STAGE_CASTLE_ROOFTOP) {
+    /* 13C0 updates the actors without drawing a scene. On the next
+     * display 14294 and 142AC advance the moving objects twice with the
+     * same camera. Screen layers and sorting still run once. */
+    const KiProjectedOpening opening = raw_actors ? raw_actors->opening : (KiProjectedOpening){0};
+    bool display = !opening.pass || !opening.extra;
+    bool twice = opening.pass && opening.double_step;
+    if (display && s->stage == KI1_STAGE_CASTLE_ROOFTOP) {
+        if (twice) {
+            ki_projected_world6_tick(&g->projected_scene6.objects);
+        }
         ki_game_castle_rooftop_scene_tick(g, skew8);
         /* Source lightning is suppressed after the special fall camera takes over.
          * Cross-stage carry acceptance remains separate. */
@@ -842,7 +851,7 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
             sound(sound_context, &e);
         }
     }
-    if (s->stage == KI1_STAGE_CHICAGO_ROOFTOP) {
+    if (display && s->stage == KI1_STAGE_CHICAGO_ROOFTOP) {
         ki_projected_scene7_monitor_tick(&g->projected_scene7, s->stage_fall_scene.disabled);
         const bool active_fall = s->stage_fall_ticks && !s->stage_fall_scene.disabled;
         if (KI_COMPACT_CHICAGO_FALL && active_fall) {
@@ -864,7 +873,10 @@ static bool tick_choices(KiGame *g, const uint8_t *bank, const KiInput in[2], co
             }
         }
     }
-    if (s->stage == KI1_STAGE_DESERT_ROOFTOP) {
+    if (display && s->stage == KI1_STAGE_DESERT_ROOFTOP) {
+        if (twice) {
+            ki_projected_world8_tick(&g->projected_scene8.objects, &s->projected_motion.camera);
+        }
         if (KI_COMPACT_DESERT_ROOFTOP) {
             KiProjectedScene8 *scene = &g->projected_scene8;
             ki_projected_scene8_advance(scene, &s->projected_motion, skew8, s->stage_shake);
