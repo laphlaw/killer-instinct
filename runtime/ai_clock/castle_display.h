@@ -928,6 +928,17 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             first += 7 + 7 * (type == 16) + 13 * (type == 20);
             continue;
         }
+        /* 16C4..16D0 substitutes frame one when a later emitter
+         * reuses an earlier slot after its update has passed. */
+        if (type == 17 && !frame) {
+            if (group != 1) {
+                profile->failed = true;
+                return;
+            }
+            frame = 1;
+            /* Combined extra lookup and draw cost measured for group 1. */
+            first += 20;
+        }
         KiCastleSprite o = {.x = e->x,
                             .sx = e->sx,
                             .sy = e->sy,
@@ -1037,16 +1048,43 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     profile->work->display = first + second;
 }
 
+/* 19B0..19D4 selects the shadow stride. The final field is the
+ * 1460 nameplate work for Combo and the selected opponent. */
+typedef struct {
+    bool reflected;
+    int setup;
+    unsigned labels;
+} KiPlanarDisplay;
+
+static KiPlanarDisplay planar_display_profile(unsigned stage) {
+    switch (stage) {
+    case KI1_STAGE_CASTLE_INTERIOR:
+        return (KiPlanarDisplay){false, 0, 14526};
+    case KI1_STAGE_MOUNTAIN_TEMPLE:
+        return (KiPlanarDisplay){true, -4, 14342};
+    case KI1_STAGE_TIGER_SHRINE:
+        return (KiPlanarDisplay){true, 2, 13388};
+    case KI1_STAGE_ALTAR:
+        return (KiPlanarDisplay){true, 6, 13924};
+    case KI1_STAGE_LAVA_BRIDGE:
+        return (KiPlanarDisplay){false, 0, 13968};
+    case KI1_STAGE_INDUSTRIAL_WAREHOUSE:
+        return (KiPlanarDisplay){false, 0, 14424};
+    default:
+        return (KiPlanarDisplay){0};
+    }
+}
+
 static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
-    if (!clock_active_pair(g)) {
+    KiPlanarDisplay layout = planar_display_profile(g->simulation.stage);
+    if (!clock_active_pair(g) || !layout.labels) {
         profile->failed = true;
         return;
     }
-    profile->reflected =
-        g->simulation.stage == KI1_STAGE_TIGER_SHRINE || g->simulation.stage == KI1_STAGE_ALTAR;
+    profile->reflected = layout.reflected;
     planar_display_work(profile, g);
-    if (!profile->failed && profile->reflected) {
-        profile->work->display += g->simulation.stage == KI1_STAGE_ALTAR ? 6 : 2;
+    if (!profile->failed) {
+        profile->work->display += layout.setup;
     }
 }
 
@@ -1175,10 +1213,7 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
         if (work->hud < 14526) {
             return false;
         }
-        work->hud = work->hud - 14526 +
-                    (after->simulation.stage == KI1_STAGE_LAVA_BRIDGE ? 13968
-                     : after->simulation.stage == KI1_STAGE_ALTAR     ? 13924
-                                                                      : 13388);
+        work->hud = work->hud - 14526 + planar_display_profile(after->simulation.stage).labels;
     }
     uint64_t total =
         (uint64_t)render + work->display + work->hud + 1477 +

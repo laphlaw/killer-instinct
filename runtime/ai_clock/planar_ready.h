@@ -129,8 +129,11 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
     }
     /* Fixed 12DC camera decode, display setup relative to Castle and
      * 1460 profile drawing. Only the stationary opening is measured. */
-    unsigned decode, labels;
-    int setup;
+    unsigned decode;
+    KiPlanarDisplay layout = planar_display_profile(game->simulation.stage);
+    if (!layout.labels) {
+        return false;
+    }
     unsigned delay = 64;
     switch (game->simulation.stage) {
     case KI1_STAGE_MOUNTAIN_TEMPLE: {
@@ -155,39 +158,25 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
             decode += tiles;
         }
         decode += 22;
-        setup = 92 * (int)frost - 4;
-        labels = 14342;
         break;
     }
     case KI1_STAGE_TIGER_SHRINE:
         decode = 290421;
-        setup = 2;
-        labels = 13388;
         break;
     case KI1_STAGE_ALTAR:
         decode = 221318;
-        setup = 6;
-        labels = 13924;
         break;
     case KI1_STAGE_LAVA_BRIDGE:
         decode = 309413;
-        setup = 0;
-        labels = 13968;
         break;
     case KI1_STAGE_INDUSTRIAL_WAREHOUSE:
         decode = 244805;
-        setup = 0;
-        labels = 14424;
         break;
     default:
         return false;
     }
     KiClockWork work = {0};
-    KiCastleDisplay display = {.banks = banks,
-                               .work = &work,
-                               .reflected = game->simulation.stage == KI1_STAGE_MOUNTAIN_TEMPLE ||
-                                            game->simulation.stage == KI1_STAGE_TIGER_SHRINE ||
-                                            game->simulation.stage == KI1_STAGE_ALTAR};
+    KiCastleDisplay display = {.banks = banks, .work = &work, .reflected = layout.reflected};
     planar_display_work(&display, game);
     castle_hud_pass(&display, game, input->tick, last_round, 0, last_clock);
     if (display.failed || work.display > 1695456 || work.hud > 1695456) {
@@ -196,8 +185,8 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
     uint64_t actors = phase->frame + plan->draws.actor_cycles;
     /* 09A4..1300 outside 12DC costs 3946. Replace the Castle HUD
      * nameplate contribution with the selected pair's measured cost. */
-    uint64_t display_end = actors + 3946 + decode + work.display + setup;
-    uint64_t gate = display_end + work.hud + 1477 + labels - 14526;
+    uint64_t display_end = actors + 3946 + decode + work.display + layout.setup + 92 * frost;
+    uint64_t gate = display_end + work.hud + 1477 + layout.labels - 14526;
     if (frost) {
         uint64_t due = phase->timer.earliest + 2 * 0xcb735u;
         if (due > display_end) {
