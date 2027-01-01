@@ -738,7 +738,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     }
     unsigned c = 214 + 4 * world + (sx < 4096) + 2 * (extra >= 0) + (avail <= rows) + m * 8;
     if (m) {
+        /* 10A14 jumps straight to the mirrored path for nonnegative shear.
+         * Negative shear falls through 10A24 and 10A30 instead. */
         c += l + b;
+        if (extra >= 0) {
+            c -= 5;
+        }
     } else {
         c += l + 2 * b;
     }
@@ -1037,7 +1042,8 @@ static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
         profile->failed = true;
         return;
     }
-    profile->reflected = g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR;
+    profile->reflected =
+        g->simulation.stage == KI1_STAGE_TIGER_SHRINE || g->simulation.stage == KI1_STAGE_ALTAR;
     planar_display_work(profile, g);
     if (!profile->failed && profile->reflected) {
         profile->work->display += g->simulation.stage == KI1_STAGE_ALTAR ? 6 : 2;
@@ -1165,12 +1171,14 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
     }
     castle_hud_pass(&display, after, before->simulation.tick, before->combat.round_ticks,
                     before->combat.announcer.timer[1], before->match_clock);
-    if (display.reflected) {
+    if (after->simulation.stage != KI1_STAGE_CASTLE_INTERIOR) {
         if (work->hud < 14526) {
             return false;
         }
-        work->hud =
-            work->hud - 14526 + (after->simulation.stage == KI1_STAGE_ALTAR ? 13924 : 13388);
+        work->hud = work->hud - 14526 +
+                    (after->simulation.stage == KI1_STAGE_LAVA_BRIDGE ? 13968
+                     : after->simulation.stage == KI1_STAGE_ALTAR     ? 13924
+                                                                      : 13388);
     }
     uint64_t total =
         (uint64_t)render + work->display + work->hud + 1477 +

@@ -171,12 +171,12 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
         break;
     case KI1_STAGE_LAVA_BRIDGE:
         decode = 309413;
-        setup = -5;
+        setup = 0;
         labels = 13968;
         break;
     case KI1_STAGE_INDUSTRIAL_WAREHOUSE:
         decode = 244805;
-        setup = -5;
+        setup = 0;
         labels = 14424;
         break;
     default:
