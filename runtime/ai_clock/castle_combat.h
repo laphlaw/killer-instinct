@@ -366,39 +366,41 @@ done:
 
 static unsigned castle_fighter_motion_cost(KiCastleClock *profile, const KiFighter *f, unsigned p,
                                            unsigned flags, unsigned notice, int direction,
-                                           unsigned front, bool order) {
-    if (f->impact_impulse_q8) {
-        profile->failed = true;
-        return 0;
+                                           unsigned front, bool order, unsigned priority,
+                                           bool clipped) {
+    unsigned cost = 0;
+    if (f->impact_impulse_q8 || f->impact_speed_q8) {
+        cost += 28 + (f->impact_speed_q8 <= f->impact_decay_q8) - 3 * !!f->impact_impulse_q8;
     }
-    unsigned impact = f->impact_speed_q8 ? 28 + (f->impact_speed_q8 <= f->impact_decay_q8) : 0;
+    if (f->character == KI_CHARACTER_CINDER) {
+        cost += flags & 4 ? 4 : 22 + (f->facing < 0) + !!direction + clipped;
+    }
     unsigned crouch = flags & 1;
     if (flags & 2) {
-        if (impact) {
-            profile->failed = true;
-            return 0;
-        }
-
-        return 59 + 2 * p - crouch;
+        return cost + 59 + 2 * p - crouch;
     }
     if (flags & 4) {
-        return 25 + impact;
+        return cost + 25;
     }
-    if (impact) {
-        profile->failed = true;
-        return 0;
-    }
-    unsigned cost = 55 + p + crouch;
+    cost += 55 + p + crouch;
     if (p && order) {
-        /* 399C moves Sabrewulf to position 1 unless already there. */
-        cost += front == 1 ? 39 : 370;
+        /* 398C can skip the insertion or move either fighter to the front. */
+        cost += priority == 2 ? 21 : front == (p ^ priority) ? 39 : 370;
     }
-    unsigned period = (p ? 45 : 48) * 256;
+    unsigned period = ki_fighter_walk_period_q8(f->character);
+    if ((direction && !crouch) || (!direction && f->push_notice >= 5 && !crouch)) {
+        if (f->character == KI_CHARACTER_FULGORE) {
+            cost -= 3;
+        }
+        if (f->character == KI_CHARACTER_CINDER) {
+            cost += 2;
+        }
+    }
     if (direction) {
 
         bool back = direction != f->facing;
         return cost + 74 + 2 * p - 17 * crouch + back * (1 + (f->facing > 0)) +
-               (f->walk_phase_q8 >= period - 260);
+               (back ? f->walk_phase_q8 >= period - 260 : f->walk_phase_q8 < 260);
     }
     if (f->push_notice >= 5) {
         if (crouch) {
@@ -707,7 +709,8 @@ static void castle_record_idle(void *ctx, unsigned p, unsigned choice) {
     profile->work.fighters[p].idle = choice;
 }
 
-static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned notice) {
+static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned notice,
+                               unsigned priority, bool clipped) {
     KiCastleClock *profile = ctx;
     const KiGame *g = profile->game;
     const KiFighter *f = &g->simulation.fighters[p];
@@ -719,9 +722,10 @@ static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned no
                                                        : f->crouching;
 
     unsigned cost = castle_fighter_motion_cost(profile, f, p, flags, profile->prior_notice[p],
-                                               direction, e->order[0], notice);
+                                               direction, e->order[0], notice, priority, clipped);
     unsigned status = p ? 19 + 2 * !!profile->trails[p] : castle_fighter_status_cost(profile, e);
-    profile->work.fighters[p].tail = 2 + 4 * p + cost + status;
+    profile->work.fighters[p].motion = 2 + 4 * p + cost;
+    profile->work.fighters[p].tail = profile->work.fighters[p].motion + status;
 }
 
 static void castle_record_trail(void *ctx, const KiSimulation *s, unsigned p,

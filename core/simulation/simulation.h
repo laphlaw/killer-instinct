@@ -36,6 +36,12 @@ enum {
     KI_REGULAR_CHARACTER_COUNT = KI_CHARACTER_EYEDOL
 };
 
+static inline int ki_fighter_walk_period_q8(unsigned character) {
+    return (character == 6 || character == 8 || character == 9) ? 48 * 256
+           : character == 5                                     ? 39 * 256
+                            : (character == 0 ? 16 : 15) * 3 * 256;
+}
+
 /* 03438 uses the standing radius even during a crouching cancel. */
 static inline unsigned ki_fighter_standing_radius(unsigned character) {
     static const unsigned radius[KI_CHARACTER_COUNT] = {30, 36, 36, 25, 26, 29, 28, 30, 40, 29, 34};

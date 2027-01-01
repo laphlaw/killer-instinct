@@ -9,6 +9,7 @@ typedef struct {
     KiInput *input;
     unsigned guard_advanced, guard_finished_crouch, order_notice, landing_input, landing_crouch;
     unsigned eyedol_jump, jump_before_direct, arcade_direct, deferred_jump_move;
+    bool velocity_clipped[2];
     KiAnimation prior_animation[2];
     KiWorkingInputToken working[2]; /* Raw-mode02870..02088 lifetime per actor. */
     unsigned raw_prepared, raw_completed;
@@ -812,9 +813,9 @@ static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simul
 }
 
 /* 03884–03900 follows the VM for ordinary, guard and guard-exit paths. */
-static void cinder_accelerate(KiFighter *fighter, const KiCombatState *state, int direction) {
+static bool cinder_accelerate(KiFighter *fighter, const KiCombatState *state, int direction) {
     if (fighter->character != KI_CHARACTER_CINDER) {
-        return;
+        return false;
     }
     unsigned flags = state->active                           ? state->flags
                      : fighter->animation == KI_ANIM_JUMP    ? 2
@@ -822,9 +823,11 @@ static void cinder_accelerate(KiFighter *fighter, const KiCombatState *state, in
                      : fighter->crouching                    ? 1
                                                              : 0;
     if (!(flags & 4)) {
-        fighter->velocity_x_q8 =
-            int_max(-1024, int_min(1024, fighter->velocity_x_q8 + 32 * direction));
+        int velocity = fighter->velocity_x_q8 + 32 * direction;
+        fighter->velocity_x_q8 = int_max(-1024, int_min(1024, velocity));
+        return velocity != fighter->velocity_x_q8;
     }
+    return false;
 }
 
 /* Free motion runs outside the combat VM. The jump and crouch entries
@@ -1148,7 +1151,8 @@ static bool actor_action_phase(KiCombatActorContext *actor_context, KiSimulation
         if (!runtime->players[player].active && !fighter->crouching) {
             return true;
         }
-        cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
+        actor_context->velocity_clipped[player] =
+            cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
         return false;
     }
     if (!actor_deferred_selection(actor_context, simulation, player)) {
@@ -1212,7 +1216,8 @@ static void actor_motion_tail(KiCombatActorContext *actor_context, KiSimulation 
     KiFighter *fighter = &simulation->fighters[player];
     /* 03884–03900: Cinder alone accelerates input velocity after VM/idle
      * cleanup, except flag4. Free airborne movement must consume this new value. */
-    cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
+    actor_context->velocity_clipped[player] =
+        cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
     if ((runtime->players[player].active && (runtime->players[player].flags & 2)) ||
         ((fighter->character == KI_CHARACTER_CINDER ||
           (actor_context->deferred_jump_move & (1u << player))) &&
@@ -1402,9 +1407,11 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
     actor_after_action(context, simulation, player);
     KiCombatActorContext *working_context = context;
     const KiCombatWorkHooks *work = combat_work(working_context->hooks);
+    unsigned order =
+        fighter_front_orders[simulation->fighters[1].character][simulation->fighters[0].character];
     if (work && work->tail) {
         work->tail(work->context, player, working_context->input[player].direction,
-                   working_context->order_notice);
+                   working_context->order_notice, order, working_context->velocity_clipped[player]);
     }
     if (working_context->hooks && ki_combat_ai_hints_checked(working_context->hooks->ai_hints) &&
         working_context->runtime->players[player].error) {
@@ -1432,8 +1439,6 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
         if (!player) {
             actor_context->order_notice = 1;
         } else {
-            unsigned order = fighter_front_orders[simulation->fighters[1].character]
-                                                 [simulation->fighters[0].character];
             if (actor_context->order_notice && order != 2 && actor_context->hooks &&
                 actor_context->hooks->order) {
                 actor_context->hooks->order(actor_context->hooks->context, player ^ order, 1);

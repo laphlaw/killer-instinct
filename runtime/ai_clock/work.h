@@ -32,7 +32,8 @@ typedef struct {
 typedef struct {
     unsigned reaction_sample, jump_sample, character, opponent;
     bool redirect;
-    unsigned admit, before_land, after_land, match, action, action_draw, tail, movement, frozen;
+    unsigned admit, before_land, after_land, match, action, action_draw, motion, tail, movement,
+        frozen;
     bool landed, landing_recorded;
     unsigned air_flags, idle;
     KiClockPrior prior;

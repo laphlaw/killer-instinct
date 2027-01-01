@@ -29,7 +29,8 @@ typedef struct KiCombatWorkHooks {
                    bool returning);
     void (*opcode)(void *, unsigned player, uint32_t address, unsigned frame, unsigned code);
     void (*idle)(void *, unsigned player, unsigned choice);
-    void (*tail)(void *, unsigned player, int direction, unsigned order_notice);
+    void (*tail)(void *, unsigned player, int direction, unsigned order_notice,
+                 unsigned front_order, bool velocity_clipped);
     void (*trail)(void *, const KiSimulation *, unsigned player, const KiEffectsState *,
                   unsigned group, unsigned flags, unsigned held, unsigned ticks, unsigned charges,
                   uint32_t choice);

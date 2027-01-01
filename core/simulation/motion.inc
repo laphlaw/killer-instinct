@@ -260,10 +260,7 @@ static void advance_walk_phase(KiFighter *fighter, int step) {
         fighter->walk_phase_q8 = 0;
         return;
     }
-    int period = (fighter->character == 6 || fighter->character == 8 || fighter->character == 9)
-                     ? 48 * 256
-                 : fighter->character == 5 ? 39 * 256
-                                           : (fighter->character == 0 ? 16 : 15) * 3 * 256;
+    int period = ki_fighter_walk_period_q8(fighter->character);
     int phase = fighter->walk_phase_q8 + step;
     if (phase <= 0) {
         phase += period;
