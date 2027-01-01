@@ -1299,7 +1299,7 @@ static uint8_t planar_clip_class(int32_t sx, int32_t sy) {
     return 2 + column + 3 * (y >= 240);
 }
 
-static bool planar_particle_time(const KiCastleBanks *banks, const KiGame *g,
+static inline bool planar_particle_time(const KiCastleBanks *banks, const KiGame *g,
                                  KiArcadeAiProjection *history, uint32_t *duration) {
     const KiSimulation *s = &g->simulation;
     if (s->stage != KI1_STAGE_INDUSTRIAL_WAREHOUSE) {
