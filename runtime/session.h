@@ -57,6 +57,7 @@ typedef struct {
     unsigned confirmed[2], selection_held[2]; /* Per-slot locks and color release edges. */
     unsigned selection_repeat[2];             /* Ticks until the next held carousel move. */
     KiSelectionSpin spin[2];
+    uint8_t speed_ports;       /* F45B/F45C nonzero during this Arcade portrait sequence. */
     unsigned previous_pick[2]; /* Last confirmed fighter plus one, by physical side. */
     unsigned bout;             /* Zero-based ladder position. */
     unsigned winner;           /* Player slot 0/1; 2 means no winner/draw. */

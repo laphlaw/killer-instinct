@@ -1162,6 +1162,31 @@ static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bo
     return s->cycle;
 }
 
+static void arcade_speed(const uint8_t *bank, FILE *trace) {
+    KiArcadeAi e;
+    ki_arcade_ai_new_seeded_run(&e, 123, trace);
+    for (int ports = 3; ports >= 0; --ports) {
+        KiGame g;
+        reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+        KiArcadeAiBout bout = {
+            KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR, {13, 0, 0}};
+        Hud74Input row = {.be = hud74_be, .game = &g, .fail = 32};
+        assert(ki_arcade_ai_begin_selected_bout(&e, &g, &bout, hud74_read, &row, ports));
+        unsigned rate = ports == 3 ? 320 : 208;
+        for (unsigned p = 0; p < 2; ++p) {
+            assert(g.combat.base_rate[p] == rate * 65537u);
+            assert(g.simulation.fighters[p].motion_rate == rate);
+            assert(g.simulation.fighters[p].script_rate == rate);
+        }
+        KiTickInput input = {0};
+        assert(ki_arcade_ai_step_inactive(&e, &g, bank, &input, NULL, NULL));
+        for (unsigned p = 0; p < 2; ++p) {
+            assert(g.combat.base_rate[p] == rate * 65537u);
+            assert(g.simulation.fighters[p].script_rate == rate);
+        }
+    }
+}
+
 static void arcade_timing(const uint8_t *bank, FILE *trace) {
     for (unsigned test = 0; test < 4; ++test) {
         KiGame g;
@@ -2562,6 +2587,7 @@ int main(int argc, char **argv) {
     eyedol(bank, trace);
     eyedol_hud_phase(bank, trace);
     session_quiet(bank, trace);
+    arcade_speed(bank, trace);
     arcade_timing(bank, trace);
     arcade_ready_flat(bank, trace);
     arcade_ready_bats(bank, trace);

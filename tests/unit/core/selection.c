@@ -69,7 +69,34 @@ static void cabinet_continue(unsigned owner, unsigned player) {
     assert(!strcmp(session.ladder_initials, owner == player ? "ABC" : ""));
 }
 
+static void speed_selection(void) {
+    KiSession s;
+    for (unsigned ports = 0; ports < 4; ++ports) {
+        ki_session_init_arcade(&s, KI_CHARACTER_COMBO);
+        s.phase = KI_SESSION_VERSUS_MOVIE;
+        tick(&s, ports & 1 ? 0x72 : 0x73, 0x70, 0);
+        tick(&s, 0, 0, 0);
+        tick(&s, 0xf2, ports & 2 ? 0x72 : 0x71, 0);
+        while (s.phase == KI_SESSION_VERSUS_MOVIE) {
+            tick(&s, 0, 0, 0);
+        }
+        assert(s.phase == KI_SESSION_MATCH_LOAD && s.speed_ports == ports);
+        s.phase = KI_SESSION_CONFIRM;
+        s.phase_ticks = KI_SESSION_CONFIRM_TICKS - 1;
+        tick(&s, 0, 0, 0);
+        assert(s.phase == KI_SESSION_LADDER && !s.speed_ports);
+        tick(&s, 0x72, 0x72, 0x70);
+        assert(s.phase == KI_SESSION_MATCH_LOAD && !s.speed_ports);
+    }
+    ki_session_init(&s, KI_CHARACTER_JAGO, KI_CHARACTER_COMBO);
+    s.mode = KI_SESSION_VERSUS;
+    s.phase = KI_SESSION_VERSUS_MOVIE;
+    tick(&s, 0x72, 0x72, 0);
+    assert(!s.speed_ports);
+}
+
 int main(void) {
+    speed_selection();
     start_at_idle_timeout();
     for (unsigned owner = 0; owner < 2; ++owner) {
         cabinet_continue(owner, owner);

@@ -9,9 +9,11 @@ static void reset_arena_fight(KiN64ArenaRenderer *stage, unsigned cpu_mask) {
 static void begin_original_cpu(bool attract, unsigned progression) {
     game.combat.cpu_breaker_frequency =
         attract ? KI_CPU_BREAKERS_ARCADE : ki_n64_cpu_breaker_frequency();
-    ki_n64_arcade_cpu_begin(&original_cpu, &cpu_difficulty, &game, characters, arena, attract,
-                            progression, ki_n64_cpu_difficulty(),
-                            frontend.active ? frontend.session.rng : 0);
+    ki_n64_arcade_cpu_begin(
+        &original_cpu, &cpu_difficulty, &game, characters, arena, attract, progression,
+        ki_n64_cpu_difficulty(), frontend.active ? frontend.session.rng : 0,
+        frontend.active && frontend.session.mode == KI_SESSION_ARCADE ? frontend.session.speed_ports
+                                                                      : 0);
 }
 
 /* Two framebuffers are enough while a stage loads; the pause snapshot's

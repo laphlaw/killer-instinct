@@ -34,6 +34,9 @@ static const unsigned CHARACTER_CAROUSEL[] = {
 
 /* Phase transitions and the source-derived ladder. */
 static void enter_phase(KiSession *session, KiSessionPhase session_phase) {
+    if (session_phase == KI_SESSION_LADDER || session_phase == KI_SESSION_SELECT) {
+        session->speed_ports = 0;
+    }
     session->phase = session_phase;
     session->phase_ticks = 0;
 }
@@ -154,6 +157,7 @@ bool ki_session_debug_jump_ladder(KiSession *session, unsigned bout) {
         return false;
     }
     ensure_ladder(session);
+    session->speed_ports = 0;
     session->bout = bout;
     session->characters[1] = session->opponents[bout];
     session->confirmed[0] = session->confirmed[1] = 1;
@@ -1271,6 +1275,17 @@ static bool step_phase(KiSession *session, const KiGame *game, const unsigned he
         step_ladder(session, confirm);
         break;
     case KI_SESSION_VERSUS_MOVIE:
+        /* 25E54 checks each port independently during the portraits.
+         * Right plus the three punches must match exactly. The two
+         * confirmations can come on different movie frames. At most 47
+         * frames per port means the arcade counter cannot wrap here. */
+        if (session->mode == KI_SESSION_ARCADE && !(session->phase_ticks & 1)) {
+            for (unsigned p = 0; p < 2; ++p) {
+                if (!(starts & (1u << p)) && held[p] == (INPUT_RIGHT | 0x70)) {
+                    session->speed_ports |= 1u << p;
+                }
+            }
+        }
         step_versus_movie(session);
         break;
     case KI_SESSION_MATCH_LOAD:

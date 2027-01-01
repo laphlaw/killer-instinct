@@ -26,7 +26,8 @@ static bool read_cpu_hud74(void *context, uint32_t address, uint64_t *value) {
 
 void ki_n64_arcade_cpu_begin(KiArcadeAi *cpu, KiCpuAiDifficultyState *difficulty, KiGame *game,
                              const unsigned characters[2], unsigned arena, bool attract,
-                             unsigned progression, uint8_t setting, uint32_t session_seed) {
+                             unsigned progression, uint8_t setting, uint32_t session_seed,
+                             uint8_t speed_ports) {
     if (!game->combat.cpu_mask) {
         cpu->initialized = false;
         return;
@@ -75,7 +76,8 @@ void ki_n64_arcade_cpu_begin(KiArcadeAi *cpu, KiCpuAiDifficultyState *difficulty
             .stage = arena,
             .difficulty = *difficulty,
         };
-        ok = ki_arcade_ai_begin_bout(cpu, game, &config, read_cpu_hud74, NULL);
+        ok =
+            ki_arcade_ai_begin_selected_bout(cpu, game, &config, read_cpu_hud74, NULL, speed_ports);
     }
 
     if (!ok) {

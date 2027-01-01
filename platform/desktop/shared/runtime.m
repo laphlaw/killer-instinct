@@ -549,7 +549,8 @@ static void beginArcadeFight(void) {
                            .stage = ki_desktop.game.simulation.stage,
                            .difficulty = ki_desktop.game.cpu_ai_globals.difficulty};
     ki_desktop.paused =
-        !ki_arcade_ai_begin_bout(&ki_desktop.arcadeCpu, &ki_desktop.game, &bout, readHud74, NULL);
+        !ki_arcade_ai_begin_selected_bout(&ki_desktop.arcadeCpu, &ki_desktop.game, &bout, readHud74,
+                                          NULL, ki_desktop.session.speed_ports);
     arcadeDifficulty = ki_desktop.game.cpu_ai_globals.difficulty;
     fprintf(ki_desktop.options.aiTrace,
             "ARCADE_AI ARCADE_BOUT progression=%u "

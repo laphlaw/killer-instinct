@@ -500,16 +500,15 @@ void ki_arcade_ai_new_run(KiArcadeAi *s, FILE *trace) {
     ki_arcade_ai_new_seeded_run(s, 0, trace);
 }
 
-/* 02B8E0 clears 625D. Only the joint F45B/F45C selection sets it.
- * Normal Arcade and attract have no paired speed selection. */
-static bool normal_pair_speed(void *context, uint8_t *mode) {
-    (void)context;
-    *mode = 0;
+/* 02B8E0 clears 625D. Only the joint F45B/F45C selection sets it. */
+static bool selected_pair_speed(void *context, uint8_t *mode) {
+    *mode = *(const uint8_t *)context == 3;
     return true;
 }
 
 static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bout,
-                              KiPaletteRead64 reader, void *context, bool endurance) {
+                              KiPaletteRead64 reader, void *context, bool endurance,
+                              uint8_t speed_ports) {
     if (!s) {
         return false;
     }
@@ -553,9 +552,9 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
     if (!ki_simulation_axis_original_flat_published(&axes, &published) || !published) {
         return stop(s, "initial_axis_unavailable", 0x88000854u, 0);
     }
-    if (!endurance &&
-        ki_combat_pair_rates_initialize_checked(&g->combat, &g->simulation, normal_pair_speed, NULL)
-                .status != KI_COMBAT_PAIR_RATES_COMPLETE) {
+    if (!endurance && ki_combat_pair_rates_initialize_checked(&g->combat, &g->simulation,
+                                                              selected_pair_speed, &speed_ports)
+                              .status != KI_COMBAT_PAIR_RATES_COMPLETE) {
         return stop(s, "arcade_pair_rates", 0x8800e568u, 0x8808625du);
     }
     if (!endurance && g->combat.cpu_mask != 3 &&
@@ -611,7 +610,12 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
 
 bool ki_arcade_ai_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bout,
                              KiPaletteRead64 reader, void *context) {
-    return arcade_begin_bout(s, g, bout, reader, context, false);
+    return ki_arcade_ai_begin_selected_bout(s, g, bout, reader, context, 0);
+}
+
+bool ki_arcade_ai_begin_selected_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bout,
+                                      KiPaletteRead64 reader, void *context, uint8_t speed_ports) {
+    return arcade_begin_bout(s, g, bout, reader, context, false, speed_ports);
 }
 
 bool ki_arcade_ai_endurance(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bout,
@@ -627,7 +631,7 @@ bool ki_arcade_ai_endurance(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bout
         bout->difficulty.effective_level != s->config.effective_level) {
         return stop(s, "endurance_domain", 0, 0);
     }
-    return arcade_begin_bout(s, g, bout, reader, context, true);
+    return arcade_begin_bout(s, g, bout, reader, context, true, 0);
 }
 
 static bool attract_begin(KiArcadeAi *s, KiGame *g, unsigned p1, unsigned p2, unsigned stage,

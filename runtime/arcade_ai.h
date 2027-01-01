@@ -81,6 +81,9 @@ static inline bool ki_arcade_ai_stage_supported(unsigned stage) {
 
 bool ki_arcade_ai_begin_bout(KiArcadeAi *, KiGame *, const KiArcadeAiBout *, KiPaletteRead64,
                              void *);
+/* The selection owner supplies the two ports that entered the speed code. */
+bool ki_arcade_ai_begin_selected_bout(KiArcadeAi *, KiGame *, const KiArcadeAiBout *,
+                                      KiPaletteRead64, void *, uint8_t speed_ports);
 /* Separate fresh demo owner, actual reset/scene/palettes, both regular fighters
  * and cpu_mask3 required. Shared provisional RNG/hints/output; each step calls
  * engines0 then1 before ONE native Game tick. Attract sound is suppressed per source f5e2/03e08;
