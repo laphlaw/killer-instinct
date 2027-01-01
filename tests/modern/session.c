@@ -559,6 +559,7 @@ static void cabinet_challenge(void) {
         session.cabinet = true;
         session.input_player = owner;
         start();
+        assert(ki_session_cpu_mask(&session) == (1u << challenger));
         session.bout = 4;
         unsigned opponent = session.opponents[session.bout], fighter = session.characters[0];
         assert(!ki_session_can_join(&session, owner, 1u << owner));
@@ -581,6 +582,7 @@ static void cabinet_challenge(void) {
         ki_session_cabinet_input(&session, 0, 1u << owner);
         assert(!step(false, false) && session.phase == KI_SESSION_CONFIRM);
         ready();
+        assert(ki_session_cpu_mask(&session) == 0);
         defeat(owner);
         game.combat.finishing.display = 1;
         assert(!step(false, false) && session.winner == challenger &&
@@ -593,6 +595,10 @@ static void cabinet_challenge(void) {
                session.mode == KI_SESSION_ARCADE);
         assert(session.cabinet && session.input_player == challenger && session.bout == 4 &&
                session.characters[1] == opponent);
+        ready();
+        assert(ki_session_cpu_mask(&session) == (1u << owner));
+        assert(ki_session_fight_side(&session, 0) == challenger &&
+               ki_session_fight_side(&session, 1) == owner);
     }
     puts("CABINET_CHALLENGE passed both ports, credit-free join, independent Start, winner "
          "ownership and ladder resume");
