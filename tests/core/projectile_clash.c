@@ -66,12 +66,44 @@ static void verify_clash(const uint8_t *bank, bool two_bats) {
     assert(0 && "The fireball must clash with and return the flying bat");
 }
 
+static void bat_contact(const uint8_t *bank, unsigned round, unsigned flags, int speed) {
+    KiGame game;
+    assert(ki_game_reset_characters(&game, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF));
+    ki_effects_reset(&game.effects);
+    game.combat.round_ticks = round;
+    KiEffect *bat = &game.effects.actors[2];
+    *bat = (KiEffect){.type = 18,
+                      .kind = 22,
+                      .owner = 1,
+                      .flags = flags,
+                      .return_speed = speed,
+                      .x = 47000,
+                      .y = 21000,
+                      .z = 68593,
+                      .character = KI_CHARACTER_SABREWULF};
+    KiCombatHooks hooks = {.effect_bank = bank};
+    ki_combat_projectile_tick(&game.combat, &hooks, &game.effects, &game.simulation, 2);
+    assert(bat->kind == 20);
+    const KiEffect *drop = &game.effects.actors[3];
+    if (round == 32 && flags == 192 && !speed) {
+        assert(drop->type == 17 && drop->victim == 2);
+        assert(drop->x == 47000 && drop->y == 21000 - 0xc00 && drop->z == 68593);
+        assert(bat->return_ticks == 31);
+    } else {
+        assert(!drop->type && bat->return_ticks == 39);
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     static uint8_t bank[KI_FX_BYTES];
     FILE *file = fopen(argv[1], "rb");
     assert(file && fread(bank, 1, sizeof(bank), file) == sizeof(bank));
     fclose(file);
+    bat_contact(bank, 32, 192, 0);
+    bat_contact(bank, 33, 192, 0);
+    bat_contact(bank, 31, 64, 0);
+    bat_contact(bank, 32, 192, -320);
     verify_clash(bank, false);
     verify_clash(bank, true);
     puts("PROJECTILE_CLASH Eyedol fireball, two opposing bats, and effect checkpoint");

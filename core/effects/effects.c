@@ -865,7 +865,7 @@ static void script_init(KiEffectsState *ctx, const uint8_t *bank, KiEffect *e) {
     e->timer = 0;
 }
 
-/* a96c: the two-bat clash spawns a blood sprite that faces the initiating bat. */
+/* a96c: a bat hit or two-bat clash spawns a blood sprite that faces the initiating bat. */
 void ki_effects_bat_clash(KiEffectsState *ctx, const uint8_t *bank, unsigned actor) {
     if (!bank) {
         return;
@@ -1679,8 +1679,12 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
                                    void *u, void (*actor_tick)(void *, KiSimulation *, unsigned),
                                    KiSoundSink sound, void *sound_context, unsigned suppression,
                                    KiCpuAiRandom random, void *random_context) {
+    /* 044E8..044F0 read the source's previous projection. A returning bat
+     * can precede its droplet in the loop and already have a new sx. */
+    int32_t prior_x[32];
     for (unsigned i = 2; i < 32; ++i) {
         KiEffect *e = &ctx->actors[i];
+        prior_x[i] = e->sx;
         if ((e->type == 18 || e->type == 19) && actor_tick) {
             actor_tick(u, s, i);
         }
@@ -1820,8 +1824,9 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
             if (e->scale) {
                 ki_effects_order(ctx, i, e->scale >= threshold ? 1 : 28);
             }
-            int32_t source_x =
-                e->victim < 2 ? ctx->previous_fighter_x[e->victim] : ctx->actors[e->victim].sx;
+            int32_t source_x = e->victim < 2   ? ctx->previous_fighter_x[e->victim]
+                               : e->victim < i ? prior_x[e->victim]
+                                               : ctx->actors[e->victim].sx;
             e->facing = e->sx >= source_x ? 1 : -1;
             if ((e->sy >> 16) >= 291) {
                 memset(e, 0, sizeof(*e));

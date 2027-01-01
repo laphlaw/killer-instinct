@@ -137,6 +137,7 @@ static void on_projectile(void *u, KiSimulation *s, unsigned actor) {
     KiCombatHooks hooks = {.context = c,
                            .sound = c->sound,
                            .sound_context = c->sound_context,
+                           .effect_bank = c->bank,
                            .projectile_ground_burst = on_projectile_ground_burst};
     ki_combat_projectile_tick(&c->game->combat, &hooks, &c->game->effects, s, actor);
     projectile_clashes(c, actor);

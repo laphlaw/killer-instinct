@@ -487,7 +487,12 @@ KI_ALWAYS_INLINE bool projectile_bat_flight(KiCombatRuntime *runtime, const KiCo
         /* 0471c preserves the signed speed set by a projectile clash. */
         return_speed = effect->return_speed;
         effect->return_ticks = 40;
-        if (!return_speed && (effect->flags & 128)) {
+        if (!return_speed && (effect->flags & 128) && (uint8_t)runtime->round_ticks < 33) {
+            /* 04748 shares A96C with the two-bat clash. Allocate before
+             * 047D0 converts the flying bat back to an orbiting actor. */
+            if (hooks && hooks->effect_bank) {
+                ki_effects_bat_clash(effects, hooks->effect_bank, actor);
+            }
             effect->return_ticks = 32;
         } else if (!return_speed) {
             return_speed = -1024;
