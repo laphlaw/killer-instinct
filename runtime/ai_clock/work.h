@@ -35,7 +35,8 @@ typedef struct {
     unsigned admit, before_land, after_land, match, action, action_draw, motion, tail, movement,
         frozen;
     bool landed, landing_recorded;
-    unsigned air_flags, idle;
+    unsigned air_flags, idle, ambient, ambient_draws;
+    bool frost_branch;
     KiClockPrior prior;
     KiClockScript script;
     KiClockOp ops[64];

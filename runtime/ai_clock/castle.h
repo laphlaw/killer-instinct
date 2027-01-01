@@ -24,7 +24,7 @@ static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGa
                            KiArcadeAiSamples *samples) {
     KiCastleProvider *p = context;
     return p->clock.game == game && !p->clock.failed && !p->clock.pending_stun &&
-           !p->clock.pending_jump &&
+           !p->clock.pending_jump && !p->clock.pending_hint && !p->clock.pending_reaction &&
            ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render);
 }
 

@@ -436,6 +436,26 @@ static void clock_script(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     }
 }
 
+/* From 3C28 to 2088 for the non-orbiting fighters. */
+static void clock_ambient(KiClockCost *c, const KiClockFighter *f) {
+    if (f->ambient) {
+        unsigned at = f->ambient;
+        bool frost = f->character == KI_CHARACTER_GLACIUS;
+        if (f->ambient_draws != (frost ? 5u : 4u)) {
+            c->failed = true;
+            return;
+        }
+        clock_draw(c, at, false);
+        clock_draw(c, at + (frost ? 22 : 28), false);
+        clock_draw(c, at + (frost ? 45 + f->frost_branch : 57), false);
+        clock_draw(c, at + (frost ? 76 + f->frost_branch : 79), false);
+        if (frost) {
+            clock_draw(c, at + 101 + f->frost_branch, false);
+        }
+    }
+    c->elapsed += f->tail - f->motion;
+}
+
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
     c->elapsed += 33;
     bool frozen = w->fighters[0].frozen != 0;
@@ -460,8 +480,9 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
         clock_before_queue(c, p, f);
         clock_dispatch(c, f);
         clock_script(c, p, f);
-        c->elapsed += f->tail;
-        if (p) {
+        c->elapsed += f->motion;
+        clock_ambient(c, f);
+        if (p && f->character == KI_CHARACTER_SABREWULF) {
             clock_draw(c, 0, false);
             if (w->allocation) {
                 clock_draw(c, w->allocation, false);

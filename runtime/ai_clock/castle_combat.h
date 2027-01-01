@@ -13,6 +13,7 @@ typedef struct {
     KiClockWork work;
     unsigned jump_test[2], front[2];
     bool pending_stun, pending_jump, pending_hint, pending_reaction;
+    unsigned frame_clock, ambient_player;
     unsigned prior_notice[2], intervals[9], next;
     bool failed;
 } KiCastleClock;
@@ -81,6 +82,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     const KiVitalState *v = &r->vitals[p];
     unsigned flags = r->players[p].flags;
     KiClockFighter *work = &profile->work.fighters[p];
+    profile->frame_clock = clock;
     work->character = f->character;
     work->opponent = s->fighters[1 - p].character;
     profile->front[p] = profile->game->effects.order[0];
@@ -412,24 +414,62 @@ static unsigned castle_fighter_motion_cost(KiCastleClock *profile, const KiFight
     return cost + 4 * !!notice;
 }
 
-static unsigned castle_fighter_status_cost(KiCastleClock *profile, const KiEffectsState *e) {
-    const KiHitStatus *h = &e->status[0];
+/* 53F4 scans from slot 2. Slot 31 is the overflow destination. */
+static unsigned clock_free_actor(const KiEffectsState *e, unsigned start) {
+    while (start < 31 && e->actors[start].type) {
+        ++start;
+    }
+    return start;
+}
+
+static unsigned castle_fighter_status_cost(KiCastleClock *profile, unsigned p) {
+    const KiEffectsState *e = &profile->game->effects;
+    KiClockFighter *f = &profile->work.fighters[p];
+    unsigned clock = profile->frame_clock;
+    unsigned cost = 19;
+    unsigned start = 2;
+    profile->ambient_player = p;
+    if (f->character == KI_CHARACTER_CINDER) {
+        if (!(clock & 1)) {
+            unsigned slot = 0;
+            while (slot < KI_PARTICLES && e->particles[slot].type) {
+                ++slot;
+            }
+            if (slot == KI_PARTICLES) {
+                profile->failed = true;
+                return 0;
+            }
+            f->ambient = 44 + 2 * p + 8 * slot;
+            return f->ambient + 105;
+        }
+        cost += 5;
+    }
+    if (f->character == KI_CHARACTER_GLACIUS) {
+        cost += 5;
+        if (!(clock & 15)) {
+            unsigned slot = clock_free_actor(e, 2);
+            if (slot == 31) {
+                profile->failed = true;
+                return 0;
+            }
+            f->ambient = 235 + 6 * (slot - 2);
+            cost = f->ambient + 151;
+            start = slot + 1;
+        }
+    }
+    const KiHitStatus *h = &e->status[p];
     if (!h->ticks) {
-        return 19;
+        return cost;
     }
     if ((h->phase >> 4) + 1 < (h->phase & 15)) {
-        return 29;
+        return cost + 10;
     }
-    unsigned slot = 9;
-    while (slot < 32 && e->actors[slot].type) {
-        ++slot;
-    }
-    if (slot >= 32) {
+    unsigned slot = clock_free_actor(e, start);
+    if (slot == 31) {
         profile->failed = true;
         return 0;
     }
-    /* B290 tests the decremented status counter before scaling. */
-    return 352 + 6 * (slot - 9) + 2 * (h->ticks <= 26);
+    return cost + 291 + 6 * (slot - 2) + 2 * (h->ticks <= 26);
 }
 
 static inline void castle_observe_trail(KiCastleClock *profile, const KiSimulation *s,
@@ -497,6 +537,14 @@ static unsigned castle_shake_work(const KiGame *g, bool was_active, unsigned clo
 
 static void castle_record_draw(void *ctx, uint32_t draw) {
     KiCastleClock *profile = ctx;
+    KiClockFighter *tail = &profile->work.fighters[profile->ambient_player];
+    if (tail->ambient &&
+        tail->ambient_draws < (tail->character == KI_CHARACTER_GLACIUS ? 5u : 4u)) {
+        if (++tail->ambient_draws == 2 && tail->character == KI_CHARACTER_GLACIUS) {
+            tail->frost_branch = (draw & 31) <= 18;
+            tail->tail += tail->frost_branch;
+        }
+    }
     if (profile->pending_hint || profile->pending_reaction) {
         KiClockFighter *actor = &profile->work.fighters[profile->work.player];
         KiClockOp *op = &actor->ops[actor->n - 1];
@@ -723,7 +771,9 @@ static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned no
 
     unsigned cost = castle_fighter_motion_cost(profile, f, p, flags, profile->prior_notice[p],
                                                direction, e->order[0], notice, priority, clipped);
-    unsigned status = p ? 19 + 2 * !!profile->trails[p] : castle_fighter_status_cost(profile, e);
+    unsigned status = f->character == KI_CHARACTER_SABREWULF
+                          ? 19 + 2 * !!profile->trails[p]
+                          : castle_fighter_status_cost(profile, p);
     profile->work.fighters[p].motion = 2 + 4 * p + cost;
     profile->work.fighters[p].tail = profile->work.fighters[p].motion + status;
 }
