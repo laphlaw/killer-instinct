@@ -147,6 +147,54 @@ static inline bool ki_cpu_ai_frame_window_bounded(KiCpuAiFrameWindow *out, uint6
     return true;
 }
 
+/* The next frame can be exact even when the Count read at 1370 is
+ * ambiguous. Preserve both discrete gate stamps for diagnostics. */
+typedef struct {
+    uint64_t gate_before, gate_after, frame;
+    KiCpuAiTimerWindow timer;
+    uint8_t flip;
+} KiCpuAiFrameAdvance;
+
+static inline bool ki_cpu_ai_frame_advance(KiCpuAiFrameAdvance *out, uint64_t epoch, uint64_t frame,
+                                           uint64_t safe_after, uint64_t work_end, uint8_t flip,
+                                           KiCpuAiTimerWindow timer, unsigned max_delay) {
+    if (!out) {
+        return false;
+    }
+    KiCpuAiFrameWindow early, late;
+    if (ki_cpu_ai_frame_window_bounded(&early, epoch, frame, safe_after, work_end, flip, timer,
+                                       max_delay)) {
+        *out = (KiCpuAiFrameAdvance){early.gate, early.gate, early.frame, early.timer, early.flip};
+        return true;
+    }
+
+    /* Require a single isolated service on opposite sides of the gate
+     * at the two endpoints. Both put the same 291 or 302 cycles into
+     * the six-cycle polling loop's base. Reject any possible extra pass,
+     * second service or overlap with the last sample or video edge. */
+    if (timer.earliest >= timer.latest ||
+        !ki_cpu_ai_frame_window_bounded(
+            &early, epoch, frame, safe_after, work_end, flip,
+            (KiCpuAiTimerWindow){timer.earliest, timer.earliest, timer.tick}, max_delay) ||
+        !ki_cpu_ai_frame_window_bounded(
+            &late, epoch, frame, safe_after, work_end, flip,
+            (KiCpuAiTimerWindow){timer.latest, timer.latest, timer.tick}, max_delay) ||
+        !early.service_in_work || early.service_in_wait || late.service_in_work ||
+        !late.service_in_wait || early.frame != late.frame || early.timer.tick != late.timer.tick ||
+        early.gate != late.gate + 291 + 11 * early.rollover) {
+        return false;
+    }
+    /* A service in work has latency 30..max_delay. In the wait it has
+     * latency 30..35. Keep the whole envelope across the transition. */
+    uint64_t upper = timer.latest + 2 * 0xcb735u + (max_delay > 35 ? max_delay : 35);
+    if (upper + 320 >= frame + 1695456 - frame % 1695456) {
+        return false;
+    }
+    early.timer.latest = upper;
+    *out = (KiCpuAiFrameAdvance){late.gate, early.gate, early.frame, early.timer, early.flip};
+    return true;
+}
+
 static inline bool ki_cpu_ai_frame_window(KiCpuAiFrameWindow *out, uint64_t epoch, uint64_t frame,
                                           uint64_t safe_after, uint64_t work_end, uint8_t flip,
                                           KiCpuAiTimerWindow timer) {

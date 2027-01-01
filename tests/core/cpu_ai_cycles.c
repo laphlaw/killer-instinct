@@ -48,6 +48,39 @@ static void frame_window(void) {
     }
 }
 
+static void frame_advance(void) {
+    const unsigned period = 2 * 0xcb735u;
+    KiCpuAiFrameAdvance next = {0};
+    KiCpuAiFrameWindow strict;
+    KiCpuAiTimerWindow timer = {0, 2000, 58};
+    uint64_t gate = period + 1000;
+    assert(!ki_cpu_ai_frame_window_bounded(&strict, 0, 1500000, 1510000, gate, 0, timer, 64));
+    assert(!ki_cpu_ai_frame_advance(NULL, 0, 1500000, 1510000, gate, 0, timer, 64));
+    assert(!ki_cpu_ai_frame_advance(&next, 0, 1500000, period - 320, gate, 0, timer, 64));
+    assert(!ki_cpu_ai_frame_advance(&next, 0, 1500000, 1510000, gate, 0, timer, 129));
+    assert(!ki_cpu_ai_frame_advance(&next, 0, 1500000, 1510000, UINT64_MAX, 0, timer, 64));
+    assert(!next.frame);
+    for (unsigned second = 0; second < 60; second++) {
+        timer.tick = second;
+        assert(ki_cpu_ai_frame_advance(&next, 0, 1500000, 1510000, gate, 0, timer, 64));
+        assert(next.gate_before == gate && next.gate_after == gate + 291 + 11 * (second == 58));
+        assert(next.flip == 1 && next.timer.tick == (second + 1) % 60);
+        assert(next.timer.earliest == period + 30 && next.timer.latest == period + 2064);
+        for (unsigned at = 0; at <= 2000; at++) {
+            KiCpuAiTimerWindow point = {at, at, second};
+            if (!ki_cpu_ai_frame_window_bounded(&strict, 0, 1500000, 1510000, gate, 0, point, 64)) {
+                assert(at >= 680 && at <= 1320);
+                continue;
+            }
+            assert(strict.frame == next.frame && strict.timer.earliest >= next.timer.earliest &&
+                   strict.timer.latest <= next.timer.latest);
+            assert(strict.gate == next.gate_before || strict.gate == next.gate_after);
+        }
+    }
+    assert(ki_cpu_ai_frame_advance(&next, 0, 1500000, 1510000, 1680000, 0, timer, 64));
+    assert(next.gate_before == next.gate_after && next.timer.tick == 0);
+}
+
 static void frame_boundary(void) {
     assert(!ki_cpu_ai_extra_pass(0xcefff, 0));
     assert(ki_cpu_ai_extra_pass(0xcf000, 0));
@@ -427,6 +460,7 @@ int main(int argc, char **argv) {
     }
     frame_boundary();
     frame_window();
+    frame_advance();
     diagnostics();
     native_case(argv[1], argv[2], argv[3]);
     branch_cases(argv[1], argv[3]);
