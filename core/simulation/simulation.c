@@ -226,6 +226,9 @@ void ki_simulation_round_retreat(KiSimulation *simulation, unsigned p) {
     if (abs(simulation->fighters[1].x_q8 - simulation->fighters[0].x_q8) > 192 * 256) {
         return;
     }
+    /* 03A4C clears the passive push counter on the first forced
+     * backward step, including the tick an active move releases. */
+    fighter->push_notice = 0;
     int32_t retreat = fighter->x_q8 - fighter->facing * KI_BACKWARD_Q8;
     if (simulation->planar_world.unlimited_separation || simulation->planar_world.pair_limit_q8) {
         fighter->x_q8 =

@@ -1068,6 +1068,16 @@ static void session_quiet(const uint8_t *bank, FILE *trace) {
     assert(ki_arcade_ai_step(&e, &g, bank, &first, NULL, NULL));
     assert(g.simulation.tick == 113 && e.calls == 1 && e.ticks == 1 && r.calls == 32 && !e.stopped);
     assert(!g.combat.players[0].error && !g.combat.players[1].error);
+    /* The retreat only clears a pending push when the step is admitted. */
+    reset_eyedol(&g);
+    KiFighter *back = &g.simulation.fighters[1];
+    back->push_notice = 8;
+    back->x_q8 = g.simulation.fighters[0].x_q8 + 192 * 256 + 1;
+    ki_simulation_round_retreat(&g.simulation, 1);
+    assert(back->push_notice == 8);
+    --back->x_q8;
+    ki_simulation_round_retreat(&g.simulation, 1);
+    assert(!back->push_notice && back->animation == KI_ANIM_BACKWARD);
     /* Native first-bar and result clocks require continuation even with no AI. */
     reset_eyedol(&g);
     assert(ki_arcade_ai_init_config(&e, &g, &ki_arcade_ai_eyedol_config, trace));
