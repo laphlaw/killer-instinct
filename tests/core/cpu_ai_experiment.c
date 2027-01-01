@@ -1616,6 +1616,38 @@ static void arcade_special_damage(void) {
     }
 }
 
+static void arcade_landing_branch(void) {
+    for (unsigned p = 0; p < 2; ++p) {
+        KiGame g;
+        reset_arcade(&g, p ? KI_CHARACTER_COMBO : KI_CHARACTER_SABREWULF,
+                     p ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO, KI1_STAGE_CASTLE_INTERIOR);
+        KiCombatRawActorHooks raw = {.stamp_actions = true};
+        KiCombatHooks hooks = {.raw_actors = &raw};
+        KiInput input[2] = {0};
+        KiCombatActorContext ctx = {.runtime = &g.combat, .hooks = &hooks, .input = input};
+        KiCombatState *state = &g.combat.players[p];
+        KiGuardState *guard = &g.combat.guards[p];
+        KiFighter *fighter = &g.simulation.fighters[p];
+        ctx.prior_animation[p] = KI_ANIM_JUMP;
+        fighter->animation = KI_ANIM_LANDING;
+        fighter->shadow_height_q8 = 506;
+        fighter->airborne = true;
+        state->active = state->air = 1;
+        state->flags = 6;
+        state->group = 86;
+        actor_landing_entry(&ctx, &g.simulation, p);
+        assert(guard->block_script && guard->block_group == 86);
+        uint32_t branch = guard->block_script;
+        advance_fighter_script(&g.combat, &hooks, &g.simulation, p, &input[p]);
+        assert(!state->active && guard->block_script == branch && guard->block_group == 86);
+
+        ctx.prior_animation[p] = KI_ANIM_LANDING;
+        fighter->animation = KI_ANIM_JUMP;
+        actor_jump_entry(&ctx, &g.simulation, p);
+        assert(!guard->block_script && guard->block_group == 86);
+    }
+}
+
 static void crouch_order(void *context, unsigned actor, unsigned position) {
     assert(position == 1);
     ki_effects_order(context, actor, position);
@@ -2672,6 +2704,7 @@ int main(int argc, char **argv) {
     freeze_transfer();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
+    arcade_landing_branch();
     arcade_crouch_order();
     arcade_trail(bank, trace);
     arcade_palette_window(bank, trace);

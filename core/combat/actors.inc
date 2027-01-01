@@ -811,6 +811,7 @@ static void motion_descriptor(KiCombatActorContext *ctx, unsigned player,
                               const KiActionDef *definition) {
     KiCombatRuntime *runtime = ctx->runtime;
     runtime->players[player].flags = definition->flags;
+    runtime->guards[player].block_script = 0; /* 06550 clears +B0, preserving +16. */
     if (ctx->hooks && ctx->hooks->raw_actors && ctx->hooks->raw_actors->stamp_actions) {
         runtime->base_group[player] = (uint8_t)definition->group;
         runtime->players[player].group = definition->group;
@@ -925,6 +926,7 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
              fighter->character == KI_CHARACTER_CINDER ||
              fighter->character == KI_CHARACTER_RIPTOR ||
              fighter->character == KI_CHARACTER_SPINAL);
+        runtime->guards[player].block_script = 0; /* 03548 precedes the landing VM. */
         /* Free motion bypasses the combat VM. Retain the group and branch
          * registered by opcode 42 before the landing changes +34. */
         if (!script_landing &&
@@ -970,7 +972,6 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
             runtime->players[player].timer_q8 = 0;
             runtime->players[player].air = 0;
             runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
-            runtime->guards[player].block_script = 0;
             fighter->combat_lock = true;
             fighter->action_visual = true;
             for (unsigned i = 0; i < 32; ++i) {
@@ -1156,6 +1157,7 @@ static void actor_idle_entry(KiCombatActorContext *actor_context, KiSimulation *
         state->flags = 0;
         state->hurt = 0;
         state->glow = 0;
+        runtime->guards[player].block_script = 0; /* 06738 */
         if (hooks->raw_actors && hooks->raw_actors->stamp_actions) {
             runtime->base_group[player] = 0; /* 0677C SB */
             state->group = 0;                /* 06784 SW */

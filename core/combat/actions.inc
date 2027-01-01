@@ -16,7 +16,11 @@ static void finish_action(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     (void)hooks;
     runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
     runtime->guards[player].active = 0;
-    runtime->guards[player].block_script = 0;
+    /* Retiring the air normal follows the landing prefix. Its opcode 42
+     * has already installed the next branch. Only idle enters 06738. */
+    if (!(state->air && fighter->animation == KI_ANIM_LANDING)) {
+        runtime->guards[player].block_script = 0;
+    }
     runtime->commands[player].absorb_enabled = 0;  /* 06660; +F5 is kept until its writer runs. */
     runtime->commands[player].resource_hidden = 0; /* 0664c. */
     bool reaction = state->reaction != 0;
