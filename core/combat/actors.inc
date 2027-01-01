@@ -489,6 +489,7 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
     cinematic_advance(runtime, simulation, player);
     uint16_t working_pressed = timer_working_pressed(runtime, hooks, player);
     actor_tick_counters(actor_context, runtime, hooks, simulation, player);
+    bool copied = runtime->commands[player].morph_character != 0;
     bool revived = prepare_actor(runtime, hooks, simulation, actor_context->input, player,
                                  working_pressed, arcade_clock);
     if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
@@ -509,6 +510,12 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
         /* Physical motion must precede033E0/034F0/BF. Defer registered
          * branches, guard/new controls and VM to the source phase hook. */
         actor_context->raw_prepared |= 1u << player;
+        return;
+    }
+    if (copied && !runtime->commands[player].morph_character) {
+        /* Reaction recovery jumps from 030F8 through 0794C to 03838.
+         * Action 74 is selected already. Advance it in the action phase
+         * without a second input selection or the 03594 guard countdown. */
         return;
     }
     if (actor_cancel_redirect(runtime, simulation, player, input,

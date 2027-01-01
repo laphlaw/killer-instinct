@@ -226,6 +226,22 @@ static void spinal_canaries(const uint8_t *bank, FILE *trace) {
     assert(ki_arcade_ai_step(&e, &g, bank, &input, NULL, NULL));
     g = producer;
     e = producer_context;
+    /* A reaction that cuts the copied ender short restores Spinal at
+     * 030F8. The 03838 continuation bypasses 03594 for exactly one update. */
+    g.combat.players[1] = (KiCombatState){0};
+    g.combat.commands[1].previous_reaction = 16;
+    g.combat.commands[1].queued_action = 0;
+    g.combat.guards[1].ticks = 2;
+    g.combat.round_ticks = 32;
+    assert(ki_arcade_ai_step(&e, &g, bank, &input, NULL, NULL));
+    assert(g.simulation.fighters[1].character == KI_CHARACTER_SPINAL &&
+           !g.combat.commands[1].morph_character && g.combat.players[1].action == 74);
+    assert(g.combat.guards[1].ticks == 2);
+    KiTickInput resume = {.tick = g.simulation.tick};
+    assert(ki_arcade_ai_step(&e, &g, bank, &resume, NULL, NULL));
+    assert(g.combat.guards[1].ticks == 1);
+    g = producer;
+    e = producer_context;
     g.combat.commands[1].morph_character = 6;
     KiGame before = g;
     assert(!ki_arcade_ai_step(&e, &g, bank, &input, NULL, NULL) && e.stopped && !e.calls &&
