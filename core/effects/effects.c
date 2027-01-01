@@ -1397,12 +1397,12 @@ static KiEffectVmResult vm(KiEffectsState *ctx, const uint8_t *bank, unsigned ac
         }
         switch (p[1]) {
         case 11: {
-            int32_t height =
-                (e->type == 29 ||
-                 (e->type == 17 && (rooftop_effects(s) || s->stage == KI1_STAGE_CASTLE_INTERIOR ||
-                                    s->stage == KI1_STAGE_CANYON)))
-                    ? e->shadow_height
-                    : e->y;
+            int32_t height = (e->type == 29 ||
+                              (e->type == 17 &&
+                               (rooftop_effects(s) || s->stage == KI1_STAGE_CASTLE_INTERIOR ||
+                                s->stage == KI1_STAGE_CANYON || s->stage == KI1_STAGE_COLISEUM)))
+                                 ? e->shadow_height
+                                 : e->y;
             if (height > p[3] * 256 || e->vy >= 0) {
                 e->pc -= p[2];
             } else {
@@ -1880,8 +1880,8 @@ void ki_effects_advance_actors(KiEffectsState *ctx, const uint8_t *bank, KiSimul
             int32_t ground = rooftop || s->stage == KI1_STAGE_CASTLE_INTERIOR
                                  ? ki_simulation_ground_at(s, e->x, e->z, 0)
                                  : 0;
-            /* 04554 jumps to 0453C on Canyon, bypassing both floor helpers. */
-            bool canyon = s->stage == KI1_STAGE_CANYON;
+            /* 04554 jumps to 0453C on both stage 5 variants, bypassing both floor helpers. */
+            bool canyon = s->stage == KI1_STAGE_CANYON || s->stage == KI1_STAGE_COLISEUM;
             if (!canyon && e->y <= ground) {
                 e->y = ground;
                 e->vy = -1536;

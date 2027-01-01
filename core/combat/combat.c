@@ -416,9 +416,9 @@ static void prepare_after_history(KiCombatRuntime *runtime, const KiCombatHooks 
                                   KiSimulation *simulation) {
     KiCommandHistory *history = &runtime->input;
     bool raw = hooks && hooks->working_gates && hooks->working_input14;
-    /* 00AA4 reads both round bytes for the Canyon camera before C350
-     * decrements the countdown, including during hit freeze. */
-    if (raw && simulation->stage == KI1_STAGE_CANYON) {
+    /* E174 maps Coliseum to stage 5 for the shared camera. 00AA4 reads
+     * both round bytes before C350 decrements, including during hit freeze. */
+    if (raw && (simulation->stage == KI1_STAGE_CANYON || simulation->stage == KI1_STAGE_COLISEUM)) {
         simulation->stage_zoom_ticks = (uint8_t)runtime->round_ticks;
         simulation->stage_zoom_hold = runtime->round_6229;
     }

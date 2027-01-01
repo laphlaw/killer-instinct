@@ -242,6 +242,53 @@ static KiWorkingInputGates fall_gates(void *context, unsigned player) {
     return ki_game_working_input_gates(q->game, player);
 }
 
+static uint32_t jump_draw(void *context) {
+    ++*(unsigned *)context;
+    return 0;
+}
+
+static void coliseum_jump(void) {
+    for (unsigned p = 0; p < 2; ++p) {
+        KiGame game;
+        initialize(&game, p);
+        Probe q;
+        KiCombatAiHintHooks ai;
+        KiCombatRawActorHooks raw;
+        KiCombatHooks h = hooks(&game, p, &q, &ai, &raw);
+        h.working_gates = fall_gates;
+        h.working_input14 = game.cpu_ai_output;
+        unsigned draws = 0;
+        ai.random = jump_draw;
+        ai.random_context = &draws;
+        raw.slots = 0;
+        game.simulation.stage = KI1_STAGE_COLISEUM;
+        game.combat.round_ticks = 67;
+        game.combat.round_6229 = 1;
+        game.combat.freeze_ticks = p;
+        prepare_after_history(&game.combat, &h, &game.simulation);
+        assert(game.simulation.stage_zoom_ticks == 67 && game.simulation.stage_zoom_hold == 1);
+        game.combat.freeze_ticks = 0;
+        KiFighter *f = &game.simulation.fighters[p];
+        f->character = KI_CHARACTER_EYEDOL;
+        f->forced_control = false;
+        f->facing = p ? -1 : 1;
+        f->motion_controls = true;
+        f->combat_lock = false;
+        f->action_mask = 64;
+        game.combat.commands[p].action_tick = 123;
+        KiInput inputs[2] = {0};
+        inputs[p] = (KiInput){.up = true, .direction = f->facing};
+        KiCombatActorContext actor = {.runtime = &game.combat, .hooks = &h, .input = inputs};
+        assert(actor_free_jump(&actor, &game.simulation, p, &inputs[p]));
+        assert(draws == 1 && game.combat.commands[p].action == 15);
+        assert(game.combat.commands[p].action_tick == 123 && f->action_mask == 63);
+        f->velocity_y_q8 = -1536;
+        assert(actor_post_vertical(&actor, &game.simulation, p, f->elevation_q8) ==
+               KI_ACTOR_PHASE_CONTINUE);
+        assert(f->velocity_y_q8 == 0);
+    }
+}
+
 static void fall_before_second_actor(void) {
     KiGame game;
     initialize(&game, 1);
@@ -265,6 +312,7 @@ static void fall_before_second_actor(void) {
 }
 
 int main(int argc, char **argv) {
+    coliseum_jump();
     fall_before_second_actor();
     assert(argc == 3);
     corpus(argv[1]);

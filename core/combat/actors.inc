@@ -8,7 +8,7 @@ typedef struct {
     const KiCombatHooks *hooks;
     KiInput *input;
     unsigned guard_advanced, guard_finished_crouch, order_notice, landing_input, landing_crouch;
-    unsigned jump_before_direct, arcade_direct, deferred_jump_move;
+    unsigned eyedol_jump, jump_before_direct, arcade_direct, deferred_jump_move;
     KiAnimation prior_animation[2];
     KiWorkingInputToken working[2]; /* Raw-mode02870..02088 lifetime per actor. */
     unsigned raw_prepared, raw_completed;
@@ -251,9 +251,10 @@ static void actor_landing_jump(KiCombatRuntime *runtime, KiSimulation *simulatio
     }
 }
 
-static bool actor_free_jump(KiCombatRuntime *runtime, KiSimulation *simulation, unsigned player,
+static bool actor_free_jump(KiCombatActorContext *actor, KiSimulation *simulation, unsigned player,
                             const KiInput *input) {
-    KiActorCommands *commands = &runtime->commands[player];
+    KiCombatRuntime *runtime = actor->runtime;
+    const KiCombatHooks *hooks = actor->hooks;
     KiFighter *fighter = &simulation->fighters[player];
     bool eyedol = fighter->character == KI_CHARACTER_EYEDOL;
     /* Canyon can move the floor between the previous actor pass and this
@@ -275,14 +276,13 @@ static bool actor_free_jump(KiCombatRuntime *runtime, KiSimulation *simulation, 
      * Preserve F6 and omit painter insertion, as that entry does. */
     if (free_jump && eyedol && !fighter->forced_control && !runtime->vitals[player].defeated) {
         unsigned variant = input->direction == 0 ? 0 : input->direction == fighter->facing ? 1 : 2;
-        uint16_t action_tick = commands->action_tick;
+        unsigned action = variant == 0 ? 22 : variant == 1 ? 15 : 23;
         fighter->velocity_x_q8 = fighter->velocity_y_q8 = fighter->gravity = 0;
-        select_action(runtime, NULL, simulation, player,
-                      variant == 0   ? 22
-                      : variant == 1 ? 15
-                                     : 23,
-                      0);
-        commands->action_tick = action_tick;
+        if (!select_action_ordered(runtime, hooks, simulation, player, action, 0, ACTION_RAW_DIRECT,
+                                   0)) {
+            return false;
+        }
+        actor->eyedol_jump |= 1u << player;
         fighter->motion_controls = false;
         fighter->action_mask = fighter->command_mask = 63; /* 033bc–033c4 follows063fc. */
     }
@@ -546,7 +546,7 @@ static void actor_before(void *context, KiSimulation *simulation, unsigned playe
         return;
     }
     actor_landing_jump(runtime, simulation, player, input, revived);
-    bool free_jump = actor_free_jump(runtime, simulation, player, input);
+    bool free_jump = actor_free_jump(actor_context, simulation, player, input);
     if (!actor_guard_select(runtime, hooks, simulation, player, input, free_jump) &&
         !actor_select_controls(actor_context, runtime, hooks, simulation, player, input, revived)) {
         return;
@@ -749,6 +749,11 @@ static KiActorPhaseResult actor_post_vertical(void *context, KiSimulation *simul
                 ki_canyon_ground_contact(fighter->x_q8, simulation->stage_mesh.node);
             }
             actor->runtime->floor_refresh[player] = 20;
+        }
+        /* 033A0 writes the jump velocity after 08754 clamps the floor.
+         * Keep the zero table entry visible until the next motion pass. */
+        if (actor->eyedol_jump & (1u << player)) {
+            fighter->velocity_y_q8 = 0;
         }
         bool jump = actor->jump_before_direct & (1u << player);
         if (jump && fighter->elevation_q8 == motion_ground && !fighter->ground_drop_q8) {
