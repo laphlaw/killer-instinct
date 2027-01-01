@@ -12,6 +12,7 @@ typedef struct {
     const float *origin;
     int32_t actor_scale;
     unsigned raster, traversal;
+    unsigned sprite[4], sprite_count, before_actors;
     void (*observe)(unsigned kind, KiShadedVertex a, KiShadedVertex b, KiShadedVertex c,
                     unsigned cycles);
 } KiRoofGraph;
@@ -151,7 +152,14 @@ static inline bool roof_node(KiRoofGraph *d, unsigned id, bool sorted) {
         d->traversal += node->leaf_kind == 2   ? 17
                         : node->leaf_kind == 1 ? 12
                                                : 14 + 5 * node->count;
+        if (node->leaf_kind == 1) {
+            if (d->sprite_count == 4) {
+                return false;
+            }
+            d->sprite[d->sprite_count++] = id;
+        }
         if (node->leaf_kind == 2) {
+            d->before_actors = d->sprite_count;
             if (d->observe) {
                 d->observe(ROOF_ACTORS, (KiShadedVertex){0}, (KiShadedVertex){0},
                            (KiShadedVertex){0}, 0);
@@ -190,6 +198,7 @@ static inline bool ki_roof_graph(KiRoofGraph *d) {
         return false;
     }
     ki_projected_draw_begin(d->state, d->mesh);
+    d->sprite_count = d->before_actors = 0;
     d->raster = 0;
     d->traversal = 49 + 9 * order[3] + 3 * (order[3] != 0) + 4 * 72;
     for (unsigned i = 0; i < 4; i++) {

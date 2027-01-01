@@ -698,8 +698,10 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
 /* 113E8 uses half the vertical increment and a fixed horizontal phase.
  * 1146C and 11498 handle gaps in the scaled shadow. */
 static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite *o,
-                                  const uint8_t *r, size_t bytes, bool fighter) {
-    int sx = o->scale, s = sx >> 1;
+                                  const uint8_t *r, size_t bytes, bool fighter, bool world) {
+    /* 19460 already passes the projected scale on both axes. Its
+     * shadows halve the row increment only, without fighter shear. */
+    int sx = o->scale, s = world ? sx : sx >> 1;
     bool m = o->mirror;
     int dir = m ? -1 : 1;
     if (!sx) {
@@ -708,13 +710,13 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     int anchor = (o->sy + ((int64_t)o->height * (fighter ? 4608 : sx) >> 4)) >> 8;
     /* 019D4 selects a positive stride. 1082C and 109C4 reverse the
      * vertical origin and fractional shear together for those stages. */
-    int origin = (((int16_t)castle_word(r + 2) - 4) * s >> 12) * s;
+    int origin = (((int16_t)castle_word(r + 2) - (world ? 0 : 4)) * s >> 12) * s;
     int y = anchor * 16 + 2048 + (profile->reflected ? origin : -origin);
     int avail = profile->reflected ? (y >> 12) + 1 : 240 - (y >> 12);
     if (avail <= 0) {
         return 48;
     }
-    int shear = ((o->x >> 8) - 400) * 256;
+    int shear = world ? 0 : ((o->x >> 8) - 400) * 256;
     int phase = (y & 4095) ^ (profile->reflected ? 4095 : 0);
     int x0 = (o->sx >> 8) * 16 + 2048 - dir * (int16_t)castle_word(r) * sx +
              (((4095 - phase) * shear) >> 16);
@@ -726,7 +728,14 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     int right = (x0 >> 12) + (extra > 0 ? extra : 0) + (m ? 0 : w);
     int l = left < 0, b = right > 320 - m;
     bool clip = l || b;
-    unsigned c = 214 + (sx < 4096) + 2 * (extra >= 0) + (avail <= rows) + m * 8;
+    if (world && (clip || s < 2 || s >= 4096 || !profile->reflected || m || fighter)) {
+        profile->failed = true;
+        return 0;
+    }
+    if (world && (y >> 12) >= 240) {
+        return 179;
+    }
+    unsigned c = 214 + 4 * world + (sx < 4096) + 2 * (extra >= 0) + (avail <= rows) + m * 8;
     if (m) {
         c += l + b;
     } else {
@@ -838,7 +847,7 @@ static unsigned castle_display_call(KiCastleDisplay *profile, unsigned slot,
             profile->failed = true;
             return 0;
         }
-        cost = castle_shade_cost(profile, &o, r, end - off, slot < 2);
+        cost = castle_shade_cost(profile, &o, r, end - off, slot < 2, false);
     } else if (additive) {
         int sy = o.scale * stretch_y >> 12;
         o.scale = o.scale * o.stretch >> 12;
