@@ -345,6 +345,90 @@ static uint32_t defeat_pc(unsigned p) {
     return p ? 0x8806bc5eu : 0x8804993cu;
 }
 
+typedef struct {
+    uint32_t start;
+    unsigned reads, limit;
+} ReactionPrefix;
+
+static bool prefix_byte(void *context, uint32_t address, uint8_t *out) {
+    ReactionPrefix *r = context;
+    assert(address == r->start + r->reads);
+    if (r->reads++ == r->limit) {
+        return false;
+    }
+    return resident_script_byte(address, out);
+}
+
+static void boss_clear(unsigned p) {
+    for (unsigned limit = 4; limit <= 12; limit += 4) {
+        KiGame g;
+        initialize(&g, p, 301);
+        g.simulation.fighters[p].character = KI_CHARACTER_EYEDOL;
+        g.simulation.fighters[p].script_rate = 208;
+        KiCombatHooks h = hooks(&g);
+        begin_reaction(&g.combat, &h, &g.simulation, p, 47);
+        KiCombatState *s = &g.combat.players[p];
+        assert(s->script && g.combat.commands[p].finish == 1 && g.combat.vitals[p].danger == 43);
+        ReactionPrefix prefix = {s->script, 0, limit};
+        KiCombatVmReadContext reader = {prefix_byte, &prefix};
+        KiCombatVmResult result;
+        advance_fighter_script_run(&g.combat, &h, &g.simulation, p, &(KiInput){0}, true, &reader,
+                                   &result);
+        assert(result.status == KI_COMBAT_VM_STOPPED && result.source_address == 0x880067a8u);
+        assert(result.read_address == prefix.start + limit && prefix.reads == limit + 1);
+        assert(g.combat.commands[p].finish == (limit == 4));
+        assert(g.combat.vitals[p].danger == (limit == 12 ? 0u : 43u));
+        assert(g.combat.vitals[p].danger_ticks == 301 && g.combat.danger_lock == 197);
+    }
+}
+
+static bool defeat_byte(void *u, uint32_t address, uint8_t *out) {
+    (void)u;
+    unsigned i = address - 0x880a1000u;
+    if (i >= 6) {
+        return false;
+    }
+    *out = (uint8_t[]){3, 2, 0, 22, 4, 2}[i];
+    return true;
+}
+
+static void defeat_gate(unsigned p) {
+    for (unsigned flags = 0; flags < 16; ++flags) {
+        KiGame g;
+        initialize(&g, p, 300);
+        KiCombatHooks h = hooks(&g);
+        KiCombatRuntime *c = &g.combat;
+        bool ultra = flags & 1, danger = flags & 2, claimed = flags & 4, first = flags & 8;
+        c->announcer.music_flags = 7;
+        c->players[p].script = 0x880a1002u;
+        c->players[p].timer_q8 = 0;
+        c->players[1 - p].script = 17;
+        c->vitals[p].danger = danger ? 43 : 0;
+        c->vitals[1 - p].second_bar = !first;
+        c->announcer.ultra_mode = !ultra;
+        g.cpu_ai_state.reserved[11] = ultra;
+        c->finishing.result_owner = claimed ? 8 + (1 - p) : 0;
+        c->finishing.result_ticks = 13;
+        g.simulation.fighters[p].script_rate = 208;
+        KiCombatVmReadContext reader = {defeat_byte, NULL};
+        KiCombatVmResult result;
+        advance_fighter_script_run(c, &h, &g.simulation, p, &(KiInput){0}, true, &reader, &result);
+        assert(result.status == KI_COMBAT_VM_RETURNED);
+        bool publish = !claimed && (danger || ultra);
+        assert(!c->vitals[p].danger_ticks && !c->commands[p].finish && !c->commands[p].stun);
+        assert(c->vitals[p].danger == (ultra && !claimed ? 1u : danger ? 43u : 0u));
+        assert(c->finish_committed == (ultra && !claimed));
+        assert(c->finishing.result_owner == (claimed ? 8 + (1 - p) : publish ? 8 + p : 0));
+        assert(c->finishing.result_ticks == (publish ? 240u : 13u));
+        assert(c->finishing.display == (first && !claimed ? 3u : 0u));
+        assert(c->players[p].frame == (publish || claimed ? 3u : 4u));
+        if (!claimed && !publish) {
+            assert(!c->vitals[p].defeated && !(c->announcer.music_flags & 8));
+            assert(!c->players[1 - p].script);
+        }
+    }
+}
+
 static void defeat_writers(unsigned p) {
     KiGame g;
     initialize(&g, p, 0);
@@ -638,6 +722,8 @@ int main(int argc, char **argv) {
         mash(p);
         actual_snapshot(p);
         actual_round_snapshot(p);
+        boss_clear(p);
+        defeat_gate(p);
         defeat_writers(p);
     }
     round_lifecycle();

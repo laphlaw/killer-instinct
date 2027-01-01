@@ -1923,11 +1923,23 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                         }
                         winner->script = 0;
                         winner->active = 0;
-                        runtime->announcer.music_flags |= 8;
-                        if (runtime->announcer.ultra_mode) {
+                        /* 06EE4..06F20 changes the display and may force danger
+                         * before deciding whether this command starts a result. */
+                        if (!(uint8_t)runtime->vitals[1 - player].second_bar) {
+                            runtime->finishing.display = 3;
+                        }
+                        const uint8_t *locks = hooks ? hooks->finishing_locks : NULL;
+                        bool ultra = locks ? locks[2] || locks[3] : runtime->announcer.ultra_mode;
+                        if (ultra) {
                             runtime->finish_committed = 1;
                             vitals->danger = 1;
-                        } else if (!(runtime->cpu_mask & (1u << (1 - player)))) {
+                        }
+                        if (!(uint8_t)vitals->danger) {
+                            *cursor += 2; /* 06E6C advances instead of repeating the frame. */
+                            continue;
+                        }
+                        runtime->announcer.music_flags |= 8;
+                        if (!ultra && !(runtime->cpu_mask & (1u << (1 - player)))) {
                             /* 06F28–06F48 passes zero for a CPU winner. 06F84
                              * then skips both the cue and the 622B reload. */
                             emit_sound(runtime, hooks, simulation->tick + 1, fighter->character,
@@ -1936,11 +1948,7 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                         }
                         emit_sound(runtime, hooks, simulation->tick + 1, fighter->character, player,
                                    3, true, 0x88006fa4);
-                        /* 06ee4/06ef8 and06fac–06fbc: ordinary defeat starts result owner
-                         * victim+8 and clock240 before the winner's cinematic loads. */
-                        if (!runtime->vitals[1 - player].second_bar) {
-                            runtime->finishing.display = 3;
-                        }
+                        /* 06FAC..06FBC publishes the result before the cinematic. */
                         runtime->finishing.result_owner = player + 8;
                         runtime->finishing.result_ticks = 240;
                         if (!cinematic_load(runtime, simulation, 1 - player, 0)) {
