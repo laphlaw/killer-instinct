@@ -273,10 +273,11 @@ static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags,
         int speed =
             fighter->impact_impulse_q8 ? fighter->impact_impulse_q8 : fighter->impact_speed_q8;
         if (projected(simulation) && (fighter->impact_axis_x || fighter->impact_axis_z)) {
-            /* Preserve the arcade shift before mirroring the X result. */
+            /* 041B8 shifts before mirroring X, including clocked Desert impacts. */
             const int64_t advance_x = (int64_t)speed * fighter->impact_axis_x;
-            fighter->x_q8 += castle_or_chicago_rooftop(simulation) ? -(int32_t)((-advance_x) >> 8)
-                                                                   : (int32_t)(advance_x >> 8);
+            fighter->x_q8 += (castle_or_chicago_rooftop(simulation) || simulation->mirror_depth)
+                                 ? -(int32_t)((-advance_x) >> 8)
+                                 : (int32_t)(advance_x >> 8);
             const int64_t advance_z = (int64_t)speed * fighter->impact_axis_z;
             fighter->depth_q8 += simulation->mirror_depth ? -(int32_t)((-advance_z) >> 8)
                                                           : (int32_t)(advance_z >> 8);

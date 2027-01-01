@@ -242,6 +242,38 @@ static KiWorkingInputGates fall_gates(void *context, unsigned player) {
     return ki_game_working_input_gates(q->game, player);
 }
 
+static void impact_position(void *context, const KiSimulation *s, unsigned p, unsigned flags) {
+    (void)flags;
+    const KiFighter *f = &s->fighters[p];
+    const KiFighter *before = &s->prior_fighters[p];
+    assert(f->x_q8 - before->x_q8 == (p ? 700 : -699));
+    assert(f->depth_q8 - before->depth_q8 == (p ? -295 : 296));
+    assert(f->impact_speed_q8 == 762);
+    *(unsigned *)context |= 1u << p;
+}
+
+static void desert_impact(void) {
+    KiSimulation s;
+    ki_simulation_reset(&s);
+    s.stage = KI1_STAGE_DESERT_ROOFTOP;
+    s.mirror_depth = true;
+    s.defer_finalize = true;
+    for (unsigned p = 0; p < 2; ++p) {
+        KiFighter *f = &s.fighters[p];
+        f->combat_lock = true;
+        f->impact_speed_q8 = 765;
+        f->impact_decay_q8 = 3;
+        f->impact_axis_x = p ? 234 : -234;
+        f->impact_axis_z = p ? -99 : 99;
+        s.prior_fighters[p] = *f;
+    }
+    unsigned seen = 0;
+    KiActorWorkHooks work = {.context = &seen, .movement = impact_position};
+    KiInput input[2] = {0};
+    assert(ki_simulation_tick_observed(&s, input, NULL, NULL, NULL, NULL, NULL, false, &work));
+    assert(seen == 3);
+}
+
 static uint32_t jump_draw(void *context) {
     ++*(unsigned *)context;
     return 0;
@@ -312,6 +344,7 @@ static void fall_before_second_actor(void) {
 }
 
 int main(int argc, char **argv) {
+    desert_impact();
     coliseum_jump();
     fall_before_second_actor();
     assert(argc == 3);
