@@ -87,6 +87,8 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     const KiVitalState *v = &r->vitals[p];
     unsigned flags = r->players[p].flags;
     KiClockFighter *work = &profile->work.fighters[p];
+    /* Read 622D before finalize_opening decrements the turn cooldown. */
+    profile->work.turn = 3 * !!s->stage_turn_ticks;
     profile->frame_clock = clock;
     work->character = f->character;
     work->opponent = s->fighters[1 - p].character;
@@ -542,6 +544,15 @@ static unsigned castle_shake_work(const KiGame *g, bool was_active, unsigned clo
 
 static void castle_record_draw(void *ctx, uint32_t draw) {
     KiCastleClock *profile = ctx;
+    KiClockWork *w = &profile->work;
+    if (w->burst.cursor < w->burst.count) {
+        unsigned j = w->burst.cursor++;
+        w->burst.offsets[j] += w->burst.delay;
+        if (j % w->burst.stride == w->burst.stride - 3 && (draw & 1)) {
+            w->burst.delay += 2;
+            w->slot[w->burst.slot] += 2;
+        }
+    }
     KiClockFighter *tail = &profile->work.fighters[profile->ambient_player];
     if (tail->ambient &&
         tail->ambient_draws < (tail->character == KI_CHARACTER_GLACIUS ? 5u : 4u)) {

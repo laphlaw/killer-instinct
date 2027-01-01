@@ -192,7 +192,9 @@ bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, cons
 /* Single-pass active fights. All offsets start at the CPU return. The
  * observer may be called repeatedly and must reset its private scratch
  * in begin. Only the settled pass publishes state, trace and sound. */
-enum { KI_AI_FRAME_SAMPLES = 32, KI_AI_FRAME_SOUNDS = 64 };
+/* A projectile can fill the particle pool, taking up to four reads per
+ * allocation in addition to the ordinary actor and contact draws. */
+enum { KI_AI_FRAME_SAMPLES = 32 + 4 * KI_PARTICLES, KI_AI_FRAME_SOUNDS = 64 };
 
 typedef struct {
     unsigned count;

@@ -494,24 +494,41 @@ static void clock_fighters(KiClockCost *c, const KiClockWork *w, bool extra) {
     }
 }
 
+static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slot) {
+    if (slot == w->burst.slot) {
+        if (w->burst.count != w->burst.cursor) {
+            c->failed = true;
+            return;
+        }
+        for (unsigned j = 0; j < w->burst.count; j++) {
+            clock_draw(c, w->burst.offsets[j], false);
+        }
+    }
+    if (w->spread & (1u << slot)) {
+        for (unsigned j = 0; j < 3; j++) {
+            clock_draw(c, 19 + 22 * j, false);
+        }
+    }
+    if (!w->slot[slot]) {
+        c->failed = true;
+        return;
+    }
+    /* 21DC reports the start of the final slot increment. */
+    c->elapsed += w->slot[slot] - 5 * (slot == 31);
+}
+
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
     clock_fighters(c, w, false);
     if (c->failed) {
         return;
     }
     for (unsigned slot = 2; slot < 32; slot++) {
-        if (w->spread & (1u << slot)) {
-            for (unsigned j = 0; j < 3; j++) {
-                clock_draw(c, 19 + 22 * j, false);
-            }
-        }
-        if (!w->slot[slot]) {
-            c->failed = true;
+        clock_effect_slot(c, w, slot);
+        if (c->failed) {
             return;
         }
-        c->elapsed += w->slot[slot];
     }
-    c->elapsed += 1224 + w->world;
+    c->elapsed += 1229 + w->particles + w->turn + w->world;
 }
 
 /* 9140 does the divisions before rejecting disjoint bounding boxes.

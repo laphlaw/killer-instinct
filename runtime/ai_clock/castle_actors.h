@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_combat.h"
+#include "core/generated/hit_effects_data.h"
 
 /* State at 2088, after script motion but before camera clipping. The other
  * fighter has already moved when slot 1 runs. Positions use arcade Q8. */
@@ -439,6 +440,71 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
     return elapsed;
 }
 
+/* The two Fulgore bolts in the Industrial Warehouse opening share a VM and the
+ * 04D0C impact path. Account for allocation before the particle draws.
+ * AD60 skips occupied particles in eight cycles. The color branch
+ * contributes two more cycles at run time in castle_record_draw. */
+static unsigned clock_bolt(KiCastleClock *profile, unsigned i, const uint8_t *bank) {
+    const KiEffectsState *pool = &profile->game->effects;
+    const KiEffect *e = &pool->actors[i];
+    KiClockWork *w = &profile->work;
+    if (profile->game->simulation.stage != KI1_STAGE_INDUSTRIAL_WAREHOUSE || !bank ||
+        e->character != KI_CHARACTER_FULGORE || e->owner != 1 ||
+        (e->script != 60 && e->script != 65) || e->variant || e->speed != 1360 ||
+        profile->game->combat.announcer.suppression) {
+        profile->failed = true;
+        return 0;
+    }
+    if (e->type == 19) {
+        if (pool->order[0] == i) {
+            profile->failed = true;
+        }
+        return 1052;
+    }
+    if (e->kind != 1 || (e->flags != 4 && e->flags != 196)) {
+        profile->failed = true;
+        return 0;
+    }
+    if (!(e->flags & 64)) {
+        if (e->frame != 1 && e->frame != 3 && e->frame != 5) {
+            profile->failed = true;
+        }
+        return 457 + 331 * (pool->order[0] != i) + 50 * (e->timer < 256);
+    }
+    if (w->burst.slot || (e->style != 144 && e->style != 176)) {
+        profile->failed = true;
+        return 0;
+    }
+    const uint8_t *d = bank + KI_FX_PARTICLE_DEFS + 6 * (e->style >> 3);
+    /* Direct impact command, dispatch to AD60, then first Count. */
+    unsigned left = d[3], at = 10465;
+    if (!left) {
+        profile->failed = true;
+        return 0;
+    }
+    bool life = d[5] == 20;
+    w->burst.slot = i;
+    w->burst.stride = 3 + life;
+    for (unsigned j = 0; j < KI_PARTICLES; j++) {
+        if (pool->particles[j].type) {
+            at += 8;
+            continue;
+        }
+        if (life) {
+            w->burst.offsets[w->burst.count++] = at;
+            at += 18;
+        }
+        w->burst.offsets[w->burst.count++] = at;
+        w->burst.offsets[w->burst.count++] = at + 26;
+        w->burst.offsets[w->burst.count++] = at + 48;
+        at += 89;
+        if (!--left) {
+            return at + 698 - 2 * (j + 1 == KI_PARTICLES);
+        }
+    }
+    return at + 696;
+}
+
 static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, unsigned i,
                                  const uint8_t *bank, const int32_t *prior, unsigned ra,
                                  unsigned intervals[9]) {
@@ -449,11 +515,7 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
         return 0;
     }
     const KiEffect *e = &g->effects.actors[i];
-    if (s->stage != KI1_STAGE_CASTLE_INTERIOR) {
-        profile->failed = true;
-        return 0;
-    }
-    if (i == 2) {
+    if (s->stage == KI1_STAGE_CASTLE_INTERIOR && i == 2) {
         uint8_t order[32];
         memcpy(order, g->effects.order, 32);
         castle_object_cost(profile, g, order, intervals);
@@ -465,13 +527,23 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
     case 23:
     case 24:
     case 18:
-        if (i >= 9) {
+        if (e->type == 18 && e->character == KI_CHARACTER_FULGORE &&
+            s->stage != KI1_STAGE_CASTLE_INTERIOR) {
+            return clock_bolt(profile, i, bank);
+        }
+        if (s->stage != KI1_STAGE_CASTLE_INTERIOR || i >= 9) {
             profile->failed = true;
             return 0;
         }
         return intervals[i];
+    case 19:
+        return clock_bolt(profile, i, bank);
     case 20:
-        return 520;
+        if (e->script < 3 || e->script > 7) {
+            profile->failed = true;
+            return 0;
+        }
+        return 189 + 331 * (g->effects.order[1] != i);
     case 21:
         return 44 + 50 * advance + 157 * (advance && e->frame == 11);
     case 16: {
@@ -481,24 +553,34 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
         while (available < 32 && g->effects.actors[available].type) {
             available++;
         }
-        if (available < 11 || available >= 32) {
+        if (available >= 32) {
             profile->failed = true;
             return 0;
         }
         int a = e->angle_min + (((int)e->angle_max - e->angle_min) * (int)ra >> 8);
-        if (e->victim != 0) {
+        if (e->victim >= 2) {
             profile->failed = true;
             return 0;
         }
         bool flip = s->fighters[e->victim].facing < 0;
         unsigned quadrant = ((flip ? -a : a) & 255) >> 6;
 
-        return 684 + 6 * (available - 11) + flip + 7 * (e->angle_max != e->angle_min) +
+        return 630 + 6 * (available - 2) + flip + 7 * (e->angle_max != e->angle_min) +
                (quadrant == 1   ? 4
                 : quadrant == 3 ? -1
                                 : 0) +
                2 * (e->offset_y >= 208) - 2 * !e->vy - 198 * (e->count > 1);
     }
+    case 22:
+        if (e->script == 10 || e->script == 11) {
+            return 489 + 4 * (e->y <= 0) - 331 * (g->effects.order[0] == i);
+        }
+        if (e->script || !bank || e->pc > 1516) {
+            profile->failed = true;
+            return 0;
+        }
+        return 76 + 4 * (e->y <= 0) + 50 * advance +
+               160 * (advance && !bank[e->pc] && bank[e->pc + 1] == 20);
     case 26:
     case 17:
     case 29:
@@ -526,7 +608,9 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
     }
     int vy = e->vy - e->gravity;
     int ground = ki_simulation_ground_at(s, e->x, e->z, 0);
-    int height = e->y + vy - ground;
+    bool layered = s->stage == KI1_STAGE_CANYON || s->stage == KI1_STAGE_COLISEUM;
+    bool roof = s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_SKY_PLATFORM;
+    int height = layered ? 8192 : e->y + vy - ground;
     unsigned vm = 50 * advance;
     if (op == 11) {
         if (vy >= 0) {
@@ -546,10 +630,20 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
         return vm + 180 + 4 * (height <= 0) - 27 * !e->shadow_height - 28 * !e->speed -
                28 * (!e->speed && e->shadow_height);
     }
-    if (!e->scale) {
-        return 581 + 4 * (vy >= 0) - 28 * !e->speed;
+    int mean = (s->prior_fighters[0].projection_scale + s->prior_fighters[1].projection_scale) >> 1;
+    bool front = e->scale >= (roof ? mean + (mean >> 4) : 4352);
+    int delta = layered ? -30 : roof ? 22 : s->stage == KI1_STAGE_CASTLE_INTERIOR ? 0 : -4;
+    if (op == 16 && (!r[2] || r[2] > 32)) {
+        profile->failed = true;
+        return 0;
     }
-    bool front = e->scale >= 4352;
+    if (!e->scale) {
+        return 168 + delta + vm + 4 * (vy >= 0) - 28 * !e->speed +
+               (op == 16 ? 32 + 331 * (g->effects.order[r[2] - 1] != i) : 0);
+    }
+    if (op == 16) {
+        vm += 32 + 331 * (r[2] != (front ? 1 : 28));
+    }
     /* The scale test uses the old projection, even if the source
      * is a bat which already advanced earlier in this pass. */
     if (e->victim >= i) {
@@ -557,8 +651,50 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
         return 0;
     }
     int32_t source = e->victim < 2 ? g->effects.previous_fighter_x[e->victim] : prior[e->victim];
-    return 163 + 331 * (g->effects.order[front ? 0 : 27] != i) - front + vm + 28 * !!e->speed +
+    unsigned order = 331 * (g->effects.order[front ? 0 : 27] != i);
+    /* 4510 drops offscreen actors before gravity or the VM. */
+    if ((e->sy >> 16) >= 291) {
+        return 262 + order - front + (e->sx < source);
+    }
+    return 163 + delta + order - front + vm + 28 * !!e->speed + (e->speed && e->speed <= e->decay) +
            4 * (vy >= 0) + 4 * (height <= 0) + (e->sx < source);
+}
+
+/* After the final actor, step the particle pool including this tick's
+ * new allocations. The base loop charges all two hundred empty visits. */
+static unsigned clock_particle_work(KiCastleClock *profile, const KiSimulation *s) {
+    unsigned cost = 0;
+    for (unsigned i = 0; i < KI_PARTICLES; i++) {
+        const KiParticle *p = &profile->game->effects.particles[i];
+        if (!p->type) {
+            continue;
+        }
+        if (!p->life) {
+            cost += 34;
+            continue;
+        }
+        int vy = p->vy - p->gravity;
+        int height = p->y + vy;
+        if (p->type == 2 && s->stage == KI1_STAGE_DESERT_ROOFTOP && height >= 0) {
+            cost += 81;
+        } else if (p->type == 1 && s->stage == KI1_STAGE_INDUSTRIAL_WAREHOUSE) {
+            cost += 69;
+            int vz = p->vz;
+            if (height < 0) {
+                if (height < -0x40000) {
+                    profile->failed = true;
+                    return 0;
+                }
+                cost += 22 + ((-vy >> 1) < 385 ? 4 + 2 * (p->life > 12) : 0);
+                vz >>= 1;
+            }
+            cost += p->z + vz >= 0x18000;
+        } else {
+            profile->failed = true;
+            return 0;
+        }
+    }
+    return cost;
 }
 
 static void castle_effect(void *context, const KiSimulation *s, unsigned i, const uint8_t *bank,
@@ -574,6 +710,14 @@ static void castle_effect(void *context, const KiSimulation *s, unsigned i, cons
             return;
         }
         ++profile->next;
+    }
+    if (i == 31) {
+        /* Only a bolt in the last slot could still allocate particles. */
+        if (profile->game->effects.actors[i].type == 18 && s->stage != KI1_STAGE_CASTLE_INTERIOR) {
+            profile->failed = true;
+            return;
+        }
+        profile->work.particles = clock_particle_work(profile, s);
     }
     if (profile->game->effects.actors[i].type == 16) {
         profile->work.spread |= 1u << i;

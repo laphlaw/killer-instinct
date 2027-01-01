@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "core/effects/effects.h"
 
 /* Transient observations from one native actor pass. A new provisional
  * pass discards the previous record, including any tentative effects. */
@@ -59,7 +60,12 @@ typedef struct {
 
 typedef struct {
     KiClockFighter fighters[2];
+
+    struct {
+        unsigned slot, count, cursor, stride, delay;
+        uint16_t offsets[4 * KI_PARTICLES];
+    } burst;
     unsigned player, trail, allocation, slot[32], spread;
-    unsigned world, background, display, hud;
+    unsigned particles, turn, world, background, display, hud;
     KiClockContact contact;
 } KiClockWork;
