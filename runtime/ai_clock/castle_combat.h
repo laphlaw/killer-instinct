@@ -2,6 +2,7 @@
 #include "castle_cost.h"
 #include "core/ai/cpu_ai_data.h"
 #include "core/stages.h"
+#include "core/simulation/flat_effect_projection.h"
 #include "core/combat/work.h"
 #include <string.h>
 
@@ -801,6 +802,44 @@ static void castle_record_trail(void *ctx, const KiSimulation *s, unsigned p,
     castle_observe_trail(profile, s, p, e, group, flags, held, ticks, charges, choice);
 }
 
+/* 0964 runs on both passes, before the freeze counters are advanced. */
+static unsigned clock_freeze(const KiCombatRuntime *r) {
+    return 12 + (r->pending_freeze ? 4 : r->freeze_ticks ? 3 : 0);
+}
+
+static bool clock_planar_stage(unsigned stage) {
+    return stage == KI1_STAGE_MOUNTAIN_TEMPLE || stage == KI1_STAGE_TIGER_SHRINE ||
+           stage == KI1_STAGE_ALTAR || stage == KI1_STAGE_LAVA_BRIDGE ||
+           stage == KI1_STAGE_INDUSTRIAL_WAREHOUSE;
+}
+
+/* Each active spark adds a world point and a projection. A failed
+ * projection leaves a zero scale for both rejection paths. Distinguish
+ * the near plane at 1A13C from the later X limit at 1A16C. */
+static unsigned clock_flat_particles(const KiGame *g) {
+    const KiSimulation *s = &g->simulation;
+    KiFlatEffectCamera view = ki_flat_effect_camera(s->camera_x_q8, s->camera_y_q8);
+    const float c = .998451173305511474609375f, sn = .0556353218853473663330078125f;
+    const float cz = (68608.0f - 58368.0f * c) / 65536.0f;
+    unsigned cost = 0;
+    for (unsigned i = 0; i < KI_PARTICLES; ++i) {
+        const KiParticle *p = &g->effects.particles[i];
+        if (!p->type) {
+            continue;
+        }
+        float screen[3];
+        cost += 17;
+        if (ki_flat_effect_project(&view, p->x, p->y, p->z, screen)) {
+            cost += 56;
+        } else {
+            float y = p->y * .0000152f + 3.0f - view.y;
+            float z = p->z * .0000152f - cz;
+            cost += z * c - y * sn < .05f ? 29 : 41;
+        }
+    }
+    return cost;
+}
+
 static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
                                 unsigned clock, bool shaking) {
     KiCastleClock *profile = ctx;
@@ -809,29 +848,41 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
         profile->failed = true;
         return;
     }
+    bool castle = s->stage == KI1_STAGE_CASTLE_INTERIOR;
+    if (!castle && !clock_planar_stage(s->stage)) {
+        profile->failed = true;
+        return;
+    }
     unsigned active = 0;
     for (unsigned i = 2; i < 32; ++i) {
         const KiEffect *e = &g->effects.actors[i];
         /* The spread source itself is excluded by the type table. */
         if (e->type && e->type != 16) {
-            if (!e->scale) {
+            if (castle && !e->scale) {
                 profile->failed = true;
                 return;
             }
             ++active;
         }
     }
-    if (active < 7) {
+    if (castle && active < 7) {
         profile->failed = true;
         return;
     }
-    unsigned extra = active - 7;
     const KiFighter *p = s->fighters;
     int y0 = p[0].elevation_q8, y1 = p[1].elevation_q8;
     unsigned height = (y1 > y0) + 2 * ((y1 > y0 ? y1 : y0) >= 8192);
-    unsigned camera = 1851 + 15 * extra + height + castle_shake_work(g, shaking, clock) -
+    unsigned camera = 1746 + 15 * active + height + castle_shake_work(g, shaking, clock) -
                       3 * (s->separation_distance_q8 > 0xe000);
-    unsigned order = 495 + 21 * extra;
+    if (!castle) {
+        /* 0C3C clips the midpoint. 0DF0..0E10 caps the camera
+         * step at 1024. After that step the remaining difference
+         * lies in [-7168,7175] exactly when no cap was needed. */
+        int delta = s->target_x_q8 - s->camera_x_q8;
+        camera += (p[0].x_q8 + p[1].x_q8 < 0) + (delta < -7168 || delta > 7175);
+        camera += clock_flat_particles(g);
+    }
+    unsigned order = 348 + 21 * active + 2 * !castle;
     if (s->prior_gap > -3000 && s->prior_gap < 3000) {
         order += 8;
         bool left = s->prior_fighters[0].screen_x_q16 < s->prior_fighters[1].screen_x_q16;
@@ -849,9 +900,11 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
             order += 32 + 27 * (r->players[0].group < 2);
         }
     }
-    unsigned freeze = 12 + (r->pending_freeze ? 4 : r->freeze_ticks ? 3 : 0);
-    profile->work.world = freeze + camera + 12 + 7 + 791 + 56 * extra + 2 + 1192 + order + 8;
-    profile->work.background = 2 + castle_camera_cost(profile, s->camera_x_q8) + 9 + 2;
+    profile->work.world =
+        clock_freeze(r) + camera + 12 + 7 + 399 + 56 * active + 2 + 1192 + order + 8;
+    if (castle) {
+        profile->work.background = 2 + castle_camera_cost(profile, s->camera_x_q8) + 9 + 2;
+    }
 }
 
 static void castle_record_attack(void *ctx, unsigned i, const KiAttack *hit) {
