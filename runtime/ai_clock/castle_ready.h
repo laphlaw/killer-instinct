@@ -95,7 +95,11 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
             if (castle_start_due(c) < c->now + transfer) {
                 unsigned offset = castle_start_due(c) - c->now;
                 unsigned phase = offset + 30;
-                if (offset == 8) {
+                if (offset == 1295) {
+                    /* Due on the 2D978 branch. Service waits through
+                     * its delay slot and overlaps the next sector. */
+                    phase++;
+                } else if (offset == 8) {
                     phase--;
                 } else {
                     if (offset < 10 || offset > 1293) {
@@ -106,7 +110,7 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
                     }
                 }
                 transfer += castle_start_service(c, c->now + phase);
-                if (offset == 1293) {
+                if (offset == 1293 || offset == 1295) {
                     if (i + 1 >= block) {
                         return false;
                     }

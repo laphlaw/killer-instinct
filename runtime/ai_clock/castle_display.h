@@ -13,6 +13,9 @@ typedef struct {
 
 typedef struct {
     KiClockBank stream, glow, effects, combo, hud;
+    /* Cabinet prompt is separate from HUD art. 23680 increments
+     * the selection counter before each display pass. */
+    unsigned initial_prompt;
 } KiCastleBanks;
 
 typedef struct {
@@ -1220,7 +1223,7 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
                 castle_label_work(profile, &ki_combo_ready[age >= 94], scale, y) + 8;
     }
     const KiAnnouncerState *a = &g->combat.announcer;
-    unsigned scores = 11096 + 3430 * (((18 + t) & 31) >= 13);
+    unsigned scores = 11096 + 3430 * (((profile->banks->initial_prompt + 1 + t) & 31) >= 13);
     if (a->timer[0]) {
         profile->failed = true;
         return;
@@ -1255,9 +1258,9 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
 static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWork *work,
                                           const KiGame *before, const KiGame *after,
                                           unsigned render, uint32_t *duration) {
-    if (!banks || !banks->effects.data || banks->effects.size < KI_FX_BYTES || !banks->hud.data ||
-        banks->hud.size < KI_HUD_BYTES || !banks->combo.data ||
-        banks->combo.size < KI_COMBO_BYTES) {
+    if (!banks || banks->initial_prompt >= 32 || !banks->effects.data ||
+        banks->effects.size < KI_FX_BYTES || !banks->hud.data || banks->hud.size < KI_HUD_BYTES ||
+        !banks->combo.data || banks->combo.size < KI_COMBO_BYTES) {
         return false;
     }
     KiCastleDisplay display = {.banks = banks, .work = work};

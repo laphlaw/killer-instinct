@@ -81,6 +81,12 @@ static void castleSession(void) {
                                             .hud = castleBank("/hud.bin"),
                                             .combo = castleBank("/combo.bin")};
     }
+    const char *prompt = getenv("KI_CASTLE_PROMPT");
+    if (prompt && (pair || (strcmp(prompt, "13") && strcmp(prompt, "17")))) {
+        fprintf(stderr, "Unsupported Castle display phase\n");
+        exit(2);
+    }
+    castleClock.banks.initial_prompt = prompt ? (unsigned)atoi(prompt) : 17;
     if (castleClock.layered && castleClock.initial.original_stage != stage) {
         KiClockBank data =
             castleBank(stage == KI1_STAGE_COLISEUM ? "/reactor/cache.bin" : "/canyon/cache.bin");
