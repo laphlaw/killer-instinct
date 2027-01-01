@@ -1251,6 +1251,12 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
              * byte of +38 before the recovery tick's passive-push walk phase. */
             for (unsigned k = 0; k < (opcode == 1 ? 2u : 1u); ++k) {
                 unsigned offset = operand_x + k, value = k ? 0 : operand_y;
+                /* A copied fighter can run Riptor's air flame descriptor.
+                 * Its SB at +11 preserves the other three velocity bytes. */
+                if (offset == 0x11) {
+                    fighter->velocity_y_q8 = raw_motion_word(
+                        ((uint32_t)fighter->velocity_y_q8 & ~0xff00u) | (value << 8));
+                }
                 if (offset == 0x38) {
                     fighter->walk_phase_q8 = (fighter->walk_phase_q8 & 0xff00) | value;
                 }

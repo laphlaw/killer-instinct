@@ -1412,6 +1412,32 @@ static void opponent_jitter_store(void) {
     }
 }
 
+/* Spinal's retained request can select a descriptor normally used
+ * for Riptor's air flame. 06D30 changes byte 11 of the fighter. */
+static void copied_riptor_velocity(void) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned positive = 0; positive < 2; ++positive) {
+            KiGame g;
+            reset_arcade(&g, slot ? KI_CHARACTER_COMBO : KI_CHARACTER_RIPTOR,
+                         slot ? KI_CHARACTER_RIPTOR : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+            KiCombatState *state = &g.combat.players[slot];
+            g.combat.commands[slot].morph_character = ki_character_original(KI_CHARACTER_SPINAL);
+            state->active = 1;
+            state->script = action_defs[KI_CHARACTER_RIPTOR][69].script;
+            state->timer_q8 = 0;
+            KiFighter *f = &g.simulation.fighters[slot];
+            f->velocity_y_q8 = positive ? 0x123456 : -1536;
+            g.simulation.fighters[1 - slot].velocity_y_q8 = 713;
+            KiCombatHooks hooks = {0};
+            advance_fighter_script_run(&g.combat, &hooks, &g.simulation, slot, &(KiInput){0}, false,
+                                       NULL, NULL);
+            assert(!state->error && state->frame);
+            assert(f->velocity_y_q8 == (positive ? 0x12fb56 : -1280));
+            assert(g.simulation.fighters[1 - slot].velocity_y_q8 == 713);
+        }
+    }
+}
+
 static void palette_halfword_neighbors(void) {
     for (unsigned slot = 0; slot < 2; slot++) {
         for (unsigned reaction = 0; reaction < 3; reaction++) {
@@ -2817,6 +2843,7 @@ int main(int argc, char **argv) {
     arcade_ready_flat(bank, trace);
     arcade_ready_bats(bank, trace);
     opponent_jitter_store();
+    copied_riptor_velocity();
     palette_halfword_neighbors();
     bat_selection_expiry();
     arcade_adapter(bank, trace);
