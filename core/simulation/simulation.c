@@ -259,6 +259,26 @@ void ki_simulation_round_retreat(KiSimulation *simulation, unsigned p) {
                   1;
 }
 
+void ki_simulation_impact_position(const KiSimulation *simulation, unsigned i, int32_t *x,
+                                   int32_t *depth) {
+    const KiFighter *fighter = &simulation->fighters[i];
+    *x = fighter->x_q8;
+    *depth = fighter->depth_q8;
+    int speed = fighter->impact_impulse_q8 ? fighter->impact_impulse_q8 : fighter->impact_speed_q8;
+    if (projected(simulation) && (fighter->impact_axis_x || fighter->impact_axis_z)) {
+        /* 041B8 shifts before mirroring X, including clocked Desert impacts. */
+        const int64_t advance_x = (int64_t)speed * fighter->impact_axis_x;
+        *x += (castle_or_chicago_rooftop(simulation) || simulation->mirror_depth)
+                  ? -(int32_t)((-advance_x) >> 8)
+                  : (int32_t)(advance_x >> 8);
+        const int64_t advance_z = (int64_t)speed * fighter->impact_axis_z;
+        *depth +=
+            simulation->mirror_depth ? -(int32_t)((-advance_z) >> 8) : (int32_t)(advance_z >> 8);
+    } else {
+        *x += speed * fighter->impact_direction;
+    }
+}
+
 /* Original 020e0/021b8 finishes each actor before the next actor runs.
  * P1 must not observe opponent script writes from later in this same tick. */
 static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags,
@@ -266,20 +286,7 @@ static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags,
     KiFighter *fighter = &simulation->fighters[i],
               *other = i ? &simulation->fighters[0] : &simulation->prior_fighters[1];
     if (fighter->impact_impulse_q8 || fighter->impact_speed_q8) {
-        int speed =
-            fighter->impact_impulse_q8 ? fighter->impact_impulse_q8 : fighter->impact_speed_q8;
-        if (projected(simulation) && (fighter->impact_axis_x || fighter->impact_axis_z)) {
-            /* 041B8 shifts before mirroring X, including clocked Desert impacts. */
-            const int64_t advance_x = (int64_t)speed * fighter->impact_axis_x;
-            fighter->x_q8 += (castle_or_chicago_rooftop(simulation) || simulation->mirror_depth)
-                                 ? -(int32_t)((-advance_x) >> 8)
-                                 : (int32_t)(advance_x >> 8);
-            const int64_t advance_z = (int64_t)speed * fighter->impact_axis_z;
-            fighter->depth_q8 += simulation->mirror_depth ? -(int32_t)((-advance_z) >> 8)
-                                                          : (int32_t)(advance_z >> 8);
-        } else {
-            fighter->x_q8 += speed * fighter->impact_direction;
-        }
+        ki_simulation_impact_position(simulation, i, &fighter->x_q8, &fighter->depth_q8);
         fighter->impact_impulse_q8 = 0;
         fighter->impact_speed_q8 -= fighter->impact_decay_q8;
         if (fighter->impact_speed_q8 < 0) {

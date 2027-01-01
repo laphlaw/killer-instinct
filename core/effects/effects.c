@@ -1022,10 +1022,11 @@ void ki_effects_glacius_tail(KiEffectsState *c, KiSimulation *s, unsigned p, uns
     e->palette = 10;
     e->character = KI_CHARACTER_GLACIUS;
     e->owner = 0;
-    /* 0af7c-0afb0 copies the fighter's X and Z. On the 3D stages the fighter
-     * leaves Z 0, so a fixed Z left the frost behind when the camera turned. */
-    e->x = f->x_q8;
-    e->z = 68608 + f->depth_q8;
+    /* 0387C calls 04188 before 03CE8 spawns frost. Sample the point
+     * copied at 0AF7C and 0AFB0 before finalize_actor clips it. */
+    int32_t depth;
+    ki_simulation_impact_position(s, p, &e->x, &depth);
+    e->z = 68608 + depth;
     e->y = f->elevation_q8 + (int32_t)(height << 6);
     e->facing = (choice & 4) ? 1 : -1;
     e->glow = 96;

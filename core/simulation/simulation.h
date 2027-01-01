@@ -194,6 +194,9 @@ void ki_simulation_sky_platform_world_point(int32_t x, int32_t y, int32_t z, flo
 /* Current floor at the actor's X. The rest height, +A0, is separate. */
 int32_t ki_simulation_ground(const KiSimulation *, unsigned player);
 int32_t ki_simulation_ground_at(const KiSimulation *, int32_t x, int32_t z, int32_t rest);
+/* 04188 position after recoil, before stage clipping or decay. */
+void ki_simulation_impact_position(const KiSimulation *, unsigned player, int32_t *x,
+                                   int32_t *depth);
 /* World and rest-ground step, before body separation; exposed for tests. */
 void ki_simulation_world_tick(KiSimulation *, unsigned player, unsigned flags);
 void ki_simulation_clip_viewport(KiSimulation *, unsigned player);

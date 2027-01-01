@@ -74,6 +74,22 @@ int main(int argc, char **argv) {
         }
         assert(!e->type);
     }
+    /* A recoil on the emission tick precedes 0AF7C. The fighter's
+     * own finalization still owns the movement and decay. */
+    KiSimulation recoil;
+    ki_simulation_reset(&recoil);
+    KiFighter *victim = &recoil.fighters[1];
+    victim->character = KI_CHARACTER_GLACIUS;
+    victim->x_q8 = 68734;
+    victim->impact_direction = -1;
+    victim->impact_speed_q8 = 768;
+    victim->impact_decay_q8 = 255;
+    KiEffectsState frost;
+    ki_effects_reset(&frost);
+    Random rng = {0};
+    ki_effects_glacius_tail(&frost, &recoil, 1, 144, draw, &rng);
+    assert(rng.at == 5 && frost.actors[2].x == 67966);
+    assert(victim->x_q8 == 68734 && victim->impact_speed_q8 == 768);
     free(bank);
     puts("GLACIUS_AMBIENT_OK branches=4 five_rng_draws=1 phase_low_only=1 vm_divisor=512 "
          "lifecycle=1 static_geometry=1 source_owner_zero=1");
