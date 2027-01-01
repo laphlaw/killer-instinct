@@ -35,7 +35,7 @@ static KiCombatHooks hooks(KiGame *g) {
 static void prepare(KiGame *g, unsigned p, uint16_t pressed) {
     KiInput input[2] = {{0}};
     KiCombatHooks h = hooks(g);
-    (void)prepare_actor(&g->combat, &h, &g->simulation, input, p, pressed);
+    (void)prepare_actor(&g->combat, &h, &g->simulation, input, p, pressed, false);
     assert(!(g->combat.players[0].error | g->combat.players[1].error | g->effects.errors));
 }
 
@@ -253,7 +253,7 @@ static void mash(unsigned p) {
     h.sound = revival_sound;
     h.sound_context = &observer;
     KiInput input[2] = {{0}};
-    (void)prepare_actor(&g.combat, &h, &g.simulation, input, p, 1);
+    (void)prepare_actor(&g.combat, &h, &g.simulation, input, p, 1, false);
     assert(observer.seen == 2 && !g.combat.vitals[p].danger && g.combat.vitals[p].life_q8 == 256 &&
            !g.combat.players[p].script);
     assert(g.combat.commands[1 - p].hits == 4 && g.combat.commands[1 - p].hit_action == 7 &&
@@ -483,6 +483,9 @@ static void reaction_entry(unsigned p) {
         KiGame g;
         initialize(&g, p, route == 0 ? 0 : route == 1 ? 340 : 341);
         g.combat.vitals[p].danger = route == 3;
+        KiActorCommands *other = &g.combat.commands[1 - p];
+        other->state_dc = 3;
+        other->stun_cooldown = 179;
         g.combat.commands[p].finish = 0;
         if (route) {
             g.combat.vitals[p].life_q8 = 256;
@@ -499,7 +502,14 @@ static void reaction_entry(unsigned p) {
         KiCombatHooks h = hooks(&g);
         h.ai_hints = &ai;
         KiInput input[2] = {{0}};
-        (void)prepare_actor(&g.combat, &h, &g.simulation, input, p, 0);
+        (void)prepare_actor(&g.combat, &h, &g.simulation, input, p, 0, false);
+        if (route) {
+            assert(!other->state_dc && !other->stun_cooldown);
+        } else {
+            assert(other->state_dc == 3 && other->stun_cooldown == 179);
+            finish_actor_combo(&g.combat, p);
+            assert(!other->state_dc && !other->stun_cooldown);
+        }
         KiCpuAiHint hint = g.combat.ai_actors[1 - p].hint;
         if (route == 1) {
             assert(!calls && !hint.category && !g.combat.commands[p].finish);

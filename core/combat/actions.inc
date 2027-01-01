@@ -1012,6 +1012,17 @@ static void consume_reaction_entry(KiCombatRuntime *runtime, KiCombatState *stat
     }
 }
 
+/* Reaction exit and script combo end both clear the attacker's DC/DD
+ * halfword (02f30, 071f4). Only reaction exit also clears hit_action. */
+static void finish_actor_combo(KiCombatRuntime *runtime, unsigned victim) {
+    KiActorCommands *attacker = &runtime->commands[1 - victim];
+    announce_combo(runtime, 1 - victim);
+    if (attacker->hits >= 3) {
+        recover_combo_stun(&runtime->vitals[victim]);
+    }
+    attacker->hits = attacker->state_dc = attacker->stun_cooldown = 0;
+}
+
 /* Actor-local lifecycle and command setup must follow original player order. */
 static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                           KiSimulation *simulation, const KiInput input[2], unsigned player,
@@ -1081,12 +1092,8 @@ static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
         }
     }
     if (previous_reaction && !reaction_flag) {
-        announce_combo(runtime, 1 - player);
-        KiActorCommands *other = &runtime->commands[1 - player];
-        if (other->hits >= 3) {
-            recover_combo_stun(vitals);
-        }
-        other->hits = other->hit_action = other->state_dc = 0;
+        finish_actor_combo(runtime, player);
+        runtime->commands[1 - player].hit_action = 0;
         if (vitals->life_q8 && (uint16_t)vitals->danger_ticks >= 340 && !commands->finish &&
             publish_reaction_hint(runtime, hooks, simulation, player)) {
             begin_reaction(runtime, hooks, simulation, player, 46);
