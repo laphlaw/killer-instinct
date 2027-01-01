@@ -133,13 +133,21 @@ size_t ki_arcade_ai_save(const KiArcadeAi *, const KiGame *, void *out, size_t c
 bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRead64, void *,
                        FILE *trace);
 
+/* 56E0 is indexed by packed projection order, not particle slot.
+ * One byte retains the two clip classes when a later point is rejected. */
+typedef struct {
+    uint8_t clip[32 + KI_PARTICLES];
+} KiArcadeAiProjection;
+
 /* At the next single-pass frame boundary. KAC1 wraps a complete KAI2
  * checkpoint and its Count phase, including both timer endpoints. The
- * caller must restore the same timing model and immutable game assets. */
+ * caller must restore the same timing model and immutable game assets.
+ * KAC2 includes projection history when that array is populated. */
 typedef struct {
     uint64_t frame, epoch;
     KiCpuAiTimerWindow timer;
     uint8_t flip;
+    KiArcadeAiProjection projection;
 } KiArcadeAiFrame;
 
 size_t ki_arcade_ai_save_clocked(const KiArcadeAi *, const KiGame *, const KiArcadeAiFrame *,
@@ -208,7 +216,8 @@ typedef struct {
     const struct KiCombatWorkHooks *combat;
     bool (*begin)(void *, const KiCpuAiClock *, const KiGame *, const uint8_t trails[2]);
     bool (*measure)(void *, const KiCpuAiClock *, const KiGame *, KiArcadeAiSamples *);
-    bool (*finish)(void *, const KiGame *before, const KiGame *after, uint32_t *duration);
+    bool (*finish)(void *, const KiGame *before, const KiGame *after,
+                   KiArcadeAiProjection *projection, uint32_t *duration);
     unsigned max_delay;
 } KiArcadeAiModel;
 

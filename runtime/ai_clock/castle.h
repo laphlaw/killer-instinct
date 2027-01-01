@@ -29,10 +29,11 @@ static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGa
 }
 
 static bool castle_finish(void *context, const KiGame *before, const KiGame *after,
-                          uint32_t *duration) {
+                          KiArcadeAiProjection *projection, uint32_t *duration) {
     KiCastleProvider *p = context;
     return p->render && p->clock.game == after &&
-           ki_castle_display_time(p->banks, &p->clock.work, before, after, p->render, duration);
+           ki_castle_display_time(p->banks, &p->clock.work, before, after, p->render, duration) &&
+           planar_particle_time(p->banks, after, projection, duration);
 }
 
 static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCastleBanks *banks,

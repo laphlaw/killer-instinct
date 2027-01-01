@@ -1368,15 +1368,21 @@ size_t ki_arcade_ai_save_clocked(const KiArcadeAi *s, const KiGame *g, const KiA
     if (!payload || !valid_frame_phase(f)) {
         return 0;
     }
-    size_t size = AI_CLOCK_HEADER_BYTES + payload;
+    const KiArcadeAiProjection empty = {0};
+    bool extended = memcmp(&f->projection, &empty, sizeof empty) != 0;
+    size_t header = AI_CLOCK_HEADER_BYTES + (extended ? sizeof empty : 0);
+    size_t size = header + payload;
     if (!out) {
         return size;
     }
     uint8_t *p = out;
-    if (capacity < size || ki_arcade_ai_save(s, g, p + AI_CLOCK_HEADER_BYTES, payload) != payload) {
+    if (capacity < size || ki_arcade_ai_save(s, g, p + header, payload) != payload) {
         return 0;
     }
-    memcpy(p, "KAC1", 4);
+    memcpy(p, extended ? "KAC2" : "KAC1", 4);
+    if (extended) {
+        memcpy(p + AI_CLOCK_HEADER_BYTES, &f->projection, sizeof f->projection);
+    }
     put_cycles(p + 8, f->frame);
     put_cycles(p + 16, f->epoch);
     put_cycles(p + 24, f->timer.earliest);
@@ -1390,18 +1396,25 @@ size_t ki_arcade_ai_save_clocked(const KiArcadeAi *s, const KiGame *g, const KiA
 bool ki_arcade_ai_load_clocked(KiArcadeAi *s, KiGame *g, KiArcadeAiFrame *f, const void *data,
                                size_t size, KiPaletteRead64 reader, void *context, FILE *trace) {
     const uint8_t *p = data;
-    if (!s || !g || !f || !p ||
-        size != AI_CLOCK_HEADER_BYTES + AI_HEADER_BYTES + ki_game_save(g, NULL, 0) ||
-        memcmp(p, "KAC1", 4) || word(p + 4) != checkpoint_digest(p + 8, size - 8)) {
+    if (!s || !g || !f || !p || size < AI_CLOCK_HEADER_BYTES) {
+        return false;
+    }
+    bool extended = !memcmp(p, "KAC2", 4);
+    size_t header = AI_CLOCK_HEADER_BYTES + (extended ? sizeof f->projection : 0);
+    if ((!extended && memcmp(p, "KAC1", 4)) ||
+        size != header + AI_HEADER_BYTES + ki_game_save(g, NULL, 0) ||
+        word(p + 4) != checkpoint_digest(p + 8, size - 8)) {
         return false;
     }
     KiArcadeAiFrame next = {.frame = read_cycles(p + 8),
                             .epoch = read_cycles(p + 16),
                             .timer = {read_cycles(p + 24), read_cycles(p + 32), p[40]},
                             .flip = p[41]};
+    if (extended) {
+        memcpy(&next.projection, p + AI_CLOCK_HEADER_BYTES, sizeof next.projection);
+    }
     if (!valid_frame_phase(&next) ||
-        !ki_arcade_ai_load(s, g, p + AI_CLOCK_HEADER_BYTES, size - AI_CLOCK_HEADER_BYTES, reader,
-                           context, trace)) {
+        !ki_arcade_ai_load(s, g, p + header, size - header, reader, context, trace)) {
         return false;
     }
     *f = next;
@@ -1504,8 +1517,9 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
             continue;
         }
         uint32_t duration;
-        if (!model->finish(model->context, g, &trial->game, &duration) || duration < last ||
-            duration > UINT64_MAX - time.engine.return_cycles) {
+        KiArcadeAiProjection projection = frame->projection;
+        if (!model->finish(model->context, g, &trial->game, &projection, &duration) ||
+            duration < last || duration > UINT64_MAX - time.engine.return_cycles) {
             return false;
         }
         trial->engine = time.engine;
@@ -1517,6 +1531,7 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
         }
         *s = trial->ai;
         *g = trial->game;
+        frame->projection = projection;
         frame->frame = trial->next.frame;
         frame->timer = trial->next.timer;
         frame->flip = trial->next.flip;

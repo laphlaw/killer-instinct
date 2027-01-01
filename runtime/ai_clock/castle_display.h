@@ -345,9 +345,13 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
         return 103 + m - (sx > 4096);
     }
     if (m ? right >= 320 : right <= 0) {
-        return 109 + m - (sx > 4096);
+        return 109 + m - (sx > 4096) + (!m ? 3 + ((y >> 12) >= 240) : 0);
     }
     bool lead = m ? left >= 320 : left < 0, tail = m ? right < 0 : right > 320, clip = lead || tail;
+    /* 10B4C rejects rows wholly below the viewport. */
+    if (!m && (y >> 12) - rows >= 240) {
+        return 132 + lead - (sx > 4096);
+    }
     int c = 176 + (sx < 4096) + 3 * (sx != 4096) - 3 * !m + lead + (2 - m) * tail;
     if ((y >> 12) + 1 <= rows) {
         rows = (y >> 12) + 1;
@@ -493,7 +497,8 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
         return 42;
     }
     if (left >= 320 + o->mirror) {
-        return 103 - (s > 4096) + o->mirror;
+        /* 108CC clamps the vertical origin before the horizontal reject. */
+        return 103 - (s > 4096) + o->mirror + ((y >> 12) >= 240);
     }
     if (right <= 0) {
         return 109 + 2 * o->mirror + (left < 0) + ((y >> 12) >= 240) - (s > 4096);
@@ -981,6 +986,20 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             continue;
         }
         if (type == 18) {
+            if (group == 74 && e->character == KI_CHARACTER_FULGORE && e->glow == group) {
+                const KiFighterGroup *b = &ki_fighter_groups[e->character][group];
+                const KiFighterGroup *glow =
+                    &ki_fighter_character_effect_groups[e->character][group];
+                first += 89 - 2 * (frame == 1) - (frame == b->frames);
+                second += 268 + 82 - 2 * (frame == 1);
+                second += castle_display_call(profile, i, KI_CASTLE_GLOW, o, sy,
+                                              castle_display_bank(profile, glow, true), glow->bytes,
+                                              frame, true);
+                second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy,
+                                              castle_display_bank(profile, b, false), b->bytes,
+                                              frame, false);
+                continue;
+            }
             if (group != 150 && group != 85) {
                 profile->failed = true;
                 return;
@@ -1219,6 +1238,94 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
         (uint64_t)render + work->display + work->hud + 1477 +
         3 * (after->combat.announcer.suppression || before->combat.announcer.suppression);
     if (display.failed || total > UINT32_MAX) {
+        return false;
+    }
+    *duration = total;
+    return true;
+}
+
+/* Projection at 1A1B4 always writes the scale. On rejection the X/Y
+ * stores are skipped, so zero-scale sprites still take the clip paths
+ * selected by the previous occupant of this packed projection entry. */
+static uint8_t planar_clip_class(int32_t sx, int32_t sy) {
+    int x = ((sx >> 8) + 128) >> 8, y = ((sy >> 8) + 128) >> 8;
+    if (y < 0) {
+        return 1;
+    }
+    if (x >= 320) {
+        return 0; /* unqualified right reject at zero scale */
+    }
+    unsigned column = x < 0 ? 0 : x == 0 ? 1 : 2;
+    return 2 + column + 3 * (y >= 240);
+}
+
+static bool planar_particle_time(const KiCastleBanks *banks, const KiGame *g,
+                                 KiArcadeAiProjection *history, uint32_t *duration) {
+    const KiSimulation *s = &g->simulation;
+    if (s->stage != KI1_STAGE_INDUSTRIAL_WAREHOUSE) {
+        for (unsigned i = 0; i < KI_PARTICLES; i++) {
+            if (g->effects.particles[i].type) {
+                return false;
+            }
+        }
+        return true;
+    }
+    unsigned packed = 0;
+    for (unsigned i = 0; i < 2; i++) {
+        const KiFighter *f = &s->fighters[i];
+        history->clip[packed++] = planar_clip_class(f->screen_x_q16, f->screen_y_q16);
+    }
+    for (unsigned i = 2; i < 32; i++) {
+        const KiEffect *e = &g->effects.actors[i];
+        if (e->type && e->type != 16 && e->type != 20) {
+            history->clip[packed++] = planar_clip_class(e->sx, e->sy);
+        }
+    }
+    KiCastleDisplay display = {.banks = banks};
+    const uint8_t *group = banks->effects.data + KI_FX_GROUP_6;
+    unsigned off = castle_word(group + 8);
+    if (off > KI_FX_BYTES - KI_FX_GROUP_6 - 8) {
+        return false;
+    }
+    const uint8_t *raw = group + off;
+    uint64_t total = *duration;
+    for (unsigned i = 0; i < KI_PARTICLES; i++) {
+        const KiParticle *p = &g->effects.particles[i];
+        if (!p->type) {
+            continue;
+        }
+        if (p->type != 1) {
+            return false;
+        }
+        int32_t pt[3];
+        ki_simulation_project_point(s, p->x, p->y, p->z, pt);
+        uint8_t *clip = &history->clip[packed++];
+        if (pt[2]) {
+            *clip = planar_clip_class(pt[0], pt[1]);
+        }
+        /* Both 2424 walks visit this slot. Only one draws. 257C
+         * adjusts the fade palette and 2598 also scales the last eight. */
+        total += 85 + 4 * (p->life < 16) + 6 * (p->life < 8);
+        int scale = pt[2] >> 9;
+        if (p->life < 8) {
+            scale = scale * p->life >> 3;
+        }
+        scale >>= 1;
+        if (!scale) {
+            static const uint8_t cost[] = {0, 42, 112, 111, 177, 113, 112, 132};
+            if (!*clip || *clip >= sizeof cost) {
+                return false;
+            }
+            total += cost[*clip];
+            continue;
+        }
+        KiCastleSprite o = {.sx = pt[0], .sy = pt[1], .scale = scale, .stretch = 4096};
+        total += castle_add_cost(&display, &o, raw, KI_FX_BYTES - KI_FX_GROUP_6 - off, scale);
+        if (display.failed) {
+            return false;
+        }
+    }
+    if (total > UINT32_MAX) {
         return false;
     }
     *duration = total;

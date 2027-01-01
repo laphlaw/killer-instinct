@@ -737,7 +737,8 @@ static inline bool clock_active_pair(const KiGame *game) {
            (stage == KI1_STAGE_TIGER_SHRINE && cpu == KI_CHARACTER_JAGO) ||
            (stage == KI1_STAGE_ALTAR && cpu == KI_CHARACTER_RIPTOR) ||
            (stage == KI1_STAGE_LAVA_BRIDGE && cpu == KI_CHARACTER_EYEDOL) ||
-           (stage == KI1_STAGE_MOUNTAIN_TEMPLE && cpu == KI_CHARACTER_GLACIUS);
+           (stage == KI1_STAGE_MOUNTAIN_TEMPLE && cpu == KI_CHARACTER_GLACIUS) ||
+           (stage == KI1_STAGE_INDUSTRIAL_WAREHOUSE && cpu == KI_CHARACTER_FULGORE);
 }
 
 /* Accept only the qualified planar pairs with a single right-side CPU.

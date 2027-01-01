@@ -1610,6 +1610,24 @@ static void arcade_continuation(KiArcadeAi *e, KiGame *g, const uint8_t *bank, F
     assert(loaded.frame == phase.frame && loaded.epoch == phase.epoch && loaded.flip == phase.flip);
     assert(loaded.timer.earliest == phase.timer.earliest &&
            loaded.timer.latest == phase.timer.latest && loaded.timer.tick == phase.timer.tick);
+    assert(!memcmp(image, "KAC1", 4));
+    free(image);
+    phase.projection.clip[0] = 2;
+    phase.projection.clip[31 + KI_PARTICLES] = 7;
+    size_t extended = ki_arcade_ai_save_clocked(e, g, &phase, NULL, 0);
+    assert(extended == bytes + sizeof phase.projection);
+    image = malloc(extended);
+    assert(image && !ki_arcade_ai_save_clocked(e, g, &phase, image, bytes));
+    assert(ki_arcade_ai_save_clocked(e, g, &phase, image, extended) == extended);
+    assert(!memcmp(image, "KAC2", 4));
+    image[42] ^= 1;
+    assert(!ki_arcade_ai_load_clocked(&resumed, &restored, &loaded, image, extended, hud74_read,
+                                      &row, trace));
+    assert(!loaded.projection.clip[0]);
+    image[42] ^= 1;
+    assert(ki_arcade_ai_load_clocked(&resumed, &restored, &loaded, image, extended, hud74_read,
+                                     &row, trace));
+    assert(!memcmp(&loaded.projection, &phase.projection, sizeof phase.projection));
     free(image);
     phase.timer.latest = phase.frame + 1;
     assert(!ki_arcade_ai_save_clocked(e, g, &phase, NULL, 0));
