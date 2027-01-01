@@ -794,7 +794,7 @@ static void enter_danger(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     KiCombatState *state = &runtime->players[player];
     state->flags &= ~16u;                 /* 03140..03148 precedes F4 and distance read. */
     runtime->reaction_ticks[player] = 10; /* 03150, before danger/5518 publication. */
-    int distance = simulation->separation_distance_q8 >> 8;
+    unsigned distance = (uint32_t)simulation->separation_distance_q8 >> 8; /* SRL 0315C. */
     if (distance < 192) {
         distance = 192;
     }

@@ -139,6 +139,13 @@ static bool vm_source_support_stop(uint32_t error) {
     case 0x880077a4u:
     case 0x880077c0u:
     case 0x880077ccu:
+    case 0x88007228u:
+    case 0x88007238u:
+    case 0x88007248u:
+    case 0x8800725cu:
+    case 0x88007278u:
+    case 0x88007348u:
+    case 0x88007364u:
     case 0x8800721cu:
     case 0x880077d8u:
     case 0x880077e8u:
@@ -1041,6 +1048,59 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             }
             continue;
         }
+        if (opcode == 25 || opcode == 26) {
+            KiVitalState *vitals = &runtime->vitals[player];
+            uint32_t actor = 0x8808bc00u + player * 256u;
+            if (opcode == 25) {
+                if (source_call && vitals->life_q8 > UINT16_MAX) {
+                    VM_STOP(0x88007228u, actor + 0x54u);
+                }
+                fighter->walk_phase_q8 = 0;
+                fighter->push_notice = 0;
+                if (!(uint16_t)vitals->life_q8) {
+                    if (source_call && vitals->second_bar > UINT8_MAX) {
+                        VM_STOP(0x88007238u, actor + 0x8fu);
+                    }
+                    if ((uint8_t)vitals->second_bar) {
+                        const uint8_t *locks = hooks ? hooks->finishing_locks : NULL;
+                        if (source_call && !locks) {
+                            VM_STOP(0x88007248u, 0x88089f12u);
+                        }
+                        if (!(locks ? locks[2] || locks[3] : runtime->announcer.ultra_mode)) {
+                            enter_danger(runtime, hooks, simulation, player);
+                        }
+                    }
+                }
+            }
+            /* Both commands read +92 before aligning the local cursor. Only a
+             * taken branch reads the target. 07278 precedes the hint call. */
+            if (source_call && vitals->danger_ticks > UINT16_MAX) {
+                VM_STOP(opcode == 25 ? 0x8800725cu : 0x88007348u, actor + 0x92u);
+            }
+            *cursor = (address + 8u) & ~3u;
+            if ((uint16_t)vitals->danger_ticks < (opcode == 25 ? 300u : 70u)) {
+                continue;
+            }
+            uint32_t target, missing;
+            if (source_call) {
+                if (!vm_read_word(context, *cursor - 4u, &target, &missing)) {
+                    VM_STOP(opcode == 25 ? 0x88007278u : 0x88007364u, missing);
+                }
+            } else {
+                target = script_word(player, *cursor - 4u);
+            }
+            *cursor = target;
+            if (opcode == 25) {
+                diagnostic->reads_qualified = false;
+                if (!publish_reaction_hint(runtime, hooks, simulation, player)) {
+                    state->flags &= ~16u;
+                    runtime->commands[player].finish = 1;
+                    vitals->half_damage = 1;
+                    runtime->commands[player].stun_cooldown = 180;
+                }
+            }
+            continue;
+        }
         if (source_call && (opcode == 49 || opcode == 50)) {
             uint32_t source_pc, missing_address;
             if (!vm_finisher_target(runtime, hooks, player, context, cursor, &source_pc,
@@ -1776,28 +1836,6 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             }
             runtime->players[1 - player].command_gate = gate;
             (*cursor) += 4;
-            break;
-        }
-        case 25: { /* 07228–0727c: danger enters before the >=300 branch. */
-            fighter->walk_phase_q8 = 0;
-            fighter->push_notice = 0;
-            if (!runtime->vitals[player].life_q8 && runtime->vitals[player].second_bar &&
-                !runtime->announcer.ultra_mode && !runtime->finishing.type) {
-                enter_danger(runtime, hooks, simulation, player);
-            }
-            uint32_t next = (address + 8) & ~3u;
-            if (runtime->vitals[player].danger_ticks >=
-                300) { /* 07284–07344 applies with positive life too. */
-                if (!publish_reaction_hint(runtime, hooks, simulation, player)) {
-                    state->flags &= ~16u;
-                    runtime->commands[player].finish = 1;
-                    runtime->vitals[player].half_damage = 1;
-                    runtime->commands[player].stun_cooldown = 180;
-                }
-                (*cursor) = script_word(player, next - 4);
-            } else {
-                (*cursor) = next;
-            }
             break;
         }
         case 38:

@@ -521,12 +521,116 @@ static void reaction_entry(unsigned p) {
     }
 }
 
+typedef struct {
+    uint32_t start;
+    unsigned opcode, reads;
+    bool missing;
+} DangerBranch;
+
+static bool branch_byte(void *u, uint32_t address, uint8_t *out) {
+    DangerBranch *b = u;
+    uint32_t next = (b->start + 8) & ~3u;
+    ++b->reads;
+    if (address == b->start || address == b->start + 1) {
+        *out = address == b->start ? 0 : b->opcode;
+    } else if (address >= next - 4 && address < next) {
+        if (b->missing) {
+            return false;
+        }
+        *out = 0x880a2000u >> (8 * (address - (next - 4)));
+    } else {
+        assert(address == next || address == next + 1 || address == 0x880a2000u ||
+               address == 0x880a2001u);
+        *out = (address & 1) ? 2 : 3;
+    }
+    return true;
+}
+
+static void danger_branch(unsigned p, unsigned opcode, unsigned ticks, unsigned alignment,
+                          bool enter, bool missing) {
+    DangerBranch b = {0x880a1000u + alignment, opcode, 0, missing};
+    KiGame g;
+    initialize(&g, p, ticks);
+    g.combat.players[p].script = b.start;
+    g.combat.players[p].timer_q8 = 0;
+    g.combat.commands[p].finish = 0;
+    g.combat.vitals[p].danger = 0;
+    g.combat.finishing.type = 5;
+    g.cpu_ai_state.reserved[8] = 5;
+    g.cpu_ai_state.reserved[11] = enter ? 0 : 1;
+    g.simulation.separation_distance_q8 = -1;
+    g.simulation.fighters[p].script_rate = 208;
+    KiCombatHooks h = hooks(&g);
+    KiCombatVmReadContext reader = {branch_byte, &b};
+    KiCombatVmResult result;
+    advance_fighter_script_run(&g.combat, &h, &g.simulation, p, &(KiInput){0}, true, &reader,
+                               &result);
+    bool starts = opcode == 25 && enter;
+    bool taken = starts || ticks >= (opcode == 25 ? 300u : 70u);
+    assert(g.combat.vitals[p].danger == (starts ? 17u : 0u));
+    assert(g.combat.vitals[p].danger_ticks == (starts ? 500u : ticks));
+    uint32_t next = (b.start + 8) & ~3u;
+    if (missing && taken) {
+        assert(result.status == KI_COMBAT_VM_STOPPED && result.read_address == next - 4);
+        assert(result.source_address == (opcode == 25 ? 0x88007278u : 0x88007364u));
+        assert(vm_source_support_stop(result.source_address) && b.reads == 3);
+        assert(g.combat.commands[p].finish == starts);
+    } else {
+        assert(result.status == KI_COMBAT_VM_RETURNED);
+        assert(b.reads == (taken ? 8u : 4u));
+        assert(g.combat.players[p].script == (taken ? 0x880a2000u : next) + 2);
+        assert(g.combat.commands[p].finish == (opcode == 25 && taken));
+    }
+}
+
+static void danger_widths(unsigned p) {
+    static const struct {
+        unsigned op, life, bar, timer, pc, offset;
+    } cases[] = {{25, 65536, 256, 65536, 0x7228, 0x54},
+                 {25, 0, 256, 65536, 0x7238, 0x8f},
+                 {25, 0, 1, 65536, 0x7248, 0},
+                 {25, 1, 256, 65536, 0x725c, 0x92},
+                 {26, 65536, 256, 65536, 0x7348, 0x92}};
+
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        KiGame g;
+        initialize(&g, p, cases[i].timer);
+        DangerBranch b = {0x880a1000u, cases[i].op, 0, false};
+        g.combat.players[p].script = b.start;
+        g.combat.players[p].timer_q8 = 0;
+        g.combat.vitals[p].life_q8 = cases[i].life;
+        g.combat.vitals[p].second_bar = cases[i].bar;
+        KiCombatVmReadContext reader = {branch_byte, &b};
+        KiCombatVmResult result;
+        advance_fighter_script_run(&g.combat, NULL, &g.simulation, p, &(KiInput){0}, true, &reader,
+                                   &result);
+        assert(b.reads == 2 && result.status == KI_COMBAT_VM_STOPPED);
+        assert(result.source_address == 0x88000000u + cases[i].pc);
+        assert(result.read_address ==
+               (cases[i].offset ? 0x8808bc00u + 256 * p + cases[i].offset : 0x88089f12u));
+        assert(vm_source_support_stop(result.source_address) && result.local_cursor == b.start);
+    }
+}
+
+static void danger_branches(unsigned p) {
+    static const unsigned timers[] = {0, 69, 70, 299, 300, 65535};
+    for (unsigned op = 26; op >= 25; --op) {
+        for (unsigned i = 0; i < sizeof timers / sizeof *timers; ++i) {
+            for (unsigned flags = 0; flags < 8; ++flags) {
+                danger_branch(p, op, timers[i], flags & 2, flags & 1, flags & 4);
+            }
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 1 || argc == 2);
     if (argc == 2) {
         recovery_table(argv[1]);
     }
     for (unsigned p = 0; p < 2; ++p) {
+        danger_widths(p);
+        danger_branches(p);
         reaction_entry(p);
         timer_boundaries(p);
         qualification(p);
