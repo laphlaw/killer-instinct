@@ -24,7 +24,7 @@ typedef struct {
     KiArcadeAi *experiment;
     const KiGame *game;
     uint64_t hud74_first_word;
-    bool hud74_first_available;
+    bool hud74_first_available, provisional;
 } ExperimentPolicyInput;
 
 static bool arcade_palette_byte(const ExperimentPolicyInput *input, uint32_t address,
@@ -105,7 +105,7 @@ static bool arcade_logical_read(void *context, uint32_t address, uint8_t *value)
     if (!arcade_palette_byte(input, address, value)) {
         return false;
     }
-    if (address != 1u) {
+    if (!input->provisional && address != 1u) {
         fprintf(input->experiment->trace,
                 "ARCADE_AI INPUT tick=%" PRIu32 " source=VM_BYTE address=%08" PRIx32 " value=%02x"
                 " qualification=CAPTURED_HUD74_FIRST_SD phase=EXPERIMENTAL_POST_HUD74"
@@ -129,6 +129,9 @@ static bool eyedol_native_group(void *context, unsigned slot, uint8_t *value) {
     }
     uint32_t group = input->game->combat.players[slot].group;
     *value = (uint8_t)group; /* EFC4 LBU observes only low8; full owner retained. */
+    if (input->provisional) {
+        return true;
+    }
     fprintf(input->experiment->trace,
             "ARCADE_AI INPUT tick=%" PRIu32 " slot=%u source=8800efc4 group=%08" PRIx32 " low8=%02x"
             " group34=NATIVE_COMBAT_PRE_AI_LOW8 original_full_phase=UNQUALIFIED\n",
@@ -825,6 +828,9 @@ static bool arcade_ai_hud74(KiArcadeAi *s, KiGame *g, ExperimentPolicyInput *exp
     if (palette.status != KI_PALETTE_COMMAND_COMPLETE) {
         return stop(s, "experimental_hud74_phase", palette.source_pc, palette.read_address);
     }
+    if (experimental_input->provisional) {
+        return true;
+    }
     fprintf(s->trace,
             "ARCADE_AI PHASE tick=%" PRIu32
             " phase=EXPERIMENTAL_POST_HUD74 source_command=88001ffc row=74 groups=%u"
@@ -1146,7 +1152,8 @@ static void arcade_ai_trace_tick(KiArcadeAi *s, KiGame *g, const KiTickInput *in
 }
 
 static bool step_active(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
-                        KiSoundSink sound, void *sound_context, KiArcadeAiTiming *time) {
+                        KiSoundSink sound, void *sound_context, KiArcadeAiTiming *time,
+                        bool provisional) {
     if (!admit_step(s, g, bank, input)) {
         return false;
     }
@@ -1159,7 +1166,8 @@ static bool step_active(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiT
         return stop(s, "nonneutral_attract_input", 0, 0);
     }
     s->called_slots = 0;
-    ExperimentPolicyInput experimental_input = {.experiment = s, .game = g};
+    ExperimentPolicyInput experimental_input = {
+        .experiment = s, .game = g, .provisional = provisional};
     if ((s->arcade_profile || s->config.cpu_character == KI_CHARACTER_EYEDOL) && s->read_hud74 &&
         !arcade_ai_hud74(s, g, &experimental_input)) {
         return false;
@@ -1193,7 +1201,9 @@ static bool step_active(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiT
         return s->stopped ? false : stop(s, "native_raw_step", 0, 0);
     }
     ++s->frame_clock;
-    arcade_ai_trace_tick(s, g, input, time != NULL);
+    if (!provisional) {
+        arcade_ai_trace_tick(s, g, input, time != NULL);
+    }
     for (unsigned p = 0; p < 2; ++p) {
         if (g->combat.players[p].error) {
             return stop(s, "native_vm_error", g->combat.players[p].error, 0);
@@ -1204,7 +1214,7 @@ static bool step_active(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiT
 
 bool ki_arcade_ai_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *input,
                        KiSoundSink sound, void *sound_context) {
-    return step_active(s, g, bank, input, sound, sound_context, NULL);
+    return step_active(s, g, bank, input, sound, sound_context, NULL, false);
 }
 
 bool ki_arcade_ai_step_clocked(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
@@ -1230,7 +1240,7 @@ bool ki_arcade_ai_step_clocked(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     if (input->tick < KI_SESSION_CPU_START) {
         return step_neutral(s, g, bank, input, sound, sound_context, true, time);
     }
-    return step_active(s, g, bank, input, sound, sound_context, time);
+    return step_active(s, g, bank, input, sound, sound_context, time, false);
 }
 
 /* KAI2 pairs the run-owned fields with one canonical game image. Trace-only
@@ -1390,4 +1400,127 @@ bool ki_arcade_ai_load_clocked(KiArcadeAi *s, KiGame *g, KiArcadeAiFrame *f, con
     }
     *f = next;
     return true;
+}
+
+typedef struct {
+    const KiArcadeAiModel *model;
+    KiArcadeAiTrial *trial;
+    unsigned cursor;
+    bool damage[KI_AI_FRAME_SAMPLES];
+    bool overflow;
+} FramePass;
+
+static void hold_sound(void *context, const KiSoundEvent *event) {
+    FramePass *pass = context;
+    KiArcadeAiTrial *trial = pass->trial;
+    if (trial->sound_count == KI_AI_FRAME_SOUNDS) {
+        pass->overflow = true;
+        return;
+    }
+    trial->sounds[trial->sound_count++] = *event;
+}
+
+static bool begin_pass(void *context, const KiCpuAiClock *engine, const KiGame *game,
+                       const uint8_t trails[2]) {
+    FramePass *pass = context;
+    return pass->model->begin(pass->model->context, engine, game, trails);
+}
+
+static uint64_t predict_sample(void *context, const KiCpuAiClock *engine, bool damage,
+                               unsigned victim, unsigned range) {
+    FramePass *pass = context;
+    KiArcadeAiSamples *plan = &pass->trial->samples;
+    if (pass->cursor == KI_AI_FRAME_SAMPLES || (damage && (victim >= 2 || !range))) {
+        pass->overflow = true;
+        return 0;
+    }
+    unsigned i = pass->cursor++;
+    pass->damage[i] = damage;
+    /* Newly reached draws need a tentative Count until the complete pass
+     * has revealed their cost. Never commit an unmeasured offset. */
+    if (i >= plan->count) {
+        plan->offsets[i] = i ? plan->offsets[i - 1] + 1 : 1;
+    }
+    return engine->return_cycles + plan->offsets[i];
+}
+
+bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *in,
+                              KiSoundSink sound, void *context, KiArcadeAiFrame *frame,
+                              unsigned entry_offset, const KiArcadeAiModel *model,
+                              KiArcadeAiTrial *trial) {
+    if (!s || !g || !in || !bank || !trial || !model || !model->begin || !model->measure ||
+        !model->finish || !valid_frame_phase(frame) || s == &trial->ai || g == &trial->game ||
+        !s->arcade_profile || s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
+        entry_offset >= 1695456u || model->max_delay < 30 || model->max_delay > 128) {
+        return false;
+    }
+    uint64_t entry = frame->frame + entry_offset;
+    trial->samples = (KiArcadeAiSamples){0};
+    for (unsigned attempt = 0; attempt <= KI_AI_FRAME_SAMPLES; ++attempt) {
+        trial->game = *g;
+        trial->ai = *s;
+        trial->sound_count = 0;
+        trial->attempts = attempt + 1;
+        FramePass pass = {.model = model, .trial = trial};
+        KiArcadeAiTiming time = {.frame = frame->frame,
+                                 .epoch = frame->epoch,
+                                 .entry = entry,
+                                 .engine = {.entry_cycles = entry,
+                                            .count_epoch = frame->epoch,
+                                            .rng_state = s->rng_state},
+                                 .sample = predict_sample,
+                                 .plan_actors = begin_pass,
+                                 .context = &pass,
+                                 .work = model->work,
+                                 .combat_work = model->combat};
+        if (!step_active(&trial->ai, &trial->game, bank, in, hold_sound, &pass, &time, true) ||
+            pass.overflow || time.engine.return_cycles < entry) {
+            return false;
+        }
+        KiArcadeAiSamples measured = {0};
+        if (!model->measure(model->context, &time.engine, &trial->game, &measured) ||
+            measured.count != pass.cursor) {
+            return false;
+        }
+        bool stable = true;
+        unsigned last = 0;
+        for (unsigned i = 0; i < pass.cursor; ++i) {
+            if (measured.damage[i] != pass.damage[i] || measured.offsets[i] <= last) {
+                return false;
+            }
+            last = measured.offsets[i];
+            if (trial->samples.offsets[i] != last) {
+                stable = false;
+            }
+        }
+        trial->samples = measured;
+        if (!stable) {
+            continue;
+        }
+        uint32_t duration;
+        if (!model->finish(model->context, g, &trial->game, &duration) || duration < last ||
+            duration > UINT64_MAX - time.engine.return_cycles) {
+            return false;
+        }
+        trial->engine = time.engine;
+        trial->gate = time.engine.return_cycles + duration;
+        if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
+                                     time.engine.return_cycles + last, trial->gate, frame->flip,
+                                     frame->timer, model->max_delay)) {
+            return false;
+        }
+        *s = trial->ai;
+        *g = trial->game;
+        frame->frame = trial->next.frame;
+        frame->timer = trial->next.timer;
+        frame->flip = trial->next.flip;
+        arcade_ai_trace_tick(s, g, in, true);
+        if (sound) {
+            for (unsigned i = 0; i < trial->sound_count; ++i) {
+                sound(context, &trial->sounds[i]);
+            }
+        }
+        return true;
+    }
+    return false;
 }

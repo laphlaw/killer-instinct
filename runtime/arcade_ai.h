@@ -189,6 +189,44 @@ typedef struct {
 bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                                KiSoundSink, void *sound_context, KiArcadeAiTiming *);
 
+/* Single-pass active fights. All offsets start at the CPU return. The
+ * observer may be called repeatedly and must reset its private scratch
+ * in begin. Only the settled pass publishes state, trace and sound. */
+enum { KI_AI_FRAME_SAMPLES = 32, KI_AI_FRAME_SOUNDS = 64 };
+
+typedef struct {
+    unsigned count;
+    uint32_t offsets[KI_AI_FRAME_SAMPLES];
+    bool damage[KI_AI_FRAME_SAMPLES];
+} KiArcadeAiSamples;
+
+typedef struct {
+    void *context;
+    const KiActorWorkHooks *work;
+    const struct KiCombatWorkHooks *combat;
+    bool (*begin)(void *, const KiCpuAiClock *, const KiGame *, const uint8_t trails[2]);
+    bool (*measure)(void *, const KiCpuAiClock *, const KiGame *, KiArcadeAiSamples *);
+    bool (*finish)(void *, const KiGame *before, const KiGame *after, uint32_t *duration);
+    unsigned max_delay;
+} KiArcadeAiModel;
+
+/* Caller-owned, separate from the live game. Results valid on success only.
+ * Use persistent storage outside the stack on memory-constrained targets. */
+typedef struct {
+    KiGame game;
+    KiArcadeAi ai;
+    KiCpuAiClock engine;
+    KiArcadeAiSamples samples;
+    KiCpuAiFrameAdvance next;
+    KiSoundEvent sounds[KI_AI_FRAME_SOUNDS];
+    unsigned attempts, sound_count;
+    uint64_t gate;
+} KiArcadeAiTrial;
+
+bool ki_arcade_ai_solve_frame(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
+                              KiSoundSink, void *, KiArcadeAiFrame *, unsigned entry_offset,
+                              const KiArcadeAiModel *, KiArcadeAiTrial *);
+
 /* Session ticks outside the decision window. During READY the fighters
  * consume the shared idle and ambient draws even before AI can act.
  * The human pad feeds history. CPU and demo pads must stay neutral. */
