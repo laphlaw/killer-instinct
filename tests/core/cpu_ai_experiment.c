@@ -1373,6 +1373,45 @@ static void arcade_ready_bats(const uint8_t *bank, FILE *trace) {
     fprintf(stderr, "ARCADE_READY_BATS_PASS both_slots ticks_0_32_64 opening_walk\n");
 }
 
+static void opponent_jitter_store(void) {
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        KiGame g;
+        reset_arcade(&g, slot ? KI_CHARACTER_COMBO : KI_CHARACTER_FULGORE,
+                     slot ? KI_CHARACTER_FULGORE : KI_CHARACTER_COMBO, KI1_STAGE_BOXING_GYM);
+        /* Fulgore 98 reaches the opponent store immediately before an
+         * attack and a timed pose. Isolate that prefix on both sides. */
+        KiCombatState *state = &g.combat.players[slot];
+        state->active = 1;
+        state->script = action_defs[KI_CHARACTER_FULGORE][98].script + 0x9a;
+        state->timer_q8 = 0;
+        assert(script_byte(slot, state->script + 1) == 43);
+        assert(script_byte(slot, state->script + 2) == 0xf8);
+        unsigned duration = script_byte(slot, state->script + 3);
+        assert(duration > 2);
+        g.simulation.fighters[slot].jitter_ticks = 7;
+        KiFighter *target = &g.simulation.fighters[1 - slot];
+        target->jitter_ticks = 1;
+        KiInput input = {0};
+        KiCombatHooks hooks = {0};
+        KiCombatVmResult result;
+        advance_fighter_script_run(&g.combat, &hooks, &g.simulation, slot, &input, false, NULL,
+                                   &result);
+        assert(result.status == KI_COMBAT_VM_RETURNED && state->frame);
+        assert(g.simulation.fighters[slot].jitter_ticks == 7);
+        assert(target->jitter_ticks == duration);
+        KiSimulation baseline = g.simulation;
+        baseline.fighters[1 - slot].jitter_ticks = 0;
+        for (unsigned i = 1; i <= 2; ++i) {
+            ki_simulation_camera_tick(&baseline);
+            ki_simulation_camera_tick(&g.simulation);
+            assert(target->jitter_ticks == duration - i);
+            int delta = (duration - i) & 2 ? 2 : -2;
+            assert(target->screen_x_q16 ==
+                   baseline.fighters[1 - slot].screen_x_q16 + delta * 65536);
+        }
+    }
+}
+
 static void palette_halfword_neighbors(void) {
     for (unsigned slot = 0; slot < 2; slot++) {
         for (unsigned reaction = 0; reaction < 3; reaction++) {
@@ -2777,6 +2816,7 @@ int main(int argc, char **argv) {
     arcade_timing(bank, trace);
     arcade_ready_flat(bank, trace);
     arcade_ready_bats(bank, trace);
+    opponent_jitter_store();
     palette_halfword_neighbors();
     bat_selection_expiry();
     arcade_adapter(bank, trace);

@@ -2096,6 +2096,10 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 simulation->fighters[1 - player].recovery_protection = operand_y;
             } else if (operand_x == 0xf4) {
                 runtime->reaction_ticks[1 - player] = (uint8_t)operand_y;
+            } else if (operand_x == 0xf8) {
+                /* 07654 targets the other fighter. Projection at 01188
+                 * decrements the new timer before publishing screen X. */
+                simulation->fighters[1 - player].jitter_ticks = operand_y;
             } else if (!(operand_x == 0xdc && operand_y == 1 &&
                          runtime->commands[1 - player].state_dc == 3)) {
                 write_command_byte(&runtime->commands[1 - player], operand_x, operand_y);
