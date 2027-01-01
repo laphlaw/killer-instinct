@@ -5,6 +5,7 @@
  * No raw RAM reader, actor image, clock or scheduler enters production. */
 #include "checkpoint_version.h"
 #include "core/ai/cpu_ai_native.h"
+#include "core/ai/cpu_ai_timed.h"
 #include "core/ai/cpu_ai_data.h"
 #include "core/stages.h"
 #include <assert.h>
@@ -417,6 +418,42 @@ static void source_boundaries(void) {
     exact_game(&g, &e); /* Shared engine callbacks clear both halves, preserve +64. */
 }
 
+static void danger_timer_binding(void) {
+    const unsigned timers[] = {79, 80, UINT16_MAX, 65536, 65536 + 80, UINT32_MAX};
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned guard = 0; guard < 3; ++guard) {
+            for (unsigned i = 0; i < sizeof timers / sizeof *timers; ++i) {
+                KiGame game;
+                initialize(&game);
+                KiCpuAiNativeEngineContext ctx = bind(&game, slot);
+                uint8_t *record = game.cpu_ai_state.records[slot].bytes;
+                record[4] = 39;
+                record[5] = 7;
+                record[0x0a] = 1;
+                record[0x15] = 0;
+                game.combat.commands[1 - slot].finish = guard != 0;
+                game.combat.vitals[1 - slot].danger = guard != 1;
+                game.combat.vitals[1 - slot].danger_ticks = timers[i];
+                KiCpuAiEngineResult r = ki_cpu_ai_native_engine_game(&ctx);
+                assert(game.combat.vitals[1 - slot].danger_ticks == timers[i]);
+                if (guard != 2 || timers[i] < 80) {
+                    /* Skip the finisher and advance to DIRECT. */
+                    assert(r.event == KI_CPU_AI_ENGINE_RETURN_QUEUED &&
+                           r.stage == KI_CPU_AI_ENGINE_INITIAL && !record[5]);
+                } else if (timers[i] <= UINT16_MAX) {
+                    assert(r.event == KI_CPU_AI_ENGINE_RETURN &&
+                           r.stage == KI_CPU_AI_ENGINE_TIMED && record[5] == 6);
+                } else {
+                    assert(r.event == KI_CPU_AI_ENGINE_UNSUPPORTED &&
+                           r.stage == KI_CPU_AI_ENGINE_TIMED && record[5] == 7);
+                    assert(r.stage_status == KI_CPU_AI_TIMED_UNSUPPORTED_CONTEXT &&
+                           r.source_address == 0x88010494u);
+                }
+            }
+        }
+    }
+}
+
 static void restore_interleave(void) {
     KiGame a, b, other;
     initialize(&a);
@@ -607,6 +644,7 @@ int main(int argc, char **argv) {
     stage3_admission();
     actor_byte_binding();
     decision_results();
+    danger_timer_binding();
     restore_interleave();
     if (argc >= 4) {
         original(argv[1], argv[2], argv[3], argc == 5 ? argv[4] : NULL);

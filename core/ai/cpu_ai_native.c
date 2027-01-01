@@ -558,7 +558,10 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
      * arcade actors use world motion on flat stages as well. */
     uint16_t opponent28 = mirrored || arcade_pool ? ki_cpu_ai_actor_velocity(opponent_fighter)
                                                   : (uint16_t)opponent_fighter->velocity_x_q8;
-    uint16_t opponent92 = (uint16_t)combat->vitals[other_slot].danger_ticks;
+    /* Only timed 39 reads +92, after both finish and danger. Keep an
+     * unrepresentable timer unavailable until that load is reached. */
+    unsigned ticks = combat->vitals[other_slot].danger_ticks;
+    uint16_t opponent92 = (uint16_t)ticks;
     KiCpuAiObjectsContext objects = {.record = &game->cpu_ai_state.records[self_slot],
                                      .opponent_size = &shared->opponent_size,
                                      .self_slot = self_slot,
@@ -566,17 +569,17 @@ static KiCpuAiEngineResult native_engine_game(KiCpuAiNativeEngineContext *ctx,
                                                    : mirrored  ? engine_projected_object_field
                                                                : engine_read_object_field,
                                      .read_context = game};
-    KiCpuAiEngineContext engine = {.entry = &entry,
-                                   .interrupt = &interrupt,
-                                   .vm = &vm,
-                                   .objects = &objects,
-                                   .read_actor_byte = engine_read_actor_byte,
-                                   .actor_read_context = combat,
-                                   .opponent_field_28 = &opponent28,
-                                   .opponent_danger_ticks = &opponent92,
-                                   .self_boundary_hold =
-                                       &simulation->fighters[self_slot].boundary_hold,
-                                   .cycles = ctx->cycles};
+    KiCpuAiEngineContext engine = {
+        .entry = &entry,
+        .interrupt = &interrupt,
+        .vm = &vm,
+        .objects = &objects,
+        .read_actor_byte = engine_read_actor_byte,
+        .actor_read_context = combat,
+        .opponent_field_28 = &opponent28,
+        .opponent_danger_ticks = ticks <= UINT16_MAX ? &opponent92 : NULL,
+        .self_boundary_hold = &simulation->fighters[self_slot].boundary_hold,
+        .cycles = ctx->cycles};
     KiCpuAiEngineResult result =
         mask50 ? ki_cpu_ai_engine_call_with_mask50_cycles(&engine, mask50)
                : ki_cpu_ai_engine_call_with_policy_read(&engine, policy_read, policy_context);
