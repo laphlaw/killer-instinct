@@ -829,7 +829,11 @@ static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation
         commands->action_tick = action_clock(actor_context->hooks,
                                              simulation); /* Crouch action11 enters 03838/03848. */
         if (!runtime->players[player].active) {
-            /* Fresh free crouch also takes the 063fc descriptor publication. */
+            /* 03838 enters 063ec before 063fc. Put the actor in front
+             * before publishing the fresh crouch descriptor. */
+            if (actor_context->hooks && actor_context->hooks->order) {
+                actor_context->hooks->order(actor_context->hooks->context, player, 1);
+            }
             motion_descriptor(actor_context, player, &action_defs[fighter->character][11]);
             runtime->players[player].script = crouch_free_scripts[fighter->character];
         }

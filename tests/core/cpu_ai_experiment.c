@@ -1616,6 +1616,33 @@ static void arcade_special_damage(void) {
     }
 }
 
+static void crouch_order(void *context, unsigned actor, unsigned position) {
+    assert(position == 1);
+    ki_effects_order(context, actor, position);
+}
+
+static void arcade_crouch_order(void) {
+    KiGame g;
+    for (unsigned p = 0; p < 2; ++p) {
+        reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_BOXING_GYM);
+        KiCombatHooks hooks = {.context = &g.effects, .order = crouch_order};
+        KiCombatActorContext actor = {.runtime = &g.combat, .hooks = &hooks};
+        g.simulation.fighters[p].animation = KI_ANIM_CROUCH;
+        ki_effects_order(&g.effects, 8, 1);
+        actor_crouch_entry(&actor, &g.simulation, p);
+        assert(g.effects.order[0] == p && g.effects.order[1] == 8);
+
+        ki_effects_order(&g.effects, 8, 1);
+        actor.prior_animation[p] = KI_ANIM_CROUCH;
+        actor_crouch_entry(&actor, &g.simulation, p);
+        assert(g.effects.order[0] == 8);
+        actor.prior_animation[p] = KI_ANIM_IDLE;
+        actor.guard_finished_crouch = 1u << p;
+        actor_crouch_entry(&actor, &g.simulation, p);
+        assert(g.effects.order[0] == 8);
+    }
+}
+
 static void arcade_trail(const uint8_t *bank, FILE *trace) {
     for (unsigned slot = 0; slot < 2; ++slot) {
         KiGame g;
@@ -2645,6 +2672,7 @@ int main(int argc, char **argv) {
     freeze_transfer();
     arcade_hit_freeze(bank, trace);
     arcade_other_slots(bank, trace);
+    arcade_crouch_order();
     arcade_trail(bank, trace);
     arcade_palette_window(bank, trace);
     arcade_spinal_pair(bank, trace);
