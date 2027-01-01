@@ -229,6 +229,10 @@ static void actor_landing_jump(KiCombatRuntime *runtime, KiSimulation *simulatio
     KiGuardState *guard = &runtime->guards[player];
     KiCombatState *state = &runtime->players[player];
     KiFighter *fighter = &simulation->fighters[player];
+    /* 03578 bypasses the threat timer while 6228 is at least 33. */
+    if ((uint8_t)runtime->round_ticks >= 33) {
+        return;
+    }
     if (guard->ticks) {
         --guard->ticks;
     }
@@ -1077,6 +1081,12 @@ static bool actor_action_phase(KiCombatActorContext *actor_context, KiSimulation
             ki_simulation_crouch_input(fighter, input[player].direction);
             fighter->combat_lock = false;
         }
+        /* A completed standing guard enters 066F8 and samples idle
+         * before 03BB8 replaces it with a walking pose. Movement
+         * already ran, so leave was_active clear. */
+        if (!runtime->players[player].active && !fighter->crouching) {
+            return true;
+        }
         cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
         return false;
     }
@@ -1246,7 +1256,7 @@ static void boss_death_tick(KiCombatRuntime *runtime, const KiCombatHooks *hooks
 /* 03C90..03CB8 and B080..B0B8. Sabrewulf samples the shared RNG even
  * with no trail. Only an eligible trail takes the second draw. */
 static void sabrewulf_trail(KiCombatActorContext *ctx, const KiSimulation *s, unsigned player,
-                            unsigned flags) {
+                            unsigned flags, uint16_t working_held) {
     const KiCombatAiHintHooks *ai = ctx->hooks->ai_hints;
     unsigned charges = ctx->runtime->commands[player].charge_count;
     if (!ai || !ai->trail_ticks || ki_combat_ai_hints_checked(ai)) {
@@ -1286,7 +1296,7 @@ static void sabrewulf_trail(KiCombatActorContext *ctx, const KiSimulation *s, un
         if (flags & 2) {
             e->speed = (int16_t)((uint32_t)f->velocity_x_q8 * (uint32_t)f->facing) >> 1;
         } else if (ctx->runtime->players[player].group == 1) {
-            e->speed = (ctx->runtime->input.held[player] & 512 ? 256 : -256) * f->facing;
+            e->speed = (working_held & 512 ? 256 : -256) * f->facing;
         }
         e->vy = f->shadow_height_q8 ? -768 : -384;
         e->gravity = 48;
@@ -1305,6 +1315,8 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
         working_context->runtime->players[player].error) {
         return 0;
     }
+    /* B16C reads the walking direction before 02088 restores the saved input. */
+    const uint16_t working_held = working_context->runtime->input.held[player];
     KiWorkingInputToken *token = &working_context->working[player];
     if (token->phase == KI_WORKING_PHASE_BODY) { /* 02088 ordinary exit restores the word. */
         ki_combat_input_exit_normal_raw(&working_context->runtime->input,
@@ -1340,7 +1352,7 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
     }
     if (actor_context->hooks && simulation->fighters[player].character == KI_CHARACTER_SABREWULF) {
         sabrewulf_trail(actor_context, simulation, player,
-                        actor_context->runtime->players[player].flags);
+                        actor_context->runtime->players[player].flags, working_held);
     }
     if (actor_context->hooks && actor_context->hooks->ambient) {
         actor_context->hooks->ambient(actor_context->hooks->context, simulation,

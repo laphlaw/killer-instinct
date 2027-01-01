@@ -332,7 +332,7 @@ void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int directi
         step = -step;
     }
     ki_simulation_move(simulation, i, step);
-    ki_simulation_clip_viewport(simulation, (unsigned)(fighter - simulation->fighters));
+    /* 03BE4 skips clipping. Actor effects see the walk before the 020CC world pass. */
 }
 
 /* Free movement helpers; the coordinator owns their ordering. */

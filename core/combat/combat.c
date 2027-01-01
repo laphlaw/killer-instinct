@@ -462,8 +462,8 @@ static void prepare_after_history(KiCombatRuntime *runtime, const KiCombatHooks 
         /* 02944: the opening countdown has no first-bar retreat.
          * 06E54 sets 6229 together with 6228 only on bar recovery. */
         fighter->forced_direction =
-            ((!raw || runtime->round_6229) && !runtime->finish_committed &&
-             player != runtime->round_loser &&
+            (fighter->forced_control && (!raw || runtime->round_6229) &&
+             !runtime->finish_committed && player != runtime->round_loser &&
              abs(simulation->fighters[1].x_q8 - simulation->fighters[0].x_q8) <= 192 * 256)
                 ? -fighter->facing
                 : 0;
@@ -562,8 +562,8 @@ bool ki_combat_simulate_state_raw_actors(KiCombatRuntime *runtime, const KiComba
      * or landing already in progress. */
     const KiFighter *p2 = &simulation->fighters[1];
     if (!simulation->freeze_actors && (!hooks || !hooks->working_gates || runtime->round_6229) &&
-        runtime->round_ticks == 111 && runtime->round_loser == 0 && !p2->airborne &&
-        p2->animation != KI_ANIM_LANDING) {
+        runtime->round_ticks == 111 && runtime->round_loser == 0 && !runtime->players[1].active &&
+        !p2->airborne && p2->animation != KI_ANIM_LANDING) {
         ki_simulation_round_retreat(simulation, 1);
     }
     return true;
