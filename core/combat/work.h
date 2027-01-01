@@ -41,6 +41,8 @@ typedef struct KiCombatWorkHooks {
                      const int16_t attack[8], const int16_t victim[16]);
     void (*before_hit)(void *, unsigned attacker, unsigned victim);
     void (*impact)(void *, const KiImpactWork *);
+    /* Raw RNG return before the caller applies its mask. */
+    void (*actor_draw)(void *, uint32_t draw);
 } KiCombatWorkHooks;
 
 /* Read without advancing the script cursor or consuming a VM operand. */

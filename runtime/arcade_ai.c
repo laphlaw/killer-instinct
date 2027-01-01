@@ -5,6 +5,7 @@
 #include "core/ai/cpu_ai_lifecycle.h"
 #include "core/ai/cpu_ai_data.h"
 #include "core/platform_policy.h"
+#include "core/combat/work.h"
 #include "core/stages.h"
 #include <inttypes.h>
 #include <string.h>
@@ -972,7 +973,12 @@ static uint32_t timed_actor_random(void *context) {
         return 0;
     }
     ++clock->session->draws;
-    return ki_cpu_ai_random_advance(&clock->session->rng_state, count);
+    uint32_t draw = ki_cpu_ai_random_advance(&clock->session->rng_state, count);
+    const KiCombatWorkHooks *work = clock->time->combat_work;
+    if (work && work->actor_draw) {
+        work->actor_draw(work->context, draw);
+    }
+    return draw;
 }
 
 static uint32_t timed_damage_count(void *context, unsigned victim, unsigned range) {

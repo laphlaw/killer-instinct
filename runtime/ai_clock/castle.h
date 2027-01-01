@@ -23,7 +23,7 @@ static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame
 static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGame *game,
                            KiArcadeAiSamples *samples) {
     KiCastleProvider *p = context;
-    return p->clock.game == game && !p->clock.failed &&
+    return p->clock.game == game && !p->clock.failed && !p->clock.pending_stun &&
            ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render);
 }
 

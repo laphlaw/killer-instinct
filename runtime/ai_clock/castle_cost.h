@@ -265,6 +265,9 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
             c->failed = true;
             return;
         }
+        if (f->reaction_sample) {
+            clock_draw(c, f->reaction_sample, false);
+        }
         c->elapsed += f->admit + f->before_land;
         if (f->landed) {
             if (!p || f->prior.animation != 4) {

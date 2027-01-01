@@ -30,6 +30,7 @@ typedef struct {
 } KiClockPrior;
 
 typedef struct {
+    unsigned reaction_sample;
     unsigned admit, before_land, after_land, match, action, action_draw, tail, movement, frozen;
     bool landed;
     unsigned air_flags, idle;

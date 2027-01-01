@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_cost.h"
+#include "core/stages.h"
 #include "core/combat/work.h"
 #include <string.h>
 
@@ -9,6 +10,8 @@ typedef struct {
     const KiGame *game;
     const uint8_t *trails;
     KiClockWork work;
+    unsigned jump_test[2];
+    bool pending_stun;
     unsigned prior_notice[2], intervals[9], next;
     bool failed;
 } KiCastleClock;
@@ -98,11 +101,13 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             castle_input_cost(profile, selection) + warning + fade + 7;
         return;
     }
-    if (c->afterimage || (p && c->orbit_count != 3)) {
+    /* 2B38 tests the live identity on either side. */
+    bool orbiting = f->character == KI_CHARACTER_SABREWULF;
+    if (c->afterimage || c->morph_character || (orbiting && c->orbit_count != 3)) {
         profile->failed = true;
         return;
     }
-    unsigned orbit = p ? 12 + 4 * !(clock & 31) : 4;
+    unsigned orbit = orbiting ? 12 + 4 * !(clock & 31) : 4;
     unsigned reaction = 9, store = 0, timer = v->danger_ticks;
     if (flags & 16) {
         reaction = 7 + 3 * !!c->received_metadata;
@@ -139,18 +144,70 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             }
         }
     }
-    /* 842C integrates vertical speed, then 8754 clamps to the flat floor. */
+    unsigned prefix = castle_input_cost(profile, selection) + warning + fade + 24 + orbit + 3 +
+                      castle_counter_cost(r, f, p) + reaction + combo;
+    bool stun = c->previous_reaction && !(flags & 16) && r->commands[1 - p].hits < 3 &&
+                timer >= 340 && !c->finish;
+    if (stun) {
+        /* 2F50 branches before 30EC. Count is read inside 7284.
+         * Only Combo's P1 reaction 46 with the ordinary mask clear
+         * is covered here. The random return selects the remaining work. */
+        if (p || f->character != KI_CHARACTER_COMBO || v->danger ||
+            (r->players[p].command_gate & 64) || s->fighters[1].character == KI_CHARACTER_EYEDOL) {
+            profile->failed = true;
+            return;
+        }
+        profile->work.fighters[p].reaction_sample = prefix + 16;
+        profile->pending_stun = true;
+        /* From 5BF0: six cycles to 72AC, short hint path, call, then
+         * 54 instructions plus four skipped script words and 2F6C. */
+        prefix = prefix + 16 + 6 + 22 + 2 + 54 + 16 + 2;
+    }
+    /* 842C integrates vertical speed. 85F4 selects the floor before 8754
+     * clamps the fighter and 3308 refreshes the grounded counter. */
     if (f->motion_rate != 208) {
         profile->failed = true;
         return;
     }
     int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * 208;
-    bool air = f->shadow_height_q8 + ((speed * 208) >> 16) > 0;
+    int32_t surface = ki_simulation_ground(s, p);
+    bool air = f->elevation_q8 + ((speed * 208) >> 16) > surface;
     unsigned ground = air ? 0 : 8 + 13 * (r->floor_refresh[p] <= 1);
+    if (s->stage_fall_ticks || f->ground_drop_q8) {
+        profile->failed = true;
+        return;
+    }
+    int delta = -4; /* 8640 branches directly to 874C on a flat stage. */
+    if (s->stage == KI1_STAGE_CASTLE_INTERIOR) {
+        delta = 0;
+    } else if (s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_SKY_PLATFORM) {
+        if (surface) {
+            profile->failed = true;
+            return;
+        }
+        delta = 22; /* 8550 through the fourth strict interior test. */
+    } else if (s->stage == KI1_STAGE_COLISEUM) {
+        delta = -5; /* Stage 5 variant returns at 8688 before interpolation. */
+    } else if (s->stage == KI1_STAGE_CANYON) {
+        /* 8680 interpolates the moving nodes. 40F4 uses a different
+         * origin for the spring impulse when the contact timer expires. */
+        int index = (int32_t)((uint32_t)f->x_q8 - 0xfffd95b4u) / 0x193c;
+        delta = 110 + (index < 2 || index >= 48);
+    }
+    /* 40F4 tests the base stage only, even for the flat variant. */
+    if ((s->stage == KI1_STAGE_CANYON || s->stage == KI1_STAGE_COLISEUM) && !air &&
+        r->floor_refresh[p] <= 1) {
+        int index = (int32_t)((uint32_t)f->x_q8 - 0xfffd89b4u) / 0x193c;
+        delta += 56 + (index < 2 || index >= 48);
+    }
+    prefix += (stun ? 0 : (flags & 20 ? 8 : 11)) + (air ? 61 : 65) + delta + (air ? 3 : ground);
+    if (!air) {
+        profile->jump_test[p] = prefix;
+    }
     unsigned jump = 0, descriptor = 0;
     if (!air) {
         jump = r->round_ticks > 32 ? 5 : 11;
-        if (jump == 11 && (r->input.held[p] & f->action_mask & 64)) {
+        if (!stun && jump == 11 && (r->input.held[p] & f->action_mask & 64)) {
             if (!p || r->jump_gate[p] > 1 || !v->life_q8) {
                 profile->failed = true;
                 return;
@@ -165,10 +222,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             jump = descriptor + 50;
         }
     }
-    profile->work.fighters[p].admit = castle_input_cost(profile, selection) + warning + fade + 24 +
-                                      orbit + 3 + castle_counter_cost(r, f, p) + reaction + combo +
-                                      (flags & 20 ? 8 : 11) + (air ? 61 : 65) +
-                                      (air ? 3 : ground + jump);
+    profile->work.fighters[p].admit = prefix + jump;
 }
 
 /* Native cancellation runs before the vertical callback. Project height
@@ -409,6 +463,20 @@ static unsigned castle_shake_work(const KiGame *g, bool was_active, unsigned clo
         return was_active ? 16 : 0;
     }
     return 17 + 3 * !(clock & 3) + 3 * !g->simulation.stage_shake;
+}
+
+static void castle_record_draw(void *ctx, uint32_t draw) {
+    KiCastleClock *profile = ctx;
+    if (profile->pending_stun) {
+        profile->pending_stun = false;
+        /* On the default switch the zero low bits take 72B8..72F0. */
+        if (!(draw & 7)) {
+            profile->work.fighters[0].admit += 15;
+            if (profile->jump_test[0]) {
+                profile->jump_test[0] += 15;
+            }
+        }
+    }
 }
 
 static void castle_record_before(void *ctx, const KiSimulation *s, unsigned p) {
@@ -711,6 +779,7 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
 
 static inline KiCombatWorkHooks ki_castle_combat_hooks(KiCastleClock *profile) {
     return (KiCombatWorkHooks){.context = profile,
+                               .actor_draw = castle_record_draw,
                                .before = castle_record_before,
                                .entry = castle_record_entry,
                                .controls = castle_record_controls,
