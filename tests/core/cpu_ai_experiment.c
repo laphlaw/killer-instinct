@@ -1814,6 +1814,11 @@ static void arcade_adapter(const uint8_t *bank, FILE *trace) {
                     cpu_palette = g.combat.commands[1].body_palette;
             Hud74Input r = {.be = hud74_be, .game = &g, .fail = 32};
             assert(ki_arcade_ai_begin_bout(&e, &g, &bout, hud74_read, &r));
+            if (h == KI_CHARACTER_CINDER || cpu == KI_CHARACTER_CINDER) {
+                for (unsigned i = 0; i < KI_PARTICLES; ++i) {
+                    assert(!g.effects.particles[i].type);
+                }
+            }
             assert(e.arcade_profile && e.arcade_human_character == h &&
                    e.arcade_palette[0] == human_palette && e.arcade_palette[1] == cpu_palette);
             unsigned forbidden = 0;

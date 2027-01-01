@@ -569,6 +569,12 @@ static bool arcade_begin_bout(KiArcadeAi *s, KiGame *g, const KiArcadeAiBout *bo
         ki_cpu_ai_state_reset_projection(&g->cpu_ai_state);
         memset(g->cpu_ai_output, 0, sizeof g->cpu_ai_output);
     } else {
+        /* The regular game reset warms Cinder's sparks up to clock 222.
+         * Arcade READY starts with empty slots and spawns at clock zero. */
+        if (bout->human_character == KI_CHARACTER_CINDER ||
+            bout->cpu_character == KI_CHARACTER_CINDER) {
+            memset(g->effects.particles, 0, sizeof g->effects.particles);
+        }
         next.frame_clock = 0; /* 0294 global reset, not endurance substitution. */
         ki_cpu_ai_reset_owners(&g->cpu_ai_state, &g->cpu_ai_globals, g->cpu_ai_output);
     }
