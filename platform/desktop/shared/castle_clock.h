@@ -67,11 +67,14 @@ static void castleSession(void) {
     char extra;
     unsigned blink = 17;
     KiPortraitWork work;
+    int size = 0;
+    void *bank = NULL;
     if (portrait || movie) {
-        int size = 0;
-        void *bank = ki_asset_load("/selection-movies.bin", &size);
+        bank = ki_asset_load("/selection-movies.bin", &size);
         bool decoded = bank && size > 0 && ki_movie_portrait_work(&work, bank, (size_t)size);
-        free(bank);
+        if (movie) {
+            free(bank);
+        }
         if (!decoded || !ki_castle_movie_schedule(&work, &castleClock.portrait_long)) {
             fprintf(stderr, "Unsupported Castle movie timing\n");
             exit(2);
@@ -100,10 +103,11 @@ static void castleSession(void) {
                    &epoch, &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
                    &passes, &extra) != 7 ||
             boot < epoch || boot >= selection.timer ||
-            !ki_castle_portrait(&selection, passes, &work, &prediction)) {
+            !ki_castle_portrait(&selection, passes, &work, bank, (size_t)size, &prediction)) {
             fprintf(stderr, "Unsupported Castle portrait phase\n");
             exit(2);
         }
+        free(bank);
         blink = prediction.prompt;
         fprintf(stderr, "CASTLE_VIDEO %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 "\n",
                 prediction.video, prediction.samples[0], prediction.samples[1],

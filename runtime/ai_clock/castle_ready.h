@@ -57,13 +57,14 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
     return true;
 }
 
+#ifdef KI_CASTLE_CLOCK
 /* Cold single-player Combo selection, after the penultimate portrait draw.
  * The input at 2B178 precedes the final video wait. Times below measure
- * work in the two 2419C calls, excluding timer service. The decoder has
- * only been checked near these instruction blocks. Reject other deadlines
- * instead of moving them to a nearby boundary. */
+ * work in the two 2419C calls, excluding timer service. Only accept deadlines
+ * inside the two tile loops. */
 static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned passes,
-                                      const KiPortraitWork *work, KiCastlePortrait *result) {
+                                      const KiPortraitWork *work, const uint8_t *bank, size_t bytes,
+                                      KiCastlePortrait *result) {
     if (!selection || !work || !result || (passes != 407 && passes != 408)) {
         return false;
     }
@@ -77,6 +78,20 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
         c.cylinder >= 419 || c.now % video <= previous || c.now % video > previous + 6) {
         return false;
     }
+    /* Validate the supplied last sample against the preceding frame.
+     * Work after its right decoder consists of the final service,
+     * prompt and return to 2B178. Outside the tile loop the only
+     * supported sample is the 22A68 blend return, 7831 after 29EF4. */
+    unsigned prior = work->right[last - 1];
+    unsigned tail = prior + 291 + 6 + 17244 + 11;
+    if (c.now - c.timer + 29 >= tail) {
+        return false;
+    }
+    unsigned boundary = tail - (unsigned)(c.now - c.timer) - 29;
+    if (boundary != prior - 38316 + 27 + 7831 &&
+        ki_movie_portrait_boundary(work, bank, bytes, 1, last - 1, boundary - 1) != boundary) {
+        return false;
+    }
     /* 12624 and 12638 poll Cause in six-cycle steps. No timer can
      * intervene before this edge on the supported selection paths. */
     uint64_t edge = c.now + video - c.now % video;
@@ -84,28 +99,24 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
     if (castle_start_due(&c) <= c.now) {
         return false;
     }
-    /* The spans end at 322AC, 31814,
-     * 31AF8, 323B0, 31B68 and 3228C respectively. */
     const unsigned right = left + work->left[last];
-    const unsigned spans[][2] = {{left + 2626, 7},     {left + 31595, 19},   {right + 217111, 19},
-                                 {right + 246098, 32}, {right + 1883533, 2}, {right + 1912533, 3}};
     const unsigned portrait = right + work->right[last] + 6;
     KiCastlePortrait prediction = {.video = c.now, .prompt = (passes + 1) % 79};
     unsigned service = 0, n = 0;
-    for (unsigned i = 0; i < sizeof spans / sizeof spans[0]; ++i) {
-        uint64_t start = c.now + spans[i][0] + service;
-        uint64_t end = start + spans[i][1];
+    while (castle_start_due(&c) < c.now + portrait + service) {
         uint64_t due = castle_start_due(&c);
-        if (due <= start) {
+        if (n == 3 || due < c.now + left + service) {
             return false;
         }
-        if (due <= end) {
-            if (n == 3) {
-                return false;
-            }
-            prediction.samples[n++] = end + 29;
-            service += castle_start_service(&c, end + 29);
+        unsigned offset = due - c.now - service;
+        unsigned side = offset >= right;
+        unsigned start = side ? right : left;
+        unsigned end = ki_movie_portrait_boundary(work, bank, bytes, side, last, offset - start);
+        if (!end) {
+            return false;
         }
+        prediction.samples[n] = c.now + service + start + end + 29;
+        service += castle_start_service(&c, prediction.samples[n++]);
     }
     /* 2B228 to 2B3BC, selection exit, sound, 398, 490 and 4C4. */
     c.now += portrait + service + 17244 + 13 + 10357 + 28 + 38 + 13;
@@ -116,6 +127,7 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
     *result = prediction;
     return true;
 }
+#endif
 
 /* MAME 0.289 ATA at 100 MHz. 2DB58 encodes 14 heads x 40 sectors.
  * Each command begins with a seven-cycle Cause poll. The device

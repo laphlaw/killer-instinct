@@ -53,8 +53,11 @@ enum { KI_PORTRAIT_FRAMES = 47 };
 
 typedef struct {
     unsigned left[KI_PORTRAIT_FRAMES], right[KI_PORTRAIT_FRAMES];
+    size_t bit[2][KI_PORTRAIT_FRAMES];
 } KiPortraitWork;
 #ifdef KI_CASTLE_CLOCK
+unsigned ki_movie_portrait_boundary(const KiPortraitWork *, const uint8_t *bank, size_t bytes,
+                                    unsigned side, unsigned frame, unsigned due);
 int ki_movie_portrait_work(KiPortraitWork *, const uint8_t *bank, size_t bytes);
 #endif
 
