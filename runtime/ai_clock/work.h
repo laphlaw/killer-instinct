@@ -48,7 +48,7 @@ typedef struct {
     unsigned projectile, previous, fall, skip, clear, retain, ahead, finish, underflow, hits;
     unsigned knockdown, launch, negative, forward, spread, occupied, shake, victim, attacker, bonus;
     unsigned victim_character, attacker_character, recoil, lift;
-    bool flash, turning, hold_count;
+    bool flash, turning, hold_count, projectile_status;
     unsigned axis, velocity;
 } KiClockImpact;
 

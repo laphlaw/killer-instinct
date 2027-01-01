@@ -82,7 +82,8 @@ static void castleSession(void) {
                                             .combo = castleBank("/combo.bin")};
     }
     const char *prompt = getenv("KI_CASTLE_PROMPT");
-    if (prompt && (pair || (strcmp(prompt, "13") && strcmp(prompt, "17")))) {
+    if (prompt &&
+        (pair || (strcmp(prompt, "13") && strcmp(prompt, "14") && strcmp(prompt, "17")))) {
         fprintf(stderr, "Unsupported Castle display phase\n");
         exit(2);
     }

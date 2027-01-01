@@ -1141,6 +1141,9 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
                     ? (g->simulation.fighters[e->victim].boundary_hold ? 3 : 14)
                     : 0;
     h->lift = !!e->response[16];
+    /* A2E4 uses the replacement response after a knockdown. Without
+     * a status effect the projectile skips A2F0..A378 entirely. */
+    h->projectile_status = e->response[29] != 0;
     h->flash = !!visual[25];
     h->hold_count = h->previous && (int8_t)visual[12] < 0;
     h->velocity = e->response[6];

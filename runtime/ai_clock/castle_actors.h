@@ -268,7 +268,7 @@ static unsigned castle_reorder(KiCastleClock *profile, uint8_t order[32], unsign
 }
 
 static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g, unsigned slot,
-                                        uint8_t *order) {
+                                        uint8_t *order, unsigned *next_free) {
     const KiEffect *e = &g->effects.actors[slot];
     if (e->owner != 1 || (e->kind != 21 && e->timer >= 256)) {
         profile->failed = true;
@@ -287,10 +287,7 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
             return 0;
         }
         unsigned q = (uint16_t)(e->orbit_phase + e->orbit_delta) >> 14;
-        if (e->scale <= 4096) {
-            profile->failed = true;
-            return 0;
-        }
+        bool close = e->scale > (int32_t)g->simulation.fighters[e->owner].projection_scale;
         unsigned script = 0;
         if (op == 1) {
             unsigned field = castle_script_byte(profile, e->pc + 2);
@@ -307,8 +304,8 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
             }
             script = field == 0x34 ? 51 : 168 + 16 * in_range;
         }
-        return 311 - 50 * (e->timer >= 256) + castle_reorder(profile, order, slot, 1) +
-               4 * (q == 1) - (q == 3) + script;
+        return 311 - 50 * (e->timer >= 256) + castle_reorder(profile, order, slot, close ? 1 : 30) +
+               !close + 4 * (q == 1) - (q == 3) + script;
     }
     if (e->kind != 22) {
         profile->failed = true;
@@ -320,7 +317,17 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
             profile->failed = true;
             return 0;
         }
-        return 849 + castle_reorder(profile, order, slot, 1);
+        /* A96C calls 53F4. Each occupied slot from slot two adds
+         * six cycles. Reserve this allocation for later bats. */
+        while (*next_free < 31 && g->effects.actors[*next_free].type) {
+            ++*next_free;
+        }
+        if (*next_free >= 31) {
+            profile->failed = true;
+            return 0;
+        }
+        unsigned scan = 6 * ((*next_free)++ - 2);
+        return 795 + scan + castle_reorder(profile, order, slot, 1);
     }
     if (e->speed + 16 > e->launch_limit || e->flight_ticks) {
         profile->failed = true;
@@ -400,11 +407,12 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
         profile->failed = true;
         return 0;
     }
+    unsigned next_free = 2;
     for (unsigned i = 6; i < 6 + bats; i++) {
         unsigned before = elapsed;
         const KiEffect *e = &g->effects.actors[i];
         if ((e->kind == 21 || e->kind == 22)) {
-            intervals[i] = castle_special_bat_work(profile, g, i, order);
+            intervals[i] = castle_special_bat_work(profile, g, i, order, &next_free);
             elapsed += intervals[i];
             continue;
         }

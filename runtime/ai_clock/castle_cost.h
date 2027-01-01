@@ -427,7 +427,10 @@ static void clock_dispatch(KiClockCost *c, const KiClockFighter *f) {
 
 /* 6670 through the return to 3854. */
 static void clock_script(KiClockCost *c, unsigned p, const KiClockFighter *f) {
-    if (f->script.active && (f->n || f->script.animation != 5)) {
+    /* After the landing update a new combat script can own the 6670
+     * timer while the animation still says landing. */
+    if (f->script.active &&
+        (f->n || (!f->landed && f->script.timer >= 256) || f->script.animation != 5)) {
         clock_combat(c, p, f);
     } else {
         clock_motion(c, p, f);
@@ -635,8 +638,8 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
         c->elapsed += h.hits == 1 ? 12 : 8;
     }
     c->elapsed += (h.velocity ? ((int8_t)h.velocity < 5 ? 18 : 11) : 10) + 9 + 5;
-    c->elapsed +=
-        h.projectile ? 46 : 41 + h.axis + h.negative + 3 * h.forward + h.recoil + 5 * h.lift;
+    c->elapsed += h.projectile ? 16 + 30 * h.projectile_status
+                               : 41 + h.axis + h.negative + 3 * h.forward + h.recoil + 5 * h.lift;
     if (h.spread) {
         c->elapsed += 298 + clock_allocate(c, &h.occupied);
     }
