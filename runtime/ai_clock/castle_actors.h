@@ -10,15 +10,10 @@ typedef struct {
     unsigned radius;
 } KiClockBody;
 
-typedef struct {
-    unsigned clip, world, separate, face;
-} KiClockMovement;
-
 /* 21AC through the return from 5914. This includes the self iteration,
- * which skips the pair calculation. These Castle fights have a horizontal
- * axis of either sign, no depth component and no push radius override. */
-static unsigned castle_separation_work(unsigned slot, int axis, int distance, KiClockBody f,
-                                       KiClockBody other) {
+ * which skips the pair calculation. Use the original signed X/Z axes. */
+static unsigned castle_separation_work(unsigned slot, int axis, int depth, int distance,
+                                       KiClockBody f, KiClockBody other) {
     unsigned work = 5 + 16 + 3 + 6 + 4 + 2;
     if (f.protection) {
         work += 3;
@@ -85,29 +80,90 @@ static unsigned castle_separation_work(unsigned slot, int axis, int distance, Ki
     }
     /* 5B2C negates the first slot's overlap before multiplication.
      * The measured interval includes both multiply/result pairs. */
-    int push = ((slot ? overlap : -overlap) * axis) >> shift;
-    work += 2 + !slot + 10 + (push < 0) + 10 + 4 + 3 + 1 + 3;
-    if (push <= -128 || push >= 128) {
+    int amount = slot ? overlap : -overlap;
+    int push = (amount * axis) >> shift;
+    int z = (amount * depth) >> shift;
+    work += 2 + !slot + 10 + (push < 0) + 10 + (z < 0) + 4 + 3 + (abs(push) >= abs(z)) + 3;
+    if (abs(push) >= 128 || abs(z) >= 128) {
         work += 4 + 2 * (f.notice < 8);
     }
     return work;
 }
 
-static KiClockMovement castle_movement_work(KiCastleClock *profile, unsigned slot, int camera,
-                                            int axis, int distance, unsigned result, KiClockBody f,
+/* Timing for the 8794 paths reached by the active opening routes. */
+static unsigned clock_roof_limits(KiCastleClock *profile, const KiSimulation *s, unsigned slot,
+                                  unsigned flags) {
+    const KiFighter *f = &s->fighters[slot];
+    int bound = s->stage == KI1_STAGE_CASTLE_ROOFTOP    ? 143360
+                : s->stage == KI1_STAGE_CHICAGO_ROOFTOP ? 131072
+                                                        : 102400;
+    int corner = s->stage == KI1_STAGE_DESERT_ROOFTOP ? 98304 : 114688;
+    int x = f->x_q8, z = f->depth_q8;
+    int limit = bound - (abs(x) > corner ? abs(x) - corner : 0);
+    if (s->stage_fall_ticks || s->stage_fall_eligible || abs(z) >= limit || abs(z) >= corner ||
+        x >= bound) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned cost = 104;
+    if (x <= -bound) {
+        cost += 3;
+        if (x < -bound) {
+            /* 8A40 intersects the previous X segment, then tests the carry. */
+            if (abs(s->axis_x) * 3 < abs(s->axis_z)) {
+                profile->failed = true;
+                return 0;
+            }
+            cost += 46 + (s->axis_x > 0) + (s->axis_z > 0);
+            if (flags & 24) {
+                cost += 6;
+                if (s->separation_distance_q8 <= 0x9200) {
+                    cost += 12 + !slot + 2 * !!(flags & 8);
+                }
+            }
+        }
+    }
+    return cost;
+}
+
+static KiClockMovement castle_movement_work(KiCastleClock *profile, const KiSimulation *s,
+                                            unsigned slot, unsigned result, KiClockBody f,
                                             KiClockBody other) {
-    if (slot >= 2 || distance < 0 || (axis != 256 && axis != -256)) {
+    int distance = s->separation_distance_q8;
+    int axis = s->axis_x, depth = s->axis_z;
+    bool roof = s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_DESERT_ROOFTOP;
+    bool canyon = s->stage == KI1_STAGE_CANYON;
+    bool layered = canyon || s->stage == KI1_STAGE_COLISEUM;
+    if (slot >= 2 || distance < 0 || (!roof && (depth || (axis != 256 && axis != -256))) ||
+        s->stage == KI1_STAGE_SKY_PLATFORM) {
         profile->failed = true;
         return (KiClockMovement){0};
     }
-    int x = f.x - camera + 0xa000;
-    unsigned clip =
-        45 - 5 * !!result + (x <= 8192) + 3 * (x >= 73728) + 2 * (x < 8192 || x > 73728);
-    if (f.flags & 24) {
-        clip += 6;
-        if (distance <= 0x9200) {
-            clip += 9 + !slot + !!(f.flags & 8);
+    unsigned clip, world;
+    if (roof) {
+        clip = 22 - 5 * !!result;
+        world = clock_roof_limits(profile, s, slot, f.flags);
+        axis = -axis;
+        if (s->mirror_depth || s->stage == KI1_STAGE_DESERT_ROOFTOP) {
+            depth = -depth;
         }
+    } else if (layered) {
+        clip = 20 - 5 * !!result;
+        if (abs(f.x) >= 147456) {
+            profile->failed = true;
+        }
+        int node = (f.x + 0x26a4c) / 0x193c;
+        world = canyon ? 181 + (node < 2 || node >= 48) : 66;
+    } else {
+        int x = f.x - s->target_x_q8 + 0xa000;
+        clip = 45 - 5 * !!result + (x <= 8192) + 3 * (x >= 73728) + 2 * (x < 8192 || x > 73728);
+        if (f.flags & 24) {
+            clip += 6;
+            if (distance <= 0x9200) {
+                clip += 9 + !slot + !!(f.flags & 8);
+            }
+        }
+        world = 48;
     }
     unsigned face = f.height > 8192 ? 8 : 12;
     if (f.height <= 8192 && f.base_group < 2) {
@@ -116,13 +172,15 @@ static KiClockMovement castle_movement_work(KiCastleClock *profile, unsigned slo
             face += 13;
         }
     }
-    return (KiClockMovement){clip, 48, castle_separation_work(slot, axis, distance, f, other),
-                             face};
+    return (KiClockMovement){
+        clip, world,
+        s->body_push_disabled ? 16 : castle_separation_work(slot, axis, depth, distance, f, other),
+        face};
 }
 
 static KiClockBody castle_native_movement_body(KiCastleClock *profile, const KiFighter *f,
-                                               unsigned slot, unsigned base, unsigned flags) {
-    if (f->character != (slot ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO)) {
+                                               unsigned base, unsigned flags) {
+    if (f->character >= KI_CHARACTER_COUNT) {
         profile->failed = true;
         return (KiClockBody){0};
     }
@@ -140,7 +198,8 @@ static KiClockBody castle_native_movement_body(KiCastleClock *profile, const KiF
                          .life = !f->zero_life,
                          .protection = f->recovery_protection,
                          .boundary = f->boundary_hold,
-                         .radius = (slot ? 36 : 30) - 3 * f->crouching};
+                         .radius = ki_fighter_standing_radius(f->character) -
+                                   (f->character == KI_CHARACTER_FULGORE ? 12 : 3) * f->crouching};
 }
 
 static void castle_movement(void *context, const KiSimulation *s, unsigned p, unsigned flags) {
@@ -155,7 +214,8 @@ static void castle_movement(void *context, const KiSimulation *s, unsigned p, un
         return;
     }
     const KiCombatRuntime *r = &g->combat;
-    if (s->stage != KI1_STAGE_CASTLE_INTERIOR || s->axis_z || s->body_push_disabled) {
+    if (s->planar_world.pair_limit_q8 || s->planar_world.radius_q8 ||
+        s->planar_world.unlimited_separation) {
         profile->failed = true;
         return;
     }
@@ -164,16 +224,16 @@ static void castle_movement(void *context, const KiSimulation *s, unsigned p, un
         return;
     }
     KiClockBody self =
-        castle_native_movement_body(profile, &s->fighters[p], p, r->base_group[p], flags);
+        castle_native_movement_body(profile, &s->fighters[p], r->base_group[p], flags);
     unsigned q = 1 - p;
     KiClockBody other =
-        castle_native_movement_body(profile, p ? &s->fighters[q] : &s->prior_fighters[q], q,
+        castle_native_movement_body(profile, p ? &s->fighters[q] : &s->prior_fighters[q],
                                     r->base_group[q], r->players[q].flags);
-    KiClockMovement w = castle_movement_work(profile, p, s->target_x_q8, s->axis_x,
-                                             s->separation_distance_q8, r->round_6229, self, other);
+    KiClockMovement w = castle_movement_work(profile, s, p, r->round_6229, self, other);
+    profile->movement[p] = w;
     profile->work.fighters[p].movement = w.clip + w.world + w.separate + w.face;
     if (p) {
-        if (profile->next != 1) {
+        if (profile->next != (unsigned)(s->fighters[p].character == KI_CHARACTER_SABREWULF)) {
             profile->failed = true;
             return;
         }

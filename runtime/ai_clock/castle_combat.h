@@ -5,12 +5,17 @@
 #include "core/combat/work.h"
 #include <string.h>
 
+typedef struct {
+    unsigned clip, world, separate, face;
+} KiClockMovement;
+
 /* Caller-owned scratch for one speculative pass. Hooks may reject an
  * unsupported path without disrupting the game running on the trial copy. */
 typedef struct {
     const KiGame *game;
     const uint8_t *trails;
     KiClockWork work;
+    KiClockMovement movement[2];
     unsigned jump_test[2], front[2];
     bool pending_stun, pending_jump, pending_hint, pending_reaction;
     unsigned frame_clock, ambient_player;

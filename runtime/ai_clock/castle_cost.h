@@ -456,8 +456,9 @@ static void clock_ambient(KiClockCost *c, const KiClockFighter *f) {
     c->elapsed += f->tail - f->motion;
 }
 
-static void clock_actors(KiClockCost *c, const KiClockWork *w) {
-    c->elapsed += 33;
+static void clock_fighters(KiClockCost *c, const KiClockWork *w, bool extra) {
+    /* The second 13C0 pass calls C020 before entering the actor loop. */
+    c->elapsed += 33 + 51 * extra;
     bool frozen = w->fighters[0].frozen != 0;
     for (unsigned p = 0; p < 2; p++) {
         const KiClockFighter *f = &w->fighters[p];
@@ -473,7 +474,7 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
             c->failed = true;
             return;
         }
-        if (f->landed && f->prior.animation != 4) {
+        if (f->landed && f->prior.animation != KI_ANIM_JUMP && !f->landing_recorded) {
             c->failed = true;
             return;
         }
@@ -490,6 +491,13 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
             c->elapsed += w->trail;
         }
         c->elapsed += f->movement + 5;
+    }
+}
+
+static void clock_actors(KiClockCost *c, const KiClockWork *w) {
+    clock_fighters(c, w, false);
+    if (c->failed) {
+        return;
     }
     for (unsigned slot = 2; slot < 32; slot++) {
         if (w->spread & (1u << slot)) {
