@@ -1105,9 +1105,20 @@ static void reset_arcade(KiGame *g, unsigned human_character, unsigned cpu_chara
 typedef struct {
     uint64_t cycle;
     unsigned draws;
-    bool repeat;
+    bool repeat, reject_plan;
+    unsigned plans;
     const KiGame *game;
 } SampleClock;
+
+static bool plan_ready_clock(void *context, const KiCpuAiClock *engine, const KiGame *game,
+                             const uint8_t trail_ticks[2]) {
+    SampleClock *samples = context;
+    assert(!samples->plans && !samples->draws && game == samples->game);
+    assert(engine->entry_cycles == 10140 && !engine->return_cycles);
+    assert(!trail_ticks[0] && !trail_ticks[1] && !game->simulation.tick);
+    ++samples->plans;
+    return !samples->reject_plan;
+}
 
 static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bool damage,
                                    unsigned victim, unsigned range) {
@@ -1126,7 +1137,7 @@ static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bo
 }
 
 static void arcade_timing(const uint8_t *bank, FILE *trace) {
-    for (unsigned test = 0; test < 3; ++test) {
+    for (unsigned test = 0; test < 4; ++test) {
         KiGame g;
         reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
         KiArcadeAi e;
@@ -1143,17 +1154,22 @@ static void arcade_timing(const uint8_t *bank, FILE *trace) {
         }
         g.simulation.fighters[0].motion_rate = 96;
         g.simulation.fighters[0].script_rate = 128;
-        SampleClock samples = {.repeat = test == 1, .game = &g};
+        SampleClock samples = {.repeat = test == 1, .reject_plan = test == 3, .game = &g};
         KiArcadeAiTiming time = {.frame = 10000,
                                  .epoch = 100,
                                  .entry = 10140,
                                  .sample = sample_actor_clock,
+                                 .plan_actors = test == 1 ? NULL : plan_ready_clock,
                                  .context = &samples};
         KiTickInput in = {0};
         if (test == 2) {
             time.entry = time.frame - 1;
         }
         bool ok = ki_arcade_ai_step_clocked(&e, &g, bank, &in, NULL, NULL, &time);
+        assert(samples.plans == (test == 0 || test == 3));
+        if (test == 3) {
+            assert(!g.simulation.tick && !e.frame_clock);
+        }
         assert(!e.calls && ok == (test == 0) && e.stopped == !ok);
         assert(samples.draws == (test == 0 ? 3u : test == 1 ? 2u : 0u));
         assert(e.draws == (test == 0 ? 3u : test == 1 ? 1u : 0u));

@@ -156,6 +156,11 @@ typedef struct {
     unsigned rooftop_pass;
     /* 13C0 repeats the actors without projection on all stages. */
     bool extra_update, double_step;
+    /* Optional cycle planning from live state after pad publication and
+     * before either fighter advances. READY has no engine return. Return
+     * false to stop the session before any actor consumes a sample. */
+    bool (*plan_actors)(void *context, const KiCpuAiClock *engine, const KiGame *game,
+                        const uint8_t trail_ticks[2]);
 } KiArcadeAiTiming;
 
 bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,

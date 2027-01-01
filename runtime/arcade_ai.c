@@ -1022,6 +1022,10 @@ static bool arcade_ai_game_step(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
                                 KiArcadeAiTiming *time) {
     bool stepped;
     if (s->arcade_profile) {
+        if (time && time->plan_actors &&
+            !time->plan_actors(time->context, &time->engine, g, s->trail_ticks)) {
+            return stop(s, "actor_clock_plan", 0, 0);
+        }
         ActorClock clock = {
             .session = s,
             .time = time,
