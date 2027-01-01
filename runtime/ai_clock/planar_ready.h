@@ -1,11 +1,13 @@
 #pragma once
 #include "castle_ready.h"
 #include "idle.h"
+#include "altar_active.h"
 
 /* Stationary openings only. Mountain Temple admits Glacius frost. */
 typedef struct {
     KiIdleDraws draws;
     unsigned cursor, work_delay;
+    KiCpuAiTimerWindow service;
     uint64_t epoch;
 } KiPlanarReady;
 
@@ -196,5 +198,13 @@ static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiT
         }
     }
     plan->work_delay = delay;
-    return ready_window(next, phase, input->tick, actors, display_end, gate, delay);
+    if (!ready_window(next, phase, input->tick, actors, display_end, gate, delay)) {
+        return false;
+    }
+    /* The masked voice at age 31 supplies the last exact timer anchor. */
+    if (game->simulation.stage == KI1_STAGE_ALTAR && input->tick > 31) {
+        KiAltarDisplay span = {actors + 3935, actors + 3946 + decode, display_end};
+        return altar_refine(&next->timer, &plan->service, game, banks, phase, next->gate, span);
+    }
+    return true;
 }
