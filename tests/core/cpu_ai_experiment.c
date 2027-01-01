@@ -1485,6 +1485,12 @@ static uint32_t fixed_damage_count(void *context, unsigned victim, unsigned rang
     return 0;
 }
 
+static uint32_t shield_damage_count(void *context, unsigned victim, unsigned range) {
+    assert(context && victim < 2 && !range);
+    ++((unsigned *)context)[victim];
+    return 0;
+}
+
 static void arcade_special_damage(void) {
     for (unsigned victim = 0; victim < 2; ++victim) {
         KiGame g;
@@ -1503,6 +1509,23 @@ static void arcade_special_damage(void) {
                      .victim_fighter = &g.simulation.fighters[victim],
                      .response = response};
         KiVitalState *v = &g.combat.vitals[victim];
+        /* A shield hit still samples Count and refreshes the first-hit
+         * threshold before it skips damage. A follow-up preserves it. */
+        unsigned samples[2] = {0};
+        actor.damage_count = shield_damage_count;
+        actor.damage_context = samples;
+        hit.absorb_response = true;
+        for (unsigned chain = 1; chain <= 2; ++chain) {
+            hit.hit_count = chain;
+            v->life_q8 = chain == 1 ? 0x6500 : 0x6100;
+            unsigned prior;
+            assert(hit_damage(&hit, &prior) == 0 && prior == v->life_q8);
+            assert(samples[victim] == chain && !samples[attacker]);
+            assert(v->quarter_threshold == 0x3500);
+        }
+        hit.absorb_response = false;
+        actor.damage_count = fixed_damage_count;
+        actor.damage_context = NULL;
         for (unsigned adjustment = 9; adjustment <= 11; ++adjustment) {
             level.adjustment = adjustment;
             level.special_actor = adjustment == 9 ? 0 : 0x8808bc00u + victim * 256;

@@ -426,9 +426,14 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
     const KiCombatRawActorHooks *actors = h->hooks ? h->hooks->raw_actors : NULL;
     const KiCpuAiDifficultyState *level = actors ? actors->damage_difficulty : NULL;
     bool special = level && level->special_actor == 0x8808bc00u + 256u * victim;
+    /* 09744 reads Count before the 09914 absorption exit, even for
+     * the synthesized guard response with range zero. */
+    unsigned range = response[2];
+    bool clocked = level && actors->damage_count;
+    uint32_t count = clocked ? actors->damage_count(actors->damage_context, victim, range) : 0;
     /* 097E0..09830 selects the scale bank and first-hit threshold together.
      * Both precede the separate 09A40 damage increase. */
-    if (hit_count == 1 && !h->absorb_response) {
+    if (hit_count == 1) {
         victim_vitals->quarter_threshold =
             (int)victim_vitals->life_q8 - (special ? 0x5000 : 0x3000);
     }
@@ -455,9 +460,7 @@ KI_ALWAYS_INLINE unsigned hit_damage(KiHit *h, unsigned *prior_life_out) {
                                  !(runtime->cpu_mask & (1u << attacker)) &&
                                  (runtime->cpu_mask & (1u << victim));
     unsigned damage = 0;
-    if (!h->absorb_response && level && actors->damage_count) {
-        unsigned range = response[2];
-        uint32_t count = actors->damage_count(actors->damage_context, victim, range);
+    if (!h->absorb_response && clocked) {
         uint32_t fraction = range ? count % (range << 8) : 0;
         /* 099A4 checks P2's CPU byte for victim P1, P1's for victim P2. */
         if (range && (runtime->cpu_mask & (1u << attacker))) {
