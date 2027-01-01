@@ -359,7 +359,8 @@ static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatR
      * Most selection can precede simulation, but a landing-boundary input must
      * observe the landing masks/2E write and the new height in that order.
      * A standing special can also cross zero without actor2E bit1. */
-    bool held_crouch = fighter->character != KI_CHARACTER_EYEDOL && state->active &&
+    bool held_crouch = fighter->character != KI_CHARACTER_EYEDOL &&
+                       (state->active || fighter->animation == KI_ANIM_LANDING) &&
                        !state->reaction && !guard->active && !fighter->forced_control &&
                        !runtime->vitals[player].defeated && (fighter->action_mask & 128) &&
                        input->down &&
@@ -888,6 +889,9 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
     KiActorCommands *commands = &runtime->commands[player];
     if (fighter->animation == KI_ANIM_LANDING &&
         actor_context->prior_animation[player] != KI_ANIM_LANDING) {
+        /* Opcode 24 and 42 see the preceding air flags even after the
+         * attack script has returned to free jump motion. */
+        unsigned air_flags = runtime->players[player].flags;
         if (!runtime->players[player].active) {
             /* The free landing root publishes actor2c=4 before input selection. */
             runtime->players[player].flags = 4;
@@ -921,17 +925,17 @@ static void actor_landing_entry(KiCombatActorContext *actor_context, KiSimulatio
             } else if (fighter->character == KI_CHARACTER_THUNDER) {
                 pc += 4; /* Opcode 18. */
             }
-            unsigned flags = runtime->players[player].flags;
             if (script_byte(player, pc + 1) == 42 &&
-                !(fighter->character == KI_CHARACTER_SABREWULF && (flags & 128))) {
-                bool taken = (flags & 192) == 64;
+                !(fighter->character == KI_CHARACTER_SABREWULF && (air_flags & 128))) {
+                bool taken = (air_flags & 192) == 64;
                 runtime->guards[player].block_group =
                     taken ? 0 : (uint8_t)runtime->players[player].group;
                 runtime->guards[player].block_script = taken ? 0 : script_word(player, pc + 4);
             }
         }
         if ((!runtime->players[player].active &&
-             actor_context->prior_animation[player] == KI_ANIM_JUMP) ||
+             actor_context->prior_animation[player] == KI_ANIM_JUMP &&
+             !(fighter->character == KI_CHARACTER_SABREWULF && (air_flags & 192))) ||
             runtime->players[player].reaction ||
             (!script_landing && runtime->players[player].air &&
              !(runtime->players[player].flags & 192))) {
@@ -1023,7 +1027,7 @@ static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimu
         }
         fighter->animation = KI_ANIM_CROUCH;
         fighter->motion_controls = false;
-        if (free_landing) {
+        if (free_landing || actor_context->prior_animation[player] == KI_ANIM_LANDING) {
             /* The simulation already ran its movement pass as landing.
              * 039E8 still advances the walk phase on the new crouch. */
             ki_simulation_crouch_input(fighter, input[player].direction);
