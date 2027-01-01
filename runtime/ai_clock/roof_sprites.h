@@ -15,7 +15,7 @@ typedef struct {
 
 static inline bool roof_blit(KiRoofBlit *b, const KiProjectedAsset *asset, unsigned frame,
                              unsigned end, const int32_t *point, int scale, bool shade) {
-    if (scale < 2 || scale >= 4096 || end > asset->bytes || end < frame || end - frame < 8) {
+    if (scale < 0 || scale > 32767 || end > asset->bytes || end < frame || end - frame < 8) {
         return false;
     }
     KiCastleDisplay profile = {.reflected = true};
@@ -42,6 +42,11 @@ static inline bool ki_roof_sprites(KiRoofSprites *out, const KiRoofGraph *graph,
             return false;
         }
         const int32_t *point = graph->points[s.point];
+        /* 15AE8 skips both scaling and the blit on rejected vertices. */
+        if (!point[2]) {
+            out->leaf_cycles[i] = 109 + 387 * (!i || i == graph->before_actors);
+            continue;
+        }
         int scale = (int)((int64_t)s.multiplier * point[2] >> 25);
         if (!roof_blit(&out->leaves[i], asset, s.frame, s.end, point, scale, false)) {
             return false;
@@ -81,6 +86,30 @@ static inline bool ki_roof_sprites(KiRoofSprites *out, const KiRoofGraph *graph,
             }
             out->world_cycles += b->cycles;
         }
+    }
+    return true;
+}
+
+/* Count the two parts of the sorted scene on either side of the actor
+ * draw and the 19150 world pass. Keep the sort state across displays. */
+static inline bool roof_scene_work(const KiGame *game, const KiProjectedDrawAsset *mesh,
+                                   KiProjectedDrawState *state, unsigned *scene, unsigned *world) {
+    unsigned stage = game->simulation.stage;
+    KiRoofGraph graph = {.mesh = mesh,
+                         .state = state,
+                         .origin = game->simulation.projected_motion.origin,
+                         .points = stage == 6   ? game->projected_scene6.projected
+                                   : stage == 7 ? game->projected_scene7.projected
+                                                : game->projected_scene8.projected,
+                         .actor_scale = stage == 6 ? game->projected_scene6.actor_scale : 0};
+    KiRoofSprites sprites;
+    if (!ki_roof_graph(&graph) || !ki_roof_sprites(&sprites, &graph, game)) {
+        return false;
+    }
+    *world = sprites.world_cycles;
+    *scene = graph.raster + graph.traversal;
+    for (unsigned i = 0; i < graph.sprite_count; i++) {
+        *scene += sprites.leaf_cycles[i];
     }
     return true;
 }

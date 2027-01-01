@@ -492,10 +492,6 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
     int y = (o->sy >> 8) * 16 + 2048 + (int16_t)castle_word(r + 2) * s;
     int left = x0 >> 12;
     int right = left + ((int)(castle_word(r + 4) & 65535) * s >> 12);
-    if (s == 4096 || (right > 320 && s >= 4096 && (left <= 0 || s >= 8192))) {
-        profile->failed = true;
-        return 0;
-    }
     if (y < 0) {
         return 42;
     }
@@ -505,6 +501,10 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
     }
     if (right <= 0) {
         return 109 + 2 * o->mirror + (left < 0) + ((y >> 12) >= 240) - (s > 4096);
+    }
+    if (!s || s == 4096 || (right > 320 && s >= 4096 && (left <= 0 || s >= 8192))) {
+        profile->failed = true;
+        return 0;
     }
     bool grow = s > 4096;
     unsigned c = (grow ? 170 : 163) + (left < 0) + 2 * (right > 320);
@@ -530,7 +530,7 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
     /* 10B44 rejects strictly below the screen. At equality the
      * source still decodes every skipped row. */
     if (skipped > rows) {
-        return 129 + !grow + 2 * o->mirror;
+        return 129 + !grow + 2 * o->mirror + (left < 0);
     }
     while (skipped > 0) {
         for (;;) {
@@ -711,7 +711,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     int sx = o->scale, s = world ? sx : sx >> 1;
     bool m = o->mirror;
     int dir = m ? -1 : 1;
-    if (!sx) {
+    if (!sx && !world) {
         return 146;
     }
     int anchor = (o->sy + ((int64_t)o->height * (fighter ? 4608 : sx) >> 4)) >> 8;
@@ -735,12 +735,23 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     int right = (x0 >> 12) + (extra > 0 ? extra : 0) + (m ? 0 : w);
     int l = left < 0, b = right > 320 - m;
     bool clip = l || b;
-    if (world && (clip || s < 2 || s >= 4096 || !profile->reflected || m || fighter)) {
-        profile->failed = true;
-        return 0;
-    }
-    if (world && (y >> 12) >= 240) {
-        return 179;
+    if (world) {
+        /* 19460 submits even zero scales. Stale X and Y select
+         * different early exits before the first span is decoded. */
+        if (!profile->reflected || m || fighter) {
+            profile->failed = true;
+            return 0;
+        }
+        if (left >= 320 || right <= 0) {
+            return (left >= 320 ? 151 : 158) + (sx < 4096) + ((y >> 12) >= 240);
+        }
+        if ((y >> 12) - rows >= 240) {
+            return 178 + (sx < 4096) + l + 2 * b;
+        }
+        if (s < 2 || s >= 8192) {
+            profile->failed = true;
+            return 0;
+        }
     }
     unsigned c = 214 + 4 * world + (sx < 4096) + 2 * (extra >= 0) + (avail <= rows) + m * 8;
     if (m) {
@@ -757,6 +768,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
         return (left >= 320 ? 150 : 157) + (sx < 4096) + 2 * (extra >= 0);
     }
     size_t end = 8;
+    int skip = world ? (y >> 12) - 239 : 0;
     for (int row = 0; row < rows && row < avail; row++) {
         c += 22;
         size_t j;
@@ -775,6 +787,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             c += 10;
         }
         phase -= 4096;
+        if (row < skip) {
+            /* 11448 still advances the shadow row and its shear,
+             * but omits the visible spans until the anchor enters. */
+            c += 19;
+            continue;
+        }
         c += 16;
         int x = acc >> 16, f = (x0 & 4095) ^ (m ? 4095 : 0);
         acc += shear;
