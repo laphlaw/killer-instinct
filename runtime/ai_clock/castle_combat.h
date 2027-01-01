@@ -1,0 +1,730 @@
+#pragma once
+#include "castle_cost.h"
+#include "core/combat/work.h"
+#include <string.h>
+
+/* Caller-owned scratch for one speculative pass. Hooks may reject an
+ * unsupported path without disrupting the game running on the trial copy. */
+typedef struct {
+    const KiGame *game;
+    const uint8_t *trails;
+    KiClockWork work;
+    unsigned prior_notice[2], intervals[9], next;
+    bool failed;
+} KiCastleClock;
+
+static unsigned castle_script_byte(KiCastleClock *profile, uint32_t address) {
+    uint8_t value;
+    if (!ki_combat_resident_script_byte(address, &value)) {
+        profile->failed = true;
+        return 0;
+    }
+    return value;
+}
+
+static unsigned castle_word(const uint8_t *p) {
+    return p[0] + (p[1] << 8) + (p[2] << 16) + ((unsigned)p[3] << 24);
+}
+
+/* Clock observer for the Castle pair, from 2060 through 33E0. The game
+ * chooses the working input. No reference gates are injected here. */
+static unsigned castle_input_cost(KiCastleClock *profile, const KiWorkingInputSelection *s) {
+    switch (s->decision_address) {
+    case 0x880028b8:
+        return 39;
+    case 0x88002938:
+        return 52;
+    case 0x88002948:
+        return 59;
+    case 0x88002958:
+        return 63;
+    case 0x88002970:
+        return 69;
+    default:
+        profile->failed = true;
+        return 0;
+    }
+}
+
+static unsigned castle_counter_cost(const KiCombatRuntime *r, const KiFighter *f, unsigned p) {
+    const KiActorCommands *c = &r->commands[p];
+    unsigned cycles = 47 + 2 * !!r->floor_refresh[p] + !!c->invulnerability;
+    cycles -= f->recovery_protection >= 2;
+    if (c->finish) {
+        cycles -= 3;
+    } else if (c->stun_cooldown) {
+        cycles += 2;
+    }
+    cycles += 2 * (!!f->boundary_hold + !!r->jump_gate[p] + !!r->reaction_ticks[p]);
+    cycles += 5 * !!c->ultra_score_ticks;
+    if (r->players[p].flags & 32) {
+        /* Deferred reaction scans all 32 attack records at 5430. */
+        cycles += 208;
+        for (unsigned i = 0; i < 32; ++i) {
+            if (r->attacks[i].owner == p) {
+                cycles += 3 + 2 * !!r->attacks[i].life;
+            }
+        }
+    }
+    return cycles;
+}
+
+static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
+                                 const KiCombatRuntime *r, unsigned p,
+                                 const KiWorkingInputSelection *selection, unsigned clock) {
+    const KiFighter *f = &s->fighters[p];
+    const KiActorCommands *c = &r->commands[p];
+    const KiVitalState *v = &r->vitals[p];
+    unsigned flags = r->players[p].flags;
+    unsigned warning = 4;
+    if (v->life_q8 <= 0x2000) {
+        warning = 7;
+        if (!(r->announcer.music_flags & (1u << p))) {
+            if (v->second_bar) {
+                profile->failed = true;
+                return;
+            }
+            warning = r->announcer.suppression ? 27 : 10282;
+        }
+    }
+    if (c->glow_phase && c->glow_phase != 0xc0) {
+        profile->failed = true;
+        return;
+    }
+    unsigned fade = !c->glow_phase ? 7 : (clock & 1) ? 12 : 18;
+    if (r->freeze_ticks) {
+        /* 2A74 branches directly to 21C8. Include the five-cycle slot advance. */
+        profile->work.fighters[p].frozen =
+            castle_input_cost(profile, selection) + warning + fade + 7;
+        return;
+    }
+    if (c->afterimage || (p && c->orbit_count != 3)) {
+        profile->failed = true;
+        return;
+    }
+    unsigned orbit = p ? 12 + 4 * !(clock & 31) : 4;
+    unsigned reaction = 9, store = 0, timer = v->danger_ticks;
+    if (flags & 16) {
+        reaction = 7 + 3 * !!c->received_metadata;
+    } else if (timer) {
+        unsigned extra = 0;
+        if (c->finish) {
+            if (v->danger || (r->input.pressed[p] & 1023) || timer <= 71) {
+                profile->failed = true;
+                return;
+            }
+            extra = 70; /* Ten iterations of the empty button scan. */
+        }
+        store = 13 + extra;
+        reaction = store + 3 + 2 * (timer == 1);
+        --timer;
+    }
+    unsigned combo = 2;
+    if (c->previous_reaction) {
+        combo = 4;
+        if (!(flags & 16)) {
+            if (p || !v->life_q8) {
+                profile->failed = true;
+                return;
+            }
+            unsigned hits = r->commands[1].hits;
+            if (hits >= 3) {
+                if (hits > 4) {
+                    profile->failed = true;
+                    return;
+                }
+                combo = 118 + (timer >= 300);
+            } else {
+                combo = 30 + 3 * (timer >= 340);
+            }
+        }
+    }
+    /* 842C integrates vertical speed, then 8754 clamps to the flat floor. */
+    if (f->motion_rate != 208) {
+        profile->failed = true;
+        return;
+    }
+    int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * 208;
+    bool air = f->shadow_height_q8 + ((speed * 208) >> 16) > 0;
+    unsigned ground = air ? 0 : 8 + 13 * (r->floor_refresh[p] <= 1);
+    unsigned jump = 0, descriptor = 0;
+    if (!air) {
+        jump = r->round_ticks > 32 ? 5 : 11;
+        if (jump == 11 && (r->input.held[p] & f->action_mask & 64)) {
+            if (!p || r->jump_gate[p] > 1 || !v->life_q8) {
+                profile->failed = true;
+                return;
+            }
+            bool right = f->screen_x_q16 > s->fighters[0].screen_x_q16;
+            unsigned held = r->input.held[p] & 768;
+            if (held != 256 && held != 512) {
+                profile->failed = true;
+                return;
+            }
+            descriptor = 38 + 2 * right + 3 * (held == (right ? 512 : 256));
+            jump = descriptor + 50;
+        }
+    }
+    profile->work.fighters[p].admit = castle_input_cost(profile, selection) + warning + fade + 24 +
+                                      orbit + 3 + castle_counter_cost(r, f, p) + reaction + combo +
+                                      (flags & 20 ? 8 : 11) + (air ? 61 : 65) +
+                                      (air ? 3 : ground + jump);
+}
+
+/* Native cancellation runs before the vertical callback. Project height
+ * to the arcade's 33E0 point before testing landing and command stance. */
+static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntime *r,
+                                    const KiSimulation *s, unsigned p) {
+    const KiActorCommands *c = &r->commands[p];
+    const KiFighter *f = &s->fighters[p];
+    const KiGuardState *guard = &r->guards[p];
+    unsigned flags = r->players[p].flags, mask = r->cancels[p].mask;
+    unsigned held = r->input.held[p], permission = f->action_mask;
+    bool interrupt = f->guard_interrupt, land = f->reaction_landing;
+    unsigned block = guard->block_script;
+    int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * 208;
+    int64_t height = f->shadow_height_q8 + ((speed * 208) >> 16);
+    bool jump = height <= 0 && r->round_ticks <= 32 && (held & permission & 64) &&
+                !r->jump_gate[p] && r->vitals[p].life_q8;
+    if (jump) {
+        flags = 2;
+        mask = block = 0;
+        land = interrupt = false;
+        permission = 63;
+    }
+    unsigned cancel = 8, branch = 0, landing = 0, queue = 0, threat = 0, scan = 0;
+    if (mask & 0x8000) {
+        if (!p || r->round_ticks > 32) {
+            profile->failed = true;
+            return;
+        }
+        int distance = (s->separation_distance_q8 >> 8) - (int)(mask & 0x7fff);
+        if (distance < 36) {
+            cancel = distance < 0 ? 24 : 32;
+            goto done;
+        }
+        if ((s->fighters[0].screen_x_q16 < f->screen_x_q16) != (f->facing < 0)) {
+            profile->failed = true;
+            return;
+        }
+        cancel = 35;
+    } else if (mask & r->cancels[p].pressed) {
+        cancel = 16 + (flags & 1);
+        if (!((held ^ ((flags & 1) << 7)) & 192)) {
+            cancel += 6;
+            goto done;
+        }
+    }
+    branch = block ? 8 : 3;
+    landing = 4;
+    if (land) {
+        if (height > 2048) {
+            landing = 8;
+        } else {
+            if (speed > 0 || !p) {
+                profile->failed = true;
+                return;
+            }
+            landing = 226;
+            for (unsigned i = 0; i < 32; ++i) {
+                if (r->attacks[i].owner == p) {
+                    landing += 3 + 2 * !!r->attacks[i].life;
+                }
+            }
+            /* Early 354C pass. Resume at 3554 with the landing mask. */
+            interrupt = true;
+            permission = 191;
+        }
+    }
+    if (c->queued_action) {
+        queue = 5;
+        goto done;
+    }
+    queue = 3;
+    if (r->round_ticks > 32) {
+        threat = 6;
+        goto done;
+    }
+    unsigned ticks = guard->ticks;
+    threat = 6 + (!ticks ? 4 : ticks == 1 ? 7 : 6) + 3 + 4 * !c->finish;
+    bool check = !c->finish && interrupt;
+    if (!check) {
+        threat += flags & 8 ? 4 : 7;
+        check = (flags & 8) || !(flags & 6);
+    }
+    if (check) {
+        threat += 3;
+        if (ticks > 1 && guard->source) {
+            if ((held & (f->facing < 0 ? 512 : 256))) {
+                profile->failed = true;
+                return;
+            }
+            threat += 14 + (f->facing < 0);
+        }
+    }
+    if (c->pending || (r->input.released[p] & 63)) {
+        profile->failed = true;
+        return;
+    }
+    if (r->input.pressed[p] & permission & 63) {
+        scan = 10 + (height > 0 ? 4 : jump ? 7 : held & 128 ? 11 : 12);
+    } else if (held & permission & 128) {
+        scan = 27;
+    } else {
+        scan = 25;
+    }
+done:
+    profile->work.fighters[p].before_land = cancel + branch + landing;
+    profile->work.fighters[p].after_land = queue + threat + scan;
+}
+
+/* Castle only, from the return to 3854 through the first 2088 or 3CAC.
+ * The native actor has already performed free movement when we observe
+ * its fields. Use the entry notice to distinguish expiry from no push. */
+
+static unsigned castle_fighter_motion_cost(KiCastleClock *profile, const KiFighter *f, unsigned p,
+                                           unsigned flags, unsigned notice, int direction,
+                                           unsigned front, bool order) {
+    if (f->impact_impulse_q8) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned impact = f->impact_speed_q8 ? 28 + (f->impact_speed_q8 <= f->impact_decay_q8) : 0;
+    unsigned crouch = flags & 1;
+    if (flags & 2) {
+        if (impact) {
+            profile->failed = true;
+            return 0;
+        }
+
+        return 59 + 2 * p - crouch;
+    }
+    if (flags & 4) {
+        return 25 + impact;
+    }
+    if (impact) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned cost = 55 + p + crouch;
+    if (p && order) {
+        /* 399C moves Sabrewulf to position 1 unless already there. */
+        cost += front == 1 ? 39 : 370;
+    }
+    unsigned period = (p ? 45 : 48) * 256;
+    if (direction) {
+
+        bool back = direction != f->facing;
+        return cost + 74 + 2 * p - 17 * crouch + back * (1 + (f->facing > 0)) +
+               (f->walk_phase_q8 >= period - 260);
+    }
+    if (f->push_notice >= 5) {
+        if (crouch) {
+            profile->failed = true;
+            return 0;
+        }
+        return cost + 29 + (f->walk_phase_q8 >= period - 192);
+    }
+    return cost + 4 * !!notice;
+}
+
+static unsigned castle_fighter_status_cost(KiCastleClock *profile, const KiEffectsState *e) {
+    const KiHitStatus *h = &e->status[0];
+    if (!h->ticks) {
+        return 19;
+    }
+    if ((h->phase >> 4) + 1 < (h->phase & 15)) {
+        return 29;
+    }
+    unsigned slot = 9;
+    while (slot < 32 && e->actors[slot].type) {
+        ++slot;
+    }
+    if (slot >= 32) {
+        profile->failed = true;
+        return 0;
+    }
+    /* B290 tests the decremented status counter before scaling. */
+    return 352 + 6 * (slot - 9) + 2 * (h->ticks <= 26);
+}
+
+static inline void castle_observe_trail(KiCastleClock *profile, const KiSimulation *s,
+                                        unsigned player, const KiEffectsState *effects,
+                                        unsigned group, unsigned flags, unsigned working_held,
+                                        unsigned ticks, unsigned charges, uint32_t choice) {
+    {
+        if (player != 1) {
+            profile->failed = true;
+            return;
+        }
+        const KiEffect *slots = effects->actors;
+        unsigned pos = 9;
+        while (pos < 32 && slots[pos].type) {
+            ++pos;
+        }
+        unsigned allocate = 0, duration = 18;
+        if (!(choice & 15)) {
+            if ((ticks || charges) && !(flags & 4)) {
+                /* B080 skips the charge test when the trail counter survives.
+                 * B0B8 scans the pool before choosing height and speed. */
+                if (pos >= 32) {
+                    profile->failed = true;
+                    return;
+                }
+                allocate = ticks ? 29 : 32;
+                bool air = s->fighters[player].shadow_height_q8 != 0;
+                unsigned speed = flags & 2 ? 1 : group == 1 ? 10 + !(working_held & 512) : 4;
+                duration = allocate + 342 + 6 * (pos - 9) + 5 * !!ticks + speed + air;
+                if (!(flags & 1)) {
+                    duration += 4 + 2 * air;
+                }
+            } else {
+                duration += 12 + (ticks ? 1 : charges ? 4 : 0);
+            }
+        }
+        profile->work.allocation = allocate;
+        profile->work.trail = duration;
+        profile->next = 1;
+    }
+}
+
+#include "build/generated/cpu_ai_clock_data.h"
+
+static unsigned castle_camera_cost(KiCastleClock *profile, int32_t camera) {
+    if (camera < 0) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned view = (unsigned)camera / 220;
+    if (view > 792) {
+        view = 792;
+    }
+    unsigned phase = view & 7, frame = view >> 3;
+    unsigned odd = phase ? ki_castle_odd[frame * 7 + phase - 1] : 0;
+    return (ki_castle_keys[frame] ? 83494 : 221314) + !phase + 1200 * phase + 112 * odd;
+}
+
+static unsigned castle_shake_work(const KiGame *g, bool was_active, unsigned clock) {
+    if (!g->simulation.shake_active) {
+        return was_active ? 16 : 0;
+    }
+    return 17 + 3 * !(clock & 3) + 3 * !g->simulation.stage_shake;
+}
+
+static void castle_record_before(void *ctx, const KiSimulation *s, unsigned p) {
+    KiCastleClock *profile = ctx;
+    const KiFighter *f = &s->fighters[p];
+    profile->prior_notice[p] = f->push_notice;
+    profile->work.fighters[p].prior =
+        (KiClockPrior){f->animation,    f->motion_timer_q8, f->motion_index,
+                       f->motion_frame, f->motion_group,    f->crouch_phase_q8};
+}
+
+static void castle_record_entry(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
+                                unsigned p, const KiWorkingInputSelection *sel, unsigned clock) {
+    KiCastleClock *profile = ctx;
+    castle_observe_entry(profile, s, r, p, sel, clock);
+}
+
+static void castle_record_controls(void *ctx, const KiCombatRuntime *r, const KiSimulation *s,
+                                   unsigned p) {
+    KiCastleClock *profile = ctx;
+    castle_observe_controls(profile, r, s, p);
+}
+
+static void castle_record_command(void *ctx, unsigned p, unsigned cycles,
+                                  const KiCommandResult *result) {
+    KiCastleClock *profile = ctx;
+    if (!cycles || !result->matched || result->error) {
+        profile->failed = true;
+        return;
+    }
+    profile->work.fighters[p].match = cycles + (result->action >= 0 ? 9 : 4);
+}
+
+static void castle_record_action(void *ctx, const KiActionWork *a) {
+    KiCastleClock *profile = ctx;
+    if (a->free_crouch) {
+        profile->work.fighters[a->player].action = 346 + 41 + 3;
+        profile->work.fighters[a->player].action_draw = 0;
+        return;
+    }
+    if (!a->player || a->category >= 40 || profile->game->combat.finishing.result_owner) {
+        profile->failed = true;
+        return;
+    }
+    unsigned chance = a->prior_chance;
+    unsigned cost =
+        a->category ? 91 + 10 * a->published + (chance + ((256 - chance) >> 3) + 4 >= 256) : 42;
+    profile->work.fighters[a->player].action = 346 + cost - (a->action == 11) + 3;
+    profile->work.fighters[a->player].action_draw = a->category ? 44 : 0;
+}
+
+static void castle_record_land(void *ctx, unsigned p, unsigned flags) {
+    KiCastleClock *profile = ctx;
+    profile->work.fighters[p].landed = true;
+    profile->work.fighters[p].air_flags = flags;
+}
+
+static void castle_record_script(void *ctx, unsigned p, const KiCombatState *state,
+                                 const KiInput *input, bool returning) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    const KiFighter *f = &g->simulation.fighters[p];
+    const KiAnimationState *anim = &g->animation[p];
+    if (profile->work.fighters[p].n) {
+        profile->failed = true;
+        return;
+    }
+    profile->work.player = p;
+    profile->work.fighters[p].script = (KiClockScript){0,
+                                                       state->active,
+                                                       state->timer_q8,
+                                                       anim->script_active,
+                                                       anim->timer_q8,
+                                                       state->flags,
+                                                       f->animation,
+                                                       f->motion_timer_q8,
+                                                       f->motion_index,
+                                                       f->motion_frame,
+                                                       f->motion_group,
+                                                       f->crouch_phase_q8,
+                                                       input->down,
+                                                       returning,
+                                                       f->motion_variant};
+}
+
+static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsigned frame,
+                                 unsigned code) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    const KiFighter *f = &g->simulation.fighters[p];
+    const KiCombatRuntime *r = &g->combat;
+    if (profile->work.player != p) {
+        profile->failed = true;
+        return;
+    }
+    KiClockFighter *actor = &profile->work.fighters[p];
+    if (actor->n >= 64) {
+        profile->failed = true;
+        return;
+    }
+    actor->ops[actor->n++] = (KiClockOp){address,
+                                         frame,
+                                         code,
+                                         r->players[p].flags,
+                                         frame ? 0 : castle_script_byte(profile, address + 2),
+                                         frame ? 0 : castle_script_byte(profile, address + 3),
+                                         f->shadow_height_q8,
+                                         f->velocity_y_q8,
+                                         (g->simulation.fighters[1 - p].x_q8 - f->x_q8) >> 8,
+                                         r->vitals[p].life_q8,
+                                         r->vitals[p].danger_ticks,
+                                         r->vitals[p].second_bar};
+}
+
+static void castle_record_idle(void *ctx, unsigned p, unsigned choice) {
+    KiCastleClock *profile = ctx;
+    profile->work.fighters[p].idle = choice;
+}
+
+static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned notice) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    const KiFighter *f = &g->simulation.fighters[p];
+    const KiCombatState *state = &g->combat.players[p];
+    const KiEffectsState *e = &g->effects;
+    unsigned flags = state->active                     ? state->flags
+                     : f->animation == KI_ANIM_LANDING ? 4
+                     : f->airborne                     ? 2
+                                                       : f->crouching;
+
+    unsigned cost = castle_fighter_motion_cost(profile, f, p, flags, profile->prior_notice[p],
+                                               direction, e->order[0], notice);
+    unsigned status = p ? 19 + 2 * !!profile->trails[p] : castle_fighter_status_cost(profile, e);
+    profile->work.fighters[p].tail = 2 + 4 * p + cost + status;
+}
+
+static void castle_record_trail(void *ctx, const KiSimulation *s, unsigned p,
+                                const KiEffectsState *e, unsigned group, unsigned flags,
+                                unsigned held, unsigned ticks, unsigned charges, uint32_t choice) {
+    KiCastleClock *profile = ctx;
+    castle_observe_trail(profile, s, p, e, group, flags, held, ticks, charges, choice);
+}
+
+static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
+                                unsigned clock, bool shaking) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    if (s != &g->simulation || r != &g->combat) {
+        profile->failed = true;
+        return;
+    }
+    unsigned active = 0;
+    for (unsigned i = 2; i < 32; ++i) {
+        const KiEffect *e = &g->effects.actors[i];
+        /* The spread source itself is excluded by the type table. */
+        if (e->type && e->type != 16) {
+            if (!e->scale) {
+                profile->failed = true;
+                return;
+            }
+            ++active;
+        }
+    }
+    if (active < 7) {
+        profile->failed = true;
+        return;
+    }
+    unsigned extra = active - 7;
+    const KiFighter *p = s->fighters;
+    int y0 = p[0].elevation_q8, y1 = p[1].elevation_q8;
+    unsigned height = (y1 > y0) + 2 * ((y1 > y0 ? y1 : y0) >= 8192);
+    unsigned camera = 1851 + 15 * extra + height + castle_shake_work(g, shaking, clock) -
+                      3 * (s->separation_distance_q8 > 0xe000);
+    unsigned order = 495 + 21 * extra;
+    if (s->prior_gap > -3000 && s->prior_gap < 3000) {
+        order += 8;
+        bool left = s->prior_fighters[0].screen_x_q16 < s->prior_fighters[1].screen_x_q16;
+        if (left != (p[0].screen_x_q16 < p[1].screen_x_q16)) {
+            /* 1268..12A4 negates the retained axes and calls 5880 twice.
+             * P2 always takes the height exit on these crossings. */
+            if (p[1].shadow_height_q8 <= 8192 || p[0].shadow_height_q8) {
+                profile->failed = true;
+                return;
+            }
+            if (s->separation_distance_q8 < 0xb00) {
+                profile->failed = true;
+                return;
+            }
+            order += 32 + 27 * (r->players[0].group < 2);
+        }
+    }
+    unsigned freeze = 12 + (r->pending_freeze ? 4 : r->freeze_ticks ? 3 : 0);
+    profile->work.world = freeze + camera + 12 + 7 + 791 + 56 * extra + 2 + 1192 + order + 8;
+    profile->work.background = 2 + castle_camera_cost(profile, s->camera_x_q8) + 9 + 2;
+}
+
+static void castle_record_attack(void *ctx, unsigned i, const KiAttack *hit) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    if (i || hit->credit != 1 || g->combat.commands[0].invulnerability) {
+        profile->failed = true;
+        return;
+    }
+    if (profile->work.contact.life) {
+        profile->failed = true;
+        return;
+    }
+    profile->work.contact.owner = hit->owner;
+    profile->work.contact.life = hit->life;
+}
+
+static void castle_record_polygons(void *ctx, int orient, int facing, bool allowed, bool box,
+                                   const KiActorCommands *a, const KiActorCommands *d,
+                                   const int16_t attack[8], const int16_t victim[16]) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    if (box || d->attack_slot || g->combat.breaker_force) {
+        profile->failed = true;
+        return;
+    }
+    KiClockContact *c = &profile->work.contact;
+    if (c->vertices) {
+        profile->failed = true;
+        return;
+    }
+    c->orient = orient;
+    c->facing = facing;
+    c->allowed = allowed;
+    c->unequal = a->priority != d->priority;
+    for (unsigned i = 0; i < 8; ++i) {
+        c->polygons[i] = attack[i];
+        c->polygons[i + 8] = victim[i];
+    }
+    c->vertices = 16;
+}
+
+static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    const KiCombatRuntime *r = &g->combat;
+    if (v || r->vitals[0].second_bar || r->vitals[1].second_bar) {
+        profile->failed = true;
+        return;
+    }
+    KiClockImpact *h = &profile->work.contact.impact;
+    h->previous = !!r->commands[v].previous_reaction;
+    h->retain = !!(r->players[v].command_gate & 64);
+    h->ahead = r->vitals[v].life_q8 >= r->vitals[a].life_q8;
+    h->finish = !!r->commands[v].finish;
+    for (unsigned i = 9; i < 32; ++i) {
+        if (g->effects.actors[i].type) {
+            h->occupied |= 1u << (i - 9);
+        }
+    }
+}
+
+static void castle_record_impact(void *ctx, const KiImpactWork *e) {
+    KiCastleClock *profile = ctx;
+    const KiGame *g = profile->game;
+    const uint8_t *visual = e->visual;
+    if (e->blocked || e->high || e->absorbed || e->exhausted) {
+        profile->failed = true;
+        return;
+    }
+    if (!e->hit_count || e->hit_count > 4 || !visual[27]) {
+        profile->failed = true;
+        return;
+    }
+    if (!visual[25] || visual[25] >= 128 || visual[26] >= 240) {
+        profile->failed = true;
+        return;
+    }
+    if (g->simulation.fighters[e->victim].velocity_y_q8 >= 0xf01 || e->response[14]) {
+        profile->failed = true;
+        return;
+    }
+    KiClockImpact *h = &profile->work.contact.impact;
+    h->projectile = e->projectile;
+    h->fall = !!(visual[23] & 128);
+    while (h->skip < 64 && !castle_script_byte(profile, castle_word(e->descriptor) + 4 * h->skip)) {
+        ++h->skip;
+    }
+    if (h->skip >= 64) {
+        profile->failed = true;
+        return;
+    }
+    h->clear = !!e->descriptor[7];
+    h->underflow = e->damage > e->previous_life;
+    h->hits = e->hit_count;
+    h->knockdown = e->knockdown;
+    h->launch = e->reaction == 18;
+    h->negative = e->physical->facing < 0;
+    h->forward = !!(g->combat.input.held[e->attacker] & (e->physical->facing > 0 ? 512 : 256));
+    h->spread = !!e->response[11];
+    h->shake = !!(visual[24] >> 5);
+    h->victim = visual[8];
+    h->attacker = visual[18];
+    h->bonus = !!(g->combat.commands[e->attacker].selection_ff & 15);
+}
+
+static inline KiCombatWorkHooks ki_castle_combat_hooks(KiCastleClock *profile) {
+    return (KiCombatWorkHooks){.context = profile,
+                               .before = castle_record_before,
+                               .entry = castle_record_entry,
+                               .controls = castle_record_controls,
+                               .command = castle_record_command,
+                               .action = castle_record_action,
+                               .landing = castle_record_land,
+                               .script = castle_record_script,
+                               .opcode = castle_record_opcode,
+                               .idle = castle_record_idle,
+                               .tail = castle_record_tail,
+                               .trail = castle_record_trail,
+                               .world = castle_record_world,
+                               .attack = castle_record_attack,
+                               .polygons = castle_record_polygons,
+                               .before_hit = castle_record_before_hit,
+                               .impact = castle_record_impact};
+}
