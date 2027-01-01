@@ -774,8 +774,19 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
                 }
             }
         }
+        unsigned previous = g->combat.round_ticks;
         if (!arcade_ai_game_step(s, g, bank, input, sound, sound_context, time)) {
             return s->stopped ? false : stop(s, "native_ready_raw_step", 0, 0);
+        }
+        /* C33C decrements 6228 after both actors. C38C uses the opening
+         * command when 6229 is clear. Refills happen outside READY. */
+        if (human && sound && previous == 81 && g->combat.round_ticks == 80) {
+            KiSoundEvent cue = {.tick = g->simulation.tick,
+                                .source = 0x8800c38c,
+                                .value =
+                                    g->simulation.stage == KI1_STAGE_SKY_PLATFORM ? 1360 : 1388,
+                                .direct = 1};
+            sound(sound_context, &cue);
         }
     } else {
         KiArcadeSound audio = {experimental_random, s, sound, sound_context};
@@ -1438,11 +1449,10 @@ typedef struct {
     bool overflow;
 } FramePass;
 
-static void hold_sound(void *context, const KiSoundEvent *event) {
-    FramePass *pass = context;
-    KiArcadeAiTrial *trial = pass->trial;
-    if (trial->sound_count == KI_AI_FRAME_SOUNDS) {
-        pass->overflow = true;
+void ki_arcade_ai_trial_sound(void *context, const KiSoundEvent *event) {
+    KiArcadeAiTrial *trial = context;
+    if (trial->sound_count >= KI_AI_FRAME_SOUNDS) {
+        trial->sound_count = KI_AI_FRAME_SOUNDS + 1;
         return;
     }
     trial->sounds[trial->sound_count++] = *event;
@@ -1506,8 +1516,10 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
                                  .context = &pass,
                                  .work = model->work,
                                  .combat_work = model->combat};
-        if (!step_active(&trial->ai, &trial->game, bank, in, hold_sound, &pass, &time, true) ||
-            pass.overflow || time.engine.return_cycles < entry) {
+        if (!step_active(&trial->ai, &trial->game, bank, in, ki_arcade_ai_trial_sound, trial, &time,
+                         true) ||
+            pass.overflow || trial->sound_count > KI_AI_FRAME_SOUNDS ||
+            time.engine.return_cycles < entry) {
             return false;
         }
         KiArcadeAiSamples measured = {0};
@@ -1592,14 +1604,32 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
     return true;
 }
 
-void ki_arcade_ai_publish_update(KiArcadeAi *s, KiGame *g, const KiTickInput *in, KiSoundSink sound,
-                                 void *context, const KiArcadeAiTrial *trial) {
-    *s = trial->ai;
-    *g = trial->game;
-    arcade_ai_trace_tick(s, g, in, true);
+static void publish_sounds(KiSoundSink sound, void *context, const KiArcadeAiTrial *trial) {
     if (sound) {
         for (unsigned i = 0; i < trial->sound_count; ++i) {
             sound(context, &trial->sounds[i]);
         }
     }
+}
+
+bool ki_arcade_ai_publish_ready(KiArcadeAi *s, KiGame *g, KiSoundSink sound, void *context,
+                                const KiArcadeAiTrial *trial) {
+    if (!s || !g || !trial || trial->sound_count > KI_AI_FRAME_SOUNDS ||
+        g->simulation.tick >= KI_SESSION_CPU_START ||
+        trial->game.simulation.tick != g->simulation.tick + 1 ||
+        trial->ai.frame_clock != s->frame_clock + 1) {
+        return false;
+    }
+    *s = trial->ai;
+    *g = trial->game;
+    publish_sounds(sound, context, trial);
+    return true;
+}
+
+void ki_arcade_ai_publish_update(KiArcadeAi *s, KiGame *g, const KiTickInput *in, KiSoundSink sound,
+                                 void *context, const KiArcadeAiTrial *trial) {
+    *s = trial->ai;
+    *g = trial->game;
+    arcade_ai_trace_tick(s, g, in, true);
+    publish_sounds(sound, context, trial);
 }

@@ -274,7 +274,8 @@ static inline bool layer_ready_work(KiLayeredReadyWork *out, const KiGame *g,
 static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
                                           const KiCastleBanks *banks, const KiLayeredAsset *asset,
                                           const KiArcadeAiFrame *phase, KiPlanarReady *plan,
-                                          KiCpuAiFrameWindow *next) {
+                                          KiCpuAiFrameWindow *next, KiSoundSink sound,
+                                          void *context) {
     if (!game || !asset) {
         return false;
     }
@@ -283,7 +284,7 @@ static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const Ki
         previous[i] = game->canyon_scene.geometry.actor[i].value[KI_CG_COUNTDOWN];
     }
     unsigned last_round = game->combat.round_ticks, last_clock = game->match_clock;
-    if (!ready_step(ai, game, input, banks, phase, plan, next, true)) {
+    if (!ready_step(ai, game, input, banks, phase, plan, next, true, sound, context)) {
         return false;
     }
     for (unsigned i = 2; i < 32; i++) {

@@ -16,6 +16,13 @@ static KiTickInput read_tick_input(GameLoop *loop, const GameFrame *frame) {
     return ki_n64_tick_record(&game, step);
 }
 
+static void cpu_audio_event(void *context, const KiSoundEvent *event) {
+    if (frontend.active && event->direct && event->source == 0x8800c38c && event->value == 1388) {
+        ki_n64_audio_handoff_cue(event->value, frontend.session.ticks);
+    }
+    optional_audio_event(context, event);
+}
+
 /* Returns false if the recovered CPU could not go on. */
 static bool step_original_cpu(KiTickInput *record) {
     bool fight = !frontend.active || ki_session_cpu_active(&frontend.session, game.simulation.tick);
@@ -27,7 +34,7 @@ static bool step_original_cpu(KiTickInput *record) {
     return fight ? ki_arcade_ai_step(&original_cpu, &game, ki_hit_effects_bank(), record,
                                      optional_audio_event, NULL)
                  : ki_arcade_ai_step_inactive(&original_cpu, &game, ki_hit_effects_bank(), record,
-                                           optional_audio_event, NULL);
+                                              cpu_audio_event, NULL);
 }
 
 /* Prepare the background of the next frame between the last due tick and its audio. */
@@ -239,6 +246,7 @@ static inline __attribute__((always_inline)) void run_due_ticks(GameLoop *loop, 
         /* C33C plays a distinct READY after a first-bar refill. Trigger on the
          * countdown edge so a held frame cannot repeat the announcement. */
         if (advance && !challenge && prior_round_ticks > 80 && game.combat.round_ticks == 80 &&
+            !(frontend.active && ki_session_cpu_ready(&frontend.session)) &&
             !(frontend.active && frontend.session.cabinet &&
               frontend.session.phase == KI_SESSION_ATTRACT_DEMO)) {
             const KiSoundEvent cue = {

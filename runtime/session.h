@@ -159,6 +159,12 @@ static inline unsigned ki_session_result_a1(const KiSession *session) {
     return session->winner < 2 ? ki_session_fight_side(session, session->winner) + 1 : 0;
 }
 
+/* The Arcade CPU driver publishes the initial countdown cue together
+ * with the accepted actor update. Frontends still own the refill cue. */
+static inline bool ki_session_cpu_ready(const KiSession *session) {
+    return session->phase == KI_SESSION_READY && session->mode == KI_SESSION_ARCADE;
+}
+
 /* EC50 admits decisions at round count 32, before the first human input.
  * Count game ticks from reset, including the initial load tick. Demo and
  * Arcade enter READY through different session transitions. */

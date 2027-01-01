@@ -1828,7 +1828,8 @@ static void sessionMovieSounds(const SessionStep *step) {
     }
     if ((ki_desktop.session.phase == KI_SESSION_READY ||
          ki_desktop.session.phase == KI_SESSION_ATTRACT_DEMO) &&
-        ki_desktop.session.phase_ticks == 32 && !ki_desktop_cabinet_demo()) {
+        ki_desktop.session.phase_ticks == 32 && !ki_desktop_cabinet_demo() &&
+        !ki_session_cpu_ready(&ki_desktop.session)) {
         KiSoundEvent cue = {.tick = ki_desktop.session.ticks, .direct = 1};
         cue.source = 0x8800c38c;
         cue.value = 1388;
@@ -1964,7 +1965,8 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
         bool stepped;
 #ifdef KI_CASTLE_CLOCK
         if (castleClock.active) {
-            stepped = castleStep(driver, &ki_desktop.game, &record, cpuFightTick, readHud74);
+            stepped = castleStep(driver, &ki_desktop.game, &record, cpuFightTick, readHud74,
+                                 castleSound, driver);
             if (!stepped) {
                 fprintf(stderr, "CASTLE_CLOCK unsupported tick=%u\n", record.tick);
                 exit(2);
@@ -2003,8 +2005,9 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
  * with a distinct READY cue at80. Observe an advancing edge so a frozen
  * frame cannot replay it; presentation must not reset either fighter. */
 static void readyCue(unsigned previousRoundTicks) {
-    if (ki_desktop.audioEnabled && !ki_desktop_cabinet_demo() && previousRoundTicks > 80 &&
-        ki_desktop.game.combat.round_ticks == 80) {
+    if (ki_desktop.audioEnabled && !ki_desktop_cabinet_demo() &&
+        !(ki_desktop.options.sessionEnabled && ki_session_cpu_ready(&ki_desktop.session)) &&
+        previousRoundTicks > 80 && ki_desktop.game.combat.round_ticks == 80) {
         KiSoundEvent cue = {.tick = ki_desktop.options.sessionEnabled ? ki_desktop.session.ticks
                                                                       : sim.tick,
                             .source = 0x8800c38c,

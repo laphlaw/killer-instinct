@@ -1168,6 +1168,13 @@ static uint64_t sample_actor_clock(void *context, const KiCpuAiClock *engine, bo
     return s->cycle;
 }
 
+static void opening_cue(void *context, const KiSoundEvent *event) {
+    unsigned *count = context;
+    assert(event->tick == 32 && event->source == 0x8800c38c && event->direct &&
+           event->value == 1388);
+    ++*count;
+}
+
 static void arcade_speed(const uint8_t *bank, FILE *trace) {
     KiArcadeAi e;
     ki_arcade_ai_new_seeded_run(&e, 123, trace);
@@ -1189,6 +1196,11 @@ static void arcade_speed(const uint8_t *bank, FILE *trace) {
         for (unsigned p = 0; p < 2; ++p) {
             assert(g.combat.base_rate[p] == rate * 65537u);
             assert(g.simulation.fighters[p].script_rate == rate);
+        }
+        unsigned cues = 0;
+        for (input.tick = 1; input.tick < KI_SESSION_CPU_START; ++input.tick) {
+            assert(ki_arcade_ai_step_inactive(&e, &g, bank, &input, opening_cue, &cues));
+            assert(cues == (input.tick >= 31));
         }
     }
 }
@@ -3106,7 +3118,51 @@ static void timeout_publication(void) {
     }
 }
 
+typedef struct {
+    KiArcadeAi *driver;
+    KiGame *game;
+    unsigned count;
+} ReadySoundProbe;
+
+static void ready_sound(void *context, const KiSoundEvent *event) {
+    ReadySoundProbe *probe = context;
+    assert(probe->game->simulation.tick == 1 && probe->driver->frame_clock == 1);
+    assert(event->value == probe->count && event->side == (probe->count & 1));
+    ++probe->count;
+}
+
+static void ready_publication(void) {
+    static KiArcadeAiTrial trial;
+    static KiGame game;
+    KiArcadeAi driver = {0};
+    ReadySoundProbe probe = {&driver, &game, 0};
+    trial.game.simulation.tick = 1;
+    trial.ai.frame_clock = 1;
+    for (unsigned i = 0; i < KI_AI_FRAME_SOUNDS + 2; i++) {
+        KiSoundEvent sound = {.value = i, .side = i & 1};
+        ki_arcade_ai_trial_sound(&trial, &sound);
+    }
+    assert(trial.sound_count > KI_AI_FRAME_SOUNDS);
+    assert(!ki_arcade_ai_publish_ready(&driver, &game, ready_sound, &probe, &trial));
+    assert(!probe.count && !driver.frame_clock && !game.simulation.tick);
+    trial.sound_count = 0;
+    for (unsigned i = 0; i < KI_AI_FRAME_SOUNDS; i++) {
+        KiSoundEvent sound = {.value = i, .side = i & 1};
+        ki_arcade_ai_trial_sound(&trial, &sound);
+    }
+    assert(ki_arcade_ai_publish_ready(&driver, &game, ready_sound, &probe, &trial));
+    assert(!ki_arcade_ai_publish_ready(&driver, &game, ready_sound, &probe, &trial));
+    assert(probe.count == KI_AI_FRAME_SOUNDS);
+    trial.game.simulation.tick = 2;
+    trial.ai.frame_clock = 2;
+    trial.sound_count = 0;
+    assert(ki_arcade_ai_publish_ready(&driver, &game, ready_sound, &probe, &trial));
+    assert(probe.count == KI_AI_FRAME_SOUNDS && driver.frame_clock == 2 &&
+           game.simulation.tick == 2);
+}
+
 int main(int argc, char **argv) {
+    ready_publication();
     timeout_publication();
     defeat_announcer();
     signed_redirects();

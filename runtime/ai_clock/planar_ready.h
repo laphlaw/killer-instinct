@@ -79,7 +79,8 @@ static inline bool ready_window(KiCpuAiFrameWindow *next, const KiArcadeAiFrame 
  * timer endpoints agree. */
 static inline bool ready_step(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
                               const KiCastleBanks *banks, const KiArcadeAiFrame *phase,
-                              KiPlanarReady *plan, KiCpuAiFrameWindow *next, bool layered) {
+                              KiPlanarReady *plan, KiCpuAiFrameWindow *next, bool layered,
+                              KiSoundSink sound, void *context) {
     if (!ai || !game || !input || !phase || !plan || !next || !banks || !banks->effects.data ||
         banks->effects.size < KI_FX_BYTES || !banks->hud.data || banks->hud.size < KI_HUD_BYTES ||
         !banks->combo.data || banks->combo.size < KI_COMBO_BYTES ||
@@ -100,7 +101,7 @@ static inline bool ready_step(KiArcadeAi *ai, KiGame *game, const KiTickInput *i
                                .plan_actors = planar_ready_plan,
                                .sample = planar_ready_sample,
                                .context = plan};
-    if (!ki_arcade_ai_step_clocked(ai, game, banks->effects.data, input, NULL, NULL, &timing) ||
+    if (!ki_arcade_ai_step_clocked(ai, game, banks->effects.data, input, sound, context, &timing) ||
         plan->cursor != plan->draws.count || !plan->draws.actor_cycles ||
         game->simulation.tick != input->tick + 1) {
         return false;
@@ -112,12 +113,13 @@ static inline bool ready_step(KiArcadeAi *ai, KiGame *game, const KiTickInput *i
  * timer endpoints agree. The initial state is produced by ki_direct_select. */
 static inline bool ki_planar_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
                                          const KiCastleBanks *banks, const KiArcadeAiFrame *phase,
-                                         KiPlanarReady *plan, KiCpuAiFrameWindow *next) {
+                                         KiPlanarReady *plan, KiCpuAiFrameWindow *next,
+                                         KiSoundSink sound, void *context) {
     if (!game) {
         return false;
     }
     unsigned last_round = game->combat.round_ticks, last_clock = game->match_clock;
-    if (!ready_step(ai, game, input, banks, phase, plan, next, false)) {
+    if (!ready_step(ai, game, input, banks, phase, plan, next, false, sound, context)) {
         return false;
     }
     unsigned frost = 0;

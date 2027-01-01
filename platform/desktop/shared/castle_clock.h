@@ -257,8 +257,15 @@ static bool rooftopReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 read
     return ok;
 }
 
+/* The headless session records requests without opening an audio device. */
+static void castleSound(void *context, const KiSoundEvent *event) {
+    const KiArcadeAi *driver = context;
+    fprintf(driver->trace, "CASTLE_SOUND %u %x %u %u %u %u %u\n", event->tick, event->source,
+            event->value, event->character, event->side, event->direct, event->suppression);
+}
+
 static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *record, bool fight,
-                       KiPaletteRead64 reader) {
+                       KiPaletteRead64 reader, KiSoundSink sound, void *context) {
     unsigned t = record->tick;
     uint64_t frame = castleClock.phase.frame;
     KiArcadeAiTrial *trial = &castleClock.trial;
@@ -292,10 +299,9 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
             return false;
         }
         if (fight) {
-            ki_arcade_ai_publish_update(driver, game, record, NULL, NULL, &step->update);
-        } else {
-            *driver = step->update.ai;
-            *game = step->update.game;
+            ki_arcade_ai_publish_update(driver, game, record, sound, context, &step->update);
+        } else if (!ki_arcade_ai_publish_ready(driver, game, sound, context, &step->update)) {
+            return false;
         }
         uint64_t start = clock->boundary.extra ? clock->boundary.extra : clock->phase.frame;
         *clock = step->next;
@@ -320,24 +326,26 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
         KiCastleReady ready;
         KiPlanarReady planar;
         KiCpuAiFrameWindow next;
+        trial->sound_count = 0;
         trial->ai = *driver;
         trial->game = *game;
         bool ok;
         if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {
-            ok = ki_castle_ready_trial(&trial->ai, &trial->game, record, NULL, NULL,
-                                       &castleClock.banks, game, &castleClock.phase, &ready, &next);
+            ok = ki_castle_ready_trial(&trial->ai, &trial->game, record, ki_arcade_ai_trial_sound,
+                                       trial, &castleClock.banks, game, &castleClock.phase, &ready,
+                                       &next);
         } else if (castleClock.layered) {
             ok = ki_layered_ready_trial(&trial->ai, &trial->game, record, &castleClock.banks,
-                                        &castleClock.asset, &castleClock.phase, &planar, &next);
+                                        &castleClock.asset, &castleClock.phase, &planar, &next,
+                                        ki_arcade_ai_trial_sound, trial);
         } else {
             ok = ki_planar_ready_trial(&trial->ai, &trial->game, record, &castleClock.banks,
-                                       &castleClock.phase, &planar, &next);
+                                       &castleClock.phase, &planar, &next, ki_arcade_ai_trial_sound,
+                                       trial);
         }
-        if (!ok) {
+        if (!ok || !ki_arcade_ai_publish_ready(driver, game, sound, context, trial)) {
             return false;
         }
-        *driver = trial->ai;
-        *game = trial->game;
         castleClock.phase.frame = next.frame;
         castleClock.phase.timer = next.timer;
         castleClock.phase.flip = next.flip;
@@ -355,7 +363,7 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
             castleClock.phase.frame = trial->next.frame;
             castleClock.phase.timer = trial->next.timer;
             castleClock.phase.flip = trial->next.flip;
-            ki_arcade_ai_publish_update(driver, game, record, NULL, NULL, trial);
+            ki_arcade_ai_publish_update(driver, game, record, sound, context, trial);
         } else {
             bool ok = castleClock.layered
                           ? ki_layered_clock_model(&castleClock.layers, &castleClock.banks,
@@ -366,8 +374,9 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
                 castleClock.provider.timer = &castleClock.phase.timer;
             }
             KiCpuAiTimerWindow prior = castleClock.phase.timer;
-            if (!ok || !ki_arcade_ai_solve_frame(driver, game, ki_hit_effects_bank(), record, NULL,
-                                                 NULL, &castleClock.phase, entry, &model, trial)) {
+            if (!ok ||
+                !ki_arcade_ai_solve_frame(driver, game, ki_hit_effects_bank(), record, sound,
+                                          context, &castleClock.phase, entry, &model, trial)) {
                 return false;
             }
             if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {

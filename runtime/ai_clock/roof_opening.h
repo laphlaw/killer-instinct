@@ -63,6 +63,7 @@ static inline bool ki_roof_opening_trial(KiRoofTrial *out, const KiArcadeAi *ai,
         return false;
     }
     out->update.ai = *ai;
+    out->update.sound_count = 0;
     KiGame *after = &out->update.game;
     *after = *game;
     out->visits = *visits;
@@ -88,9 +89,10 @@ static inline bool ki_roof_opening_trial(KiRoofTrial *out, const KiArcadeAi *ai,
                                .extra_update = extra,
                                .rooftop_pass = next->pass,
                                .double_step = clock->twice};
-    if (!ki_arcade_ai_step_clocked(&out->update.ai, after, banks->effects.data, input, NULL, NULL,
-                                   &timing) ||
-        p.plan.cursor != p.plan.draws.count || after->simulation.tick != input->tick + 1) {
+    if (!ki_arcade_ai_step_clocked(&out->update.ai, after, banks->effects.data, input,
+                                   ki_arcade_ai_trial_sound, &out->update, &timing) ||
+        out->update.sound_count > KI_AI_FRAME_SOUNDS || p.plan.cursor != p.plan.draws.count ||
+        after->simulation.tick != input->tick + 1) {
         return false;
     }
     if (!extra) {

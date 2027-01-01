@@ -240,6 +240,12 @@ typedef struct {
     uint64_t gate;
 } KiArcadeAiTrial;
 
+/* Buffer a disposable trial's requests in actor order. Clear sound_count
+ * before each attempt. A count above capacity invalidates the trial. */
+void ki_arcade_ai_trial_sound(void *trial, const KiSoundEvent *);
+bool ki_arcade_ai_publish_ready(KiArcadeAi *, KiGame *, KiSoundSink, void *,
+                                const KiArcadeAiTrial *);
+
 /* Resolve CPU and actor samples without publishing a frame. A rooftop
  * extra update retains the previous FRAME stamp and uses a later entry.
  * Only the trial game, AI, engine, samples and queued sounds are valid. */

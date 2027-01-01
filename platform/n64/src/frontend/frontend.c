@@ -1720,7 +1720,7 @@ bool ki_n64_frontend_step(KiN64Frontend *f, KiGame *g, const unsigned held[2],
         }
     }
     if ((f->session.phase == KI_SESSION_READY || f->session.phase == KI_SESSION_ATTRACT_DEMO) &&
-        f->session.phase_ticks == 32) {
+        f->session.phase_ticks == 32 && !ki_session_cpu_ready(&f->session)) {
         cue(f->session.ticks, 0x8800c38c, 1388, 0, 0);
     }
     if (f->session.phase == KI_SESSION_ATTRACT_MOVIE && f->ui_audio_allowed) {
