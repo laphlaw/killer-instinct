@@ -3009,6 +3009,54 @@ static void timeout_sound(void *context, const KiSoundEvent *event) {
     ++p->calls;
 }
 
+typedef struct {
+    unsigned count;
+    KiSoundEvent events[2];
+} DefeatSounds;
+
+static void defeat_sound(void *context, const KiSoundEvent *event) {
+    DefeatSounds *sounds = context;
+    assert(sounds->count < 2);
+    sounds->events[sounds->count++] = *event;
+}
+
+static void defeat_announcer(void) {
+    uint8_t bytes[] = {2, 3, 0, 22};
+    KiCombatVmReadContext reader = {single_store_byte, bytes};
+    for (unsigned loser = 0; loser < 2; ++loser) {
+        for (unsigned mask = 0; mask < 4; ++mask) {
+            for (unsigned ultra = 0; ultra < 2; ++ultra) {
+                KiGame game;
+                assert(ki_game_reset_players(&game, KI_CHARACTER_COMBO, KI_CHARACTER_JAGO, mask));
+                KiCombatRuntime *c = &game.combat;
+                c->players[loser].active = 1;
+                c->players[loser].script = 0x880a1002u;
+                game.simulation.fighters[loser].script_rate = 208;
+                c->vitals[loser].second_bar = 1;
+                c->vitals[loser].life_q8 = 0;
+                c->vitals[loser].danger = 43;
+                c->announcer.ultra_mode = ultra;
+                c->announcer.suppression = 82;
+                DefeatSounds sounds = {0};
+                KiCombatHooks hooks = {.sound = defeat_sound, .sound_context = &sounds};
+                KiCombatVmResult result;
+                advance_fighter_script_run(c, &hooks, &game.simulation, loser, &(KiInput){0}, true,
+                                           &reader, &result);
+                assert(result.status == KI_COMBAT_VM_RETURNED);
+                bool cue = !ultra && !(mask & (1u << (1 - loser)));
+                assert(sounds.count == 1u + cue);
+                if (cue) {
+                    assert(sounds.events[0].source == 0x88006f8c && sounds.events[0].value == 5384);
+                }
+                assert(sounds.events[cue].source == 0x88006fa4 && sounds.events[cue].value == 3);
+                assert(c->announcer.suppression == (cue ? 80 : 82));
+                assert(sounds.events[cue].suppression == c->announcer.suppression);
+                assert(c->finishing.result_owner == loser + 8 && c->finishing.result_ticks == 240);
+            }
+        }
+    }
+}
+
 static void timeout_publication(void) {
     for (unsigned winner = 0; winner <= 2; ++winner) {
         for (unsigned ultra = 0; ultra <= 1; ++ultra) {
@@ -3039,6 +3087,7 @@ static void timeout_publication(void) {
 
 int main(int argc, char **argv) {
     timeout_publication();
+    defeat_announcer();
     signed_redirects();
     assert(argc == 5);
     FILE *f = fopen(argv[1], "rb");

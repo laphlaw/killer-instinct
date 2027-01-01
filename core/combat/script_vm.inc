@@ -1874,7 +1874,9 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                         if (runtime->announcer.ultra_mode) {
                             runtime->finish_committed = 1;
                             vitals->danger = 1;
-                        } else {
+                        } else if (!(runtime->cpu_mask & (1u << (1 - player)))) {
+                            /* 06F28–06F48 passes zero for a CPU winner. 06F84
+                             * then skips both the cue and the 622B reload. */
                             emit_sound(runtime, hooks, simulation->tick + 1, fighter->character,
                                        player, 5384, true, 0x88006f8c);
                             runtime->announcer.suppression = 80;
