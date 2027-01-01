@@ -19,6 +19,7 @@ typedef struct {
     KiClockWork work;
     KiClockMovement movement[2];
     unsigned jump_test[2], front[2];
+    int prior_center, prior_zoom;
     bool extra_pass;
     bool pending_stun, pending_jump, pending_hint, pending_reaction;
     unsigned frame_clock, ambient_player;
@@ -603,9 +604,17 @@ static void castle_record_before(void *ctx, const KiSimulation *s, unsigned p) {
                        f->motion_frame, f->motion_group,    f->crouch_phase_q8};
 }
 
+static bool clock_layered_stage(unsigned stage) {
+    return stage == KI1_STAGE_CANYON || stage == KI1_STAGE_COLISEUM;
+}
+
 static void castle_record_entry(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
                                 unsigned p, const KiWorkingInputSelection *sel, unsigned clock) {
     KiCastleClock *profile = ctx;
+    if (!p && clock_layered_stage(s->stage)) {
+        profile->prior_center = s->stage_camera.camera.value[0] + s->stage_camera.skew;
+        profile->prior_zoom = s->stage_camera.camera.value[3];
+    }
     castle_observe_entry(profile, s, r, p, sel, clock);
 }
 
@@ -885,6 +894,67 @@ static unsigned clock_rooftop_projection(KiCastleClock *profile) {
     return cost;
 }
 
+/* 09F0..0EC8 for centered, low-skew openings. The spring mesh has
+ * already advanced when the world observer reads the forty nodes. */
+static unsigned clock_layered_setup(KiCastleClock *profile) {
+    const KiSimulation *s = &profile->game->simulation;
+    const KiFighter *p = s->fighters;
+    bool mode = s->stage == KI1_STAGE_COLISEUM;
+    int a = p[0].x_q8, b = p[1].x_q8;
+    int old = profile->prior_zoom;
+    if (a < -131072 || a > 131072 || b < -131072 || b > 131072 || old < 58368 || old > 158364 ||
+        s->stage_zoom_hold || s->stage_zoom_ticks > 32 || s->stage_camera.skew ||
+        s->stage_camera.camera.value[3] >= 228870) {
+        profile->failed = true;
+        return 0;
+    }
+    for (unsigned i = 0; i < KI_PARTICLES; i++) {
+        if (profile->game->effects.particles[i].type) {
+            profile->failed = true;
+            return 0;
+        }
+    }
+    int gap = abs(a - b);
+    int target = (gap > 57344 ? gap : 57344 - ((57344 - gap) >> 2)) + 8192;
+    bool intro = s->stage_zoom_ticks == 32;
+    if (intro) {
+        target = 63488;
+    }
+    int first = p[0].shadow_height_q8 + 4 * p[0].velocity_y_q8;
+    int second = p[1].shadow_height_q8 + 4 * p[1].velocity_y_q8;
+    int vertical = 2 * ((first > second ? first : second) + 6144);
+    int distance = target > vertical ? target : vertical;
+    int offset = s->target_x_q8 - profile->prior_center;
+    int limit = 154000 - (int)((int64_t)154000 * s->stage_camera.camera.value[3] / 228870);
+    if (vertical >= 75000 || distance >= 228870 || offset < -16384 || offset > 16383 ||
+        abs(profile->prior_center + (offset >> 3)) > limit) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned camera = 258 + 3 * mode + (a < b) + 3 * intro + (second >= first) +
+                      (vertical >= target) + (distance <= 58368) +
+                      4 * ((distance < 58368 ? 58368 : distance) < old);
+    camera -= 3 * (gap > 57344);
+    /* D4CC uses three spring passes on Canyon and one on Coliseum.
+     * D6C4 skips fifteen instructions per node for an airborne fighter.
+     * D700 weighs each foot within 0.2 world units. */
+    unsigned mesh = mode ? 4871 : 12317;
+    for (unsigned i = 0; i < 2; i++) {
+        if (p[i].shadow_height_q8) {
+            continue;
+        }
+        mesh += 40 * 15;
+        float x = (float)p[i].x_q8 / 65536.0f;
+        for (unsigned j = 5; j < 45; j++) {
+            if (fabsf(x - s->stage_mesh.node[j][0]) <= 0.2f) {
+                mesh += mode ? 10 : 8;
+            }
+        }
+    }
+    /* D390 projects the second vertex bank. */
+    return camera + mesh + 1621;
+}
+
 static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
                                 unsigned clock, bool shaking) {
     KiCastleClock *profile = ctx;
@@ -899,7 +969,8 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
     }
     bool castle = s->stage == KI1_STAGE_CASTLE_INTERIOR;
     bool rooftop = clock_rooftop_stage(s->stage);
-    if (!castle && !rooftop && !clock_planar_stage(s->stage)) {
+    bool layered = clock_layered_stage(s->stage);
+    if (!castle && !rooftop && !layered && !clock_planar_stage(s->stage)) {
         profile->failed = true;
         return;
     }
@@ -923,9 +994,11 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
     int y0 = p[0].elevation_q8, y1 = p[1].elevation_q8;
     unsigned height = (y1 > y0) + 2 * ((y1 > y0 ? y1 : y0) >= 8192);
     unsigned camera = 1746 + 15 * active + height + castle_shake_work(g, shaking, clock) -
-                      3 * (s->separation_distance_q8 > 0xe000);
+                      3 * (!layered && s->separation_distance_q8 > 0xe000);
     if (rooftop) {
         camera = 1633 + height + 15 * active + clock_rooftop_projection(profile);
+    } else if (layered) {
+        camera += clock_layered_setup(profile);
     } else if (!castle) {
         /* 0C3C clips the midpoint. 0DF0..0E10 caps the camera
          * step at 1024. After that step the remaining difference
@@ -935,6 +1008,11 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
         camera += clock_flat_particles(g);
     }
     unsigned order = rooftop ? 340 + 15 * active : 348 + 21 * active + 2 * !castle;
+    if (layered) {
+        /* 11F8..1220: only fighters at full scale take the clamp. */
+        order = 352 + 18 * active + 4 * (p[0].projection_scale >= 4096) +
+                4 * (p[1].projection_scale >= 4096);
+    }
     if (s->prior_gap > -3000 && s->prior_gap < 3000) {
         order += 8;
         bool left = s->prior_fighters[0].screen_x_q16 < s->prior_fighters[1].screen_x_q16;
@@ -954,7 +1032,7 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
     }
     profile->work.world =
         clock_freeze(r) + camera + 12 + 7 + 399 + 56 * active + 2 + 1192 + order + 8;
-    if (!rooftop) {
+    if (!rooftop && !layered) {
         profile->work.background =
             2 + planar_camera_cost(profile, s->stage, s->camera_x_q8) + 9 + 2;
     }
