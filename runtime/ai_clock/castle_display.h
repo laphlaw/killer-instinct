@@ -250,6 +250,9 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
     int bottom = (((o->sy >> 8) + 128) >> 8) + (int16_t)castle_word(r + 2);
     int rows = castle_word(r + 4) >> 16;
     bool clip = (left < (int)m || right > 320);
+    if (!m && left >= 320) {
+        return 99;
+    }
     if (right <= 0) {
         return 106;
     }
