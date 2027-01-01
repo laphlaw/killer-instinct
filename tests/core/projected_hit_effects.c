@@ -111,6 +111,16 @@ int main(int argc, char **argv) {
         ki_effects_tick(&steps, bank, &castle);
         assert(steps.actors[2].shadow_height == 1040);
 
+        KiSimulation canyon = {.stage = KI1_STAGE_CANYON};
+        ki_effects_reset(&steps);
+        steps.actors[2] = (KiEffect){
+            .type = 17, .z = 68608, .y = 80, .vy = -80, .timer = 768, .speed = 256, .dx = 256};
+        ki_effects_tick(&steps, bank, &canyon);
+        assert(steps.actors[2].shadow_height == 8192 && steps.actors[2].speed == 248);
+        ki_effects_tick(&steps, bank, &canyon);
+        assert(steps.actors[2].y == -80 && steps.actors[2].vy == -80);
+        assert(steps.actors[2].shadow_height == 8192 && steps.actors[2].x == 504);
+
         ki_effects_reset(&fx);
         KiFighter *fighter = &s.fighters[victim];
         fighter->motion_axis_x = 154;

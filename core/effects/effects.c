@@ -1391,7 +1391,8 @@ static KiEffectVmResult vm(KiEffectsState *ctx, const uint8_t *bank, unsigned ac
         case 11: {
             int32_t height =
                 (e->type == 29 ||
-                 (e->type == 17 && (rooftop_effects(s) || s->stage == KI1_STAGE_CASTLE_INTERIOR)))
+                 (e->type == 17 && (rooftop_effects(s) || s->stage == KI1_STAGE_CASTLE_INTERIOR ||
+                                    s->stage == KI1_STAGE_CANYON)))
                     ? e->shadow_height
                     : e->y;
             if (height > p[3] * 256 || e->vy >= 0) {
@@ -1842,11 +1843,13 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
             int32_t ground = rooftop || s->stage == KI1_STAGE_CASTLE_INTERIOR
                                  ? ki_simulation_ground_at(s, e->x, e->z, 0)
                                  : 0;
-            if (e->y <= ground) {
+            /* 04554 jumps to 0453C on Canyon, bypassing both floor helpers. */
+            bool canyon = s->stage == KI1_STAGE_CANYON;
+            if (!canyon && e->y <= ground) {
                 e->y = ground;
                 e->vy = -1536;
             }
-            e->shadow_height = e->y - ground;
+            e->shadow_height = canyon ? 0x2000 : e->y - ground;
             if (rooftop) {
                 rooftop_blood_horizontal(e);
             } else {
@@ -1856,7 +1859,7 @@ void ki_effects_tick_actors_random(KiEffectsState *ctx, const uint8_t *bank, KiS
                 memset(e, 0, sizeof(*e));
                 continue;
             }
-            if (e->y == ground) {
+            if (!canyon && e->y == ground) {
                 e->speed = 0;
                 e->decay = 0;
             } /* 04598 SW0,84 clears both halves. */
