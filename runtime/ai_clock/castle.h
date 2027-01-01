@@ -1,0 +1,66 @@
+#pragma once
+#include "castle_display.h"
+
+/* Opt-in active-frame provider for the planar Castle pair. The model
+ * borrows the provider and the banks until solve_frame returns. Keep
+ * each provider at a stable address for the duration of that call. */
+typedef struct {
+    KiCastleClock clock;
+    KiCombatWorkHooks combat;
+    KiActorWorkHooks actors;
+    const KiCastleBanks *banks;
+    unsigned render;
+} KiCastleProvider;
+
+static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame *game,
+                         const uint8_t trails[2]) {
+    KiCastleProvider *provider = context;
+    provider->clock = (KiCastleClock){.game = game, .trails = trails};
+    provider->render = 0;
+    return engine && trails && game;
+}
+
+static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGame *game,
+                           KiArcadeAiSamples *samples) {
+    KiCastleProvider *p = context;
+    return p->clock.game == game && !p->clock.failed &&
+           ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render);
+}
+
+static bool castle_finish(void *context, const KiGame *before, const KiGame *after,
+                          uint32_t *duration) {
+    KiCastleProvider *p = context;
+    return p->render && p->clock.game == after &&
+           ki_castle_display_time(p->banks, &p->clock.work, before, after, p->render, duration);
+}
+
+static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCastleBanks *banks,
+                                         const KiGame *game, KiArcadeAiModel *model,
+                                         unsigned *entry) {
+    if (!provider || !banks || !game || !model || !entry ||
+        game->simulation.stage != KI1_STAGE_CASTLE_INTERIOR || game->combat.cpu_mask != 2 ||
+        game->simulation.fighters[0].character != KI_CHARACTER_COMBO ||
+        game->simulation.fighters[1].character != KI_CHARACTER_SABREWULF) {
+        return false;
+    }
+    /* 0854 uses the same planar distance routine as the gym. Only the
+     * publication flag affects the 08A8 short path. */
+    KiSimulation axes = game->simulation;
+    axes.stage = KI1_STAGE_BOXING_GYM;
+    bool published;
+    if (!ki_simulation_axis_original_flat_published(&axes, &published)) {
+        return false;
+    }
+    *entry = 139 + (axes.fighters[1].facing < 0) - 15 * !published;
+    provider->banks = banks;
+    provider->actors = ki_castle_actor_hooks(&provider->clock);
+    provider->combat = ki_castle_combat_hooks(&provider->clock);
+    *model = (KiArcadeAiModel){.context = provider,
+                               .work = &provider->actors,
+                               .combat = &provider->combat,
+                               .begin = castle_begin,
+                               .measure = castle_measure,
+                               .finish = castle_finish,
+                               .max_delay = 64};
+    return true;
+}

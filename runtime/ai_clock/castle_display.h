@@ -1,0 +1,1135 @@
+#pragma once
+#include "castle_actors.h"
+#include "core/generated/hud_data.h"
+#include "core/generated/fighter_stream_data.h"
+#include "core/generated/hit_effects_data.h"
+
+/* Views of the same validated banks used for rendering. The clock never
+ * opens files, retains a sprite pointer across passes or writes pixels. */
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+} KiClockBank;
+
+typedef struct {
+    KiClockBank stream, glow, effects, combo, hud;
+} KiCastleBanks;
+
+typedef struct {
+    const KiCastleBanks *banks;
+    KiClockWork *work;
+    bool failed;
+} KiCastleDisplay;
+
+static unsigned castle_edge(unsigned weight, unsigned setup) {
+    return weight ? setup + (weight == 2 ? 5 : 7) : 0;
+}
+
+/* Horizontally unclipped regular sprites. Full scale unrolls 32 pixels at a time
+ * (10DC4 and 11094). The shrinking READY glyph uses 12044/120A4.
+ * Both paths branch around the 10D78, 10D8C and 10DA8 edge routines. */
+static unsigned castle_cost_at(KiCastleDisplay *profile, const uint8_t *raw, size_t bytes,
+                               unsigned scale, bool mirror, unsigned y_q8) {
+    if (bytes < 8 || scale > 4096 || (scale != 4096 && mirror)) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned height = raw[6] + raw[7] * 256, ox = raw[0] + raw[1] * 256, oy = raw[2] + raw[3] * 256;
+    bool full = scale == 4096;
+    unsigned cycles = full ? (mirror ? 163 : 160) : 163;
+    unsigned y = ((y_q8 * 16 + 2048 + oy * scale) & 4095) ^ 4095;
+    size_t end = 8;
+    /* 10B84 consumes each source row below the bottom edge. The
+     * last skip branches to 10BD8 instead of looping through 10BAC. */
+    unsigned skipped = 0;
+    if (full && y_q8) {
+        /* The group 82 sprite has a negative vertical origin. */
+        int bottom = (((int)y_q8 + 128) >> 8) + (int16_t)oy;
+        if (bottom >= 239 + (int)height) {
+            profile->failed = true;
+            return 0;
+        }
+        if (bottom >= 240) {
+            skipped = bottom - 239;
+            cycles += 10 + 16 * (skipped - 1);
+            for (unsigned i = 0; i < skipped; i++) {
+                if (end >= bytes || !raw[end] || raw[end] > bytes - end) {
+                    profile->failed = true;
+                    return 0;
+                }
+                end += raw[end];
+            }
+        }
+    }
+    for (unsigned row = skipped; row < (height * scale >> 12); ++row) {
+        size_t j;
+        cycles += full ? 19 : 22;
+        for (;;) {
+            if (end >= bytes || !raw[end] || raw[end] > bytes - end) {
+                profile->failed = true;
+                return 0;
+            }
+            j = end + 1;
+            end += raw[end];
+            y += scale;
+            if (y > 4095) {
+                break;
+            }
+            cycles += 8;
+        }
+        y -= 4096;
+        if (j == end) {
+            cycles -= full ? 2 : 4;
+        }
+        unsigned x = (2048 - ox * scale) & 4095;
+        while (j < end) {
+            if (end - j < 3) {
+                profile->failed = true;
+                return 0;
+            }
+            unsigned flags = raw[j], skip = raw[j + 1], n = raw[j + 2];
+            j += 3 + n;
+            if (!n || j > end) {
+                profile->failed = true;
+                return 0;
+            }
+            unsigned lead = flags >> 1 & 3, trail = flags >> 4 & 3;
+            if (j != end) {
+                cycles += 2;
+            }
+            if (full) {
+                cycles += 26 + 3 * n + 6 * ((n - 1) / 32) + (n % 32 ? (n > 32 ? 2 : 3) : 0);
+                cycles += castle_edge(lead, 8) + castle_edge(trail, 5);
+            } else {
+                x = (x + skip * scale) & 4095;
+                x += n * scale;
+                unsigned drawn = x >> 12;
+                x &= 4095;
+                cycles += 19 + 7 * n;
+                if (drawn) {
+                    cycles += 6 + 6 * drawn + castle_edge(lead, 8) + castle_edge(trail, 6);
+                }
+            }
+        }
+    }
+    return cycles;
+}
+
+static unsigned castle_bars(KiCastleDisplay *profile, unsigned t, unsigned display) {
+    unsigned scale = t < 32 ? 128 * (t + 1) : 4096;
+    unsigned anchor = (0x548u << 16) - scale * 15360;
+    unsigned filled = ((anchor + scale * display) >> 20) - (anchor >> 20);
+    unsigned total = ((anchor + scale * 30720) >> 20) - (anchor >> 20);
+    if (filled > total) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned gap = total - filled;
+    unsigned rows = 7 * scale >> 12;
+    static const unsigned suffix[] = {0, 10, 17, 24};
+    unsigned row = 22 + 34 * (filled / 4) + suffix[filled % 4] + (gap ? 1 + 7 * gap : 0);
+    return 180 - 3 * (t >= 32) + 2 * ((rows != 0) + rows * row);
+}
+
+static unsigned castle_span_work(KiCastleDisplay *profile, int x, int n, bool mirror) {
+    int direction = mirror ? -1 : 1;
+    int end = x + n * direction;
+    /* A projected run can cross a screen edge after the unclipped
+     * loop is selected. This counts stores without writing pixels. */
+    if (x < -8 || end < -8 || x >= 328 || end > 328) {
+        profile->failed = true;
+        return 0;
+    }
+    if (n > 8) {
+        int blocks = direction * ((end - 5 * direction) / 4 - x / 4);
+        if (blocks <= 0) {
+            profile->failed = true;
+            return 0;
+        }
+        return 28 + 6 * blocks;
+    }
+    if (!((end ^ x) & 28)) {
+        return 27 + mirror + 5 * (n >= 2) + (3 - mirror) * (n >= 3);
+    }
+    return 28 + mirror + 5 * ((end & 3) != 3 * mirror) + 5 * (!((end ^ x) & 4));
+}
+
+typedef struct {
+    unsigned slot, frame;
+    int x, sx, sy, height, scale;
+    unsigned stretch;
+    bool mirror;
+} KiCastleSprite;
+
+static size_t castle_next_row(KiCastleDisplay *profile, const uint8_t *r, size_t bytes,
+                              size_t *end) {
+    if (*end >= bytes || !r[*end] || r[*end] > bytes - *end) {
+        profile->failed = true;
+        return *end;
+    }
+    size_t j = *end + 1;
+    *end += r[*end];
+    return j;
+}
+
+static unsigned castle_clock_glyph(KiCastleDisplay *profile, unsigned t, unsigned value) {
+    if (value > 9) {
+        profile->failed = true;
+        return 0;
+    }
+    const uint8_t *p = profile->banks->hud.data + ki_hud_offsets[12 + value];
+    unsigned height = p[6];
+    int bottom = (int)(t < 33 ? t : 33) - 14 + p[2];
+    if (bottom <= 0) {
+        return 42;
+    }
+    unsigned cycles = 159 + (bottom <= (int)height);
+    p += 8;
+    /* C2A4 clips the HUD at 100. 10B84 skips complete rows,
+     * taking the short exit on the last one. */
+    if (bottom > 100) {
+        unsigned skip = (unsigned)bottom - 100;
+        if (skip >= height) {
+            profile->failed = true;
+            return 0;
+        }
+        cycles += 10 + 16 * (skip - 1);
+        height -= skip;
+        bottom -= (int)skip;
+        while (skip--) {
+            if (p >= profile->banks->hud.data + KI_HUD_BYTES || !*p ||
+                *p > profile->banks->hud.data + KI_HUD_BYTES - p) {
+                profile->failed = true;
+                return 0;
+            }
+            p += *p;
+        }
+    }
+    for (unsigned i = 0; i < height && i < (unsigned)bottom; i++) {
+        if (p >= profile->banks->hud.data + KI_HUD_BYTES) {
+            profile->failed = true;
+            return 0;
+        }
+        if (*p == 1) {
+            cycles += 18;
+            ++p;
+            continue;
+        }
+        if (*p > profile->banks->hud.data + KI_HUD_BYTES - p || *p < 4) {
+            profile->failed = true;
+            return 0;
+        }
+        unsigned j = 1;
+        cycles += 18;
+        while (j < *p) {
+            if (j + 3 > *p) {
+                profile->failed = true;
+                return 0;
+            }
+            unsigned pixels = p[j + 2];
+            j += 3 + pixels;
+            if (j > *p) {
+                profile->failed = true;
+                return 0;
+            }
+            cycles += 10 + 12 * pixels;
+        }
+        p += *p;
+    }
+    return cycles;
+}
+
+/* 11004 and 112D4 clip whole runs before the unrolled full-scale loop.
+ * In mirrored coordinates the visible range is 1 through 320. */
+static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o, const uint8_t *r,
+                               size_t bytes) {
+    bool m = o->mirror;
+    int origin = ((o->sx >> 8) + 128) >> 8;
+    int left = (m ? 320 - origin : origin) - (int16_t)castle_word(r);
+    int right = left + (castle_word(r + 4) & 65535);
+    int bottom = (((o->sy >> 8) + 128) >> 8) + (int16_t)castle_word(r + 2);
+    int rows = castle_word(r + 4) >> 16;
+    bool clip = (left < (int)m || right > 320);
+    if (right <= 0) {
+        return 106;
+    }
+    unsigned c = 160 + 3 * m + (left < (int)m) + (2 - m) * (right > 320);
+    if (bottom + 1 <= rows) {
+        rows = bottom + 1;
+        ++c;
+    }
+    size_t end = 8;
+    int skip = bottom >= 240 ? bottom - 239 : 0;
+    if (skip) {
+        c += 10 + 16 * (skip - 1);
+    }
+    for (int y = 0; y < rows; y++) {
+        size_t j = castle_next_row(profile, r, bytes, &end);
+        if (profile->failed) {
+            return 0;
+        }
+        if (y < skip) {
+            continue;
+        }
+        c += 19 - 2 * (j == end);
+        int x = left;
+        while (j < end) {
+            if (end - j < 3) {
+                profile->failed = true;
+                return 0;
+            }
+            int f = r[j], n = r[j + 2];
+            x += r[j + 1];
+            j += 3 + n;
+            if (n <= 0 || j > end) {
+                profile->failed = true;
+                return 0;
+            }
+            int e = x + n, a = (f >> 1) & 3, b = (f >> 4) & 3;
+            if (clip) {
+                if (x >= 320 + m) {
+                    c += 9;
+                    break;
+                }
+                if (e <= 0) {
+                    c += 21 - m + (j != end);
+                    x = e;
+                    continue;
+                }
+                c += 6;
+                if (x <= 0) {
+                    a = 0;
+                    c += m ? 6 : x < 0 ? 7 : 2;
+                    if (x < 0) {
+                        n += x;
+                    }
+                }
+                if (e >= 320) {
+                    b = 0;
+                    c += 2;
+                    if (e > 320) {
+                        c += 6;
+                        n -= e - 320;
+                        j = end;
+                    }
+                }
+            }
+            if (n <= 0) {
+                profile->failed = true;
+                return 0;
+            }
+            c += 26 + 3 * n + 6 * ((n - 1) / 32) + (n % 32 ? (n > 32 ? 2 : 3) : 0) +
+                 castle_edge(a, 8) + castle_edge(b, 5) + 2 * (j < end);
+            x = e;
+        }
+    }
+    return c;
+}
+
+/* 1180C additive sprites use a separate gap and run encoding. */
+static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *o, const uint8_t *r,
+                                size_t bytes, int sy) {
+    int sx = o->scale, m = o->mirror;
+    int origin = (o->sx >> 8) * 16 + 2048;
+    int x = origin + (m ? 1 : -1) * (int16_t)castle_word(r) * sx;
+    int y = (o->sy >> 8) * 16 + 2048 + (int16_t)castle_word(r + 2) * sy;
+    int rows = (castle_word(r + 4) >> 16) * sy >> 12;
+    int phase = (y & 4095) ^ 4095;
+    int left = (x >> 12),
+        right = left + (m ? -1 : 1) * ((int)(castle_word(r + 4) & 65535) * sx >> 12);
+    if (y < 0) {
+        return 42;
+    }
+    if (m ? left < 0 : left >= 320) {
+        return 103 + m - (sx > 4096);
+    }
+    if (m ? right >= 320 : right <= 0) {
+        return 109 + m - (sx > 4096);
+    }
+    bool lead = m ? left >= 320 : left < 0, tail = m ? right < 0 : right > 320, clip = lead || tail;
+    int c = 176 + (sx < 4096) + 3 * (sx != 4096) - 3 * !m + lead + (2 - m) * tail;
+    if ((y >> 12) + 1 <= rows) {
+        rows = (y >> 12) + 1;
+        c++;
+    }
+    size_t start = 0, end = 8;
+    int skipped = (y >> 12) - 239;
+    while (skipped > 0) {
+        for (;;) {
+            start = castle_next_row(profile, r, bytes, &end);
+            if (profile->failed) {
+                return 0;
+            }
+            phase += sy;
+            c += 6;
+            if (phase > 4095) {
+                break;
+            }
+        }
+        for (;;) {
+            c += 4;
+            --rows;
+            phase -= 4096;
+            if (!--skipped) {
+                break;
+            }
+            c += 4;
+            if (phase <= 4095) {
+                c += 2;
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < rows; i++) {
+        if (phase <= 4095) {
+            c += 21;
+            while (1) {
+                start = castle_next_row(profile, r, bytes, &end);
+                if (profile->failed) {
+                    return 0;
+                }
+                phase += sy;
+                if (phase > 4095) {
+                    break;
+                }
+                c += 10;
+            }
+        } else {
+            if (!start) {
+                profile->failed = true;
+                return 0;
+            }
+            c += 14;
+        }
+        phase -= 4096;
+        if (start == end) {
+            continue;
+        }
+        c += 5;
+        int f = (x & 4095) ^ (m ? 4095 : 0), p = left;
+        size_t j = start;
+        while (j < end) {
+            f += r[j++] * sx;
+            p += (m ? -1 : 1) * (f >> 12);
+            f &= 4095;
+            if (j >= end) {
+                profile->failed = true;
+                return 0;
+            }
+            c += sx == 4096 ? 4 : 11;
+            do {
+                int code = r[j++];
+                if (!code) {
+                    profile->failed = true;
+                    return 0;
+                }
+                f += ((code & 7) + 1) * sx;
+                int count = f >> 12;
+                f &= 4095;
+                if (clip && (m ? p < 0 : p >= 320)) {
+                    c += 14;
+                    j = end;
+                    break;
+                }
+                c += 19 - (!count) + 2 * clip;
+                int to = p + (m ? -count : count);
+                if (clip && count) {
+                    c += 3;
+                    if (m ? to >= 320 : to <= 0) {
+                        c += 2;
+                        count = 0;
+                    } else {
+                        c += 6;
+                        if (m ? p >= 320 : p < 0) {
+                            c += m ? 3 : 1;
+                            p = m ? 319 : 0;
+                            if (m && to == 319) {
+                                c -= 3;
+                            }
+                        }
+                        if (m ? to < 0 : to > 320) {
+                            c += 3;
+                            j = end;
+                            to = m ? -1 : 320;
+                        }
+                        count = m ? p - to : to - p;
+                    }
+                }
+                c += 11 * count;
+                p = to;
+                if (j == end) {
+                    break;
+                }
+                c += 2;
+                if (!r[j]) {
+                    j++;
+                    c += 2;
+                    break;
+                }
+            } while (j < end);
+        }
+    }
+    return c;
+}
+
+/* 11A98 and 12044 include partially visible mirrored runs on both sides. */
+static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprite *o,
+                                   const uint8_t *r, size_t bytes) {
+    int s = o->scale * o->stretch >> 12;
+    int x0 = (o->sx >> 8) * 16 + 2048;
+    if (o->mirror) {
+        x0 = (321 << 12) - 1 - x0;
+    }
+    x0 -= (int16_t)castle_word(r) * s;
+    int y = (o->sy >> 8) * 16 + 2048 + (int16_t)castle_word(r + 2) * s;
+    int left = x0 >> 12;
+    int right = left + ((int)(castle_word(r + 4) & 65535) * s >> 12);
+    if (s == 4096 || (right > 320 && s >= 4096 && (left <= 0 || s >= 8192))) {
+        profile->failed = true;
+        return 0;
+    }
+    if (y < 0) {
+        return 42;
+    }
+    if (left >= 320 + o->mirror) {
+        return 103 - (s > 4096) + o->mirror;
+    }
+    if (right <= 0) {
+        return 109 + 2 * o->mirror + (left < 0) + ((y >> 12) >= 240) - (s > 4096);
+    }
+    bool grow = s > 4096;
+    unsigned c = (grow ? 170 : 163) + (left < 0) + 2 * (right > 320);
+    if (o->mirror) {
+        if (!left) {
+            ++c;
+        }
+        /* The mirrored shrinking contact trail enters 12044 with
+         * two fewer setup cycles than the growing variant. */
+        c += (grow ? 5 : 3) - (right > 320);
+    }
+    int phase = (y & 4095) ^ 4095;
+    size_t end = 8, j = 0, start = 0;
+    int rows = (int)(castle_word(r + 4) >> 16) * s >> 12;
+    /* 108BC rejects a sprite entirely above the visible area before
+     * horizontal clipping and row decoding. Measured for shrinking bats. */
+
+    if ((y >> 12) + 1 <= rows) {
+        rows = (y >> 12) + 1;
+        ++c;
+    }
+    int skipped = (y >> 12) - 239;
+    if (skipped >= rows) {
+        if (!grow || !o->mirror) {
+            profile->failed = true;
+            return 0;
+        }
+        return 131;
+    }
+    while (skipped > 0) {
+        for (;;) {
+            start = castle_next_row(profile, r, bytes, &end);
+            if (profile->failed) {
+                return 0;
+            }
+            phase += s;
+            c += 6;
+            if (phase > 4095) {
+                break;
+            }
+        }
+        for (;;) {
+            c += 4;
+            --rows;
+            if (!--skipped) {
+                phase -= 4096;
+                break;
+            }
+            phase -= 4096;
+            c += 4;
+            if (phase <= 4095) {
+                c += 2;
+                break;
+            }
+        }
+    }
+    for (int row = 0; row < rows; ++row) {
+        c += 22;
+        if (phase > 4095) {
+            if (!grow || !start) {
+                profile->failed = true;
+                return 0;
+            }
+            c -= 5;
+            j = start;
+        }
+        while (phase <= 4095) {
+            j = castle_next_row(profile, r, bytes, &end);
+            if (profile->failed) {
+                return 0;
+            }
+            phase += s;
+            if (phase <= 4095) {
+                c += 8;
+            }
+        }
+        start = j;
+        phase -= 4096;
+        if (j == end) {
+            c -= 4;
+        } else if (grow) {
+            c -= 2;
+        }
+        int f = x0 & 4095, x = left;
+        while (j < end) {
+            if (end - j < 3) {
+                profile->failed = true;
+                return 0;
+            }
+            int flags = r[j], n = r[j + 2];
+            f += r[j + 1] * s;
+            x += f >> 12;
+            int start_phase = f & 4095;
+            f = start_phase + n * s;
+            int count = f >> 12;
+            f &= 4095;
+            j += 3 + n;
+            if (!n || j > end) {
+                profile->failed = true;
+                return 0;
+            }
+            unsigned lead = castle_edge(flags >> 1 & 3, 8), trail = castle_edge(flags >> 4 & 3, 6);
+            if (grow && right > 320 && x + count >= 320 + o->mirror) {
+
+                /* 11E04 skips a fully hidden run. Otherwise 11EB8
+                 * exits as soon as the output reaches the right edge.
+                 * Expansion can end partway through a source pixel.
+                 * The mirrored branch at 11F6C keeps an exact fit
+                 * on the ordinary path. A crossing exits at 11FE0. */
+                if (x >= 320) {
+                    c += 19 + 2 * o->mirror;
+                } else {
+                    int pixels = 320 - x, consumed = (pixels * 4096 - start_phase + s - 1) / s;
+                    if (consumed <= 0 || consumed > n) {
+                        profile->failed = true;
+                        return 0;
+                    }
+                    c += 54 + 2 * o->mirror + 7 * (consumed - 1) + lead + 11 * (pixels - 1);
+                }
+                break;
+            }
+            if (!grow && o->mirror && (left <= 0 || right > 320)) {
+                if (x > 320) {
+                    c += 16;
+                    break;
+                }
+                if (x + count > 320) {
+                    int pixels = 321 - x;
+                    int consumed = (pixels * 4096 - start_phase + s - 1) / s;
+                    c += 31 + 7 * consumed + lead + 12 * (pixels - 1);
+                    break;
+                }
+                c += 23 + 2 * (j != end) + 7 * n;
+                if (count) {
+                    c += 9 + (x > 0 ? 7 + lead : 0) + 11 * (count - 1);
+                    if (x + count > 1) {
+                        c += x > 0 ? count - 1 : x + count - 1;
+                    }
+                }
+                if (x + count > 0) {
+                    c += 3 + (x > 0 && count ? trail : castle_edge(flags >> 2 & 3, 6));
+                }
+                x += count;
+                continue;
+            }
+            if (!grow && right > 320 && x + count >= 320) {
+                if (x >= 320) {
+                    c += 16;
+                } else {
+                    int pixels = 320 - x;
+                    int consumed = (pixels * 4096 - start_phase + s - 1) / s;
+                    if (consumed <= 0 || consumed > n) {
+                        profile->failed = true;
+                        return 0;
+                    }
+                    c += 31 + 7 * consumed + lead + 12 * (pixels - 1);
+                }
+                break;
+            }
+            c += 2 * (j != end) + 2 * o->mirror;
+            if (grow) {
+                if (left < 0 && x <= 0) {
+                    if (x + count <= 0) {
+                        c += 34 + (j != end);
+                        x += count;
+                        continue;
+                    }
+                    if (x + count <= 0) {
+                        profile->failed = true;
+                        return 0;
+                    }
+                    c += 40 + 7 * n + 10 * count + x + count + castle_edge(flags >> 2 & 3, 6);
+                } else {
+                    c += 29 + 19 * (left < 0 || right > 320) + 11 * n + 2 * (count - n) + lead +
+                         trail;
+                }
+            } else if (left < 0 || right > 320) {
+                c += 23 + 7 * n;
+                if (count) {
+                    c += 9 + (x >= 0 ? 7 + lead : 0) + 11 * (count - 1);
+                    if (x + count > 0) {
+                        c += x >= 0 ? count - 1 : x + count;
+                    }
+                }
+                if (x + count >= 0) {
+                    c += 3 + (x >= 0 && count ? trail : castle_edge(flags >> 2 & 3, 6));
+                }
+            } else {
+                c += 19 + 7 * n;
+                if (count) {
+                    c += 6 + 6 * count + lead + trail;
+                }
+            }
+            x += count;
+        }
+    }
+    return c;
+}
+
+/* 113E8 uses half the vertical increment and a fixed horizontal phase.
+ * 1146C and 11498 handle gaps in the scaled shadow. */
+static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite *o,
+                                  const uint8_t *r, size_t bytes, bool fighter) {
+    int sx = o->scale, s = sx >> 1;
+    bool m = o->mirror;
+    int dir = m ? -1 : 1;
+    if (!sx) {
+        return 146;
+    }
+    int anchor = (o->sy + ((int64_t)o->height * (fighter ? 4608 : sx) >> 4)) >> 8;
+    int y = anchor * 16 + 2048 - ((((int16_t)castle_word(r + 2) - 4) * s >> 12) * s);
+    int avail = 240 - (y >> 12);
+    if (avail <= 0) {
+        return 48;
+    }
+    int shear = ((o->x >> 8) - 400) * 256;
+    int phase = y & 4095;
+    int x0 = (o->sx >> 8) * 16 + 2048 - dir * (int16_t)castle_word(r) * sx +
+             (((4095 - phase) * shear) >> 16);
+    int acc = x0 * 16;
+    int rows = (int)(castle_word(r + 4) >> 16) * s >> 12;
+    int extra = ((rows >> 1) * shear) >> 16;
+    int w = (int)(castle_word(r + 4) & 65535) * sx >> 12;
+    int left = (x0 >> 12) + (extra < 0 ? extra : 0) - (m ? w : 0);
+    int right = (x0 >> 12) + (extra > 0 ? extra : 0) + (m ? 0 : w);
+    int l = left < 0, b = right > 320 - m;
+    bool clip = l || b;
+    unsigned c = 214 + (sx < 4096) + 2 * (extra >= 0) + (avail <= rows) + m * 8;
+    if (m) {
+        c += l + b;
+    } else {
+        c += l + 2 * b;
+    }
+    if (left >= 320 || right <= 0) {
+        return (left >= 320 ? 150 : 157) + (sx < 4096) + 2 * (extra >= 0);
+    }
+    size_t end = 8;
+    for (int row = 0; row < rows && row < avail; row++) {
+        c += 22;
+        size_t j;
+        for (;;) {
+            if (end + 1 >= bytes - 5) {
+                return c - 3 * fighter + 10 * ((4095 - phase) / (s >> 1));
+            }
+            j = castle_next_row(profile, r, bytes, &end);
+            if (profile->failed) {
+                return 0;
+            }
+            phase += s >> 1;
+            if (phase > 4095) {
+                break;
+            }
+            c += 10;
+        }
+        phase -= 4096;
+        c += 16;
+        int x = acc >> 16, f = (x0 & 4095) ^ (m ? 4095 : 0);
+        acc += shear;
+        if (j < end) {
+            c += 5;
+        }
+        while (j < end) {
+            if (end - j < 3) {
+                profile->failed = true;
+                return 0;
+            }
+            f += r[j + 1] * sx;
+            x += dir * (f >> 12);
+            f = (f & 4095) + r[j + 2] * sx;
+            int n = f >> 12;
+            f &= 4095;
+            j += 3 + r[j + 2];
+            if (j > end) {
+                profile->failed = true;
+                return 0;
+            }
+            if (!n) {
+                c += 30 - clip + 2 * (j < end);
+                continue;
+            }
+            int target = x + dir * n;
+            bool trim = false;
+            if (clip) {
+                if (m ? x < 0 : x >= 320) {
+                    c += 25 - 15 * fighter;
+                    break;
+                }
+                if (m ? x >= 320 : x < 0) {
+                    if (m ? target >= 320 : target <= 0) {
+                        c += 32 - 15 * fighter + 2 * (j < end);
+                        x = target;
+                        continue;
+                    }
+                    trim = m;
+                    c += 5;
+                    x = m ? 319 : 0;
+                }
+                if (m ? target < 0 : target > 320) {
+                    n = m ? x + 1 : 320 - x;
+                    c += 3 + m;
+                } else {
+                    n = dir * (target - x) + trim;
+                }
+            }
+            c += (fighter ? 7 : 22) + 8 * clip + 2 * (j < end);
+            if (n <= 0) {
+                profile->failed = true;
+                return 0;
+            }
+            c += castle_span_work(profile, x, n, m);
+            x += dir * n;
+        }
+    }
+    return c + 3 - 3 * fighter;
+}
+
+enum KiCastleDisplayMode { KI_CASTLE_SHADE, KI_CASTLE_BODY, KI_CASTLE_GLOW };
+
+static unsigned castle_display_call(KiCastleDisplay *profile, unsigned slot,
+                                    enum KiCastleDisplayMode mode, KiCastleSprite o, int stretch_y,
+                                    const uint8_t *raw, unsigned bytes, unsigned frame,
+                                    bool additive) {
+    if (!raw || bytes < 8 || !frame || frame > raw[2] || raw[2] > (bytes - 8) / 4) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned off = castle_word(raw + 4 + 4 * frame);
+    if (off > bytes - 8) {
+        profile->failed = true;
+        return 0;
+    }
+    const uint8_t *r = raw + off;
+    unsigned cost;
+    if (mode == KI_CASTLE_SHADE) {
+        unsigned end = frame == raw[2] ? bytes : castle_word(raw + 8 + 4 * frame);
+        if (end > bytes || end < off + 8) {
+            profile->failed = true;
+            return 0;
+        }
+        cost = castle_shade_cost(profile, &o, r, end - off, slot < 2);
+    } else if (additive) {
+        int sy = o.scale * stretch_y >> 12;
+        o.scale = o.scale * o.stretch >> 12;
+        cost = castle_add_cost(profile, &o, r, bytes - off, sy);
+    } else if (o.scale == 4096 && o.stretch == 4096) {
+        cost = castle_regular(profile, &o, r, bytes - off);
+    } else {
+        if (stretch_y != (int)o.stretch) {
+            profile->failed = true;
+            return 0;
+        }
+        cost = castle_scaled_body(profile, &o, r, bytes - off);
+    }
+
+    return cost;
+}
+
+static const uint8_t *castle_display_bank(KiCastleDisplay *profile, const KiFighterGroup *g,
+                                          bool glow) {
+    KiClockBank b = glow ? profile->banks->glow : profile->banks->stream;
+    if (!b.data || g->bytes < 8 || g->offset > b.size || g->bytes > b.size - g->offset) {
+        profile->failed = true;
+        return NULL;
+    }
+    return b.data + g->offset;
+}
+
+static void castle_display_work(KiCastleDisplay *profile, const KiGame *g) {
+    const uint8_t *fx_bank = profile->banks->effects.data;
+    if (g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR) {
+        profile->failed = true;
+        return;
+    }
+    /* Fixed work includes the two 2424 calls and the 32 priority slots. */
+    unsigned first = 18, second = 4473;
+    for (unsigned i = 0; i < 2; i++) {
+        const KiFighter *f = &g->simulation.fighters[i];
+        KiFighterVisual v = ki_game_visual(g, i);
+        if (f->character >= KI_FIGHTER_ASSET_CHARACTERS || v.group >= 200 ||
+            f->projection_scale != 4096) {
+            profile->failed = true;
+            return;
+        }
+        const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
+        const uint8_t *raw = castle_display_bank(profile, b, false);
+        KiCastleSprite o = {.x = f->x_q8,
+                            .sx = f->screen_x_q16,
+                            .sy = f->screen_y_q16,
+                            .height = f->shadow_height_q8,
+                            .scale = 4096,
+                            .stretch = 4096,
+                            .mirror = f->facing < 0};
+        /* 1920 checks height in two-pixel units, 1930 caps the shear adjustment. */
+        first += 156 + 3 * (o.height >= 8192) + (o.height >= 47104) - 2 * (v.frame == 1) -
+                 (v.frame == b->frames);
+        first += castle_display_call(profile, i, KI_CASTLE_SHADE, o, 4096, raw, b->bytes, v.frame,
+                                     false);
+        second += 256 + castle_display_call(profile, i, KI_CASTLE_BODY, o, 4096, raw, b->bytes,
+                                            v.frame, false);
+        if (v.glow) {
+            if (i != 1 || v.glow >= 200) {
+                profile->failed = true;
+                return;
+            }
+            b = &ki_fighter_character_effect_groups[f->character][v.glow];
+            raw = castle_display_bank(profile, b, true);
+            second += 89 - 2 * (v.frame == 1) +
+                      castle_display_call(profile, i, KI_CASTLE_GLOW, o, 4096, raw, b->bytes,
+                                          v.frame, true);
+        }
+    }
+    for (unsigned i = 2; i < 32; i++) {
+        const KiEffect *e = &g->effects.actors[i];
+        unsigned type = e->type, group = e->group, frame = e->frame;
+        if (!type || type == 16 || type == 20) {
+            first += 7 + 7 * (type == 16) + 13 * (type == 20);
+            continue;
+        }
+        KiCastleSprite o = {.x = e->x,
+                            .sx = e->sx,
+                            .sy = e->sy,
+                            .height = e->shadow_height,
+                            .scale = e->scale,
+                            .stretch = e->stretch_x ? e->stretch_x : 4096,
+                            .mirror = e->facing < 0};
+        unsigned sy = e->stretch_y ? e->stretch_y : 4096;
+        if (i < 6) {
+            if (type != (i == 5 ? 24 : 23)) {
+                profile->failed = true;
+                return;
+            }
+            first += i == 5 ? 86 : 83 - 2 * (frame == 1);
+            second += 256;
+            if (i == 5) {
+                /* Stationary scenery remains entirely outside the left edge. */
+                if (e->sx >= 0 || frame != 1 || e->scale != 4096) {
+                    profile->failed = true;
+                    return;
+                }
+
+                second += 107;
+            } else {
+                second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, ki_castle_runs,
+                                              sizeof ki_castle_runs, frame, false);
+            }
+            continue;
+        }
+        if (type == 18) {
+            if (group != 150 && group != 85) {
+                profile->failed = true;
+                return;
+            }
+            const KiFighterGroup *b = &ki_fighter_groups[KI_CHARACTER_SABREWULF][group];
+            const uint8_t *raw = castle_display_bank(profile, b, false);
+            first += 152 - 2 * (frame == 1) - (frame == b->frames) +
+                     castle_display_call(profile, i, KI_CASTLE_SHADE, o, sy, raw, b->bytes, frame,
+                                         false);
+            second += 268;
+            if (group == 85) {
+                b = &ki_fighter_character_effect_groups[KI_CHARACTER_SABREWULF][group];
+                raw = castle_display_bank(profile, b, true);
+                second += 82 - 2 * (frame == 1) +
+                          castle_display_call(profile, i, KI_CASTLE_GLOW, o, sy, raw, b->bytes,
+                                              frame, true);
+            } else {
+                second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, raw, b->bytes,
+                                              frame, false);
+            }
+            continue;
+        }
+        const uint8_t *raw = ki_sabrewulf_trail_group;
+        unsigned size = sizeof ki_sabrewulf_trail_group;
+        if (group != 62) {
+            const KiEffectGroup *bank = NULL;
+            for (unsigned j = 0; j < sizeof ki_effect_groups / sizeof *ki_effect_groups; j++) {
+                if (ki_effect_groups[j].group == group) {
+                    bank = &ki_effect_groups[j];
+                }
+            }
+            if (!bank || bank->offset + bank->bytes > KI_FX_BYTES) {
+                profile->failed = true;
+                return;
+            }
+            raw = fx_bank + bank->offset;
+            size = bank->bytes;
+        }
+        /* 1760 walks the group list. The first and last frames shorten 1794..17C0. */
+        if (type != 17 && type != 21 && type != 26 && type != 29) {
+            profile->failed = true;
+            return;
+        }
+        if (group != 1 && group != 6 && group != 10 && group != 51 && group != 54 && group != 62) {
+            profile->failed = true;
+            return;
+        }
+        unsigned lookup = group == 1    ? 76
+                          : group == 6  ? 82
+                          : group == 10 ? 94
+                          : group == 51 ? 118
+                          : group == 54 ? 124
+                                        : 106;
+        first += lookup - 2 * (frame == 1) - (frame == raw[2]);
+        bool flash = type == 21 || type == 26;
+        second += 256 + 12 * (group != 62 && group != 6) + 8 * flash;
+        second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, raw, size, frame, flash);
+    }
+    profile->work->display = first + second;
+}
+
+static unsigned castle_label_work(KiCastleDisplay *profile, const KiComboGlyph *glyph,
+                                  unsigned scale, unsigned y) {
+    return castle_cost_at(profile, profile->banks->combo.data + glyph->offset, glyph->bytes, scale,
+                          false, y);
+}
+
+/* B66C through B7B4. The timer is already decremented on entry here. */
+static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsigned hits) {
+    if ((hits != 3 && hits != 4) || timer >= 160) {
+        profile->failed = true;
+        return 0;
+    }
+    if (timer <= 48) {
+        return 92;
+    }
+    unsigned n = 160 - timer;
+    if (n > 28) {
+        n = 28;
+    }
+    unsigned y = n * (1280 - 28 * (n - 1));
+    unsigned index = (159 - timer) & ~1u;
+    unsigned id = ki_combo_flight[index + 1], scale = 32 * ki_combo_flight[index];
+    unsigned c = 135;
+    /* B704 queues the voice once. Its device service and the second
+     * READY voice below use measured single-command durations. */
+    if (timer == 136) {
+        c += 10269;
+    }
+    if (timer < 132) {
+        c += 45 + castle_label_work(profile, &ki_combo_rating[ki_combo_rating_ids[hits - 3]],
+                                    id == 16 ? scale : 4096, 58 * 256);
+    }
+    if (timer < 113) {
+        c += 83 + castle_label_work(profile, &ki_combo_digits[10], 4096, 72 * 256) +
+             castle_label_work(profile, &ki_combo_digits[hits], 4096, 72 * 256);
+    }
+    if (id < KI_COMBO_FLYING_COUNT) {
+        const KiComboGlyph *b = &ki_combo_flying[id];
+        KiCastleSprite o = {.sx = 240 << 16, .sy = (int)y << 8, .scale = scale};
+        c += castle_add_cost(profile, &o, profile->banks->combo.data + b->offset, b->bytes, scale);
+    } else {
+        if (id != 16) {
+            profile->failed = true;
+            return 0;
+        }
+        c -= 26;
+        if (timer < 52) {
+            c += 38;
+        }
+    }
+    return c;
+}
+
+static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned t,
+                            unsigned last_round, unsigned last_timer, unsigned last_clock) {
+    unsigned round = g->combat.round_ticks;
+    if (round > 111) {
+        profile->failed = true;
+        return;
+    }
+    unsigned intro = 10;
+    if (round || last_round) {
+        unsigned age = 111 - round;
+        unsigned scale = age < 26 ? age * 160 : 4096;
+        unsigned y = 84 * 256;
+        if (age >= 95) {
+            scale = round * 256;
+            y = round * 1344;
+        }
+        intro = 8 + 205 + 47 + (age >= 26) + (age >= 94) + 9 * (age >= 95) + 10274 * (age == 31) +
+                21 + castle_label_work(profile, &ki_combo_ready[age >= 94], scale, y) + 8;
+    }
+    const KiAnnouncerState *a = &g->combat.announcer;
+    unsigned scores = 11096 + 3430 * (((18 + t) & 31) >= 13);
+    if (a->timer[0]) {
+        profile->failed = true;
+        return;
+    }
+    if (a->timer[1] || last_timer) {
+        scores += castle_combo_work(profile, a->timer[1], a->count[1]);
+    }
+    /* Each half of bars includes 88 common cycles, leaving one
+     * shared cycle after integer division. B3B0 tests actual life. */
+    unsigned life = 1;
+    for (unsigned i = 0; i < 2; i++) {
+        const KiHudPlayer *p = &g->hud.players[i];
+        life += castle_bars(profile, t, p->display_q8) / 2 + 100 * p->flash_tip + 2 * p->second_bar;
+        if (p->life_q8 <= 8192) {
+            life += 5 + 3 * !!(t & 4);
+        }
+        if (p->display_q8 < 128) {
+            if (p->life_q8) {
+                profile->failed = true;
+                return;
+            }
+            life -= 7 * 6;
+        }
+    }
+    unsigned clock = g->match_clock;
+    unsigned timer = 387 + 8 * (!(last_clock & 255)) + castle_clock_glyph(profile, t, clock >> 16) +
+                     castle_clock_glyph(profile, t, (clock >> 8) & 255);
+    profile->work->hud = intro + scores + life + 10 + timer + 1293;
+}
+
+static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWork *work,
+                                          const KiGame *before, const KiGame *after,
+                                          unsigned render, uint32_t *duration) {
+    if (!banks || !banks->effects.data || banks->effects.size < KI_FX_BYTES || !banks->hud.data ||
+        banks->hud.size < KI_HUD_BYTES || !banks->combo.data ||
+        banks->combo.size < KI_COMBO_BYTES) {
+        return false;
+    }
+    KiCastleDisplay display = {.banks = banks, .work = work};
+    castle_display_work(&display, after);
+    if (display.failed) {
+        return false;
+    }
+    castle_hud_pass(&display, after, before->simulation.tick, before->combat.round_ticks,
+                    before->combat.announcer.timer[1], before->match_clock);
+    uint64_t total =
+        (uint64_t)render + work->display + work->hud + 1477 +
+        3 * (after->combat.announcer.suppression || before->combat.announcer.suppression);
+    if (display.failed || total > UINT32_MAX) {
+        return false;
+    }
+    *duration = total;
+    return true;
+}
