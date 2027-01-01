@@ -110,7 +110,13 @@ def extract(ram_path, disk_path):
             return data
 
         props = struct.unpack_from("<IH", ram, 0xE37C + 8)
-        runs = scenery(read(*props))
+        bank = read(*props)
+        # The stationary prop follows the animated scenery. Both groups
+        # use offsets relative to their own header.
+        split = struct.unpack_from("<I", bank, 4)[0]
+        if not 12 <= split <= len(bank) - 12 or struct.unpack_from("<HH", bank, split) != (2, 1):
+            raise ValueError("Missing Castle stationary prop")
+        runs = scenery(bank[:split]) + scenery(bank[split:])
         maps = []
         for index in (1, 3, 10, 12, 14, 15):
             stage = struct.unpack_from("<II", ram, 0xE230 + 16 * index)

@@ -24,6 +24,9 @@ setup check-assets:
 
 .PHONY: all macos linux linux-run windows desktop-assets run n64 n64-clean clean audit-cinematics verify-moves verify-commands verify-controllers arcade-program arcade-ram
 all: macos
+ifeq ($(KI_CASTLE_CLOCK),1)
+macos run: cpu-ai-clock-assets
+endif
 ifeq ($(origin DESKTOP_RESOURCES),undefined)
 macos run: desktop-assets
 MAC_RESOURCES := DESKTOP_RESOURCES="$(CURDIR)/build/desktop/Resources"

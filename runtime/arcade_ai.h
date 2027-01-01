@@ -206,6 +206,9 @@ enum { KI_AI_FRAME_SAMPLES = 32 + 4 * KI_PARTICLES, KI_AI_FRAME_SOUNDS = 64 };
 
 typedef struct {
     unsigned count;
+    /* Offset from the CPU return to a masked command that serviced
+     * Compare before a later draw. Its cost is already in the offsets. */
+    uint32_t serviced_sound;
     uint32_t offsets[KI_AI_FRAME_SAMPLES];
     bool damage[KI_AI_FRAME_SAMPLES];
 } KiArcadeAiSamples;

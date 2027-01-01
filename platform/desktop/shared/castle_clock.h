@@ -285,6 +285,9 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
                                                    &castleClock.asset, game, &model, &entry)
                           : ki_castle_clock_model(&castleClock.provider, &castleClock.banks, game,
                                                   &model, &entry);
+            if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {
+                castleClock.provider.timer = &castleClock.phase.timer;
+            }
             if (!ok || !ki_arcade_ai_solve_frame(driver, game, ki_hit_effects_bank(), record, NULL,
                                                  NULL, &castleClock.phase, entry, &model, trial)) {
                 return false;

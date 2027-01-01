@@ -9,6 +9,7 @@
  * the current CPU return except the phase of paired sound commands. */
 typedef struct {
     uint64_t base, elapsed, prior_sound;
+    const KiCpuAiTimerWindow *timer;
     KiArcadeAiSamples samples;
     bool failed;
 } KiClockCost;
@@ -657,6 +658,18 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
         c->elapsed += clock_poll_retry(c, c->prior_sound, c->base + first, 12000);
     }
     c->elapsed += 57 + 10249 + 2 + 6 + 2 * h.projectile;
+    /* 3E54 masks interrupts until 3F58. If the entire deadline
+     * window lies inside the first command, the handler runs before
+     * A67C and shifts both the next draw and the second device poll. */
+    if (c->timer) {
+        uint64_t start = c->base + first;
+        uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+        uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+        if (lo > start + 320 && hi < start + 10000) {
+            c->samples.serviced_sound = first;
+            c->elapsed += 291 + 11 * (c->timer->tick == 58);
+        }
+    }
     bool found;
     unsigned lookup = clock_character_selector(c, h.attacker_character, h.attacker, &found);
     if (found) {
@@ -748,12 +761,12 @@ static inline bool clock_active_pair(const KiGame *game) {
  * No caller-visible partial sample list on unsupported work. */
 static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
                                            const KiClockWork *work, KiArcadeAiSamples *samples,
-                                           unsigned *render) {
+                                           unsigned *render, const KiCpuAiTimerWindow *timer) {
     if (!game || !engine || !engine->return_cycles || !work || !samples || !render ||
         !clock_active_pair(game) || !work->world || !work->background) {
         return false;
     }
-    KiClockCost cost = {.base = engine->return_cycles};
+    KiClockCost cost = {.base = engine->return_cycles, .timer = timer};
     clock_actors(&cost, work);
     if (cost.failed || cost.elapsed >= 1695456u) {
         return false;

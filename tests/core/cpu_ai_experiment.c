@@ -1232,16 +1232,16 @@ static void castle_measurement(void) {
     for (unsigned i = 2; i < 31; ++i) {
         w.slot[i] = 1;
     }
-    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render, NULL));
     w.slot[31] = 1;
     w.fighters[1].frozen = 0;
-    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render, NULL));
     w.fighters[1].frozen = 1;
     g.combat.cpu_mask = 1;
-    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render, NULL));
     assert(render == 42 && samples.count == 3);
     g.combat.cpu_mask = 2;
-    assert(ki_castle_clock_measure(&g, &clock, &w, &samples, &render));
+    assert(ki_castle_clock_measure(&g, &clock, &w, &samples, &render, NULL));
     assert(render > 42 && samples.count == 0);
 }
 

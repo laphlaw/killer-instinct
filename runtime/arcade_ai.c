@@ -1545,9 +1545,34 @@ bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, con
         return false;
     }
     trial->gate = trial->engine.return_cycles + duration;
-    if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
-                                 trial->engine.return_cycles + last, trial->gate, frame->flip,
-                                 frame->timer, model->max_delay)) {
+    if (trial->samples.serviced_sound) {
+        /* A masked command can consume the sole work interrupt.
+         * Recheck the whole window before trusting its return phase. */
+        if (duration >= 1695456u || trial->samples.serviced_sound >= duration) {
+            return false;
+        }
+        uint64_t mask_start = trial->engine.return_cycles + trial->samples.serviced_sound;
+        uint64_t sample = mask_start + 10249 + 29;
+        uint64_t period = 2 * 0xcb735u;
+        KiCpuAiFrame next;
+        if (frame->timer.earliest + period <= mask_start + 320 ||
+            frame->timer.latest + period >= mask_start + 10000 || sample + 320 >= trial->gate ||
+            sample + period <= trial->gate + 320 ||
+            frame->frame / 1695456u != trial->gate / 1695456u ||
+            !ki_cpu_ai_frame_predict(&next, frame->epoch, trial->gate,
+                                     (frame->frame - frame->epoch) >> 1, frame->flip, sample,
+                                     (frame->timer.tick + 1) % 60)) {
+            return false;
+        }
+        trial->next =
+            (KiCpuAiFrameAdvance){.gate_before = trial->gate,
+                                  .gate_after = trial->gate,
+                                  .frame = next.frame_cycles,
+                                  .flip = next.flip,
+                                  .timer = {next.timer_sample, next.timer_sample, next.timer_tick}};
+    } else if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
+                                        trial->engine.return_cycles + last, trial->gate,
+                                        frame->flip, frame->timer, model->max_delay)) {
         return false;
     }
     frame->projection = projection;

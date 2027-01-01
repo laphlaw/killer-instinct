@@ -10,6 +10,7 @@ typedef struct {
     KiActorWorkHooks actors;
     const KiCastleBanks *banks;
     unsigned render;
+    const KiCpuAiTimerWindow *timer;
 } KiCastleProvider;
 
 static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame *game,
@@ -25,7 +26,7 @@ static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGa
     KiCastleProvider *p = context;
     return p->clock.game == game && !p->clock.failed && !p->clock.pending_stun &&
            !p->clock.pending_jump && !p->clock.pending_hint && !p->clock.pending_reaction &&
-           ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render);
+           ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render, p->timer);
 }
 
 static bool castle_finish(void *context, const KiGame *before, const KiGame *after,
@@ -51,6 +52,7 @@ static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBa
     }
     *entry = 139 + (axes.fighters[1].facing < 0) - 15 * !published;
     provider->banks = banks;
+    provider->timer = NULL;
     provider->actors = ki_castle_actor_hooks(&provider->clock);
     provider->combat = ki_castle_combat_hooks(&provider->clock);
     *model = (KiArcadeAiModel){.context = provider,

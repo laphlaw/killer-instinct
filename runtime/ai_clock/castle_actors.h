@@ -270,11 +270,15 @@ static unsigned castle_reorder(KiCastleClock *profile, uint8_t order[32], unsign
 static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g, unsigned slot,
                                         uint8_t *order) {
     const KiEffect *e = &g->effects.actors[slot];
-    if (e->owner != 1 || e->timer >= 256) {
+    if (e->owner != 1 || (e->kind != 21 && e->timer >= 256)) {
         profile->failed = true;
         return 0;
     }
-    unsigned op = castle_script_byte(profile, e->pc) ? 0 : castle_script_byte(profile, e->pc + 1);
+    unsigned op = e->timer >= 256 || castle_script_byte(profile, e->pc)
+                      ? 0
+                      : castle_script_byte(profile, e->pc + 1);
+    int distance = (g->simulation.fighters[0].x_q8 - e->x) >> 8;
+    bool in_range = (int64_t)distance * distance <= 200 * 200;
     if (e->kind == 21) {
         /* 50FC..512C selected bat ascends to the target. The script
          * changes group at selection and installs an attack before flight. */
@@ -283,7 +287,7 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
             return 0;
         }
         unsigned q = (uint16_t)(e->orbit_phase + e->orbit_delta) >> 14;
-        if (e->scale <= 4096 || q >= 2) {
+        if (e->scale <= 4096) {
             profile->failed = true;
             return 0;
         }
@@ -294,9 +298,17 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
                 profile->failed = true;
                 return 0;
             }
-            script = field == 0x34 ? 51 : 168;
+            /* The B8 store continues through the attack record and
+             * the same radius-200 threat test as the flight loop. */
+            if (field == 0xb8 && (castle_script_byte(profile, e->pc + 21) != 8 ||
+                                  castle_script_byte(profile, e->pc + 22) != 200)) {
+                profile->failed = true;
+                return 0;
+            }
+            script = field == 0x34 ? 51 : 168 + 16 * in_range;
         }
-        return 311 + castle_reorder(profile, order, slot, 1) + 4 * (q == 1) + script;
+        return 311 - 50 * (e->timer >= 256) + castle_reorder(profile, order, slot, 1) +
+               4 * (q == 1) - (q == 3) + script;
     }
     if (e->kind != 22) {
         profile->failed = true;
@@ -362,8 +374,7 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
         return 0;
     }
     if (op == 8) {
-        int distance = (g->simulation.fighters[0].x_q8 - e->x) >> 8;
-        work += (int64_t)distance * distance <= 200 * 200 ? 90 : 74;
+        work += in_range ? 90 : 74;
     }
     return work;
 }
@@ -633,6 +644,10 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
     int mean = (s->prior_fighters[0].projection_scale + s->prior_fighters[1].projection_scale) >> 1;
     bool front = e->scale >= (roof ? mean + (mean >> 4) : 4352);
     int delta = layered ? -30 : roof ? 22 : s->stage == KI1_STAGE_CASTLE_INTERIOR ? 0 : -4;
+    if (s->stage == KI1_STAGE_CASTLE_INTERIOR && e->x <= -0x6600) {
+        /* 8658..867C includes the DIVU stall on the left stairs. */
+        delta += 41 + (e->x <= -0x9200);
+    }
     if (op == 16 && (!r[2] || r[2] > 32)) {
         profile->failed = true;
         return 0;

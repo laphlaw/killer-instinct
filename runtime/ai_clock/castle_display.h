@@ -161,7 +161,7 @@ typedef struct {
     unsigned slot, frame;
     int x, sx, sy, height, scale;
     unsigned stretch;
-    bool mirror;
+    bool mirror, stationary;
 } KiCastleSprite;
 
 static size_t castle_next_row(KiCastleDisplay *profile, const uint8_t *r, size_t bytes,
@@ -257,7 +257,7 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
         return 99;
     }
     if (right <= 0) {
-        return 106;
+        return 106 + o->stationary;
     }
     unsigned c = 160 + 3 * m + (left < (int)m) + (2 - m) * (right > 320);
     if (bottom + 1 <= rows) {
@@ -1009,18 +1009,15 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             }
             first += i == 5 ? 86 : 83 - 2 * (frame == 1);
             second += 256;
-            if (i == 5) {
-                /* Stationary scenery remains entirely outside the left edge. */
-                if (e->sx >= 0 || frame != 1 || e->scale != 4096) {
-                    profile->failed = true;
-                    return;
-                }
-
-                second += 107;
-            } else {
-                second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, ki_castle_runs,
-                                              sizeof ki_castle_runs, frame, false);
+            unsigned offset = i == 5 ? castle_word(ki_castle_runs + 4) : 0;
+            if (offset >= sizeof ki_castle_runs || (i == 5 && (frame != 1 || e->scale != 4096))) {
+                profile->failed = true;
+                return;
             }
+            o.stationary = i == 5;
+            second +=
+                castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, ki_castle_runs + offset,
+                                    sizeof ki_castle_runs - offset, frame, false);
             continue;
         }
         if (type == 18) {
