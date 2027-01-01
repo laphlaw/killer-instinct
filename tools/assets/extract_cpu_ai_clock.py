@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate private Castle Interior clock inputs from the v1.5d assets.
+"""Generate private selection and Castle Interior clock inputs from the v1.5d assets.
 
 Store disk geometry and sprite run lengths, without colors, transfer times,
 actor choices or per-tick schedules. Each camera phase uses the number of
@@ -89,15 +89,32 @@ def extract(ram_path, disk_path):
         props = struct.unpack_from("<IH", ram, 0xE37C + 8)
         keys, odd = motion(read(*stage))
         runs = scenery(read(*props))
-        transfers = [*stage, *props]
-        for index in (1, 7):  # TJ Combo and Sabrewulf in disk order
+        for i in range(3):
+            kernel = struct.unpack_from("<I", ram, 0x356E8 + 4 * i)[0] - 0x88000000
+            if not 0 <= kernel <= len(ram) - 4 or struct.unpack_from("<I", ram, kernel)[0] != 3:
+                raise ValueError("Unexpected rooftop texture filter")
+
+        def fighter(index):
             lba, sectors, offset = struct.unpack_from("<III", ram, 0xD86C + 12 * index)
             bank = read(lba, sectors)
-            transfers.extend((lba, sectors, groups(bank, 0) + groups(bank, offset)))
+            return lba, sectors, groups(bank, 0) + groups(bank, offset)
 
-    lines = ["/* Private generated Castle timing inputs. */", "#pragma once", "#include <stdint.h>"]
+        # Direct selection with TJ in slot zero, using disk indices.
+        first = fighter(1)
+        profiles = []
+        for stage_id, opponent in (
+            (1, 7), (3, 4), (5, 3), (6, 2), (7, 8), (8, 6), (10, 0), (12, 9), (14, 10), (15, 5)
+        ):
+            stage = struct.unpack_from("<II", ram, 0xE230 + 16 * stage_id)
+            props = struct.unpack_from("<IH", ram, 0xE37C + 8 * stage_id)
+            profiles.append((stage_id, opponent, *stage, *props, *first, *fighter(opponent)))
+
+    lines = ["/* Private generated timing inputs. */", "#pragma once", "#include <stdint.h>"]
+    lines.append("static const uint32_t ki_selection_profiles[][12] = {")
+    for profile in profiles:
+        lines.append("{" + ",".join(map(str, profile)) + "},")
+    lines.extend(["};", "#define ki_castle_transfers (ki_selection_profiles[0] + 2)"])
     for name, bits, values in (
-        ("transfers", 32, transfers),
         ("keys", 8, keys),
         ("odd", 16, odd),
         ("runs", 8, runs),

@@ -124,17 +124,110 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
     return true;
 }
 
-static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
-                                    KiArcadeAiFrame *frame, uint32_t *seed) {
+/* 15EE8: three passes over eight 64x64 textures. At each pixel the
+ * 3x3 filter clips the edges, then divides the three color components.
+ * Only the observed service phases inside this loop are qualified. */
+static bool castle_start_filter(KiCastleSelection *c) {
+    c->now += 17;
+    for (unsigned pass = 0; pass < 3; pass++) {
+        c->now += 3;
+        for (unsigned texture = 0; texture < 8; texture++) {
+            c->now += 18;
+            for (int y = 0; y < 64; y++) {
+                c->now++;
+                for (int x = 0; x < 64; x++) {
+                    c->now += 9;
+                    for (int v = y - 1; v <= y + 1; v++) {
+                        c->now += 2;
+                        for (int u = x - 1; u <= x + 1; u++) {
+                            unsigned cycles = u < 0     ? 10
+                                              : u >= 64 ? 8
+                                              : v < 0   ? 14
+                                              : v >= 64 ? 12
+                                                        : 30;
+                            if (castle_start_due(c) < c->now + cycles) {
+                                if (castle_start_due(c) < c->now) {
+                                    return false;
+                                }
+                                unsigned d = castle_start_due(c) - c->now;
+                                unsigned phase;
+                                if (cycles == 30) {
+                                    phase = d <= 9 ? 9 : d == 10 ? 10 : d <= 24 ? 24 : 29;
+                                } else {
+                                    if (cycles != 14 || d != 9) {
+                                        return false;
+                                    }
+                                    phase = 13;
+                                }
+                                c->now += castle_start_service(c, c->now + phase + 30);
+                            }
+                            c->now += cycles;
+                        }
+                        c->now += 4;
+                    }
+                    /* 16038..1607C. The three DIVs each cost 34 extra
+                     * cycles. Service waits until the final delay slot. */
+                    if (castle_start_due(c) < c->now) {
+                        return false;
+                    }
+                    if (castle_start_due(c) < c->now + 120) {
+                        c->now += castle_start_service(c, c->now + 149);
+                    }
+                    c->now += 120;
+                }
+                c->now += 4;
+            }
+            c->now += 10;
+        }
+        c->now += 3;
+    }
+    c->now += 2;
+    return true;
+}
+
+/* Static costs measured between the 13D90 setup calls, excluding
+ * timer handlers. They qualify these three stage layouts only. */
+static bool castle_start_roof(KiCastleSelection *c, unsigned stage) {
+    static const struct {
+        unsigned geometry, camera, scene, tail;
+    } setup[] = {{17185, 839, 463143, 83}, {17643, 1011, 921897, 8}, {17790, 194, 811195, 55}};
+
+    unsigned i = stage - 6;
+    c->now += 4 + 10 + 52 + 229 + setup[i].geometry + setup[i].camera;
+    if (castle_start_due(c) <= c->now) {
+        return false;
+    }
+    if (castle_start_due(c) < c->now + setup[i].scene) {
+        c->now += castle_start_service(c, castle_start_due(c) + 31);
+    }
+    c->now += setup[i].scene;
+    if (!castle_start_filter(c)) {
+        return false;
+    }
+    c->now += setup[i].tail + 2 + 6720 + 49 + 51 + 6 + 10 + 46;
+    return true;
+}
+
+/* Stage and opponent use arcade selection indices, not native enums.
+ * The result ends at frame zero. Each READY provider admits its own pair. */
+static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch, unsigned stage,
+                                    unsigned opponent, KiArcadeAiFrame *frame, uint32_t *seed) {
     KiCastleSelection *c = &selection;
-    if (!frame || !seed || c->tick >= 60 || c->cylinder >= 419 || c->timer < epoch ||
+    const uint32_t *p = NULL;
+    for (size_t i = 0; i < sizeof ki_selection_profiles / sizeof ki_selection_profiles[0]; ++i) {
+        const uint32_t *row = ki_selection_profiles[i];
+        if (row[0] == stage && row[1] == opponent) {
+            p = row + 2;
+            break;
+        }
+    }
+    if (!p || !frame || !seed || c->tick >= 60 || c->cylinder >= 419 || c->timer < epoch ||
         c->timer >= c->now || c->now > UINT64_MAX - UINT32_MAX ||
         castle_start_due(c) <= c->now + 120) {
         return false;
     }
-    const uint32_t *p = ki_castle_transfers;
     uint32_t rng = ki_cpu_ai_random_mix(0, (c->now + 2 + 7 - epoch) >> 1);
-    c->now += 15 + 18 + 34 + 52;
+    c->now += 15 + 18 + 34 + 52 + (stage == 5);
     if (!castle_start_read(c, p[0], p[1])) {
         return false;
     }
@@ -142,7 +235,7 @@ static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
     if (!castle_start_read(c, p[2], p[3])) {
         return false;
     }
-    c->now += 13 + 739 + 29;
+    c->now += (stage < 5 ? 13 : 11) + (stage < 5 || stage >= 10 ? 739 : 0) + 29;
     if (!castle_start_read(c, p[4], p[5])) {
         return false;
     }
@@ -150,7 +243,7 @@ static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
     if (!castle_start_read(c, p[7], p[8])) {
         return false;
     }
-    c->now += 11 + 219 + 589;
+    c->now += 11 + (stage == 1 ? 219 : 71) + 589;
     /* 105B0 masks interrupts around IDENTIFY before 10770 walks both lists. */
     if (castle_start_due(c) <= c->now) {
         return false;
@@ -159,7 +252,14 @@ static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
         c->now += castle_start_service(c, c->now + 1842);
     }
     c->now += 3454 + 10 * p[6] + 3458 + 10 * p[9];
-    c->now += 7 + 5 + 10 + 61 + 10263 + 2;
+    if (stage >= 6 && stage <= 8) {
+        if (!castle_start_roof(c, stage)) {
+            return false;
+        }
+    } else {
+        c->now += (stage < 6 ? 7 : 10) + (stage == 5 ? 116 : 5) + 10 + (stage == 5 ? 847 : 61);
+    }
+    c->now += 10263 + 2;
     if (castle_start_due(c) <= c->now) {
         return false;
     }
@@ -167,6 +267,11 @@ static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
         .frame = c->now, .epoch = epoch, .timer = {c->timer, c->timer, c->tick}, .flip = 1};
     *seed = rng;
     return true;
+}
+
+static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
+                                    KiArcadeAiFrame *frame, uint32_t *seed) {
+    return ki_direct_select(selection, epoch, 1, 7, frame, seed);
 }
 
 typedef struct {
