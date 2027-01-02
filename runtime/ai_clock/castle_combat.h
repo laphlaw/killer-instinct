@@ -106,6 +106,9 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     work->character = f->character;
     work->opponent = s->fighters[1 - p].character;
     profile->front[p] = profile->game->effects.order[0];
+    /* A zero life value still reaches 28C0 with a danger byte.
+     * This path executes the three extra instructions at 28B4. */
+    unsigned danger_input = 3 * (!v->life_q8 && v->danger);
     unsigned warning = 4;
     if (v->life_q8 <= 0x2000) {
         warning = 7;
@@ -134,7 +137,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     if (r->freeze_ticks) {
         /* 2A74 branches directly to 21C8. Include the five-cycle slot advance. */
         profile->work.fighters[p].frozen =
-            castle_input_cost(profile, selection) + warning + fade + 7;
+            castle_input_cost(profile, selection) + danger_input + warning + fade + 7;
         return;
     }
     /* 2B38 tests the live identity on either side. */
@@ -150,24 +153,36 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     } else if (timer) {
         unsigned extra = 0;
         if (c->finish) {
-            if (v->danger || (r->input.pressed[p] & 1023) || timer <= 71) {
+            if ((r->input.pressed[p] & 1023) || timer <= 71 + !!v->danger) {
                 profile->failed = true;
                 return;
             }
-            extra = 70; /* Ten iterations of the empty button scan. */
+            if (v->danger) {
+                if (r->finishing.type || r->announcer.ultra_mode) {
+                    profile->failed = true;
+                    return;
+                }
+                /* 2DA0..2E38 skips the button loop and subtracts two. */
+                extra = 21;
+                --timer;
+            } else {
+                extra = 70; /* Ten iterations of the empty button scan. */
+            }
         }
         store = 13 + extra;
         reaction = store + 3 + 2 * (timer == 1);
         --timer;
     }
-    bool first_bar = !p && !v->life_q8 && !v->second_bar && !v->defeated &&
-                     !r->players[p].active && !(flags & 20) && !r->finishing.type &&
-                     f->character == KI_CHARACTER_COMBO && !(r->players[p].command_gate & 64);
+    bool empty = !p && !v->life_q8 && !v->defeated && !r->players[p].active &&
+                 !(flags & 20) && !r->finishing.type && f->character == KI_CHARACTER_COMBO &&
+                 !(r->players[p].command_gate & 64);
+    bool first_bar = empty && !v->second_bar;
+    bool danger = empty && v->second_bar && !v->danger && !r->announcer.ultra_mode;
     unsigned combo = 2;
     if (c->previous_reaction) {
         combo = 4;
         if (!(flags & 16)) {
-            if (p || (!v->life_q8 && !first_bar)) {
+            if (p || (!v->life_q8 && !first_bar && !danger)) {
                 profile->failed = true;
                 return;
             }
@@ -179,11 +194,11 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
                 }
                 combo = 118 + (timer >= 300);
             } else {
-                combo = first_bar ? 26 : 30 + 3 * (timer >= 340);
+                combo = empty ? 26 : 30 + 3 * (timer >= 340);
             }
         }
     }
-    unsigned prefix = castle_input_cost(profile, selection) + warning + fade + 24 + orbit + 3 +
+    unsigned prefix = castle_input_cost(profile, selection) + danger_input + warning + fade + 24 + orbit + 3 +
                       castle_counter_cost(r, f, p) + reaction + combo;
     bool stun = v->life_q8 && c->previous_reaction && !(flags & 16) && r->commands[1 - p].hits < 3 &&
                 timer >= 340 && !c->finish;
@@ -201,6 +216,17 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
         /* From 5BF0: six cycles to 72AC, short hint path, call, then
          * 54 instructions plus four skipped script words and 2F6C. */
         prefix = prefix + 16 + 6 + 22 + 2 + 54 + 16 + 2;
+    }
+    if (danger) {
+        /* 3134 clamps distance and waits for DIVU before 31CC
+         * dispatches 5518. 3244 calls 7284, then 328C installs
+         * reaction 46 through the same four script words as stun. */
+        unsigned distance = (uint32_t)s->separation_distance_q8 >> 8;
+        unsigned setup = 35 + (distance < 192 || distance >= 320) + 30;
+        unsigned sample = prefix + 11 + 2 + 17 + 2 + setup + 2 + 10263 + 7 + 2 + 15;
+        work->reaction_sample = sample;
+        profile->pending_stun = true;
+        prefix = sample + 6 + 22 + 2 + 2 + 54 + 16;
     }
     if (first_bar) {
         /* 312C jumps to 31F8, 3208 skips danger and 325C installs
@@ -244,7 +270,8 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
         int index = (int32_t)((uint32_t)f->x_q8 - 0xfffd89b4u) / 0x193c;
         delta += 56 + (index < 2 || index >= 48);
     }
-    prefix += (stun ? 0 : (flags & 20 ? 8 : 11)) + (air ? 61 : 65) + delta + (air ? 3 : ground);
+    prefix += (stun || danger ? 0 : (flags & 20 ? 8 : 11)) + (air ? 61 : 65) + delta +
+              (air ? 3 : ground);
     if (!air) {
         profile->jump_test[p] = prefix;
     }

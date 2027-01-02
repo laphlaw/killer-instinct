@@ -1533,6 +1533,11 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
         if (p->life_q8 <= 8192) {
             life += 5 + 3 * !!(t & 4);
         }
+        /* The danger cap takes the longer test on every life row
+         * and skips two instructions in the dark pulse phase. */
+        if (p->danger_tip && p->display_q8 >= 128) {
+            life += 7 * ((t & 4) ? 7 : 9);
+        }
         if (p->display_q8 < 128) {
             if (p->life_q8) {
                 profile->failed = true;
@@ -1576,6 +1581,17 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
             return false;
         }
         work->hud = work->hud - 14526 + planar_display_profile(after->simulation.stage).labels;
+    }
+    unsigned pulse = after->combat.announcer.danger_dialog;
+    if (pulse || before->combat.announcer.danger_dialog) {
+        if (after->combat.finishing.tint || after->combat.finishing.tint_target) {
+            return false;
+        }
+        /* 181C..1844 folds the pre-decrement pulse, then 153C walks
+         * the entire screen in groups of four pixels. D040 stores
+         * the decremented byte between the nameplates and timer. */
+        work->display += 41 + 19200 * 13 + (((pulse + 1) & 63) >= 32);
+        work->hud += 3;
     }
     uint64_t total =
         (uint64_t)render + work->display + work->hud +
