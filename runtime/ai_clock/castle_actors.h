@@ -393,6 +393,16 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
         work += 16;
         op = 8;
     }
+    /* The selected bat can start flying before its timed entry installs
+     * the attack. Same +B8, +8E, attack and radius test as during ascent. */
+    if (op == 1 && castle_script_byte(profile, e->pc + 2) == 0xb8 &&
+        castle_script_byte(profile, e->pc + 5) == 18 &&
+        castle_script_byte(profile, e->pc + 6) == 0x8e &&
+        castle_script_byte(profile, e->pc + 9) == 4 &&
+        castle_script_byte(profile, e->pc + 21) == 8 &&
+        castle_script_byte(profile, e->pc + 22) == 200) {
+        return work + 168 + 16 * in_range;
+    }
     if (op && op != 8) {
         profile->failed = true;
         return 0;
