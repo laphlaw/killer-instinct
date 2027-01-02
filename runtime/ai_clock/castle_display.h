@@ -828,6 +828,8 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             }
         }
     }
+    bool single_run =
+        !profile->target && !o->headers_only && left >= (int)o->mirror && right <= 320;
     for (int row = 0; row < rows; ++row) {
         /* 11A98 and 12044 finish the previous row with the
          * line counter, phase decrement and source-row branch.
@@ -860,6 +862,21 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             c -= 4;
         } else if (grow) {
             c -= 2;
+        }
+        /* Most deck rows contain one opaque span. Without a Compare
+         * target or clipping only its emitted width affects the loop. */
+        if (single_run && end - j > 3 && r[j + 2] == end - j - 3) {
+            unsigned n = r[j + 2], flags = r[j];
+            unsigned phase_x = (x0 + r[j + 1] * s) & 4095;
+            unsigned count = (phase_x + n * s) >> 12;
+            unsigned edges = castle_edge(flags >> 1 & 3, 8) + castle_edge(flags >> 4 & 3, 6);
+            c += 2 * o->mirror;
+            if (grow) {
+                c += 29 + 9 * n + 2 * count + edges;
+            } else {
+                c += 19 + 7 * n + (count ? 6 + 6 * count + edges : 0);
+            }
+            continue;
         }
         int f = x0 & 4095, x = left;
         while (j < end) {
