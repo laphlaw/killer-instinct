@@ -80,7 +80,7 @@ static inline bool bout_flat_trial(KiBoutScratch *scratch, KiArcadeAiFrame *phas
         KiCpuAiFrameWindow next;
         trial->sound_count = 0;
         trial->ai = *driver;
-        trial->game = *game;
+        ki_arcade_ai_copy_flat(&trial->game, game);
         bool ok;
         if (stage == KI1_STAGE_CASTLE_INTERIOR) {
             ok = ki_castle_ready_trial(&trial->ai, &trial->game, record, ki_arcade_ai_trial_sound,
@@ -124,8 +124,8 @@ static inline bool bout_flat_trial(KiBoutScratch *scratch, KiArcadeAiFrame *phas
     if (stage == KI1_STAGE_CASTLE_INTERIOR) {
         provider->timer = &prior;
     }
-    if (!ki_arcade_ai_plan_frame(driver, game, banks->effects.data, record, phase, entry, &model,
-                                 trial)) {
+    if (!ki_arcade_ai_plan_flat_frame(driver, game, banks->effects.data, record, phase, entry,
+                                      &model, trial)) {
         return false;
     }
     if (stage == KI1_STAGE_CASTLE_INTERIOR) {
@@ -176,6 +176,10 @@ static inline bool ki_bout_clock_step(KiBoutClock *clock, KiBoutScratch *scratch
         trial->ai.frame_clock != driver->frame_clock + 1) {
         return false;
     }
+    if (!projected &&
+        (clock->stage == KI1_STAGE_SKY_PLATFORM || trial->game.simulation.stage != clock->stage)) {
+        return false;
+    }
     if (projected) {
         clock->time = scratch->roof.next;
         clock->draw_order = scratch->roof.draw_order;
@@ -183,6 +187,9 @@ static inline bool ki_bout_clock_step(KiBoutClock *clock, KiBoutScratch *scratch
         clock->time.phase = phase;
     }
     ++clock->tick;
+    if (!projected) {
+        return ki_arcade_ai_publish_flat(driver, game, record, sound, context, trial);
+    }
     if (!fight) {
         return ki_arcade_ai_publish_ready(driver, game, sound, context, trial);
     }

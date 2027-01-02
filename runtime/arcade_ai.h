@@ -266,6 +266,17 @@ bool ki_arcade_ai_plan_frame(const KiArcadeAi *, const KiGame *, const uint8_t *
                              const KiTickInput *, KiArcadeAiFrame *, unsigned entry_offset,
                              const KiArcadeAiModel *, KiArcadeAiTrial *);
 
+/* Flat bout transactions only. Unlike standalone trials, the four
+ * projected scene buffers are undefined in scratch. Pair these functions
+ * to preserve the original live buffers, including across restores. */
+void ki_arcade_ai_copy_flat(KiGame *dst, const KiGame *src);
+bool ki_arcade_ai_plan_flat_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                                  const KiTickInput *in, KiArcadeAiFrame *frame,
+                                  unsigned entry_offset, const KiArcadeAiModel *model,
+                                  KiArcadeAiTrial *trial);
+bool ki_arcade_ai_publish_flat(KiArcadeAi *, KiGame *, const KiTickInput *, KiSoundSink, void *,
+                               const KiArcadeAiTrial *);
+
 bool ki_arcade_ai_solve_frame(KiArcadeAi *, KiGame *, const uint8_t *bank, const KiTickInput *,
                               KiSoundSink, void *, KiArcadeAiFrame *, unsigned entry_offset,
                               const KiArcadeAiModel *, KiArcadeAiTrial *);

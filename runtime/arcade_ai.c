@@ -1482,10 +1482,25 @@ static uint64_t predict_sample(void *context, const KiCpuAiClock *engine, bool d
     return engine->return_cycles + plan->offsets[i];
 }
 
-bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
-                             const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
-                             KiProjectedOpening opening, const KiArcadeAiModel *model,
-                             KiArcadeAiTrial *trial) {
+/* A planar step never accesses the four projected world buffers in KiGame.
+ * Only the bout owner opts in, for both directions of the same transaction.
+ * Preserve the live inactive bytes even if scratch belonged to another scene.
+ * Generic trials and saved games still include every byte. */
+void ki_arcade_ai_copy_flat(KiGame *dst, const KiGame *src) {
+    _Static_assert(offsetof(KiGame, projected_flash) - offsetof(KiGame, projected_scene) ==
+                       sizeof(KiProjectedScene9) + sizeof(KiProjectedScene8) +
+                           sizeof(KiProjectedScene7) + sizeof(KiProjectedScene6),
+                   "Only the four inactive projected scenes may be skipped");
+    const size_t first = offsetof(KiGame, projected_scene);
+    const size_t after = offsetof(KiGame, projected_flash);
+    memcpy(dst, src, first);
+    memcpy((uint8_t *)dst + after, (const uint8_t *)src + after, sizeof *src - after);
+}
+
+static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                       const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
+                       KiProjectedOpening opening, const KiArcadeAiModel *model,
+                       KiArcadeAiTrial *trial, bool flat) {
     if (!s || !g || !in || !bank || !trial || !model || !model->begin || !model->measure ||
         !ki_arcade_ai_valid_phase(frame) || s == &trial->ai || g == &trial->game ||
         !s->arcade_profile || s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
@@ -1497,7 +1512,11 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
     }
     trial->samples = (KiArcadeAiSamples){0};
     for (unsigned attempt = 0; attempt <= KI_AI_FRAME_SAMPLES; ++attempt) {
-        trial->game = *g;
+        if (flat) {
+            ki_arcade_ai_copy_flat(&trial->game, g);
+        } else {
+            trial->game = *g;
+        }
         trial->ai = *s;
         trial->sound_count = 0;
         trial->attempts = attempt + 1;
@@ -1548,13 +1567,20 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
     return false;
 }
 
-bool ki_arcade_ai_plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
-                             const KiTickInput *in, KiArcadeAiFrame *frame, unsigned entry_offset,
-                             const KiArcadeAiModel *model, KiArcadeAiTrial *trial) {
+bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                             const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
+                             KiProjectedOpening opening, const KiArcadeAiModel *model,
+                             KiArcadeAiTrial *trial) {
+    return fit_update(s, g, bank, in, frame, entry, opening, model, trial, false);
+}
+
+static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                       const KiTickInput *in, KiArcadeAiFrame *frame, unsigned entry_offset,
+                       const KiArcadeAiModel *model, KiArcadeAiTrial *trial, bool flat) {
     if (!frame || !model || !model->finish || entry_offset >= 1695456u || model->max_delay < 30 ||
         model->max_delay > 128 ||
-        !ki_arcade_ai_fit_update(s, g, bank, in, frame, frame->frame + entry_offset,
-                                 (KiProjectedOpening){0}, model, trial)) {
+        !fit_update(s, g, bank, in, frame, frame->frame + entry_offset, (KiProjectedOpening){0},
+                    model, trial, flat)) {
         return false;
     }
     unsigned last = trial->samples.count ? trial->samples.offsets[trial->samples.count - 1] : 0;
@@ -1602,6 +1628,23 @@ bool ki_arcade_ai_plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t
     return true;
 }
 
+bool ki_arcade_ai_plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                             const KiTickInput *in, KiArcadeAiFrame *frame, unsigned entry_offset,
+                             const KiArcadeAiModel *model, KiArcadeAiTrial *trial) {
+    return plan_frame(s, g, bank, in, frame, entry_offset, model, trial, false);
+}
+
+bool ki_arcade_ai_plan_flat_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
+                                  const KiTickInput *in, KiArcadeAiFrame *frame,
+                                  unsigned entry_offset, const KiArcadeAiModel *model,
+                                  KiArcadeAiTrial *trial) {
+    if (!g || (g->simulation.stage >= KI1_STAGE_CASTLE_ROOFTOP &&
+               g->simulation.stage <= KI1_STAGE_SKY_PLATFORM)) {
+        return false;
+    }
+    return plan_frame(s, g, bank, in, frame, entry_offset, model, trial, true);
+}
+
 bool ki_arcade_ai_solve_frame(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const KiTickInput *in,
                               KiSoundSink sound, void *context, KiArcadeAiFrame *frame,
                               unsigned entry_offset, const KiArcadeAiModel *model,
@@ -1619,6 +1662,25 @@ static void publish_sounds(KiSoundSink sound, void *context, const KiArcadeAiTri
             sound(context, &trial->sounds[i]);
         }
     }
+}
+
+bool ki_arcade_ai_publish_flat(KiArcadeAi *s, KiGame *g, const KiTickInput *in, KiSoundSink sound,
+                               void *context, const KiArcadeAiTrial *trial) {
+    if (!s || !g || !in || !trial || trial->sound_count > KI_AI_FRAME_SOUNDS ||
+        g->simulation.stage != trial->game.simulation.stage ||
+        (g->simulation.stage >= KI1_STAGE_CASTLE_ROOFTOP &&
+         g->simulation.stage <= KI1_STAGE_SKY_PLATFORM) ||
+        in->tick != g->simulation.tick || trial->game.simulation.tick != in->tick + 1 ||
+        trial->ai.frame_clock != s->frame_clock + 1) {
+        return false;
+    }
+    *s = trial->ai;
+    ki_arcade_ai_copy_flat(g, &trial->game);
+    if (in->tick >= KI_SESSION_CPU_START) {
+        arcade_ai_trace_tick(s, g, in, true);
+    }
+    publish_sounds(sound, context, trial);
+    return true;
 }
 
 bool ki_arcade_ai_publish_ready(KiArcadeAi *s, KiGame *g, KiSoundSink sound, void *context,

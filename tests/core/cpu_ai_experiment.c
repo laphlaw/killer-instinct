@@ -3248,6 +3248,48 @@ static void ready_publication(void) {
            game.simulation.tick == 2);
 }
 
+/* Inactive projected buffers can hold valid old geometry after restoration.
+ * A borrowed scratch area, by contrast, may hold completely unrelated data. */
+static void flat_publication(void) {
+    static KiArcadeAiTrial trial;
+    static KiGame game, expected, restored;
+    static uint8_t wire[94912], reference[94912];
+    KiArcadeAi driver = {0};
+    KiTickInput input = {0};
+    assert(ki_game_reset_players(&game, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 2));
+    game.simulation.stage = KI1_STAGE_CASTLE_INTERIOR;
+    game.projected_scene.initialized = 1;
+    game.projected_scene.world[0][0] = 18.0f;
+    game.projected_scene6.world[0][1] = 2.0f;
+    game.projected_scene7.world[0][2] = 6.0f;
+    game.projected_scene8.world[0][0] = 9.0f;
+    memset(&trial.game, 0xa5, sizeof trial.game);
+    ki_arcade_ai_copy_flat(&trial.game, &game);
+    memcpy(&expected, &game, sizeof game);
+    ++trial.game.simulation.tick;
+    ++expected.simulation.tick;
+    ++trial.game.match_clock;
+    ++expected.match_clock;
+    trial.ai.frame_clock = 1;
+    assert(ki_arcade_ai_publish_flat(&driver, &game, &input, NULL, NULL, &trial));
+    assert(!ki_arcade_ai_publish_flat(&driver, &game, &input, NULL, NULL, &trial));
+    assert(!memcmp(&game, &expected, sizeof game));
+    assert(ki_game_save(&game, wire, sizeof wire) == sizeof wire);
+    assert(ki_game_save(&expected, reference, sizeof reference) == sizeof wire);
+    assert(!memcmp(wire, reference, sizeof wire));
+    assert(ki_game_load(&restored, wire, sizeof wire));
+    assert(ki_game_save(&restored, wire, sizeof wire) == sizeof wire);
+    assert(!memcmp(wire, reference, sizeof wire));
+    input.tick = game.simulation.tick;
+    ++trial.game.simulation.tick;
+    ++trial.ai.frame_clock;
+    for (unsigned stage = KI1_STAGE_CASTLE_ROOFTOP; stage <= KI1_STAGE_SKY_PLATFORM; ++stage) {
+        game.simulation.stage = trial.game.simulation.stage = stage;
+        assert(!ki_arcade_ai_publish_flat(&driver, &game, &input, NULL, NULL, &trial));
+        assert(driver.frame_clock == 1 && game.simulation.tick == 1);
+    }
+}
+
 int main(int argc, char **argv) {
     ready_publication();
     timeout_publication();
@@ -3275,6 +3317,7 @@ int main(int argc, char **argv) {
     assert(ki_projected_asset_open(&asset, bundle, 748544, 8) &&
            ki_projected_scene8_boot(&desert_rooftop_seed, &asset));
     free(bundle);
+    flat_publication();
     FILE *hud = fopen(argv[4], "rb");
     assert(hud);
     uint8_t header[16];
