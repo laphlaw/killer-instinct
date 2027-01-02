@@ -61,7 +61,43 @@ int main(void) {
                g.simulation.fighters[v].velocity_y_q8 == 3328);
         ++cases;
     }
+    /* 09f98..09fc4 chooses by physical actor. Elevated type18 projectiles
+     * share the grounded launch, while Eyedol has his own launch at any height. */
+    const unsigned shots[] = {54, 55, 56, 111};
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned elevated = 0; elevated < 2; ++elevated) {
+            for (unsigned i = 0; i <= sizeof(shots) / sizeof(*shots); ++i) {
+                bool boss = i == sizeof(shots) / sizeof(*shots);
+                unsigned character = boss ? KI_CHARACTER_EYEDOL : KI_CHARACTER_CINDER;
+                KiGame g;
+                assert(ki_game_reset_characters(&g, slot ? KI_CHARACTER_SPINAL : character,
+                                                slot ? character : KI_CHARACTER_SPINAL));
+                unsigned v = 1 - slot;
+                KiFighter *a = &g.simulation.fighters[slot], *b = &g.simulation.fighters[v];
+                int height = elevated ? 4096 : 0;
+                a->elevation_q8 = a->shadow_height_q8 = boss ? height : 0;
+                b->elevation_q8 = b->shadow_height_q8 = 8192;
+                b->velocity_y_q8 = 1068;
+                b->impact_impulse_q8 = 777;
+                g.combat.players[slot].flags = 4;
+                g.combat.vitals[v].life_q8 = 30720;
+                KiEffect shot = {.type = 18, .owner = slot, .character = character, .y = height,
+                                 .shadow_height = height, .impulse = 512, .facing = 1};
+                uint8_t response[2] = {0};
+                KiCombatHooks hooks = {.contact_response = response};
+                apply_hit(&g.combat, &hooks, &g.simulation, slot, boss ? 0 : shots[i],
+                          boss ? NULL : &shot);
+                assert(response[0] == 1 && response[1] == 20);
+                assert(g.combat.players[v].reaction == 21);
+                assert(b->velocity_y_q8 == 1280 && b->gravity == (boss ? 144 : 112));
+                assert(b->impact_speed_q8 == (boss ? 1536 : 1024));
+                assert(b->impact_decay_q8 == (boss ? 2 : 8));
+                assert(b->impact_impulse_q8 == (boss ? 777 : shot.impulse));
+                ++cases;
+            }
+        }
+    }
     printf("EXHAUSTED_AIR_HIT cases=%u both_seats=1 both_bars=1 ground/full_life_controls=1 "
-           "retained_impulse=1 strong_launch=1\n",
+           "retained_impulse=1 strong_launch=1 eyedol=1 projectiles=4\n",
            cases);
 }

@@ -765,10 +765,19 @@ KI_ALWAYS_INLINE void hit_impact_motion(KiHit *h, int prior_impact_impulse, int 
         victim_fighter->velocity_y_q8 = 1792;
         victim_fighter->gravity = 128;
     } else if (h->high && response[21] == 20 && (int8_t)response[6] < 5) {
-        victim_fighter->impact_impulse_q8 = 0;
-        if (h->simulation->stage == KI1_STAGE_CANYON
-                ? attacker_fighter->shadow_height_q8 == 0
-                : attacker_fighter->elevation_q8 == attacker_fighter->ground_q8) {
+        /* 09f98..09fc4 checks the physical actor. Type18 shots take
+         * 0a0b0 even above ground. Eyedol always takes 0a060. */
+        bool boss = !projectile && attacker_fighter->character == KI_CHARACTER_EYEDOL;
+        victim_fighter->impact_impulse_q8 = boss ? prior_impact_impulse : 0;
+        if (boss) {
+            victim_fighter->impact_speed_q8 = 1536;
+            victim_fighter->impact_decay_q8 = 2;
+            victim_fighter->velocity_y_q8 = 1280;
+            victim_fighter->gravity = 144;
+        } else if (projectile ||
+                   (h->simulation->stage == KI1_STAGE_CANYON
+                        ? attacker_fighter->shadow_height_q8 == 0
+                        : attacker_fighter->elevation_q8 == attacker_fighter->ground_q8)) {
             victim_fighter->impact_speed_q8 = 1024;
             victim_fighter->impact_decay_q8 = 8;
             victim_fighter->velocity_y_q8 = 1280;
