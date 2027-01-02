@@ -1,9 +1,12 @@
 #pragma once
 #include "runtime/ai_clock/bout.h"
 #include "platform/n64/src/diagnostics/session/session_hooks.h"
-/* A private Canyon control may supply its captured 04C4 phase. */
+/* A private Canyon control may supply its 04C4 phase. */
 #ifdef KI_CANYON_SELECTION
-enum { BOUT_TICKS = 175, BOUT_CANYON = 1 };
+#ifndef KI_CANYON_TICKS
+#define KI_CANYON_TICKS 175
+#endif
+enum { BOUT_TICKS = KI_CANYON_TICKS, BOUT_CANYON = 1 };
 #else
 enum { BOUT_TICKS = 818, BOUT_CANYON = 0 };
 #endif

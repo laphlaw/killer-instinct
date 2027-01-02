@@ -7,7 +7,7 @@ static void castle_present(unsigned vi, unsigned cpu, unsigned prepare, unsigned
                            unsigned draw, unsigned sprites, unsigned hud) {
     static unsigned first, previous, last_tick, shown, max_gap, errors;
     static unsigned cpu_us, prepare_us, acquire_us, draw_us, sprite_us, hud_us;
-    if (last_tick >= 818) {
+    if (last_tick >= BOUT_TICKS) {
         return;
     }
     if (!shown) {
@@ -27,7 +27,7 @@ static void castle_present(unsigned vi, unsigned cpu, unsigned prepare, unsigned
     hud_us += hud;
     errors |= game.combat.players[0].error | game.combat.players[1].error | game.effects.errors;
     unsigned tick = simulation->tick;
-    if ((last_tick < KI_SESSION_CPU_START && tick >= KI_SESSION_CPU_START) || tick >= 818) {
+    if ((last_tick < KI_SESSION_CPU_START && tick >= KI_SESSION_CPU_START) || tick >= BOUT_TICKS) {
         heap_stats_t heap;
         sys_get_heap_stats(&heap);
         debugf("CASTLE_PACE tick=%u vi=%u first=%u shown=%u max_gap=%u cpu=%u prep=%u acq=%u "
