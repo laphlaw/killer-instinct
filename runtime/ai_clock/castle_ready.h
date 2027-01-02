@@ -506,7 +506,8 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
 
 static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count) {
 
-    if (count >= 65536 || lba > 419 * 560 - count) {
+    /* The second attract clip is above the fight loader's range. */
+    if (count >= 65536 || (lba > 419 * 560 - count && !(lba == 0x3d38b && count == 0x2ad))) {
         return false;
     }
     if (!count) {

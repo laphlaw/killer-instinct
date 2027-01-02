@@ -24,6 +24,7 @@ typedef struct {
     size_t banner_bytes;
     unsigned banner_cost;
     unsigned pulse, age, credits;
+    bool freeplay;
     const uint8_t *ram;
     void (*observe)(const char *, uint64_t);
 } KiTitleClock;
@@ -186,13 +187,14 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
     for (unsigned i = 0; i < 600; i++) {
         unsigned frame = s->now / KI_TITLE_VIDEO + 1;
         bool start = frame == t->inputs.start;
-        if (!t->credits || t->credits > 2 || frame > t->inputs.start ||
-            (start && (t->credits != 2 || t->age < 20 || i <= 55))) {
+        if (frame > t->inputs.start || (start && i <= 55) ||
+            (!t->freeplay &&
+             (!t->credits || t->credits > 2 || (start && (t->credits != 2 || t->age < 20))))) {
             return false;
         }
         /* Screen page alternates and the flip counter wraps at 51. */
         s->now += 67 + ((i + flip) % 51 == 50) + 183 + 3 * !(i % 2) + 8 * (t->credits == 2) +
-                  10338 * start;
+                  10338 * start + t->freeplay * (12 + 4 * start);
         if (!title_still(t, 5)) {
             return false;
         }
@@ -202,15 +204,23 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
          * spends both credits before the prompt is drawn. */
         unsigned value = start ? 0 : t->credits;
         bool prompt = (i + 1) % 32 >= 13;
-        if ((prompt && !title_label(t, 367, value == 2 ? "PRESS START" : "INSERT COIN")) ||
-            !title_label(t, prompt ? 304 + 2 * (value == 2) : 277, "CREDITS") ||
-            !title_label(t, 151,
-                         value == 2 ? "2"
-                         : value    ? "1"
-                                    : "0") ||
-            !title_label(t, 500 + 3 * (value != displayed && !start), "1 CREDIT/1 COIN") ||
-            !title_label(t, 900, "CREDITS TO START") || !title_label(t, 282, "2") ||
-            !title_label(t, 593, "CREDITS TO CONTINUE") || !title_label(t, 282, "2")) {
+        if (t->freeplay) {
+            /* 23E8C still compares the actual credits before 23F00
+             * replaces the lower credit/price lines with FREE PLAY. */
+            if ((prompt && !title_label(t, 367, "INSERT COIN")) ||
+                !title_label(t, prompt ? 343 : 316, "FREE PLAY")) {
+                return false;
+            }
+            s->now += 36;
+        } else if ((prompt && !title_label(t, 367, value == 2 ? "PRESS START" : "INSERT COIN")) ||
+                   !title_label(t, prompt ? 304 + 2 * (value == 2) : 277, "CREDITS") ||
+                   !title_label(t, 151,
+                                value == 2 ? "2"
+                                : value    ? "1"
+                                           : "0") ||
+                   !title_label(t, 500 + 3 * (value != displayed && !start), "1 CREDIT/1 COIN") ||
+                   !title_label(t, 900, "CREDITS TO START") || !title_label(t, 282, "2") ||
+                   !title_label(t, 593, "CREDITS TO CONTINUE") || !title_label(t, 282, "2")) {
             return false;
         }
         displayed = value;
@@ -224,13 +234,13 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
             if (!title_work(t, cost, end)) {
                 return false;
             }
-            s->now += 22;
+            s->now += 22 + 7 * t->freeplay;
         } else if (start) {
             s->now += 202739;
             title_report(t, "TAIL", s->now - 2);
         } else {
             /* Sound 9 immediately after the last rotation. */
-            s->now += 70 + 10265 * (i == 55);
+            s->now += 70 + 7 * t->freeplay + 10265 * (i == 55);
         }
         if (!title_video(t)) {
             return false;
@@ -269,7 +279,7 @@ static inline bool title_first_image(KiTitleClock *t, const uint8_t *clip, size_
     if (!title_still(t, 6)) {
         return false;
     }
-    s->now += 20567;
+    s->now += 20567 - 8 * t->freeplay;
     if (!title_video(t)) {
         return false;
     }
@@ -289,7 +299,7 @@ static inline bool title_first_image(KiTitleClock *t, const uint8_t *clip, size_
     s->now += castle_start_wait(delta, paused) + 50 * 1295 + 49 * (2 + 32);
     s->cylinder = KI_TITLE_LAST_SECTOR / 560;
     title_report(t, "END", s->now);
-    s->now += 7812;
+    s->now += 7812 - 5 * t->freeplay;
     if (!title_video(t)) {
         return false;
     }
@@ -308,18 +318,21 @@ static inline bool title_first_image(KiTitleClock *t, const uint8_t *clip, size_
         }
         s->now += title_service(t, s->now + end);
     }
-    s->now += cost + 107757;
+    s->now += cost + 107757 - 5 * t->freeplay;
     return true;
 }
 
 /* A static pass contains a five-cycle screen copy and a nine-cycle
  * Count wait. The initial two video waits count toward the flip. */
-static inline bool title_idle(KiTitleClock *t) {
+static inline bool title_idle_passes(KiTitleClock *t, unsigned *count) {
     KiCastleSelection *s = &t->state;
     uint64_t epoch = ki_cold_count_epoch();
     unsigned passes = 2;
     for (; t->age < 4; passes++) {
-        if (passes >= 100 || !title_video(t)) {
+        if (t->freeplay && passes == 103) {
+            break;
+        }
+        if ((!t->freeplay && passes >= 100) || !title_video(t)) {
             return false;
         }
         uint64_t sample = s->now + 129 + (passes % 51 == 50);
@@ -340,8 +353,14 @@ static inline bool title_idle(KiTitleClock *t) {
         }
         s->now = title_round(goal + 3, s->now + 7, 9);
         title_report(t, "EXIT", s->now);
-        s->now += t->age < 4 ? 1458 : 0x894b;
+        s->now += t->freeplay ? (passes == 102 ? 123079 : 1453) : t->age < 4 ? 1458 : 0x894b;
     }
+    *count = passes;
+    return true;
+}
+
+static inline bool title_delay(KiTitleClock *t, unsigned passes) {
+    KiCastleSelection *s = &t->state;
     /* The 2AF80 loop executes one million three-cycle iterations.
      * At the 2AF7C boundary its first group ends two cycles later. */
     title_report(t, "DELAY", s->now);
@@ -378,6 +397,63 @@ static inline bool ki_title_prepare(KiTitleClock *t, const uint8_t *ram, size_t 
     return title_first_image(t, clip, clip_bytes, bank, bank_bytes);
 }
 
+/* USA Free takes one extra instruction after Compare is armed and
+ * before the shuffle Count read. With no coins the entire first still
+ * elapses. Stop at the Count poll following the next clip's first
+ * decode, before testing Start. No button or trace data is baked in. */
+static inline bool ki_title_free_prepare(KiTitleClock *t, const uint8_t *ram, size_t ram_bytes,
+                                         const uint8_t *clip, size_t clip_bytes,
+                                         const uint8_t *intro, size_t intro_bytes,
+                                         const uint8_t *bank, size_t bank_bytes,
+                                         void (*observe)(const char *, uint64_t)) {
+    if (!t || !ram || ram_bytes != KI_TITLE_RAM || !clip || clip_bytes != 50 * 512 || !intro ||
+        intro_bytes != 0x2ad * 512 || !bank || bank_bytes < KI_MOVIE_DIRECTORY_BYTES) {
+        return false;
+    }
+    uint64_t boot = ki_fresh_boot_sample();
+    *t = (KiTitleClock){
+        .state = {.now = boot + 1 + 20583, .timer = boot - 341 + 1000000 - 2 * 0xcb735, .tick = 59},
+        .freeplay = true,
+        .inputs = {{UINT32_MAX, UINT32_MAX}, UINT32_MAX},
+        .ram = ram,
+        .fonts = ki_selection_ram_fonts(ram, ram_bytes),
+        .observe = observe};
+    unsigned passes;
+    if (!title_first_image(t, clip, clip_bytes, bank, bank_bytes) ||
+        !title_idle_passes(t, &passes) || passes != 103 || !title_load(t, 0x3d38b, 0x2ad)) {
+        return false;
+    }
+    KiCastleSelection *s = &t->state;
+    s->now += 7717;
+    if (!title_video(t)) {
+        return false;
+    }
+    s->now += 129;
+    title_report(t, "SAMPLE", s->now);
+    s->now += 803;
+    unsigned due = castle_start_due(s) - s->now, end;
+    unsigned cost = ki_movie_title_work(intro, intro_bytes, bank, bank_bytes, due, &end);
+    if (!cost || end <= due || end > cost) {
+        return false;
+    }
+    unsigned service = title_service(t, s->now + end);
+    s->now += cost + service + 12;
+    title_report(t, "POLL", s->now);
+    return s->now + 7 < castle_start_due(s);
+}
+
+static inline bool ki_title_free_finish(KiTitleClock *t, unsigned skip, unsigned start) {
+    if (!t || !t->freeplay || skip != t->state.now / KI_TITLE_VIDEO + 1 || start <= skip) {
+        return false;
+    }
+    t->inputs = (KiTitleInputs){{UINT32_MAX, UINT32_MAX}, start};
+    t->state.now += 7;
+    title_report(t, "EXIT", t->state.now);
+    /* Sound and shuffle through 2AF7C after the skipped intro. */
+    t->state.now += 242926;
+    return title_delay(t, 2);
+}
+
 static inline bool ki_title_finish(KiCastleSelection *out, KiTitleClock *t, KiTitleInputs inputs) {
     /* The shift registers must finish the first coin before the next
      * pulse. Earlier attract inputs and overlapping pulses are separate paths. */
@@ -387,7 +463,8 @@ static inline bool ki_title_finish(KiCastleSelection *out, KiTitleClock *t, KiTi
         return false;
     }
     t->inputs = inputs;
-    if (!title_idle(t)) {
+    unsigned passes;
+    if (!title_idle_passes(t, &passes) || !title_delay(t, passes)) {
         return false;
     }
     *out = t->state;

@@ -299,8 +299,9 @@ unsigned ki_movie_title_work(const uint8_t *clip, size_t bytes, const uint8_t *b
     }
     *boundary = 0;
     if (!bank || bank_bytes < KI_MOVIE_DIRECTORY_BYTES || memcmp(bank, "KIMV", 4) ||
-        bytes != 50 * 512 || !ki_movie_init(&m, clip, bytes, bank + 164, bank + 292) ||
-        m.frames != 1) {
+        !ki_movie_init(&m, clip, bytes, bank + 164, bank + 292) ||
+        !((bytes == 50 * 512 && m.frames == 1) ||
+          (bytes == 0x2ad * 512 && m.frames == 126))) {
         return 0;
     }
     uint16_t scratch[320 * 240];

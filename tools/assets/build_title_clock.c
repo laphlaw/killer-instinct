@@ -45,8 +45,9 @@ static int read_shape(KiTitleShape *shape, const uint8_t *ram) {
 }
 
 int main(int argc, char **argv) {
-    static uint8_t ram[KI_TITLE_RAM], clip[50 * 512];
+    static uint8_t ram[KI_TITLE_RAM], clip[50 * 512], intro[0x2ad * 512];
     if (argc != 3 || !read_asset(argv[1], 0, ram, sizeof ram) ||
+        !read_asset(argv[2], 0x3d38bL * 512, intro, sizeof intro) ||
         !read_asset(argv[2], (KI_TITLE_LAST_SECTOR - 49) * 512L, clip, sizeof clip)) {
         fprintf(stderr, "Expected selection RAM and matching raw disk\n");
         return 1;
@@ -55,9 +56,11 @@ int main(int argc, char **argv) {
     uint8_t bank[KI_MOVIE_DIRECTORY_BYTES] = {'K', 'I', 'M', 'V'};
     memcpy(bank + 164, ram + 0x41470, 128);
     memcpy(bank + 292, ram + 0x338c0, 64);
-    KiTitleClock t;
+    KiTitleClock t, freeplay;
     KiTitleShape shape;
     if (!read_shape(&shape, ram) ||
+        !ki_title_free_prepare(&freeplay, ram, sizeof ram, clip, sizeof clip, intro, sizeof intro,
+                               bank, sizeof bank, NULL) ||
         !ki_title_prepare(&t, ram, sizeof ram, clip, sizeof clip, bank, sizeof bank, NULL)) {
         fprintf(stderr, "Invalid title geometry or idle state\n");
         return 1;
@@ -67,6 +70,9 @@ int main(int argc, char **argv) {
     printf("static const KiCastleSelection ki_title_idle_state = {%" PRIu64 ",%" PRIu64
            ",%u,%u};\n",
            t.state.now, t.state.timer, t.state.tick, t.state.cylinder);
+    printf("static const KiCastleSelection ki_title_free_state = {%" PRIu64 ",%" PRIu64
+           ",%u,%u};\n",
+           freeplay.state.now, freeplay.state.timer, freeplay.state.tick, freeplay.state.cylinder);
     puts("static const KiTitleShape ki_title_shape = {.xyz = {");
     for (unsigned i = 0; i < 9; i++) {
         const int16_t *v = shape.xyz[i];
