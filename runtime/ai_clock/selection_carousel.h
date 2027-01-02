@@ -73,7 +73,17 @@ static inline unsigned ki_selection_carousel(unsigned pass, unsigned age, unsign
     work += 7 * 96;
     for (unsigned i = 0; i < 7; ++i) {
         if (i == 3) {
-            work += 74 + clip + lines * 81 + 32 + 23;
+            work += 74 + clip;
+            /* 253AC copies eleven opaque doublewords. Each SDR
+             * retires four instructions after the preceding SDL. */
+            if (due >= work && due < work + lines * 81) {
+                unsigned x = (due - work) % 81;
+                if (x >= 1 && x < 78) {
+                    unsigned part = (x - 1) % 7;
+                    *boundary = due - part + (part == 0 ? 1 : part < 4 ? 4 : 7);
+                }
+            }
+            work += lines * 81 + 32 + 23;
         } else {
             work += 77 + clip;
             ki_carousel_blend(work, lines, due, boundary);

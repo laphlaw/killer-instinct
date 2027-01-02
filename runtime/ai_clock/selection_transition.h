@@ -5,7 +5,7 @@
 /* The cold cabinet rotates a captured screen as one object after the
  * first credit, then as eight pieces on entry to selection. Only geometry
  * and motion affect timing. The captured colors are never needed. */
-enum { KI_TRANSITION_TITLE = 2, KI_TRANSITION_SELECT = 3 };
+enum { KI_TRANSITION_RETRY = 0, KI_TRANSITION_TITLE = 2, KI_TRANSITION_SELECT = 3 };
 
 static inline int32_t transition_word(const uint8_t *p) {
     return (int32_t)(p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24);
@@ -58,6 +58,7 @@ static inline bool transition_project(KiShadedVertex *p, int x, int y, int z, co
 typedef struct {
     int16_t xyz[9][3];
     uint8_t faces[14][4];
+    const int16_t (*poses)[6];
 } KiTitleShape;
 
 /* Return elapsed cycles from 21048 through return, excluding service.
@@ -68,16 +69,18 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
                                                     const KiTitleShape *shape, unsigned mode,
                                                     unsigned pass, unsigned due,
                                                     unsigned *boundary) {
-    bool title = mode == KI_TRANSITION_TITLE;
+    bool retry = mode == KI_TRANSITION_RETRY;
+    bool title = mode == KI_TRANSITION_TITLE || retry;
     if (boundary) {
         *boundary = 0;
     }
-    if ((!title && mode != KI_TRANSITION_SELECT) || pass >= (title ? 55u : 100u) ||
+    if ((retry && (!shape || !shape->poses)) ||
+        (!title && mode != KI_TRANSITION_SELECT) || pass >= (title ? 55u : 100u) ||
         (pieces && title) || (shape && !title) ||
         (!pieces && !shape && (!ram || size < 0x3bf84 || transition_word(ram + 0x3b920) != 8))) {
         return 0;
     }
-    unsigned cost = title ? 43 : 30;
+    unsigned cost = retry ? 37 : title ? 43 : 30;
     unsigned objects = title ? 1 : 8;
     for (unsigned j = 0; j < objects; j++) {
         unsigned vertices = title ? 9 : 3, faces = title ? 14 : 2, src = 0, face = 0;
@@ -125,11 +128,26 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
         /* Fixed setup (406), 177 cycles per vertex, 218C0 prologue. */
         cost += 406 + 177 * vertices + 10;
         for (unsigned i = 0; i < 3; i++) {
+            if (retry) {
+                pos[i] = shape->poses[pass][i];
+                cost += transition_angles(shape->poses[pass][i + 3], 1, r + 2 * i);
+                continue;
+            }
             pos[i] += velocity[i] * (int)pass;
             int step = velocity[3 + i];
             cost += transition_angles(step, (int)pass, r + 2 * i);
             if (step > 0 && (unsigned)step * pass % 360 + step >= 360) {
                 wraps++;
+            }
+        }
+        /* 21798 stores X before the vertical projection divide.
+         * Each projected vertex takes 177 cycles. */
+        if (retry && boundary) {
+            for (unsigned i = 0; i < vertices; ++i) {
+                unsigned store = cost - (vertices - 1 - i) * 177 - 145;
+                if (due == store - 1) {
+                    *boundary = store;
+                }
             }
         }
         KiShadedVertex p[9];
@@ -187,7 +205,7 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
             }
             cost += draw + 5;
         }
-        cost += (title ? 35 : 54) + wraps;
+        cost += (retry ? 63 : title ? 35 : 54) + wraps;
     }
     return cost + (title ? 6 * (pass == 54) : 4 + 2 * (pass == 99));
 }

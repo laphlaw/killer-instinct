@@ -3,7 +3,8 @@
 #include "selection_glyph.h"
 
 typedef struct {
-    unsigned frame[2], hold;
+    unsigned frame[2], hold, prompt;
+    bool retry;
 } KiSelectionFighters;
 
 /* 224F4 centered font 2 strings in the cold one-player cabinet.
@@ -46,13 +47,14 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bo
     ui += 18720;
     size -= 18720;
     unsigned scroll = age < 154 ? 616 - age * 4 : 0;
-    bool names = (pass - 1) % 79 < 29;
+    bool names = (pass - 1 + state->prompt) % 79 < 29;
     unsigned work = 3;
     for (unsigned side = 0; side < 2; ++side) {
         if (side) {
             work += 3;
             if (!age) {
-                state->frame[1] = 1;
+                /* The inactive slot is retained on reselect. */
+                state->frame[1] = !state->retry;
                 if (names) {
                     return work + 15;
                 }
@@ -84,6 +86,10 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bo
             }
         }
         work += setup + (frame == 0) - 4 * frozen;
+        /* 25718 resolves the fighter table and the palette pair. */
+        if (!age && due >= work - 273 && due < work - 263) {
+            *boundary = work - (due < work - 268 ? 268 : 263);
+        }
         /* Palette copy at 02018 before the scrolling fighter draw. */
         if (age && age <= 154 && due >= work - 250 && due < work - 58) {
             unsigned p = (due - (work - 250)) % 6;
@@ -97,7 +103,9 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bo
         if (!cost || profile.failed) {
             return 0;
         }
-        if (due >= work && due < work + cost && (!side || !scroll)) {
+        int left = (int)(side ? 320 - x : x) - (int16_t)castle_word(sprite);
+        bool full = left >= (int)side && left + (int)(castle_word(sprite + 4) & 65535) <= 320;
+        if (due >= work && due < work + cost && full) {
             unsigned lag = altar_sprite_delay(sprite, limit - offset, side, due - work);
             if (lag) {
                 *boundary = due + lag - 29;
@@ -111,6 +119,10 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bo
                 work + (side ? (freeplay ? 249 : 297) : 201), due, boundary);
             if (!work) {
                 return 0;
+            }
+            /* 226EC reads the string terminator. */
+            if (due == work + 12) {
+                *boundary = work + 13;
             }
             work += age ? 58 : 48;
         } else {

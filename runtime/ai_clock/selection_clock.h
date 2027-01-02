@@ -30,6 +30,7 @@ typedef struct {
     const uint8_t *ram;
     size_t bytes;
     const int8_t (*pieces)[14];
+    const KiTitleShape *retry;
 } KiSelectionSource;
 
 /* Begin at the VIDEO edge in 2B180. Leave the machine at the 2B178
@@ -60,7 +61,7 @@ static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSel
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
-    s->now += 9 + (pass % 79 == 0);
+    s->now += 9 + ((pass + clock->pages.prompt) % 79 == 0);
     cost = ki_selection_carousel(pass, pass >= clock->confirm ? age + 1 : 0,
                                  castle_start_due(s) - s->now, &end);
     if (!ki_selection_work(s, cost, end)) {
@@ -71,11 +72,12 @@ static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSel
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
-    if (pass <= 100) {
+    if (pass <= (source->retry ? 55u : 100u)) {
         s->now += 22;
-        cost = ki_selection_transition_work(source->ram, source->bytes, source->pieces, NULL,
-                                            KI_TRANSITION_SELECT, pass - 1,
-                                            castle_start_due(s) - s->now, &end);
+        unsigned mode = source->retry ? KI_TRANSITION_RETRY : KI_TRANSITION_SELECT;
+        cost = ki_selection_transition_work(source->ram, source->bytes, source->pieces,
+                                             source->retry, mode, pass - 1,
+                                             castle_start_due(s) - s->now, &end);
         if (!ki_selection_work(s, cost, end)) {
             return false;
         }
@@ -124,7 +126,10 @@ static inline bool ki_selection_source_until_load(KiCastleSelection *s, unsigned
         return false;
     }
     KiSelectionClock c = {.confirm = confirm - start + 1, .pages = pages};
-    if (!ki_backdrop_cold(&c.backdrop, ui, size, pages.freeplay)) {
+    c.actors.retry = source->retry != NULL;
+    c.actors.prompt = pages.prompt;
+    if (pages.prior_backdrop > 1500 || c.actors.retry != (pages.prior_backdrop != 0) ||
+        !ki_cold_backdrop(&c.backdrop, ui, size, pages.prior_backdrop, pages.freeplay)) {
         return false;
     }
     KiCastleSelection next = *s;

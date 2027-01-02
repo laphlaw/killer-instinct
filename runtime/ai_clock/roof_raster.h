@@ -127,6 +127,12 @@ static inline unsigned roof_triangle_work(unsigned kind, KiShadedVertex a, KiSha
         /* Flat-top textures enter BC28 via B684, two cycles later
          * relative to the full draw than the B594 flat-bottom walk. */
         unsigned origin = cost - 43 + 2 * (kind == ROOF_TEXTURE && top);
+        /* The second UV divide in a flat-top texture holds MFLO
+         * through the load at 1B654. Resume at 1B658. */
+        if (clock && kind == ROOF_TEXTURE && top && !zero &&
+            clock->due >= origin - 97 && clock->due < origin - 55) {
+            clock->end = origin - 55;
+        }
         return cost + roof_rows(kind, a.y, c.y, roof_x(a.x), roof_x(top ? b.x : a.x),
                                 roof_slope(a, c), top ? roof_slope(b, c) : roof_slope(a, b), false,
                                 origin, clock);
