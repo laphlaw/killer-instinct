@@ -1058,7 +1058,10 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
          * lies in [-7168,7175] exactly when no cap was needed. */
         int delta = s->target_x_q8 - s->camera_x_q8;
         camera += (p[0].x_q8 + p[1].x_q8 < 0) + (delta < -7168 || delta > 7175);
-        if (!castle) {
+        /* 0C74..0C78 also run on equality with the Castle limit. */
+        if (castle) {
+            camera += 2 * (s->target_x_q8 == 682 * 256);
+        } else {
             camera += clock_flat_particles(g);
         }
     }

@@ -1535,7 +1535,7 @@ static bool measure_pass(FramePass *pass, const KiCpuAiClock *engine, KiArcadeAi
         *pass->early = false;
         if (pass->cursor && !pass->trial->sound_count && !measured->serviced_contact &&
             !measured->serviced_sound && model->max_delay >= 30 &&
-            timer->earliest + period > engine->return_cycles + 320 &&
+            timer->earliest + period > engine->return_cycles &&
             timer->latest + period + model->max_delay - 30 <
                 engine->return_cycles + measured->offsets[0]) {
             service = 291 + 11 * (timer->tick == 58);
@@ -1656,9 +1656,12 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
     }
     trial->gate = trial->engine.return_cycles + duration;
     if (early) {
+        /* measure_pass proves the entire deadline interval strictly
+         * follows CPU return and, including dispatch, precedes the first
+         * draw. Bound the service inside the video frame independently. */
         KiCpuAiFrameWindow work;
         if (!ki_cpu_ai_frame_window_bounded(&work, frame->epoch, frame->frame,
-                                            trial->engine.return_cycles, trial->gate, frame->flip,
+                                            frame->frame, trial->gate, frame->flip,
                                             frame->timer, model->max_delay) ||
             !work.service_in_work) {
             return false;
