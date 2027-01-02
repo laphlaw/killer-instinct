@@ -189,6 +189,14 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
     if (!index && offset < 13) {
         return 30 + 12 - offset;
     }
+    /* 107F0..10800 takes the ordinary vertical-origin branch.
+     * The horizontal extent check branches to 10A68. */
+    if (!index && offset >= 18 && offset < 23) {
+        return 30 + 22 - offset;
+    }
+    if (!index && offset >= 90 && offset < 99) {
+        return 30 + 98 - offset;
+    }
     /* 1091C reads the width. B898 resumes after the zero glyph. */
     if (!index && offset >= 50 && offset < 59) {
         return 30 + 58 - offset;
@@ -261,16 +269,44 @@ static unsigned castle_digit_delay(const KiGame *g, const KiCastleBanks *banks, 
         unsigned due = length + 1310 - back;
         const uint8_t *r = banks->hud.data + ki_hud_offsets[12 + digit];
         unsigned rows = r[6];
-        if (r[2] + 19u <= rows || r[2] + 19 > 100) {
+        if (r[2] + 19u <= rows) {
             return 0;
+        }
+        /* The digit shares the width load with full-scale sprites. */
+        if (due >= 50 && due < 60) {
+            return 30 + 59 - due;
         }
         /* 10B6C follows the upper limit test. */
         if (due >= 120 && due < 130) {
             return 30 + 129 - due;
         }
         unsigned pos = 159;
+        unsigned skip = r[2] > 81 ? r[2] - 81 : 0;
+        if (skip >= rows) {
+            return 0;
+        }
         r += 8;
+        if (skip) {
+            /* Same 100-row viewport as castle_clock_glyph. The last
+             * skipped row jumps directly to 10BD8. */
+            if (due >= pos && due < pos + 16 * (skip - 1)) {
+                unsigned k = (due - pos) % 16;
+                if (k == 10) {
+                    return 30; /* 10B84 completes the row-length load. */
+                }
+            }
+            pos += 10 + 16 * (skip - 1);
+            rows -= skip;
+            while (skip--) {
+                r += *r;
+            }
+        }
         for (unsigned y = 0; y < rows; ++y) {
+            /* A blank row branches to 123D4 with no pixel work.
+             * 12400 loads its length before the 12418 test. */
+            if (*r == 1 && due >= pos + 5 && due < pos + 13) {
+                return 30 + pos + (due < pos + 10 ? 9 : 12) - due;
+            }
             pos += 18;
             for (unsigned j = 1; j < *r;) {
                 unsigned pixels = r[j + 2];
@@ -329,6 +365,19 @@ static unsigned castle_prompt_delay(bool freeplay, unsigned prompt, unsigned off
 static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
                                  const KiClockWork *w, unsigned offset) {
     if (offset < w->intro) {
+        unsigned round = g->combat.round_ticks;
+        if (round && round <= 16 && offset >= 290) {
+            /* C450 shrinks the second label after the 94th pass.
+             * Its two axes share a scale and the colour call leaves
+             * ten cycles in the caller. */
+            const KiComboGlyph *label = &ki_combo_ready[1];
+            KiCastleDisplay d = {.banks = banks, .target = offset + 1 - 290};
+            KiCastleSprite o = {.sx = 160 << 16, .sy = (int)(round * 1344) << 8,
+                                .scale = round * 256, .stretch = 4096};
+            unsigned span = castle_scaled_body(&d, &o, banks->combo.data + label->offset,
+                                               label->bytes);
+            return !d.failed && w->intro == span + 300 ? d.lag : 0;
+        }
         /* At full scale C450 uses the regular colour loop. Exclude
          * voice, shrinking and alternate label paths. */
         if (w->intro != 22463 || offset < 280) {
@@ -366,7 +415,7 @@ static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
         return 0;
     }
     unsigned t = g->simulation.tick - 1;
-    if (t >= 34 && !g->combat.danger_lock && offset >= w->scores + 11000) {
+    if (t >= 34 && offset >= w->scores + 11000) {
         unsigned delay = castle_digit_delay(g, banks, t, w->hud - w->intro - offset);
         if (delay) {
             return delay;
@@ -523,6 +572,10 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
                 }
                 len = castle_display_call(&d, slot, KI_CASTLE_BODY, o, sy, data, size, frame, flash);
             }
+            if (!d.failed && len == span - overhead && bat && o.scale == 4096 &&
+                d.target == 117) {
+                return 30; /* 10B08 after the ordinary bat setup. */
+            }
             if (!d.failed && len == span - overhead && !glow && d.target == 15) {
                 return 30; /* 107E4 immediately after the second register save. */
             }
@@ -610,6 +663,14 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
     if (lo >= end && hi < end + 128) {
         /* At the 17E4 entry boundary the call group is complete. */
         timer->latest = hi + (hi == end + 4 ? 30 : 40);
+        return;
+    }
+    /* 125EC writes back two cache lines every five cycles.
+     * The register restores at 12600 occupy the final five.
+     * Exclude deadlines during the first and last iterations. */
+    if (lo == hi && lo + 1280 > end + display && lo + 10 < end + display) {
+        unsigned back = end + display - lo;
+        timer->latest = timer->earliest = lo + 30 + (back - 1) % 5;
         return;
     }
     if (lo > end + 320 && hi + 320 < end + display) {

@@ -576,6 +576,17 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
             return;
         }
         clock_script(c, p, f);
+        if (!p && !prefix && !extra && f->character == KI_CHARACTER_COMBO &&
+            f->motion == 57 && !c->prior_sound && c->timer &&
+            c->timer->earliest == c->timer->latest) {
+            /* Standing with no priority switch, the second input
+             * load at 39C0 completes 21 cycles before 3BE4. */
+            uint64_t pair = c->base + c->elapsed + 36;
+            uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+            if (due + 2 >= pair && due < pair) {
+                c->work_sample = clock_service(c->base, pair + 29, pair + 29);
+            }
+        }
         c->elapsed += f->motion;
         clock_ambient(c, f);
         if (trail) {

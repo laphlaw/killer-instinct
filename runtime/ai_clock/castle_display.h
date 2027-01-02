@@ -838,7 +838,8 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             profile->lag = 30 + c + 3 - profile->target;
         }
         c += 22;
-        if (phase > 4095) {
+        bool repeated = phase > 4095;
+        if (repeated) {
             if (!grow || !start) {
                 profile->failed = true;
                 return 0;
@@ -855,6 +856,12 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             if (phase <= 4095) {
                 c += 8;
             }
+        }
+        /* On a fresh expanding row, 11AC4 loads the row size.
+         * The following comparison and delay slot lead to 11ADC. */
+        if (grow && row && !repeated && profile->target > c - 19 &&
+            profile->target <= c - 12) {
+            profile->lag = 30 + c - 12 - profile->target;
         }
         start = j;
         phase -= 4096;
@@ -1201,6 +1208,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                  * 1159C performs the leading blend. Long fighter runs
                  * then repeat a load and a five-instruction group. */
                 unsigned cursor = c - 2 * (j < end);
+                /* 1153C..11564 checks the clipped leading pixel
+                 * before the right-edge test at 11568. */
+                if (!fighter && !m && clip && !unit && first && x > 0 && x + n == 320 &&
+                    profile->target > cursor - 38 && profile->target <= cursor - 26) {
+                    profile->lag = 30 + cursor - 26 - profile->target;
+                }
                 if (!fighter && !m && !clip && profile->target > cursor - 20 &&
                     profile->target <= cursor - 14) {
                     profile->lag = 30 + cursor - 14 - profile->target;
