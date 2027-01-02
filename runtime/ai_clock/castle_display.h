@@ -782,6 +782,12 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
         }
     }
     for (int row = 0; row < rows; ++row) {
+        /* 11A98 and 12044 finish the previous row with the
+         * line counter, phase decrement and source-row branch.
+         * The return via 10D0C is already charged five cycles. */
+        if (row && phase <= 4095 && profile->target > c - 5 && profile->target <= c + 3) {
+            profile->lag = 30 + c + 3 - profile->target;
+        }
         c += 22;
         if (phase > 4095) {
             if (!grow || !start) {
@@ -888,6 +894,16 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             /* An expanding run that passes the right clip test
              * joins the same inner loop after 19 extra instructions. */
             bool tested = right > 320 && grow;
+            /* 11AF0 loads the gap and flags, then the mirrored
+             * expansion path executes two additional subtracts. */
+            unsigned entry = c - 5;
+            if (grow && profile->target > entry && profile->target <= entry + 13 + 2 * o->mirror) {
+                unsigned offset = profile->target - entry;
+                profile->lag = 30 + (offset <= 2 ? 0 : 13 + 2 * o->mirror - offset);
+            }
+            if (!grow && !o->mirror && left >= 0 && right <= 320 && profile->target == entry) {
+                profile->lag = 30; /* 1209C jumps to the first run at 120A4. */
+            }
             from += 19 * tested;
             if (profile->target > from + 14 * tested && !profile->lag && !o->mirror &&
                 left >= 0 && (right <= 320 || grow) && s < 8192) {

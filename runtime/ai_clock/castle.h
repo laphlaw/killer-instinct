@@ -464,13 +464,17 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
         if (slot >= 2) {
             const KiEffect *e = &g->effects.actors[slot];
             bool bat = slot <= 4;
-            bool body = e->type == 18 && e->group == 150;
+            bool glow = e->type == 18 && e->group == 85;
+            bool body = e->type == 18 && (glow || e->group == 150);
             bool flash = e->type == 21 || e->type == 26;
             if (!bat && !body && !flash && e->type != 29 && e->type != 17) {
                 return 0;
             }
             unsigned overhead = bat ? 280 : 280 + 12 * (e->group != 62 && e->group != 6) +
                                                   8 * flash;
+            if (glow) {
+                overhead += 82 - 2 * (e->frame == 1);
+            }
             if (span < overhead + back) {
                 return 0;
             }
@@ -484,9 +488,16 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
             unsigned sy = e->stretch_y ? e->stretch_y : 4096;
             unsigned len;
             if (body) {
-                const KiFighterGroup *group = ki_fighter_body_group(KI_CHARACTER_SABREWULF, 150);
-                KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, e->frame);
-                len = castle_frame_cost(&d, slot, KI_CASTLE_BODY, o, sy, raw, false);
+                const KiFighterGroup *group = glow ? ki_fighter_glow_group(KI_CHARACTER_SABREWULF, 85)
+                                                   : ki_fighter_body_group(KI_CHARACTER_SABREWULF, 150);
+                KiClockSpriteFrame raw = castle_fighter_frame(&d, group, glow, e->frame);
+                if (glow) {
+                    /* The additive call precedes the 21-cycle return
+                     * from the glow dispatch to the priority walk. */
+                    d.target += 21;
+                }
+                len = castle_frame_cost(&d, slot, glow ? KI_CASTLE_GLOW : KI_CASTLE_BODY, o, sy,
+                                        raw, glow);
             } else {
                 unsigned size = sizeof ki_castle_runs;
                 const uint8_t *data = bat ? ki_castle_runs
@@ -494,8 +505,14 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
                 if (!data) {
                     return 0;
                 }
-                len = castle_display_call(&d, slot, KI_CASTLE_BODY, o, sy, data, size, e->frame,
-                                          flash);
+                unsigned frame = e->frame;
+                if (!frame && e->type == 17 && (e->group == 1 || e->group == 51)) {
+                    frame = 1;
+                }
+                len = castle_display_call(&d, slot, KI_CASTLE_BODY, o, sy, data, size, frame, flash);
+            }
+            if (!d.failed && len == span - overhead && !glow && d.target == 15) {
+                return 30; /* 107E4 immediately after the second register save. */
             }
             return !d.failed && len == span - overhead ? d.lag : 0;
         }
@@ -527,6 +544,13 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
             return 0;
         }
         return altar_sprite_delay(raw.data, raw.bytes, f->facing < 0, span - 284 - back);
+    }
+    /* The first 2424 call scans the same 200 inactive records.
+     * Its final load is followed by the return and priority setup,
+     * 12 cycles shorter here than the priority slot accounting. */
+    if (back > 7 && back <= 1807) {
+        unsigned phase = (1807 - back) % 9;
+        return 30 + (!phase ? 0 : phase < 3 ? 2 - phase : 8 - phase);
     }
     return 0;
 }
