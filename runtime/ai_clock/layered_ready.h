@@ -18,6 +18,142 @@ static inline const uint8_t *layer_clock_data(const KiLayeredAsset *a, unsigned 
     return offset <= a->bytes && bytes <= a->bytes - offset ? a->bundle + offset : NULL;
 }
 
+/* The unmirrored projected deck uses the same source columns on every
+ * frame. Strip the colors and retain the two endpoint columns and edge
+ * blend setup. Continue to use the full sprite walker for clipped tiles. */
+enum { KI_DECK_SPANS = 1360 };
+
+/* The two six-bit columns leave three bits for the sum of the
+ * leading and trailing blend costs and a continuation bit. */
+static const uint8_t deck_edge_cost[] = {0, 11, 13, 15, 24, 26, 28};
+
+typedef struct {
+    int16_t ox, oy;
+    uint16_t width, height, start;
+} KiDeckFrame;
+
+typedef struct {
+    KiDeckFrame frames[32];
+    uint16_t spans[KI_DECK_SPANS];
+    bool valid;
+} KiDeckIndex;
+
+static inline bool layer_deck_index(KiDeckIndex *deck, const KiLayeredAsset *a) {
+    const uint8_t *group = layer_clock_data(a, 8, 8 + 32 * 4);
+    if (!group || group[2] != 32) {
+        return false;
+    }
+    unsigned size = castle_word(group + 4), cursor = 0;
+    if (size < 136 || size > (size_t)(a->bundle + a->bytes - group)) {
+        return false;
+    }
+    for (unsigned i = 0; i < 32; ++i) {
+        unsigned offset = castle_word(group + 8 + i * 4);
+        if (offset > size - 8) {
+            return false;
+        }
+        const uint8_t *r = group + offset;
+        KiDeckFrame *f = &deck->frames[i];
+        *f = (KiDeckFrame){castle_word(r), castle_word(r + 2), castle_word(r + 4),
+                           castle_word(r + 4) >> 16, cursor};
+        offset += 8;
+        for (unsigned row = 0; row < f->height; ++row) {
+            if (offset >= size || group[offset] < 5 || group[offset] > size - offset) {
+                return false;
+            }
+            unsigned end = offset + group[offset], x = 0;
+            offset++;
+            while (offset < end) {
+                if (cursor >= KI_DECK_SPANS || end - offset < 4) {
+                    return false;
+                }
+                unsigned flags = group[offset], n = group[offset + 2];
+                x += group[offset + 1];
+                offset += 3 + n;
+                if (!n || x + n > 63 || offset > end) {
+                    return false;
+                }
+                unsigned edges = castle_edge(flags >> 1 & 3, 8) + castle_edge(flags >> 4 & 3, 6);
+                unsigned code = 0;
+                while (code < sizeof deck_edge_cost && deck_edge_cost[code] != edges) {
+                    ++code;
+                }
+                if (code == sizeof deck_edge_cost) {
+                    return false;
+                }
+                deck->spans[cursor++] = x | ((x + n) << 6) | (code << 12) | ((offset < end) << 15);
+                x += n;
+            }
+        }
+    }
+    return true;
+}
+
+static inline unsigned layer_deck_cycles(const KiDeckIndex *deck, unsigned frame,
+                                         const int32_t p[3]) {
+    const KiDeckFrame *f = &deck->frames[frame];
+    int s = p[2] >> 9;
+    if (s <= 0 || s > 8192 || s == 4096) {
+        return 0;
+    }
+    int x = (p[0] >> 8) * 16 + 2048 - f->ox * s;
+    int y = (p[1] >> 8) * 16 + 2048 + f->oy * s;
+    int left = x >> 12, right = left + (f->width * s >> 12);
+    if (y < 0) {
+        return 42;
+    }
+    if (left >= 320) {
+        return 103 - (s > 4096) + ((y >> 12) >= 240);
+    }
+    if (right <= 0) {
+        return 109 + (left < 0) + ((y >> 12) >= 240) - (s > 4096);
+    }
+    int rows = f->height * s >> 12;
+    if (left < 0 || right > 320 || (y >> 12) >= 240 || (y >> 12) < rows) {
+        return 0;
+    }
+    unsigned phase = (y & 4095) ^ 4095, frac = x & 4095;
+    const uint16_t *span = deck->spans + f->start;
+    bool grow = s > 4096;
+    unsigned total = grow ? 170 : 163;
+    /* A row advanced by s emits zero, one or two lines. The original
+     * loop charges eight for a skip and five less on the second copy.
+     * floor(height*s/4096) lines never exhaust the indexed source rows. */
+    while (rows > 0) {
+        phase += s;
+        int copies = phase >> 12;
+        phase &= 4095;
+        if (!copies) {
+            total += 8;
+            while (*span++ & 0x8000) {
+            }
+            continue;
+        }
+        unsigned cost = grow ? 20 : 22;
+        unsigned more;
+        do {
+            unsigned word = *span++;
+            unsigned left_col = word & 63, right_col = (word >> 6) & 63;
+            unsigned n = right_col - left_col;
+            unsigned pixels = ((frac + right_col * s) >> 12) - ((frac + left_col * s) >> 12);
+            unsigned edges = deck_edge_cost[(word >> 12) & 7];
+            more = word >> 15;
+            cost += 2 * more;
+            if (grow) {
+                cost += 29 + 9 * n + 2 * pixels + edges;
+            } else {
+                cost += 19 + 7 * n + (pixels ? 6 + 6 * pixels + edges : 0);
+            }
+        } while (more);
+        total += cost;
+        if (copies == 2 && rows > 1) {
+            total += cost - 5;
+        }
+        rows -= copies;
+    }
+    return total;
+}
+
 /* A read-only index of the mounted scenery. It owns no game or camera
  * state. Rebuild when remounting a bank, including at the same address.
  * Original RLE counts are required when an indexed sky replaces the runs. */
@@ -26,6 +162,7 @@ typedef struct KiLayerClockCache {
     const uint16_t *sky;
     uint16_t objects[4][81];
     uint16_t blend[641];
+    KiDeckIndex deck;
 } KiLayerClockCache;
 
 static inline bool ki_layer_clock_index(KiLayerClockCache *index, const KiLayeredAsset *a,
@@ -74,6 +211,7 @@ static inline bool ki_layer_clock_index(KiLayerClockCache *index, const KiLayere
             prefix[col + 1] = prefix[col] + count;
         }
     }
+    index->deck.valid = layer_deck_index(&index->deck, a);
     index->bundle = a->bundle;
     index->sky = sky;
     return true;
@@ -334,8 +472,14 @@ static inline bool layer_indexed_work(const KiLayerClockCache *cache, KiLayeredR
             w.deck += col < 0 || col > 287;
             frame = ((col < 0 ? 0 : col > 287 ? 287 : col) / 10) ^ 31;
         }
-        unsigned cycles = layer_clock_sprite(&d, a, groups[group], frame, p[0], p[1], p[2] >> 9,
-                                             i == 1 || i == 3, false);
+        unsigned cycles = 0;
+        if (!group && cache && cache->deck.valid) {
+            cycles = layer_deck_cycles(&cache->deck, frame, p);
+        }
+        if (!cycles) {
+            cycles = layer_clock_sprite(&d, a, groups[group], frame, p[0], p[1], p[2] >> 9,
+                                        i == 1 || i == 3, false);
+        }
         if (i < 2) {
             w.ropes += cycles;
         } else {

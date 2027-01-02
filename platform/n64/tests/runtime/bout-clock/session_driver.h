@@ -150,11 +150,18 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
         static const KiN64FighterBank *body, *glow;
         body = ki_n64_fighter_bank(false);
         glow = ki_n64_fighter_bank(true);
-        static KiClockBodyCache bodies;
-        bodies = (KiClockBodyCache){0};
+
+        /* The body cache is only used on flat stages. The layered
+         * index has the same lifetime and is rebuilt on every mount. */
+        static union {
+            KiClockBodyCache bodies;
+#ifdef KI_CANYON_SELECTION
+            KiLayerClockCache layers;
+#endif
+        } cache;
+
         castle_banks =
-            (KiCastleBanks){.body_cache = &bodies,
-                            .body_frame = ki_n64_fighter_clock_frame,
+            (KiCastleBanks){.body_frame = ki_n64_fighter_clock_frame,
                             .stream = {.size = body->raw_bytes,
                                        .read = trace ? castle_timed_span : castle_bank_span,
                                        .context = &body},
@@ -170,13 +177,15 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
             bout_layers = &stage->coliseum.asset;
 #ifdef KI_CANYON_SELECTION
             static const uint16_t runs[] = KI_CANYON_CLOCK_RUNS;
-            static KiLayerClockCache cache;
-            if (!ki_layer_clock_index(&cache, bout_layers, runs, sizeof runs / sizeof runs[0])) {
+            if (!ki_layer_clock_index(&cache.layers, bout_layers, runs,
+                                      sizeof runs / sizeof runs[0])) {
                 ki_n64_fatal("Cannot index Canyon scenery");
             }
-            castle_banks.layers = &cache;
+            castle_banks.layers = &cache.layers;
 #endif
         } else {
+            cache.bodies = (KiClockBodyCache){0};
+            castle_banks.body_cache = &cache.bodies;
             const KiStage *flat = &stage->flat;
             const uint32_t *head = (const uint32_t *)flat->cache;
             if (!head || flat->cache_bytes < 48 || head[10] > (unsigned)flat->cache_bytes ||
