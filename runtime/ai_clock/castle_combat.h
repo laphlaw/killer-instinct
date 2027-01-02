@@ -46,6 +46,8 @@ static unsigned castle_input_cost(KiCastleClock *profile, const KiWorkingInputSe
     switch (s->decision_address) {
     case 0x880028b8:
         return 39;
+    case 0x8800290c:
+        return 44;
     case 0x88002938:
         return 52;
     case 0x88002948:
@@ -1177,7 +1179,11 @@ static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
     KiCastleClock *profile = ctx;
     const KiGame *g = profile->game;
     const KiCombatRuntime *r = &g->combat;
-    if (v || r->vitals[a].second_bar || r->vitals[v].danger) {
+    if (v || r->vitals[a].second_bar ||
+        (r->vitals[v].danger &&
+         (!r->commands[v].finish || r->vitals[v].life_q8 || r->announcer.ultra_mode ||
+          g->simulation.fighters[v].character != KI_CHARACTER_COMBO ||
+          g->simulation.fighters[a].character != KI_CHARACTER_SABREWULF))) {
         profile->failed = true;
         return;
     }
@@ -1199,6 +1205,12 @@ static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
         h->scale_cost -= 8;
     } else if (second && !r->commands[v].finish) {
         h->scale_cost += 4 + (r->vitals[v].life_q8 < 0x3000);
+    }
+    if (r->vitals[v].danger) {
+        /* 9DDC..9E20 commits the finish and both input locks before
+         * 9ED0 installs the launch reaction. The observed single-hit
+         * route through 9F08 saves two cycles to the next draw. */
+        h->scale_cost -= 2;
     }
     h->finish = !!r->commands[v].finish;
     for (unsigned i = 2; i < 32; ++i) {
@@ -1243,6 +1255,10 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
     h->hits = e->hit_count;
     h->knockdown = e->knockdown;
     h->launch = e->reaction == 18;
+    if (g->combat.danger_lock && (!h->launch || !h->knockdown || h->hits != 1 || h->projectile)) {
+        profile->failed = true;
+        return;
+    }
     h->negative = e->physical->facing < 0;
     h->forward = !!(g->combat.input.held[e->attacker] & (e->physical->facing > 0 ? 512 : 256));
     h->recoil = h->forward && e->response[14]

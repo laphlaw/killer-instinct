@@ -356,6 +356,21 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
     }
     if (end - due <= w->display) {
         unsigned offset = w->display - (end - due);
+        unsigned pulse = g->combat.announcer.danger_dialog;
+        if (pulse) {
+            /* 153C precedes all shadow work. 15B0 resumes at the load
+             * or 15B4 after it. The remaining twelve instructions form
+             * one group. 182C adds a cycle on the falling half. */
+            unsigned fold = ((pulse + 1) & 63) >= 32;
+            if (offset > 64 && offset < 13 * 19200) {
+                unsigned phase = (offset + 30 - 9 - fold) % 13;
+                return phase <= 1 ? 30 : 43 - phase;
+            }
+            if (offset < 249641 + fold) {
+                return 0;
+            }
+            offset -= 249641 + fold;
+        }
         for (unsigned i = 0; i < 3; ++i) {
             if (w->shade[i].length && offset >= w->shade[i].start &&
                 offset - w->shade[i].start < w->shade[i].length) {
