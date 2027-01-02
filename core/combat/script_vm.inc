@@ -1673,10 +1673,14 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             fighter->velocity_y_q8 = (int16_t)(operand_x | (operand_y << 8));
             (*cursor) += 4;
             break;
-        case 15:
-            fighter->velocity_x_q8 >>= 1;
+        case 15: {
+            /* 06C74 shifts the signed actor halfword, which is relative to facing. */
+            uint16_t motion =
+                (uint16_t)((uint32_t)fighter->velocity_x_q8 * (uint32_t)fighter->facing);
+            fighter->velocity_x_q8 = (raw_motion_half(motion) >> 1) * fighter->facing;
             (*cursor) += 2;
             break;
+        }
         case 17: {
             fighter->velocity_x_q8 = (int16_t)(operand_x | (operand_y << 8)) * fighter->facing;
             unsigned mode =

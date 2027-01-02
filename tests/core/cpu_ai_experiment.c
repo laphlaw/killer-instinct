@@ -1632,6 +1632,39 @@ static void bat_selection_counter(void) {
     }
 }
 
+static bool half_velocity_opcode(void *context, uint32_t address, uint8_t *out) {
+    (void)context;
+    if (address >= 0x88040002) {
+        return false;
+    }
+    assert(address >= 0x88040000);
+    *out = address == 0x88040000 ? 0 : 15;
+    return true;
+}
+
+static void scripted_half_velocity(void) {
+    static KiGame g;
+    KiCombatVmReadContext reader = {half_velocity_opcode, NULL};
+    KiCombatHooks hooks = {0};
+    KiInput input = {0};
+    for (unsigned p = 0; p < 2; ++p) {
+        KiFighter *f = &g.simulation.fighters[p];
+        for (int facing = -1; facing <= 1; facing += 2) {
+            for (int speed = -32768; speed <= 32767; ++speed) {
+                *f = (KiFighter){.facing = facing, .velocity_x_q8 = speed * facing};
+                g.combat.players[p] = (KiCombatState){.active = 1, .script = 0x88040000};
+                KiCombatVmResult result;
+                advance_fighter_script_run(&g.combat, &hooks, &g.simulation, p, &input, true,
+                                           &reader, &result);
+                assert(result.status == KI_COMBAT_VM_STOPPED && result.read_address == 0x88040002);
+                int expected = speed / 2 - (speed % 2 < 0);
+                assert(f->velocity_x_q8 == expected * facing);
+                assert(ki_cpu_ai_actor_velocity(f) == (uint16_t)expected);
+            }
+        }
+    }
+}
+
 /* 0A020 reads the facing-relative signed halfword, even on the left. */
 static void airborne_hit_velocity(void) {
     static KiGame g;
@@ -3403,6 +3436,7 @@ int main(int argc, char **argv) {
     bat_priority_alias();
     bat_selection_counter();
     airborne_hit_velocity();
+    scripted_half_velocity();
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);
