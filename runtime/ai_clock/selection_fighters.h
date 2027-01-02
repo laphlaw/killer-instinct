@@ -5,19 +5,21 @@
 typedef struct {
     unsigned frame[2], hold, prompt;
     bool retry;
+    KiLabelCosts labels;
 } KiSelectionFighters;
 
 /* 224F4 centered font 2 strings in the cold one-player cabinet.
  * 226A4 advances a space without entering the pixel renderer. */
-static inline unsigned ki_selection_bank_string(KiSelectionFonts fonts, const char *s,
-                                                unsigned work, unsigned due, unsigned *boundary) {
+static inline unsigned ki_selection_bank_string(KiLabelCosts *cache, KiSelectionFonts fonts,
+                                                const char *s, unsigned work, unsigned due,
+                                                unsigned *boundary) {
     for (; *s; ++s) {
         if (*s == ' ') {
             work += 23;
             continue;
         }
         unsigned end;
-        unsigned cost = ki_selection_bank_glyph(fonts, 2, *s - 'A' + 10, 0, due - work, &end);
+        unsigned cost = ki_selection_label_glyph(cache, fonts, *s - 'A' + 10, due - work, &end);
         if (!cost) {
             return 0;
         }
@@ -31,7 +33,8 @@ static inline unsigned ki_selection_bank_string(KiSelectionFonts fonts, const ch
 
 static inline unsigned ki_selection_string(const uint8_t *ram, size_t bytes, const char *s,
                                            unsigned work, unsigned due, unsigned *boundary) {
-    return ki_selection_bank_string(ki_selection_ram_fonts(ram, bytes), s, work, due, boundary);
+    return ki_selection_bank_string(NULL, ki_selection_ram_fonts(ram, bytes), s, work, due,
+                                    boundary);
 }
 
 /* 2B1EC..2B204, P1 Combo and the shuffled first CPU opponent. The second portrait
@@ -58,7 +61,8 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bo
                 if (names) {
                     return work + 15;
                 }
-                work = ki_selection_bank_string(fonts, freeplay ? "FREE PLAY" : "INSERT COIN",
+                work = ki_selection_bank_string(&state->labels, fonts,
+                                                freeplay ? "FREE PLAY" : "INSERT COIN",
                                                 work + (freeplay ? 317 : 374), due, boundary);
                 return work ? work + 44 : 0;
             }
@@ -115,7 +119,7 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bo
         if (!age || (names && x <= 260)) {
             work += age ? 57 : 51;
             work = ki_selection_bank_string(
-                fonts, side ? (freeplay ? "THUNDER" : "SABREWULF") : "COMBO",
+                &state->labels, fonts, side ? (freeplay ? "THUNDER" : "SABREWULF") : "COMBO",
                 work + (side ? (freeplay ? 249 : 297) : 201), due, boundary);
             if (!work) {
                 return 0;

@@ -19,6 +19,7 @@ typedef struct {
     KiTitleInputs inputs;
     KiSelectionPages pages;
     KiSelectionFonts fonts;
+    KiLabelCosts labels;
     const KiTitleShape *shape;
     const uint8_t *banner;
     size_t banner_bytes;
@@ -153,7 +154,7 @@ static inline bool title_label(KiTitleClock *t, unsigned setup, const char *text
         unsigned glyph = *text == '/' ? 37 : *text <= '9' ? *text - '0' : *text - 'A' + 10;
         unsigned end;
         unsigned cost =
-            ki_selection_bank_glyph(t->fonts, 2, glyph, 0, castle_start_due(s) - s->now, &end);
+            ki_selection_label_glyph(&t->labels, t->fonts, glyph, castle_start_due(s) - s->now, &end);
         if (!title_work(t, cost, end)) {
             return false;
         }

@@ -154,3 +154,28 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
     return ki_selection_bank_glyph(ki_selection_ram_fonts(ram, size), font, glyph, fade, due,
                                    boundary);
 }
+
+/* Font 2 labels are always unfaded. Keep the cost of the validated
+ * glyph for the lifetime of this replay's immutable font bank. A
+ * Compare inside the glyph still needs the original instruction walk. */
+typedef struct {
+    KiSelectionFonts fonts;
+    unsigned cycles[41];
+} KiLabelCosts;
+
+static inline unsigned ki_selection_label_glyph(KiLabelCosts *cache, KiSelectionFonts fonts,
+                                                unsigned glyph, unsigned due, unsigned *end) {
+    if (!cache || glyph >= 41) {
+        return ki_selection_bank_glyph(fonts, 2, glyph, 0, due, end);
+    }
+    if (cache->fonts.bank != fonts.bank || cache->fonts.size != fonts.size) {
+        *cache = (KiLabelCosts){.fonts = fonts};
+    }
+    if (cache->cycles[glyph] && due >= cache->cycles[glyph]) {
+        *end = 0;
+        return cache->cycles[glyph];
+    }
+    unsigned cost = ki_selection_bank_glyph(fonts, 2, glyph, 0, due, end);
+    cache->cycles[glyph] = cost;
+    return cost;
+}
