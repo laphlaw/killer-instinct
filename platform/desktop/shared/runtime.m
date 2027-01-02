@@ -557,7 +557,8 @@ static void beginArcadeFight(void) {
     loadHud74();
 #ifdef KI_CABINET_CLOCK
     cabinetClock.active = cabinetClock.pending && !ki_desktop.session.bout &&
-                          !ki_desktop.session.speed_ports && !ki_desktop.session.breaker_ports &&
+                          ki_desktop.session.speed_ports == (cabinetClock.fast ? 3 : 0) &&
+                          !ki_desktop.session.breaker_ports &&
                           ki_desktop.session.characters[0] == KI_CHARACTER_COMBO &&
                           ki_desktop.session.characters[1] == KI_CHARACTER_SABREWULF &&
                           ki_desktop.game.simulation.stage == KI1_STAGE_CASTLE_INTERIOR;
@@ -1470,9 +1471,8 @@ static bool sessionAdvance(unsigned effective[2]) {
         ki_desktop.startRequested = false;
     }
 #ifdef KI_CABINET_CLOCK
-    if (cabinetClock.pending && (ki_desktop.session.coin_edges || ki_desktop.session.start_edges ||
-        (ki_desktop.session.phase != KI_SESSION_CONFIRM && (sessionHeld[0] || sessionHeld[1])))) {
-        cabinetClock.pending = false;
+    if (cabinetClock.pending) {
+        cabinetClock.pending = cabinetContinue(&cabinetClock, &ki_desktop.session, sessionHeld);
     }
     cabinetObserve(&ki_desktop.session, sessionHeld, sessionPressed);
 #endif

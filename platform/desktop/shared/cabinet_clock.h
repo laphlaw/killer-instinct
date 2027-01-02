@@ -8,9 +8,10 @@
 typedef struct {
     KiTitleInputs inputs;
     KiArcadeAiFrame phase;
+    KiCastleSelection selection;
     uint32_t seed;
     unsigned prompt, credits;
-    bool ended, pending, active;
+    bool ended, pending, active, fast;
 } CabinetClock;
 
 static CabinetClock cabinetClock;
@@ -44,9 +45,45 @@ static bool cabinetPredict(CabinetClock *clock, unsigned confirm) {
     free(ui);
     free(banner);
     if (ok) {
+        clock->selection = selection;
         clock->prompt = prediction.prompt;
     }
     return ok;
+}
+
+/* A final-poll speed chord leaves all earlier decoder deadlines intact.
+ * Other option timing and movie skips remain outside this clock. */
+static bool cabinetContinue(CabinetClock *clock, const KiSession *s, const unsigned held[2]) {
+    if (s->coin_edges || s->start_edges) {
+        return false;
+    }
+    if (s->phase == KI_SESSION_CONFIRM || (!held[0] && !held[1])) {
+        return true;
+    }
+    if (clock->fast || s->phase != KI_SESSION_VERSUS_MOVIE || !s->portrait_long ||
+        s->portrait_skip || s->portrait_press || s->portrait_starts ||
+        held[0] != 0x72 || held[1] != 0x72) {
+        return false;
+    }
+    unsigned remaining;
+    unsigned frame = ki_session_portrait_frame(s, &remaining);
+    if (frame + 1 != KI_PORTRAIT_FRAMES || !ki_session_portrait_poll(s, frame, remaining)) {
+        return false;
+    }
+    KiCastleSelection c = clock->selection;
+    /* Two option stores through 25E7C add four cycles per port before
+     * 2B3BC. The second test and grant through 2B928 add another five. */
+    c.now += 2 * 4 + 5;
+    if (!ki_direct_select(c, ki_cold_count_epoch(), KI1_STAGE_CASTLE_INTERIOR,
+                          ki_character_original(KI_CHARACTER_SABREWULF) - 1, &clock->phase,
+                          &clock->seed) || !clock->seed) {
+        return false;
+    }
+    /* The E568 rate selection executes E57C and E580 after the last
+     * transfer. A timer service during final setup is unsupported. */
+    clock->phase.frame += 2;
+    clock->fast = true;
+    return clock->phase.frame < clock->phase.timer.earliest + 2 * 0xcb735u;
 }
 
 static void cabinetObserve(KiSession *s, const unsigned held[2], const unsigned pressed[2]) {
