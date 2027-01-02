@@ -2,7 +2,7 @@
 #include "castle_actors.h"
 #include "core/render/fighter_frame_bounds.h"
 #include "core/generated/hud_data.h"
-#include "core/generated/fighter_stream_data.h"
+#include "core/render/fighter_groups.h"
 #include "core/generated/hit_effects_data.h"
 
 /* Views of the same validated banks used for rendering. The clock never
@@ -981,7 +981,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             profile->failed = true;
             return;
         }
-        const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
+        const KiFighterGroup *b = ki_fighter_body_group(f->character, v.group);
         KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, v.frame);
         KiCastleSprite o = {.x = roof ? (int32_t)(0u - (uint32_t)f->x_q8) : f->x_q8,
                             .sx = f->screen_x_q16,
@@ -1010,7 +1010,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                 profile->failed = true;
                 return;
             }
-            b = &ki_fighter_character_effect_groups[f->character][v.glow];
+            b = ki_fighter_glow_group(f->character, v.glow);
             raw = castle_fighter_frame(profile, b, true, v.frame);
             second += 89 - 2 * (v.frame == 1) +
                       castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, 4096, raw, true);
@@ -1047,7 +1047,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                 profile->failed = true;
                 return;
             }
-            const KiFighterGroup *b = &ki_fighter_groups[KI_CHARACTER_GLACIUS][group];
+            const KiFighterGroup *b = ki_fighter_body_group(KI_CHARACTER_GLACIUS, group);
             KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, frame);
             first += 89 - 2 * (frame == 1) - (frame == b->frames);
             second += 268 + castle_frame_cost(profile, i, KI_CASTLE_BODY, o, sy, raw, true);
@@ -1074,9 +1074,8 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
         }
         if (type == 18) {
             if (group == 74 && e->character == KI_CHARACTER_FULGORE && e->glow == group) {
-                const KiFighterGroup *b = &ki_fighter_groups[e->character][group];
-                const KiFighterGroup *glow =
-                    &ki_fighter_character_effect_groups[e->character][group];
+                const KiFighterGroup *b = ki_fighter_body_group(e->character, group);
+                const KiFighterGroup *glow = ki_fighter_glow_group(e->character, group);
                 first += 89 - 2 * (frame == 1) - (frame == b->frames);
                 second += 268 + 82 - 2 * (frame == 1);
                 second += castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, sy,
@@ -1089,13 +1088,13 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                 profile->failed = true;
                 return;
             }
-            const KiFighterGroup *b = &ki_fighter_groups[KI_CHARACTER_SABREWULF][group];
+            const KiFighterGroup *b = ki_fighter_body_group(KI_CHARACTER_SABREWULF, group);
             KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, frame);
             first += 152 - 2 * (frame == 1) - (frame == b->frames) +
                      castle_frame_cost(profile, i, KI_CASTLE_SHADE, o, sy, raw, false);
             second += 268;
             if (group == 85) {
-                b = &ki_fighter_character_effect_groups[KI_CHARACTER_SABREWULF][group];
+                b = ki_fighter_glow_group(KI_CHARACTER_SABREWULF, group);
                 raw = castle_fighter_frame(profile, b, true, frame);
                 second += 82 - 2 * (frame == 1) +
                           castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, sy, raw, true);

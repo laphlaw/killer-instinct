@@ -1,5 +1,13 @@
 /* Start, palettes, reset and per-tick visual state. Private section of raw_fighters.c. */
 
+const KiFighterGroup *ki_fighter_body_group(unsigned character, unsigned group) {
+    return &body_rows[body_base[character] + body_index[character][group]];
+}
+
+const KiFighterGroup *ki_fighter_glow_group(unsigned character, unsigned group) {
+    return &glow_rows[glow_base[character] + glow_index[character][group]];
+}
+
 void ki_fighters_init(void) {
     surface_bgr = 0; /* Cached body colors always use the ordinary RGBA format. */
     uint64_t start = ki_ticks();
@@ -41,7 +49,7 @@ void ki_fighters_init(void) {
     effect_group_capacity = 0;
     for (unsigned p = 0; p < KI_FIGHTER_ASSET_CHARACTERS; ++p) {
         for (unsigned i = 0; i < 200; ++i) {
-            const KiFighterGroup *g = &ki_fighter_character_effect_groups[p][i];
+            const KiFighterGroup *g = ki_fighter_glow_group(p, i);
             ki_assert(g->offset <= KI_EFFECT_STREAM_BYTES &&
                           g->bytes <= KI_EFFECT_STREAM_BYTES - g->offset,
                       "Fighter effect group exceeds bank");

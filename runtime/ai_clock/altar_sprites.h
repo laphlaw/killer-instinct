@@ -1,4 +1,5 @@
 #pragma once
+#include "core/render/fighter_groups.h"
 #include "altar.h"
 #include "castle_display.h"
 
@@ -147,7 +148,7 @@ static inline unsigned altar_body_delay(const KiGame *g, const KiCastleBanks *b,
             f->projection_scale != 4096) {
             return 0;
         }
-        const KiFighterGroup *grp = &ki_fighter_groups[f->character][v.group];
+        const KiFighterGroup *grp = ki_fighter_body_group(f->character, v.group);
         KiClockSpriteFrame raw = castle_fighter_frame(&d, grp, false, v.frame);
         KiCastleSprite o = {.sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,

@@ -29,6 +29,7 @@ extern "C" bool ki_n64_audio_quality_request(unsigned n) {
 #include "audio_handoff_trace.h"
 extern "C" {
 #include "ultra64_voice.h"
+#include "character_sounds.h"
 }
 #include "audio_vadpcm.h"
 #include "platform/n64/src/io/assets.h"
@@ -39,7 +40,6 @@ extern "C" {
 #include "platform/audio_events.h"
 #include "platform/pause_cue.h"
 #include "DCSDecoderNative.h"
-#include "build/generated/audio_data.h"
 #include <libdragon.h>
 #include <cstdio>
 #include <cstdlib>
@@ -419,12 +419,7 @@ extern "C" bool ki_n64_audio_init(void) {
         AUDIO_INIT_FAIL(1);
     }
     KI_BOOT_AUDIO_TRACE("11B: Decoder allocated", sizeof(DCSDecoderNative));
-    view.entries = ki_audio_entries;
-    view.entry_count = sizeof ki_audio_entries / sizeof *ki_audio_entries;
-    view.commands = ki_audio_commands;
-    view.command_count = sizeof ki_audio_commands / sizeof *ki_audio_commands;
-    view.ranges = ki_audio_ranges;
-    view.range_count = sizeof ki_audio_ranges / sizeof *ki_audio_ranges;
+    view = ki_n64_character_sounds();
     cache.reset(read_source, nullptr);
     try {
         KI_BOOT_AUDIO_TRACE("11C: Before U10 file load", 0x80000);

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/render/fighter_groups.h"
 #include "runtime/ai_clock/castle_display.h"
 
 typedef void (*KiRoofObserveDraw)(unsigned site, int x, int y, unsigned scale, unsigned cycles);
@@ -32,7 +33,7 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
             f->shadow_height_q8 >= 8192) {
             return 0;
         }
-        const KiFighterGroup *group = &ki_fighter_groups[f->character][v.group];
+        const KiFighterGroup *group = ki_fighter_body_group(f->character, v.group);
         KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, v.frame);
         KiCastleSprite o = {.x = (int32_t)(0u - (uint32_t)f->x_q8),
                             .sx = f->screen_x_q16,
@@ -59,8 +60,7 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
                                     .stretch = 4096,
                                     .mirror = f->facing < 0};
                 if (v.glow) {
-                    const KiFighterGroup *glow =
-                        &ki_fighter_character_effect_groups[f->character][v.glow];
+                    const KiFighterGroup *glow = ki_fighter_glow_group(f->character, v.glow);
                     unsigned cost =
                         castle_frame_cost(&d, i, KI_CASTLE_GLOW, o, 4096,
                                           castle_fighter_frame(&d, glow, true, v.frame), true);
@@ -69,7 +69,7 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
                     }
                     total += 89 + cost;
                 }
-                const KiFighterGroup *group = &ki_fighter_groups[f->character][v.group];
+                const KiFighterGroup *group = ki_fighter_body_group(f->character, v.group);
                 unsigned cost =
                     castle_frame_cost(&d, i, KI_CASTLE_BODY, o, 4096,
                                       castle_fighter_frame(&d, group, false, v.frame), false);

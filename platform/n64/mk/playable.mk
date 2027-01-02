@@ -367,7 +367,7 @@ cpu-panorama.o:
 $(OBJECTS): $(addprefix $(N64)/mk/,playable.mk sdk.mk arenas.mk opening.mk warnings.mk profiles/game.mk profiles/diagnostics.mk) \
     $(ROOT)/warnings.mk
 include $(N64)/mk/build_config.mk
-fighters.o combat.o state.o: $(CARTRIDGE_CINEMATICS_HEADER)
+fighters.o combat.o state.o arcade_ai.o: $(CARTRIDGE_CINEMATICS_HEADER)
 # Make the core tables before compiling; the .d files track later changes.
 $(OBJECTS): | $(ARCADE_CORE_HEADERS)
 include $(ROOT)/platform/n64/mk/dependencies.mk

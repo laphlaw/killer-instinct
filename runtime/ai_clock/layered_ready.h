@@ -1,4 +1,5 @@
 #pragma once
+#include "core/render/fighter_groups.h"
 #include "planar_ready.h"
 #include "runtime/layered_stage.h"
 
@@ -309,7 +310,7 @@ static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const Ki
             f->shadow_height_q8 >= 8192) {
             return false;
         }
-        const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
+        const KiFighterGroup *b = ki_fighter_body_group(f->character, v.group);
         KiClockSpriteFrame raw = castle_fighter_frame(&d, b, false, v.frame);
         KiCastleSprite o = {.x = f->x_q8,
                             .sx = f->screen_x_q16,

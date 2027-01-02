@@ -29,3 +29,16 @@ static int ki_n64_ai_flush(FILE *stream) {
 #define fflush ki_n64_ai_flush
 #endif
 #include "runtime/arcade_ai.c"
+
+#include "platform/n64/src/audio/character_sounds.h"
+
+KiCharacterSoundDataView ki_n64_character_sounds(void) {
+    return (KiCharacterSoundDataView){
+        .entries = ki_audio_entries,
+        .entry_count = sizeof ki_audio_entries / sizeof *ki_audio_entries,
+        .commands = ki_audio_commands,
+        .command_count = sizeof ki_audio_commands / sizeof *ki_audio_commands,
+        .ranges = ki_audio_ranges,
+        .range_count = sizeof ki_audio_ranges / sizeof *ki_audio_ranges,
+    };
+}

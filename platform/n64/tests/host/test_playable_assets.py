@@ -138,6 +138,26 @@ class EndingDirectoryTest(unittest.TestCase):
 
 
 class FighterBankTest(unittest.TestCase):
+    def test_compact_groups_preserve_aliases_and_every_field(self):
+        raw = dict(offset=12, bytes=128, frames=2, actual_group=3)
+        fields = ("offset", "bytes", "frames", "actual_group", "body_rle", "additive_rle")
+        groups = [[dict(raw, offset=c * 200 + i) for i in range(200)] for c in range(11)]
+        groups[1] = [raw.copy() for _ in range(200)]
+        for i, field in enumerate(fields):
+            groups[1][i][field] = raw.get(field, 0) + 1
+        rows, bases, indices = cartridge_cinematics.compact_groups(groups)
+        self.assertEqual(len(rows), 2000 + 7)
+        for character, entries in enumerate(groups):
+            for group, entry in enumerate(entries):
+                index = indices[character][group]
+                self.assertLess(index, 200)
+                self.assertEqual(
+                    rows[bases[character] + index], tuple(entry.get(key, 0) for key in fields)
+                )
+        groups[0].pop()
+        with self.assertRaisesRegex(ValueError, "200 ordinary groups"):
+            cartridge_cinematics.compact_groups(groups)
+
     def test_the_prefix_keeps_the_header_but_its_length(self):
         size = bundle.FIGHTER_BANK_PREFIX["fighter-effects.bin"]
         bank = bytearray(range(256)) * (size // 256 + 2)

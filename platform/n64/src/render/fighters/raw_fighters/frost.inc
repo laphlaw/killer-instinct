@@ -74,8 +74,8 @@ static const uint8_t *frost_frame(const KiFighterGroup *group, unsigned frame) {
     static uint16_t filtered_offsets[FROST_FRAMES];
     static unsigned used;
     const unsigned prefix = KI_EFFECT_FRAME_LINES * KI_EFFECT_FRAME_BYTES;
-    if (group != &ki_fighter_groups[KI_CHARACTER_GLACIUS][2] || group->frames != FROST_FRAMES ||
-        !frame || frame > FROST_FRAMES || effect_group_capacity < prefix + group->bytes) {
+    if (group->frames != FROST_FRAMES || !frame || frame > FROST_FRAMES ||
+        effect_group_capacity < prefix + group->bytes) {
         return NULL;
     }
     GroupSlot *slot = &effect_slots[0];

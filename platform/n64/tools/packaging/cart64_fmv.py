@@ -18,7 +18,7 @@ from playable_assets import MANIFEST, accepted
 from playable_audio import GYM_PAGE_BYTES, read_gym_pages
 from pack_sky_fall import pack_sky_fall, pack_desert_fall
 from pack_stage_views import pack_stage_views
-from cartridge_cinematics import cartridge_cinematics_table, repack_bank
+from cartridge_cinematics import cartridge_cinematics_table, cartridge_group_tables, repack_bank
 from fighter_pages import (
     PAGE_BYTES,
     body_row_spans,
@@ -170,7 +170,7 @@ def pack_fighters(source, filesystem, zstd, lz4, cinematics_header, flat_stages,
             store_camera_maps(flat_stages, prefix, groups)
         packed.write_bytes(struct.pack(">4s3I", b"KFI1", split, len(cold), 0) + prefix + cold)
         print(f"{name}: {split} direct bytes, {len(cold)} compressed inline bytes")
-    cinematics_header.write_text(header)
+    cinematics_header.write_text(header + cartridge_group_tables(groups))
 
 
 def compact_selection_ui(ui, art):

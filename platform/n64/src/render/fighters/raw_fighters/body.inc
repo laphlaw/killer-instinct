@@ -291,7 +291,7 @@ void ki_fighters_draw_player(KiSurface *frame, const KiSimulation *sim, unsigned
         uint64_t extra_start = KI_RENDER_FX_BEGIN(KI_RENDER_FX_FIGHTER_GLOW, character);
         unsigned id = visual_glow[p];
         assert(id < 200);
-        const KiFighterGroup *g = &ki_fighter_character_effect_groups[character][id];
+        const KiFighterGroup *g = ki_fighter_glow_group(character, id);
         if (visual_cinematic[p]) {
             const KiFighterGroup *cinematic_glow =
                 &ki_cinematics[character][visual_cinematic[p] - 1].glow;
@@ -336,10 +336,10 @@ void ki_fighters_draw_player(KiSurface *frame, const KiSimulation *sim, unsigned
             /* Read both held poses and the emitted projectile during the windup.
              * The first draw completes any work skipped by a short windup. */
             unsigned next = visual_frame[p] < 6 ? 14 : 10;
-            (void)load_body_frame(p, &ki_fighter_groups[character][71], next);
+            (void)load_body_frame(p, ki_fighter_body_group(character, 71), next);
             if (visual_frame[p] == 8) {
-                (void)load_body_frame(p, &ki_fighter_groups[character][99], 45);
-                (void)load_effect_frame(&ki_fighter_character_effect_groups[character][99], 45);
+                (void)load_body_frame(p, ki_fighter_body_group(character, 99), 45);
+                (void)load_effect_frame(ki_fighter_glow_group(character, 99), 45);
             }
             const uint8_t *next_pose = load_effect_frame(g, next);
             (void)glacius_texture(p, next, next_pose, gradient, 64);

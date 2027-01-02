@@ -35,7 +35,7 @@ __attribute__((optimize("Os"))) void ki_fighters_draw_projectile(KiSurface *fram
         glow_allow(e)) {
         uint64_t extra_start = KI_RENDER_FX_BEGIN(KI_RENDER_FX_PROJECTILE_GLOW, p);
         assert(e->color < 14);
-        const KiFighterGroup *g = &ki_fighter_character_effect_groups[p][e->glow];
+        const KiFighterGroup *g = ki_fighter_glow_group(p, e->glow);
         unsigned cinematic = ki_fighter_effect_cinematic(visual_finishing, e, e->glow);
         if (cinematic && ki_cinematics[p][cinematic - 1].glow.frames) {
             g = &ki_cinematics[p][cinematic - 1].glow;
@@ -66,9 +66,9 @@ __attribute__((optimize("Os"))) void ki_fighters_draw_projectile(KiSurface *fram
     const KiFighterGroup *g =
         cinematic
             ? &ki_cinematics[p][cinematic - 1].body
-            : &ki_fighter_groups[p][e->group]; /* A type 31 actor carries one frozen body pose. Read
-                                                * the frame through the same validated stream path
-                                                * as the live fighter. */
+            : ki_fighter_body_group(p, e->group); /* A type 31 actor carries one frozen body pose.
+                                                   * Read the frame through the same validated
+                                                   * stream path as the live fighter. */
     /* The existing per-frame loader shares the same group cache owner and
      * falls back to a complete read when its header cannot be sliced. */
     /* These original additive launch groups can use the per-pose reader and
@@ -86,10 +86,14 @@ __attribute__((optimize("Os"))) void ki_fighters_draw_projectile(KiSurface *fram
                       (p == KI_CHARACTER_RIPTOR && e->group == 157) || /* Tail Stab */
                       (p == KI_CHARACTER_JAGO && e->group == 101));    /* Sword Stab */
     KiN64CinematicPose slice = {0};
-    const uint8_t *pose = e->type == 22 ? frost_frame(g, e->frame) : NULL;
+    /* Compact tables may alias identical ordinary poses. Match the original
+     * actor and group explicitly for the two special cache paths. */
+    const uint8_t *pose = e->type == 22 && !cinematic && p == KI_CHARACTER_GLACIUS && e->group == 2
+                              ? frost_frame(g, e->frame)
+                              : NULL;
     /* Sabrewulf's orbiting and flying bats share a small body animation.
      * Keep it in one effect line so it can't evict the fighter's trailing pose. */
-    if (e->type == 18 && g == &ki_fighter_groups[KI_CHARACTER_SABREWULF][150] &&
+    if (e->type == 18 && !cinematic && p == KI_CHARACTER_SABREWULF && e->group == 150 &&
         g->bytes <= KI_EFFECT_FRAME_BYTES) {
         pose = cached_effect_frame(g, e->frame, KI_EFFECT_FRAME_BYTES, read_body_effect);
     }
@@ -207,7 +211,7 @@ void ki_fighters_draw_resource(KiSurface *frame, const KiParticle *p, const int3
     uint64_t extra_start = KI_RENDER_FX_BEGIN(KI_RENDER_FX_RESOURCE, p->resource_owner);
     unsigned palette = p->color & 127;
     ki_assert(palette == 13 || palette == 37, "Resource palette unavailable");
-    const KiFighterGroup *g = &ki_fighter_groups[KI_CHARACTER_SPINAL][150];
+    const KiFighterGroup *g = ki_fighter_body_group(KI_CHARACTER_SPINAL, 150);
     const uint8_t *raw = load_group(p->resource_owner, g);
     unsigned slot = (p->phase >> 2) + 1;
     KiHitEffectVisual v = {point[0], point[1], point[2] >> 9, point[2] >> 9, 1, 0};

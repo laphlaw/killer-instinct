@@ -11,7 +11,7 @@
 #include "core/fighter_body.h"
 #include "core/render_effect_policy.h"
 #define KI_N64_DEFINE_CARTRIDGE_CINEMATICS
-#include "core/generated/fighter_stream_data.h"
+#include "core/render/fighter_groups.h"
 #include "core/stages.h"
 #undef KI_N64_DEFINE_CARTRIDGE_CINEMATICS
 #include "cinematic_frame_window.h"

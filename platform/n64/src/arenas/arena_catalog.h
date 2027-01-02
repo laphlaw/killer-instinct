@@ -12,7 +12,10 @@ typedef struct {
     unsigned wrap, guard_last_view;
 } KiArenaSpec;
 
-static const KiArenaSpec ki_flat_arenas[] = {
+/* Standalone component ROMs include this header without the game renderer.
+ * Keep one read-only catalog across all linked consumers in the game. */
+extern const KiArenaSpec ki_flat_arenas[];
+__attribute__((weak)) const KiArenaSpec ki_flat_arenas[] = {
     {KI1_STAGE_BOXING_GYM, "Gym", "/gym/cache.bin", 380, 100, 99, {10, 11, 11, 12}, 0, 0},
     {KI1_STAGE_MOUNTAIN_TEMPLE, "Glacius", "/glacius/cache.bin", 280, 100, 99, {1, 2, 2, 3}, 0, 0},
     {KI1_STAGE_INDUSTRIAL_WAREHOUSE,

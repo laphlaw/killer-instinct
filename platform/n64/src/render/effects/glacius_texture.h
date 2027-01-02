@@ -21,7 +21,7 @@ typedef struct {
 /* A group slot pins the body through both fighter passes. RSP readers may
  * fetch one padded row beyond the group. Texture storage starts after it. */
 static GroupSlot *glacius_body_slot(unsigned player) {
-    const KiFighterGroup *body = &ki_fighter_groups[KI_CHARACTER_GLACIUS][71];
+    const KiFighterGroup *body = ki_fighter_body_group(KI_CHARACTER_GLACIUS, 71);
     if (!frames[player].raw || frames[player].group_offset != body->offset) {
         return NULL;
     }

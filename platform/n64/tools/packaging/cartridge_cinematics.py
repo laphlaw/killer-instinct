@@ -221,3 +221,42 @@ def cartridge_cinematics_table(banks):
         f"#endif\n{defines}"
     )
     return text
+
+
+def compact_groups(characters):
+    """Store a fighter's distinct records once, with a byte index per script ID."""
+    rows, bases, indices = [], [], []
+    if len(characters) != 11 or any(len(groups) != 200 for groups in characters):
+        raise ValueError("Expected 200 ordinary groups for each of 11 fighters")
+    for groups in characters:
+        bases.append(len(rows))
+        local, ids = {}, []
+        for group in groups:
+            row = (
+                group["offset"],
+                group["bytes"],
+                group["frames"],
+                group["actual_group"],
+                group.get("body_rle", 0),
+                group.get("additive_rle", 0),
+            )
+            if row not in local:
+                local[row] = len(local)
+                rows.append(row)
+            ids.append(local[row])
+        indices.append(ids)
+    return rows, bases, indices
+
+
+def cartridge_group_tables(groups):
+    lines = ["#ifdef KI_N64_DEFINE_CARTRIDGE_CINEMATICS"]
+    for name, key in (("body", "groups"), ("glow", "character_effects")):
+        rows, bases, indices = compact_groups(groups[key])
+        lines.append(f"static const KiFighterGroup {name}_rows[] = {{")
+        lines.extend("{" + ",".join(map(str, row)) + "}," for row in rows)
+        lines.append("};")
+        lines.append(f"static const uint16_t {name}_base[] = {{" + ",".join(map(str, bases)) + "};")
+        lines.append(f"static const uint8_t {name}_index[KI_FIGHTER_ASSET_CHARACTERS][200] = {{")
+        lines.extend("{" + ",".join(map(str, row)) + "}," for row in indices)
+        lines.append("};")
+    return "\n".join(lines + ["#endif", ""])
