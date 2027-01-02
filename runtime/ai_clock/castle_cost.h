@@ -323,7 +323,11 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
         c->prior_sound = c->base + sounds[count - 1];
     }
     if (count == 2) {
-        c->elapsed += clock_poll_retry(c, c->base + sounds[0], c->base + sounds[1], 1190);
+        unsigned retry = clock_poll_retry(c, c->base + sounds[0], c->base + sounds[1], 1190);
+        c->elapsed += retry;
+        /* The second 7684/76BC transfer masks Compare independently.
+         * Include the device poll before locating its return. */
+        clock_sound_service(c, sounds[1] + retry);
     }
 }
 
