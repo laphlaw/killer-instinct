@@ -9,7 +9,7 @@
 /* Castle Interior single-player profile. All times are relative to
  * the current CPU return except the phase of paired sound commands. */
 typedef struct {
-    uint64_t base, elapsed, prior_sound, divide_sample;
+    uint64_t base, elapsed, prior_sound, work_sample;
     const KiCpuAiTimerWindow *timer;
     KiArcadeAiSamples samples;
     bool failed;
@@ -781,7 +781,7 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
                     uint64_t boundary = c->base + c->elapsed - 14;
                     if (c->timer->earliest + period + 86 > boundary &&
                         c->timer->latest + period < boundary) {
-                        c->divide_sample = boundary + 30;
+                        c->work_sample = boundary + 30;
                     }
                 }
                 if (clock_cross(c, a, clock_edge(hit->polygons + 8, j))) {
@@ -849,6 +849,31 @@ static inline bool clock_active_pair(const KiGame *game) {
 /* Accept only the qualified pairs with a single right-side CPU.
  * Callers record work in execution order and must reject unknown paths.
  * Scratch is discarded on failure. Never publish a partial sample list. */
+/* Resolve two instruction groups before the hit test. The accounting
+ * total includes 16 cycles after 1238. Only a complete, unmasked group
+ * with both deadline endpoints inside it can supply a single sample. */
+static uint64_t castle_projection_sample(const KiClockCost *cost, const KiClockWork *work) {
+    if (!cost->timer || cost->prior_sound || !work->order_cycles ||
+        work->last_projected < 2 || work->last_projected >= 32 ||
+        cost->elapsed < 960u + work->order_cycles) {
+        return 0;
+    }
+    const unsigned period = 2 * 0xcb735u;
+    uint64_t lo = cost->timer->earliest + period;
+    uint64_t hi = cost->timer->latest + period;
+    uint64_t end = cost->base + cost->elapsed - 16;
+    /* The final moving effect falls through to 1220. Each unused
+     * slot after that store takes the nine-cycle 1168..1228 path. */
+    uint64_t store = end - 2 - 9 * (31 - work->last_projected);
+    if (work->last_projected > 5 && lo + 4 >= store && hi < store) {
+        return store + 29;
+    }
+    /* The second camera transform reaches 1A034 before final ordering.
+     * 1A018..1A030 ends at the store of the transformed X component. */
+    uint64_t camera = end - 944 - work->order_cycles;
+    return lo + 7 >= camera && hi < camera ? camera + 29 : 0;
+}
+
 static inline bool castle_measure_samples(const KiGame *game, const KiCpuAiClock *engine,
                                           const KiClockWork *work, KiClockCost *cost,
                                           unsigned *render, const KiCpuAiTimerWindow *timer) {
@@ -866,6 +891,7 @@ static inline bool castle_measure_samples(const KiGame *game, const KiCpuAiClock
     if (cost->failed || cost->elapsed >= 1695456u) {
         return false;
     }
+    cost->work_sample = castle_projection_sample(cost, work);
     clock_contact(cost, &work->contact);
     if (cost->failed || cost->elapsed + work->background >= 1695456u) {
         return false;
@@ -880,13 +906,13 @@ static inline bool castle_measure_samples(const KiGame *game, const KiCpuAiClock
 static inline bool castle_copy_samples(const KiGame *game, const KiCpuAiClock *engine,
                                        const KiClockWork *work, KiArcadeAiSamples *samples,
                                        unsigned *render, const KiCpuAiTimerWindow *timer,
-                                       uint64_t *divide_sample) {
+                                       uint64_t *work_sample) {
     KiClockCost cost;
     if (!samples || !castle_measure_samples(game, engine, work, &cost, render, timer)) {
         return false;
     }
-    if (divide_sample) {
-        *divide_sample = cost.divide_sample;
+    if (work_sample) {
+        *work_sample = cost.work_sample;
     }
     *samples = (KiArcadeAiSamples){0};
     const unsigned n = cost.samples.count;

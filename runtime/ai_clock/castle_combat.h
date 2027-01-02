@@ -1066,6 +1066,7 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
                 return;
             }
             ++active;
+            profile->work.last_projected = i;
         }
     }
     if (castle && active < 7) {
@@ -1116,6 +1117,9 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
             }
             order += 32 + 27 * (r->players[0].group < 2);
         }
+    }
+    if (castle && order == 348 + 21 * active) {
+        profile->work.order_cycles = order;
     }
     profile->work.world =
         clock_freeze(r) + camera + 12 + 7 + 399 + 56 * active + 2 + 1192 + order + 8;

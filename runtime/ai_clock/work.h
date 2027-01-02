@@ -78,6 +78,7 @@ typedef struct {
     unsigned spread;
     unsigned particles, turn, world, background, display, hud;
     unsigned intro, scores;
+    uint16_t order_cycles, last_projected;
     struct {
         unsigned start, length;
     } shade[3];

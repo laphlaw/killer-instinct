@@ -585,6 +585,11 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                     if (!profile->lag && target > (unsigned)c - 7 - 11 * count) {
                         unsigned xrun = (target - (c - 7 - 11 * count) - 1) % 11;
                         profile->lag = 30 + (xrun ? 10 - xrun : 0);
+                    } else if (!profile->lag && clip && p >= 0 && target >= start_cost + 17 &&
+                               target <= start_cost + 20) {
+                        /* 118F0 tests the left boundary before joining
+                         * the untrimmed path at 11900. */
+                        profile->lag = 30 + start_cost + 20 - target;
                     } else if (!profile->lag && !clip) {
                         profile->lag = altar_group(&at, 7, target);
                         if (!profile->lag) {

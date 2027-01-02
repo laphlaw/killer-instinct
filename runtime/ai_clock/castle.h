@@ -13,7 +13,7 @@ typedef struct {
     KiActorWorkHooks actors;
     const KiCastleBanks *banks;
     unsigned render;
-    uint64_t divide_sample;
+    uint64_t work_sample;
     const KiCpuAiTimerWindow *timer;
 } KiCastleProvider;
 
@@ -110,11 +110,11 @@ static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGa
         if (!castle_measure_samples(game, engine, &p->clock.work, cost, &p->render, p->timer)) {
             return false;
         }
-        p->divide_sample = cost->divide_sample;
+        p->work_sample = cost->work_sample;
         return true;
     }
     return castle_copy_samples(game, engine, &p->clock.work, samples, &p->render, p->timer,
-                               &p->divide_sample);
+                               &p->work_sample);
 }
 
 static bool castle_finish(void *context, const KiGame *before, const KiGame *after,
@@ -196,7 +196,7 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
  * group. B5D4 shades the gap with a seven-cycle loop. Only full-height
  * bars with no flashing tip enter this model. */
 static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
-    unsigned start = 87;
+    unsigned start = 87 + !!(g->combat.announcer.music_flags & 4);
     for (unsigned i = 0; i < 2; ++i) {
         const KiHudPlayer *h = &g->hud.players[i];
         start += 2 * h->second_bar;
@@ -204,7 +204,7 @@ static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
             start += 5 + 3 * !!(t & 4);
         }
         unsigned n = (h->display_q8 + 128) >> 8;
-        if (!n || n > 120 || h->flash_tip || offset < start) {
+        if (!n || n > 120 || h->flash_tip || h->danger_tip || offset < start) {
             return 0;
         }
         static const unsigned suffix[] = {0, 10, 17, 24};
@@ -534,10 +534,10 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         const unsigned period = 2 * 0xcb735u;
         const KiClockWork *work = &p->clock.work;
         bool twice = timer->tick == (prior.tick + 2) % 60;
-        if (twice && trial->samples.serviced_contact && p->divide_sample) {
-            KiCpuAiTimerWindow contact = {p->divide_sample, p->divide_sample,
+        if (twice && p->work_sample && !trial->samples.serviced_sound) {
+            KiCpuAiTimerWindow first = {p->work_sample, p->work_sample,
                                           (prior.tick + 1) % 60};
-            castle_wait_timer(timer, contact, trial->next.gate_before);
+            castle_wait_timer(timer, first, trial->next.gate_before);
             trial->next.timer = *timer;
             return;
         }
