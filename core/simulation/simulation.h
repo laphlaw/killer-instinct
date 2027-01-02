@@ -172,6 +172,16 @@ void ki_simulation_axis(KiSimulation *);
  * 32 bits. If restoring the environment itself fails it also returns false
  * and stores nothing, but the environment may be left changed. */
 bool ki_simulation_axis_original_flat(KiSimulation *simulation);
+
+/* The same leaf for callers that already selected the original flat basis.
+ * A close pair keeps the supplied vector and clears published. */
+typedef struct {
+    int32_t separation_distance_q8, axis_x, axis_z;
+    bool published;
+} KiFlatAxis;
+
+bool ki_flat_axis_measure(KiFlatAxis *, int32_t x0_q8, int32_t z0_q8, int32_t x1_q8, int32_t z1_q8);
+
 /* The same, also reporting in *did_publish whether the three values were
  * stored (distance 3000 or more). Keeping the old values returns true with
  * *did_publish false; a failure returns false with *did_publish false. A

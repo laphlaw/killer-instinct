@@ -73,7 +73,10 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
     static const KiN64FighterBank *body, *glow;
     body = ki_n64_fighter_bank(false);
     glow = ki_n64_fighter_bank(true);
+    static KiClockBodyCache bodies;
+    bodies = (KiClockBodyCache){0};
     castle_banks = (KiCastleBanks){
+        .body_cache = &bodies,
         .stream = {.size = body->raw_bytes, .read = castle_bank_span, .context = &body},
         .glow = {.size = glow->raw_bytes, .read = castle_bank_span, .context = &glow},
         .effects = {.data = ki_hit_effects_bank(), .size = KI_FX_BYTES},

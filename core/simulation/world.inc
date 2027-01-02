@@ -66,7 +66,8 @@ void ki_simulation_axis(KiSimulation *simulation) {
     }
 }
 
-static bool axis_original_flat(KiSimulation *simulation, bool *did_publish) {
+bool ki_flat_axis_measure(KiFlatAxis *result, int32_t x0_q8, int32_t z0_q8, int32_t x1_q8,
+                          int32_t z1_q8) {
 /* This function sets the rounding mode and must not fuse a multiply and an
  * add. GCC ignores these pragmas, so every GCC build passes -frounding-math
  * and -ffp-contract=off instead. */
@@ -74,12 +75,10 @@ static bool axis_original_flat(KiSimulation *simulation, bool *did_publish) {
 #pragma STDC FENV_ACCESS ON
 #pragma STDC FP_CONTRACT OFF
 #endif
-    if (did_publish) {
-        *did_publish = false;
-    }
-    if (!simulation || simulation->stage != KI1_STAGE_BOXING_GYM) {
+    if (!result) {
         return false;
     }
+    result->published = false;
     if (FLT_RADIX != 2 || FLT_MANT_DIG != 24 || FLT_MAX_EXP != 128) {
         return false;
     }
@@ -97,8 +96,8 @@ static bool axis_original_flat(KiSimulation *simulation, bool *did_publish) {
 
     /* The game's depth is the arcade's +08 minus 68608. Rebuild the wrapped
      * arcade word, then read it as signed without an out-of-range C cast. */
-    uint32_t z0_bits = (uint32_t)simulation->fighters[0].depth_q8 + UINT32_C(68608);
-    uint32_t z1_bits = (uint32_t)simulation->fighters[1].depth_q8 + UINT32_C(68608);
+    uint32_t z0_bits = (uint32_t)z0_q8 + UINT32_C(68608);
+    uint32_t z1_bits = (uint32_t)z1_q8 + UINT32_C(68608);
     int32_t z0_word =
         z0_bits <= INT32_MAX ? (int32_t)z0_bits : -1 - (int32_t)(UINT32_MAX - z0_bits);
     int32_t z1_word =
@@ -106,9 +105,9 @@ static bool axis_original_flat(KiSimulation *simulation, bool *did_publish) {
 
     /* 1a1f0..1a22c: four separate conversions come before the subtraction.
      * volatile floats keep every rounding step and the operation order. */
-    volatile float x0 = (float)simulation->fighters[0].x_q8;
+    volatile float x0 = (float)x0_q8;
     volatile float z0 = (float)z0_word;
-    volatile float x1 = (float)simulation->fighters[1].x_q8;
+    volatile float x1 = (float)x1_q8;
     volatile float z1 = (float)z1_word;
     volatile float dx = x1 - x0;
     volatile float dz = z1 - z0;
@@ -138,11 +137,29 @@ static bool axis_original_flat(KiSimulation *simulation, bool *did_publish) {
         return false;
     }
     /* The three stores at 00894/0089c/008a4, after restoring the environment. */
-    simulation->separation_distance_q8 = distance_word;
-    simulation->axis_x = axis_x;
-    simulation->axis_z = axis_z;
+    *result = (KiFlatAxis){distance_word, axis_x, axis_z, true};
+    return true;
+}
+
+static bool axis_original_flat(KiSimulation *simulation, bool *did_publish) {
     if (did_publish) {
-        *did_publish = true;
+        *did_publish = false;
+    }
+    if (!simulation || simulation->stage != KI1_STAGE_BOXING_GYM) {
+        return false;
+    }
+    const KiFighter *f = simulation->fighters;
+    KiFlatAxis result;
+    if (!ki_flat_axis_measure(&result, f[0].x_q8, f[0].depth_q8, f[1].x_q8, f[1].depth_q8)) {
+        return false;
+    }
+    if (result.published) {
+        simulation->separation_distance_q8 = result.separation_distance_q8;
+        simulation->axis_x = result.axis_x;
+        simulation->axis_z = result.axis_z;
+        if (did_publish) {
+            *did_publish = true;
+        }
     }
     return true;
 }

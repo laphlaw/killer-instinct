@@ -16,6 +16,21 @@ typedef struct {
     void *context;
 } KiClockBank;
 
+/* Each cache belongs to one immutable mounted body bank. The caller clears
+ * it at mount and discards it with the bank. No host or game pointers into
+ * borrowed frames are retained. */
+typedef struct {
+    const KiFighterGroup *group;
+    unsigned frame;
+    int x, sx, sy, height;
+    bool mirror, reflected;
+    unsigned shade, body;
+} KiClockBodyCost;
+
+typedef struct {
+    KiClockBodyCost entries[32];
+} KiClockBodyCache;
+
 typedef struct {
     KiClockBank stream, glow, effects, combo, hud;
     /* Cabinet prompt is separate from HUD art. 23680 increments
@@ -24,6 +39,7 @@ typedef struct {
     /* The selected flat-stage cache owns 1,200 displacement bytes per map. */
     const uint8_t *motion;
     unsigned motion_count, motion_stage;
+    KiClockBodyCache *body_cache;
 } KiCastleBanks;
 
 typedef struct {
@@ -978,7 +994,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             return;
         }
         const KiFighterGroup *b = ki_fighter_body_group(f->character, v.group);
-        KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, v.frame);
+        KiClockSpriteFrame raw;
         KiCastleSprite o = {.x = roof ? (int32_t)(0u - (uint32_t)f->x_q8) : f->x_q8,
                             .sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
@@ -998,9 +1014,33 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             shade.sy += (int64_t)o.height * ((factor * o.scale) >> 8) >> 4;
             shade.height = 0;
         }
-        first += castle_frame_cost(profile, (roof || layered) && o.scale != 4096 ? 2 : i,
-                                   KI_CASTLE_SHADE, shade, 4096, raw, false);
-        second += 256 + castle_frame_cost(profile, i, KI_CASTLE_BODY, o, 4096, raw, false);
+        /* At unit scale the two normal calls depend only on this pose,
+         * the shear, screen position, height, facing and reflection.
+         * All moving layers and all glow calls take the original path. */
+        KiClockBodyCost *cached = NULL;
+        if (!layered && !roof && profile->banks->body_cache) {
+            unsigned slot = ((b->offset >> 4) + v.frame) % 32;
+            cached = &profile->banks->body_cache->entries[slot];
+        }
+        if (cached && cached->group == b && cached->frame == v.frame && cached->x == o.x &&
+            cached->sx == o.sx && cached->sy == o.sy && cached->height == o.height &&
+            cached->mirror == o.mirror && cached->reflected == profile->reflected) {
+            first += cached->shade;
+            second += 256 + cached->body;
+        } else {
+            raw = castle_fighter_frame(profile, b, false, v.frame);
+            unsigned shadow =
+                castle_frame_cost(profile, (roof || layered) && o.scale != 4096 ? 2 : i,
+                                  KI_CASTLE_SHADE, shade, 4096, raw, false);
+            unsigned body = castle_frame_cost(profile, i, KI_CASTLE_BODY, o, 4096, raw, false);
+            first += shadow;
+            second += 256 + body;
+            if (cached && !profile->failed) {
+                *cached = (KiClockBodyCost){b,      v.frame,  o.x,      o.sx,
+                                            o.sy,   o.height, o.mirror, profile->reflected,
+                                            shadow, body};
+            }
+        }
         if (v.glow) {
             if (i != 1 || v.glow >= 200) {
                 profile->failed = true;

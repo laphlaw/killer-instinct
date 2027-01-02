@@ -17,7 +17,22 @@ typedef struct {
 static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame *game,
                          const uint8_t trails[2]) {
     KiCastleProvider *provider = context;
-    provider->clock = (KiCastleClock){.game = game, .trails = trails};
+    /* Ops and burst offsets are append-only logs. Every written element
+     * is replaced in full before the count admits a read. Clear all the
+     * scalar state around the logs, including their counts, on each pass. */
+    KiCastleClock *c = &provider->clock;
+    const size_t ops = sizeof c->work.fighters[0].ops;
+    const size_t a = offsetof(KiCastleClock, work.fighters[0].ops);
+    const size_t b = offsetof(KiCastleClock, work.fighters[1].ops);
+    const size_t burst = offsetof(KiCastleClock, work.burst.offsets);
+    const size_t end = burst + sizeof c->work.burst.offsets;
+    uint8_t *data = (uint8_t *)c;
+    memset(data, 0, a);
+    memset(data + a + ops, 0, b - a - ops);
+    memset(data + b + ops, 0, burst - b - ops);
+    memset(data + end, 0, sizeof *c - end);
+    c->game = game;
+    c->trails = trails;
     provider->render = 0;
     return engine && trails && game;
 }
@@ -45,13 +60,12 @@ static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBa
     }
     /* 0854 uses the same planar distance routine as the gym. Only the
      * publication flag affects the 08A8 short path. */
-    KiSimulation axes = game->simulation;
-    axes.stage = KI1_STAGE_BOXING_GYM;
-    bool published;
-    if (!ki_simulation_axis_original_flat_published(&axes, &published)) {
+    const KiFighter *f = game->simulation.fighters;
+    KiFlatAxis axes;
+    if (!ki_flat_axis_measure(&axes, f[0].x_q8, f[0].depth_q8, f[1].x_q8, f[1].depth_q8)) {
         return false;
     }
-    *entry = 139 + (axes.fighters[1].facing < 0) - 15 * !published;
+    *entry = 139 + (f[1].facing < 0) - 15 * !axes.published;
     provider->banks = banks;
     provider->timer = NULL;
     provider->actors = ki_castle_actor_hooks(&provider->clock);

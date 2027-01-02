@@ -855,6 +855,17 @@ static bool arcade_ai_hud74(KiArcadeAi *s, KiGame *g, ExperimentPolicyInput *exp
 
 /* Publishes the retained axes through the original flat conversion. */
 static bool arcade_ai_axes(KiArcadeAi *s, KiGame *g) {
+    if (KI_COPY_AXIS_COORDINATES && !projected_config(&s->config)) {
+        const KiFighter *f = g->simulation.fighters;
+        KiFlatAxis a = {s->retained_distance, s->axis_x, s->axis_z, false};
+        if (!ki_flat_axis_measure(&a, f[0].x_q8, f[0].depth_q8, f[1].x_q8, f[1].depth_q8)) {
+            return stop(s, "axis_conversion", 0x88000854u, 0);
+        }
+        g->simulation.separation_distance_q8 = s->retained_distance = a.separation_distance_q8;
+        g->simulation.axis_x = s->axis_x = a.axis_x;
+        g->simulation.axis_z = s->axis_z = a.axis_z;
+        return true;
+    }
     KiSimulation axes;
     axis_copy(s, g, &axes);
     /* Retention belongs to this initialized experiment, never the legacy actor
