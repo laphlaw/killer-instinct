@@ -185,9 +185,9 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
         return 0;
     }
     /* 107A8 checks the sprite pointer before saving the caller.
-     * The score digit call starts one cycle into this interval. */
-    if (!index && offset >= 1 && offset < 14) {
-        return 30 + 13 - offset;
+     * The score digit call starts at offset zero. */
+    if (!index && offset < 13) {
+        return 30 + 12 - offset;
     }
     /* 1091C reads the width. B898 resumes after the zero glyph. */
     if (!index && offset >= 50 && offset < 59) {
@@ -204,7 +204,7 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
  * group. B5D4 shades the gap with a seven-cycle loop. Only full-height
  * bars with no flashing tip enter this model. */
 static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
-    unsigned start = 87 + !!(g->combat.announcer.music_flags & 4);
+    unsigned start = 87;
     for (unsigned i = 0; i < 2; ++i) {
         const KiHudPlayer *h = &g->hud.players[i];
         start += 2 * h->second_bar;
@@ -348,17 +348,18 @@ static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
                 return delay;
             }
         }
-        if (back <= 10709 || w->scores == 11096 + prompt) {
+        const KiAnnouncerState *a = &g->combat.announcer;
+        unsigned setup = prompt + !!(a->music_flags & 4);
+        if (back <= 10709 || w->scores == 11096 + setup) {
             return castle_label_delay(banks, back);
         }
         /* B66C visits both slots after the optional prompt. Subtract
          * the BC5C return and score tail to locate the 107A8 call.
          * The run decoder uses one-based positions. */
-        const KiAnnouncerState *a = &g->combat.announcer;
-        if (a->timer[1] > 48 && offset >= prompt + 268 && back > 10813) {
+        if (a->timer[1] > 48 && offset >= setup + 268 && back > 10813) {
             KiCastleDisplay d = {.banks = banks};
-            unsigned span = castle_combo_work(&d, a->timer[1], a->count[1], offset + 1 - prompt - 268);
-            if (!d.failed && w->scores == 11096 + prompt + span) {
+            unsigned span = castle_combo_work(&d, a->timer[1], a->count[1], offset + 1 - setup - 268);
+            if (!d.failed && w->scores == 11096 + setup + span) {
                 return d.lag;
             }
         }

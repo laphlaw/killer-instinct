@@ -1766,7 +1766,9 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
                 castle_label_work(profile, &ki_combo_ready[age >= 94], scale, y) + 8;
     }
     const KiAnnouncerState *a = &g->combat.announcer;
-    unsigned scores = 11096 + castle_prompt_work(profile->banks, t + 1);
+    /* The second-bar music change adds a cycle before B66C, after
+     * the optional prompt. It shifts the score digits and both bars. */
+    unsigned scores = 11096 + castle_prompt_work(profile->banks, t + 1) + !!(a->music_flags & 4);
     if (a->timer[0]) {
         profile->failed = true;
         return;
@@ -1776,7 +1778,7 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
     }
     /* Before full scale the common bar setup is even. At full
      * scale the shared odd cycle survives the two half-width sums. */
-    unsigned life = (t >= 32) + !!(a->music_flags & 4);
+    unsigned life = t >= 32;
     for (unsigned i = 0; i < 2; i++) {
         const KiHudPlayer *p = &g->hud.players[i];
         life += castle_bars(profile, t, p->display_q8) / 2 + 100 * p->flash_tip + 2 * p->second_bar;
