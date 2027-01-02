@@ -1,6 +1,8 @@
 #include "fighter_body_texture.h"
 #include <string.h>
 
+_Static_assert(sizeof(KiN64BodyPatch) == 8, "body patch storage budget");
+
 void ki_n64_body_texture_patch(KiN64BodyTexture *t, uint16_t *background, int x0, int y0,
                                int facing) {
     for (unsigned i = 0; i < t->patch_count; i++) {
@@ -12,7 +14,7 @@ void ki_n64_body_texture_patch(KiN64BodyTexture *t, uint16_t *background, int x0
         if ((unsigned)x >= 320 || (unsigned)y >= 240) {
             continue;
         }
-        unsigned value = p->value;
+        unsigned value = p->color0;
         if (p->coverage0 & 128) {
             value = ki_fighter_body_blend(p->color0, ki_body_bgr(background[y * 320 + x]),
                                           p->coverage0 & 3);
@@ -75,17 +77,17 @@ bool ki_n64_body_texture_plan_raw(KiN64BodyTexture *t, const uint8_t *raw, unsig
                 } else if (previous && !skip) {
                     unsigned c = ki_fighter_body_blend(palette[p[3] >> 1], previous_color, leading);
                     t->patches[t->patch_count++] =
-                        (KiN64BodyPatch){row, x, 0, 0, ki_body_rgba(c), 1, 0};
+                        (KiN64BodyPatch){row, x, 1, 0, ki_body_rgba(c), 0};
                 } else {
                     t->patches[t->patch_count++] =
-                        (KiN64BodyPatch){row, x, palette[p[3] >> 1], 0, 0, leading | 128, 0};
+                        (KiN64BodyPatch){row, x, leading | 128, 0, palette[p[3] >> 1], 0};
                 }
             }
             trailing = -1;
             if (tail) {
                 trailing = t->patch_count;
                 t->patches[t->patch_count++] =
-                    (KiN64BodyPatch){row, x + n + 1, palette[p[2 + n] >> 1], 0, 0, tail | 128, 0};
+                    (KiN64BodyPatch){row, x + n + 1, tail | 128, 0, palette[p[2 + n] >> 1], 0};
             }
             previous_color = palette[p[2 + n] >> 1] & 32767;
             previous = true;

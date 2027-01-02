@@ -12,6 +12,7 @@ typedef struct __attribute__((may_alias)) {
 } ColiseumBodyEdge;
 
 _Static_assert(sizeof(ColiseumBodyEdge) == 8, "compact edge ABI");
+_Static_assert(sizeof(ColiseumBodyEdge) <= sizeof(KiN64BodyPatch), "edge plan fits patch storage");
 _Static_assert(_Alignof(ColiseumBodyEdge) <= _Alignof(KiN64BodyTexture),
                "compact edge storage alignment");
 _Static_assert(offsetof(KiN64BodyTexture, patches) % _Alignof(ColiseumBodyEdge) == 0,

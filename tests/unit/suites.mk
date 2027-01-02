@@ -91,6 +91,10 @@ test-unit-n64: synthetic-headers | $(UNIT_DIR)
 		platform/n64/tests/host/fighter_rows.c -o "$$out/fighter-rows$(UNIT_EXE)"; \
 	"$$out/fighter-rows$(UNIT_EXE)"; \
 	$(CC) $(UNIT_CFLAGS) $(UNIT_SANITIZERS) -I. \
+		platform/n64/tests/host/fighter_body_texture.c \
+		platform/n64/src/render/fighters/fighter_body_texture.c -o "$$out/body-texture$(UNIT_EXE)"; \
+	"$$out/body-texture$(UNIT_EXE)"; \
+	$(CC) $(UNIT_CFLAGS) $(UNIT_SANITIZERS) -I. \
 		platform/n64/tests/host/effect_frame_cache.c -o "$$out/effect-frame-cache$(UNIT_EXE)"; \
 	"$$out/effect-frame-cache$(UNIT_EXE)"; \
 	$(CC) $(UNIT_CFLAGS) $(UNIT_SANITIZERS) -I. \

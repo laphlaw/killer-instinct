@@ -8,8 +8,10 @@ enum {
 };
 
 typedef struct {
-    uint16_t row, col, color0, color1, value;
-    uint8_t coverage0, coverage1;
+    /* Up to 512 rows and 320 columns plus the two edge pixels. A
+     * direct patch stores the finished RGBA pixel in place of color0. */
+    unsigned row : 9, col : 9, coverage0 : 8, coverage1 : 2;
+    uint16_t color0, color1;
 } KiN64BodyPatch;
 
 typedef struct {
