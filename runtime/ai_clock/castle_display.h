@@ -515,7 +515,9 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
         }
     }
     for (int i = 0; i < rows; i++) {
-        if (phase <= 4095) {
+        bool fresh = phase <= 4095;
+        bool skipped_row = false;
+        if (fresh) {
             c += 21;
             while (1) {
                 start = castle_next_row(profile, r, bytes, &end);
@@ -526,6 +528,7 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                 if (phase > 4095) {
                     break;
                 }
+                skipped_row = true;
                 c += 10;
             }
         } else {
@@ -551,6 +554,19 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                 return 0;
             }
             c += sx == 4096 ? 4 : 11;
+            /* The scaled row begins with 11860, then the scale load
+             * ends at 11870. A repeated row skips the source advance.
+             * Targets are one-based, measured from the same call as c. */
+            if (!m && sx != 4096 && j == start + 1 && profile->target && !profile->lag) {
+                int back = c - (int)profile->target;
+                if (back >= 19 && back < 23) {
+                    profile->lag = 30 + back - 19;
+                } else if (fresh && back >= 23 && back < 30) {
+                    profile->lag = 30 + back - 23;
+                } else if (fresh && !skipped_row && back >= 32 && back < 39) {
+                    profile->lag = 30 + back - 32;
+                }
+            }
             do {
                 unsigned start_cost = c;
                 int code = r[j++];
@@ -599,7 +615,7 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                     if (!profile->lag && target > (unsigned)c - 7 - 11 * count) {
                         unsigned xrun = (target - (c - 7 - 11 * count) - 1) % 11;
                         profile->lag = 30 + (xrun ? 10 - xrun : 0);
-                    } else if (!profile->lag && clip && p >= 0 && target >= start_cost + 17 &&
+                    } else if (!profile->lag && clip && p >= 0 && target >= start_cost + 6 &&
                                target <= start_cost + 20) {
                         /* 118F0 tests the left boundary before joining
                          * the untrimmed path at 11900. */
@@ -610,6 +626,11 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                             profile->lag = 30;
                         }
                     }
+                }
+                /* 11960 tests the row end and reads the next code. */
+                if (!m && !profile->lag && count && j < end &&
+                    profile->target > (unsigned)c - 7 && profile->target <= (unsigned)c - 5) {
+                    profile->lag = 30 + c - 5 - profile->target;
                 }
                 p = to;
                 if (j == end) {
