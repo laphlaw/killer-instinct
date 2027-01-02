@@ -20,6 +20,7 @@ from pack_sky_fall import pack_sky_fall, pack_desert_fall
 from pack_stage_views import pack_stage_views
 from cartridge_cinematics import cartridge_cinematics_table, repack_bank
 from fighter_pages import (
+    PAGE_BYTES,
     body_row_spans,
     finisher_pages,
     max_whole_cinematic_glow_bytes,
@@ -140,9 +141,14 @@ def pack_fighters(source, filesystem, zstd, lz4, cinematics_header, flat_stages,
     glow_capacity = max_whole_cinematic_glow_bytes(raw_banks[1][0], header)
     header += f"#define KI_N64_CINEMATIC_GLOW_FULL_READ_BYTES {glow_capacity}\n"
     weights = page_priorities(raw_banks, header)
-    for name, (raw, split), cold in zip(
+    # Flat stages read embedded maps directly from ordinary body poses.
+    # Only the effects bank can move this boundary. Page its last 704 KiB
+    # through the existing decoder without changing logical group offsets.
+    direct = [raw_banks[0][1], raw_banks[1][1] - 44 * PAGE_BYTES]
+    for name, (raw, _), split, cold in zip(
         cinematic_banks,
         raw_banks,
+        direct,
         pack_fighter_tails(
             raw_banks,
             weights,
@@ -154,6 +160,7 @@ def pack_fighters(source, filesystem, zstd, lz4, cinematics_header, flat_stages,
             fast_page_budget=48 * 1024,
             bonus_pages=finisher_pages(raw_banks, header),
             bonus_bytes=min(saved, 48 * 1024),
+            direct_prefixes=direct,
         ),
         strict=True,
     ):

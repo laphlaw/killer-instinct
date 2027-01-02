@@ -305,6 +305,7 @@ def pack_fighter_tails(
     fast_page_budget=None,
     bonus_pages=(),
     bonus_bytes=0,
+    direct_prefixes=None,
 ):
     records = []
     candidates = []
@@ -352,17 +353,29 @@ def pack_fighter_tails(
                 records[bank][number] = fast, LZ4_FLAG
                 bonus_bytes -= cost
 
-    for (raw, prefix), bank in zip(banks, records, strict=True):
+    if direct_prefixes is None:
+        direct_prefixes = [prefix for _, prefix in banks]
+    for (raw, prefix), bank, direct in zip(banks, records, direct_prefixes, strict=True):
+        # Keep the cinematic page numbers stable until all priorities and
+        # bonuses are resolved. Ordinary reads use only fast or literal pages.
+        if not 0 <= direct <= prefix or (prefix - direct) % PAGE_BYTES:
+            raise ValueError("Direct prefix must leave whole pages before cinematics")
+        ordinary = []
+        for at in range(direct, prefix, PAGE_BYTES):
+            page = raw[at : at + PAGE_BYTES]
+            fast = compress_lz4(page, PAGE_BYTES - LZ4_GUARD)
+            ordinary.append((fast, LZ4_FLAG) if fast else (page, 0))
+        bank = ordinary + bank
         directory, payload = bytearray(), bytearray()
         for record, flag in bank:
             directory.extend(struct.pack(">II", len(payload), len(record) | flag))
             payload.extend(record)
             payload.extend(bytes(-len(record) % 16))
         count = sum(flag == LZ4_FLAG for _, flag in bank)
-        print(f"  {count}/{len(bank)} cinematic pages use LZ4")
+        print(f"  {count}/{len(bank)} fighter pages use LZ4")
         magic = b"KFZ2" if any(flag for _, flag in bank) else b"KFZ1"
         yield (
-            struct.pack(">4s3I", magic, len(raw) - prefix, PAGE_BYTES, len(bank))
+            struct.pack(">4s3I", magic, len(raw) - direct, PAGE_BYTES, len(bank))
             + directory
             + payload
         )

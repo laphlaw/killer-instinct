@@ -291,6 +291,41 @@ class FighterBankTest(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">I", body, 28)[0], 5000)
         self.assertEqual(struct.unpack_from(">I", effects, 20)[0], 6500 | fighter_pages.LZ4_FLAG)
 
+    def test_ordinary_pages_keep_cinematic_priorities_and_literal_fallback(self):
+        page = fighter_pages.PAGE_BYTES
+        prefix = 16 + 2 * page
+        raw = bytes(16) + b"A" * page + b"B" * page + b"C" * 64
+        banks = [(raw, prefix), (raw, prefix)]
+
+        def zstd(data, levels):
+            self.assertEqual(data, b"C" * 64)
+            return b"zz"
+
+        def lz4(data, capacity):
+            self.assertEqual(capacity, page - fighter_pages.LZ4_GUARD)
+            return b"" if data.startswith(b"B") else data[:3]
+
+        body, effects = fighter_pages.pack_fighter_tails(
+            banks, {}, zstd, lz4, bonus_pages=[(1, 0)], direct_prefixes=[prefix, 16]
+        )
+        self.assertEqual(struct.unpack_from(">4s3I", body), (b"KFZ1", 64, page, 1))
+        self.assertEqual(body[24:26], b"zz")
+        self.assertEqual(struct.unpack_from(">4s3I", effects), (b"KFZ2", len(raw) - 16, page, 3))
+        fast = fighter_pages.LZ4_FLAG | 3
+        self.assertEqual(
+            struct.unpack_from(">6I", effects, 16), (0, fast, 16, page, 16 + page, fast)
+        )
+        self.assertEqual(effects[40:43], b"AAA")
+        self.assertEqual(effects[56 : 56 + page], b"B" * page)
+        self.assertEqual(effects[56 + page : 59 + page], b"CCC")
+        for split in (-1, 15, prefix + page):
+            with self.subTest(split=split), self.assertRaisesRegex(ValueError, "whole pages"):
+                list(
+                    fighter_pages.pack_fighter_tails(
+                        banks, {}, zstd, lz4, direct_prefixes=[prefix, split]
+                    )
+                )
+
 
 class GymPagesTest(unittest.TestCase):
     def test_music_directory_accepts_whitespace_and_ignores_unrelated_pairs(self):
