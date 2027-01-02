@@ -1,0 +1,124 @@
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    unsigned elapsed, due, end;
+} KiGlyphClock;
+
+static inline void glyph_group(KiGlyphClock *c, unsigned n) {
+    c->elapsed += n;
+    if (!c->end && c->due < c->elapsed) {
+        c->end = c->elapsed;
+    }
+}
+
+/* 22A7C directly stores fully covered pixels. Other positive values
+ * select up to three contributions to the blend at 22B4C. */
+static inline void glyph_pixels(KiGlyphClock *c, unsigned n, unsigned opacity) {
+    if (opacity == 8) {
+        glyph_group(c, 2);
+        for (unsigned i = 0; i < n; i++) {
+            glyph_group(c, 1);
+            glyph_group(c, 5);
+            glyph_group(c, 1);
+            glyph_group(c, 2);
+        }
+    } else {
+        for (unsigned i = 0; i < n; i++) {
+            glyph_group(c, i ? 1 : 3);
+            glyph_group(c, 2);
+            glyph_group(c, 4);
+            glyph_group(c, 4 + 6 * (opacity & 1));
+            glyph_group(c, 3 + 6 * ((opacity >> 1) & 1));
+            glyph_group(c, 3 + 6 * ((opacity >> 2) & 1));
+            glyph_group(c, 3);
+            glyph_group(c, i + 1 < n ? 3 : 5);
+        }
+    }
+}
+
+/* From 227B8 to return. Full-height unscaled cabinet text only, with
+ * normal shadow and no special symbols. Fade is the raw value at F27C.
+ * Exclude service from cost and return the interrupted group's end. */
+static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsigned font,
+                                          unsigned glyph, unsigned fade, unsigned due,
+                                          unsigned *boundary) {
+    if (boundary) {
+        *boundary = 0;
+    }
+    if (!ram || size < 0x5a00c4 || font > 3 || glyph >= 41 || fade > 63) {
+        return 0;
+    }
+    const uint8_t *slot = ram + 0x5a00b4 + 4 * font;
+    size_t base = slot[0] | slot[1] << 8 | slot[2] << 16;
+    if (slot[3] != 0x88 || base > size - 16 - 4 * glyph) {
+        return 0;
+    }
+    const uint8_t *entry = ram + base + 12 + 4 * glyph;
+    size_t offset = (uint32_t)entry[0] << 24 | entry[1] << 16 | entry[2] << 8 | entry[3];
+    if (offset > size - base - 4) {
+        return 0;
+    }
+    const uint8_t *data = ram + base + offset;
+    unsigned width = data[0] | data[1] << 8, height = data[2] | data[3] << 8;
+    if (!width || width > 320 || !height || height > 240) {
+        return 0;
+    }
+    data += 4;
+    /* 2291C resolves the four-byte big-endian offset. 229EC starts
+     * each row. A deadline during entry before 228FC is unsupported. */
+    KiGlyphClock c = {.elapsed = 66, .due = due};
+    static const uint8_t header[] = {5, 1, 4, 1, 3, 3, 3, 4, 2, 7, 2, 6, 10};
+    for (unsigned i = 0; i < sizeof header; i++) {
+        glyph_group(&c, header[i]);
+    }
+    for (unsigned y = 0; y < height; y++) {
+        glyph_group(&c, 2);
+        unsigned x = 0;
+        for (;;) {
+            if (data >= ram + size) {
+                return 0;
+            }
+            unsigned code = *data++;
+            glyph_group(&c, 1);
+            if (code == 255) {
+                glyph_group(&c, 10);
+                glyph_group(&c, y + 1 < height ? 3 : 5);
+                break;
+            }
+            unsigned n = 1, opacity = code;
+            if (code > 127) {
+                if (data >= ram + size) {
+                    return 0;
+                }
+                n = 256 - code;
+                opacity = *data++;
+                glyph_group(&c, 11);
+                glyph_group(&c, 1);
+                glyph_group(&c, 3);
+            } else {
+                glyph_group(&c, code ? 6 : 4);
+                if (code) {
+                    glyph_group(&c, 3);
+                }
+            }
+            x += n;
+            if (x > width || opacity > 8) {
+                return 0;
+            }
+            if (opacity > fade / 4) {
+                glyph_pixels(&c, n, opacity - fade / 4);
+            }
+            glyph_group(&c, 3);
+        }
+    }
+    for (unsigned i = 0; i < 30; i++) {
+        glyph_group(&c, 1);
+    }
+    glyph_group(&c, 2);
+    if (boundary && due >= 66) {
+        *boundary = c.end;
+    }
+    return c.elapsed;
+}
