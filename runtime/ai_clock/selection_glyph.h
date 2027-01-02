@@ -95,20 +95,23 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
                 n = 256 - code;
                 opacity = *data++;
                 glyph_group(&c, 11);
-                glyph_group(&c, 1);
-                glyph_group(&c, 3);
+                c.elapsed += 1;
             } else {
                 glyph_group(&c, code ? 6 : 4);
-                if (code) {
-                    glyph_group(&c, 3);
-                }
             }
             x += n;
             if (x > width || opacity > 8) {
                 return 0;
             }
+            /* 22A4C falls through to 22A54 until the load at
+             * 22A5C or the taken branch to the opaque loop. */
+            if (code) {
+                c.elapsed += 3;
+            }
             if (opacity > fade / 4) {
                 glyph_pixels(&c, n, opacity - fade / 4);
+            } else if (code) {
+                glyph_group(&c, 0);
             }
             glyph_group(&c, 3);
         }
