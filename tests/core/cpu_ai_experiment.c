@@ -362,7 +362,7 @@ static void spinal(const uint8_t *bank, FILE *trace) {
 typedef struct {
     KiGame *game;
     unsigned calls, late_calls;
-    unsigned ticks[7];
+    unsigned ticks[10];
 } CinderLogical1;
 
 static bool cinder_initial_logical1(void *context, uint32_t address, uint8_t *value) {
@@ -373,7 +373,7 @@ static bool cinder_initial_logical1(void *context, uint32_t address, uint8_t *va
             r->game->simulation.tick, address, r->game->simulation.tick == 0,
             r->game->simulation.tick == 0 ? "00" : "UNAVAILABLE");
     if (r->game->simulation.tick) {
-        assert(r->late_calls < 7);
+        assert(r->late_calls < sizeof r->ticks / sizeof r->ticks[0]);
         r->ticks[r->late_calls++] = r->game->simulation.tick;
         return false;
     }
@@ -548,6 +548,10 @@ static void cinder(const uint8_t *bank, FILE *trace) {
             .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
         previous = held;
         unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
+        if (t == 462) {
+            assert(g.combat.guards[1].active && g.combat.players[1].flags == 12);
+            assert(g.simulation.fighters[1].action_mask == 255);
+        }
         bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
         if (!ok) {
             fprintf(stderr,
@@ -572,6 +576,10 @@ static void cinder(const uint8_t *bank, FILE *trace) {
         assert(g.combat.input.samples[0][cursor] == word(e.published) &&
                g.combat.input.samples[1][cursor] == word(e.published + 4));
         uint32_t w = word(e.published + 4);
+        if (t == 462) {
+            assert((w & 64) && !g.combat.guards[1].active);
+            assert(g.simulation.fighters[1].animation == KI_ANIM_JUMP);
+        }
         changes += w != last_word;
         last_word = w;
         queued += e.queued_BF != 0;
@@ -606,11 +614,10 @@ static void cinder(const uint8_t *bank, FILE *trace) {
             ++representatives;
         }
     }
-    /* The first-bar retreat respects an active move at 1052. On the
-     * previous route, free crouch also held the jump gate shut at 1534.
-     * Pin each denial as well as the exact number of logged reads. */
-    static const unsigned expected[] = {233, 359, 821, 1277, 1311, 1548, 1788};
-    assert(representatives == reads.late_calls && representatives == 7 &&
+    /* The open guard jump at 462 changes the later route. Pin every
+     * denied read and require a representative for each denial. */
+    static const unsigned expected[] = {233, 359, 821, 1277, 1289, 1323, 1446, 1550, 1757, 1769};
+    assert(representatives == reads.late_calls && representatives == 10 &&
            !memcmp(reads.ticks, expected, sizeof expected) && !fseek(trace, end, SEEK_SET));
     fprintf(stderr, "CINDER explicit_F368_representatives=%u strict_late_denials=%u\n",
             representatives, reads.late_calls);
