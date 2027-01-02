@@ -1250,7 +1250,11 @@ static void castle_measurement(void) {
     g.combat.cpu_mask = 2;
     KiClockWork w = {.world = 1, .background = 1};
     KiCpuAiClock clock = {.return_cycles = 1};
-    KiArcadeAiSamples samples = {.count = 3};
+    KiArcadeAiSamples samples;
+    memset(&samples, 0x5a, sizeof samples);
+    samples.count = 3;
+    unsigned char saved[sizeof samples];
+    memcpy(saved, &samples, sizeof samples);
     unsigned render = 42;
     w.fighters[0].frozen = w.fighters[1].frozen = 1;
     for (unsigned i = 2; i < 31; ++i) {
@@ -1264,9 +1268,12 @@ static void castle_measurement(void) {
     g.combat.cpu_mask = 1;
     assert(!ki_castle_clock_measure(&g, &clock, &w, &samples, &render, NULL));
     assert(render == 42 && samples.count == 3);
+    assert(!memcmp(saved, &samples, sizeof samples));
     g.combat.cpu_mask = 2;
     assert(ki_castle_clock_measure(&g, &clock, &w, &samples, &render, NULL));
     assert(render > 42 && samples.count == 0);
+    KiArcadeAiSamples empty = {0};
+    assert(!memcmp(&empty, &samples, sizeof samples));
 }
 
 static void arcade_timing(const uint8_t *bank, FILE *trace) {

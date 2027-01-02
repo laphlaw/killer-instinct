@@ -1457,7 +1457,7 @@ typedef struct {
     const KiArcadeAiModel *model;
     KiArcadeAiTrial *trial;
     unsigned cursor;
-    bool damage[KI_AI_FRAME_SAMPLES];
+    bool *damage;
     bool overflow;
 } FramePass;
 
@@ -1521,7 +1521,12 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         (!opening.pass && (opening.extra || opening.double_step))) {
         return false;
     }
-    trial->samples = (KiArcadeAiSamples){0};
+    /* predict_sample fills every new offset and damage bit up to cursor.
+     * Retain only that prefix while measuring into the cleared result.
+     * The accepted trial still includes the zeroed tail of both arrays. */
+    trial->samples.count = 0;
+    uint32_t predicted[KI_AI_FRAME_SAMPLES];
+    bool damage[KI_AI_FRAME_SAMPLES];
     for (unsigned attempt = 0; attempt <= KI_AI_FRAME_SAMPLES; ++attempt) {
         if (flat) {
             ki_arcade_ai_copy_flat(&trial->game, g);
@@ -1531,7 +1536,7 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         trial->ai = *s;
         trial->sound_count = 0;
         trial->attempts = attempt + 1;
-        FramePass pass = {.model = model, .trial = trial};
+        FramePass pass = {.model = model, .trial = trial, .damage = damage};
         KiArcadeAiTiming time = {.frame = frame->frame,
                                  .epoch = frame->epoch,
                                  .entry = entry,
@@ -1552,23 +1557,24 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
             time.engine.return_cycles < entry) {
             return false;
         }
-        KiArcadeAiSamples measured = {0};
-        if (!model->measure(model->context, &time.engine, &trial->game, &measured) ||
-            measured.count != pass.cursor) {
+        KiArcadeAiSamples *measured = &trial->samples;
+        memcpy(predicted, measured->offsets, pass.cursor * sizeof *predicted);
+        *measured = (KiArcadeAiSamples){0};
+        if (!model->measure(model->context, &time.engine, &trial->game, measured) ||
+            measured->count != pass.cursor) {
             return false;
         }
         bool stable = true;
         unsigned last = 0;
         for (unsigned i = 0; i < pass.cursor; ++i) {
-            if (measured.damage[i] != pass.damage[i] || measured.offsets[i] <= last) {
+            if (measured->damage[i] != pass.damage[i] || measured->offsets[i] <= last) {
                 return false;
             }
-            last = measured.offsets[i];
-            if (trial->samples.offsets[i] != last) {
+            last = measured->offsets[i];
+            if (predicted[i] != last) {
                 stable = false;
             }
         }
-        trial->samples = measured;
         if (!stable) {
             continue;
         }

@@ -3,6 +3,7 @@
 #include "core/stages.h"
 #include "work.h"
 #include <stdlib.h>
+#include <string.h>
 #include "build/generated/audio_data.h"
 
 /* Castle Interior single-player profile. All times are relative to
@@ -774,14 +775,21 @@ static inline bool clock_active_pair(const KiGame *game) {
 /* Accept only the qualified pairs with a single right-side CPU.
  * Callers record work in execution order and must reject unknown paths.
  * No caller-visible partial sample list on unsupported work. */
-static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
-                                           const KiClockWork *work, KiArcadeAiSamples *samples,
-                                           unsigned *render, const KiCpuAiTimerWindow *timer) {
+static inline bool castle_measure_samples(const KiGame *game, const KiCpuAiClock *engine,
+                                          const KiClockWork *work, KiArcadeAiSamples *samples,
+                                          unsigned *render, const KiCpuAiTimerWindow *timer,
+                                          bool cleared) {
     if (!game || !engine || !engine->return_cycles || !work || !samples || !render ||
         !clock_active_pair(game) || !work->world || !work->background) {
         return false;
     }
-    KiClockCost cost = {.base = engine->return_cycles, .timer = timer};
+    /* Only clock_draw appends to the arrays. Clear scalars through
+     * serviced_contact, leaving unobserved offsets and damage alone. */
+    KiClockCost cost;
+    memset(&cost, 0, offsetof(KiClockCost, samples.offsets));
+    cost.failed = false;
+    cost.base = engine->return_cycles;
+    cost.timer = timer;
     clock_actors(&cost, work);
     if (cost.failed || cost.elapsed >= 1695456u) {
         return false;
@@ -794,6 +802,18 @@ static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiCloc
         cost.elapsed -= 291 + 11 * (timer->tick == 58);
     }
     *render = cost.elapsed + work->background;
-    *samples = cost.samples;
+    if (!cleared) {
+        *samples = (KiArcadeAiSamples){0};
+    }
+    const unsigned n = cost.samples.count;
+    memcpy(samples, &cost.samples,
+           offsetof(KiArcadeAiSamples, offsets) + n * sizeof samples->offsets[0]);
+    memcpy(samples->damage, cost.samples.damage, n * sizeof samples->damage[0]);
     return true;
+}
+
+static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
+                                           const KiClockWork *work, KiArcadeAiSamples *samples,
+                                           unsigned *render, const KiCpuAiTimerWindow *timer) {
+    return castle_measure_samples(game, engine, work, samples, render, timer, false);
 }
