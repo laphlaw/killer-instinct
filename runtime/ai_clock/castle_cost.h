@@ -611,6 +611,18 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
         c->failed = true;
         return;
     }
+    if (slot >= 6 && slot <= 8 && w->orbit_load[slot - 6] && c->timer && !c->prior_sound &&
+        c->timer->earliest == c->timer->latest) {
+        /* The multiply and load finish at 84C0. 405 cycles later
+         * the second target limit branch returns through 53EC. */
+        uint64_t load = c->base + c->elapsed + w->orbit_load[slot - 6];
+        uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+        if (due + 4 >= load && due < load) {
+            c->work_sample = clock_service(c->base, load + 29, load + 29);
+        } else if (due >= load + 402 && due < load + 405) {
+            c->work_sample = clock_service(c->base, load + 434, load + 434);
+        }
+    }
     if (slot >= 2 && slot < 6 && w->front_start[slot - 2] && c->timer &&
         c->timer->earliest == c->timer->latest) {
         /* 6350 inserts at the front without advancing the input.

@@ -493,6 +493,14 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
         int dx = (owner->x_q8 - e->saved_x) >> 4;
         int dz = (68608 + owner->depth_q8 - e->saved_z) >> 4;
         elapsed += (dx <= -2048 || dx >= 2048) + (dz <= -2048 || dz >= 2048);
+        /* 51DC enters 8474 before the priority edit. A steady
+         * close orbit with neither clamp saturated then makes both
+         * calls to 53C4. The 331-cycle move to the front is included. */
+        if (close && !returning && e->timer >= 256 && e->stretch_x == 2048 &&
+            elapsed - before == 331 + (unsigned)rise && vy > -768 && vy < 768 &&
+            dx > -2048 && dx < 2048 && dz > -2048 && dz < 2048) {
+            profile->work.orbit_load[i - 6] = 91 + rise;
+        }
         unsigned quadrant = (uint16_t)(e->orbit_phase + e->orbit_delta) >> 14;
         elapsed += 287 + (quadrant == 1 ? 4 : 0) - (quadrant == 3);
         intervals[i] = elapsed - before;
