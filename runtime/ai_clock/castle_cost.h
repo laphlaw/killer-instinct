@@ -95,7 +95,7 @@ static unsigned clock_idle_extra(unsigned character) {
 static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter *f, bool idle) {
     static const unsigned char fixed[85] = {
         [1] = 17,  [4] = 59,  [6] = 16,  [7] = 16,  [10] = 19, [12] = 17, [14] = 16,
-        [17] = 40, [18] = 17, [22] = 44, [23] = 29, [33] = 15, [34] = 14, [37] = 16,
+        [17] = 40, [18] = 17, [23] = 29, [33] = 15, [34] = 14, [37] = 16,
         [41] = 28, [42] = 23, [55] = 18, [54] = 18, [61] = 84, [62] = 70, [78] = 16,
     };
     if (f->n > sizeof f->ops / sizeof f->ops[0]) {
@@ -170,6 +170,9 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
                 return;
             }
             c->elapsed += 236 + 6 * op->extra;
+            break;
+        case 22:
+            c->elapsed += op->extra ? op->extra : 44;
             break;
         case 35:
             if (!p || op->x >= 128) {
@@ -506,6 +509,13 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
             return;
         }
         if (f->landed && f->prior.animation != KI_ANIM_JUMP && !f->landing_recorded) {
+            c->failed = true;
+            return;
+        }
+        /* A service during ATA polling can overlap a sector read.
+         * Only use the uninterrupted cost before the first deadline. */
+        if (f->victory_read && c->timer &&
+            c->base + c->elapsed + f->admit >= c->timer->earliest + 2 * 0xcb735u) {
             c->failed = true;
             return;
         }

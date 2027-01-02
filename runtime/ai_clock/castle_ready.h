@@ -422,17 +422,6 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
 }
 #endif
 
-/* MAME 0.289 ATA at 100 MHz. 2DB58 encodes 14 heads x 40 sectors.
- * Each command begins with a seven-cycle Cause poll. The device
- * deadline continues during service, even when the CPU stops polling. */
-static unsigned castle_start_wait(unsigned delta, unsigned paused) {
-    if (!delta) {
-        return 39;
-    }
-    unsigned numerator = (130000 - 6 - paused) * 419 + 1300000 * delta;
-    return paused + 4 + 7 * ((numerator + 7 * 419 - 1) / (7 * 419));
-}
-
 static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count) {
 
     if (count >= 65536 || lba > 419 * 560 - count) {

@@ -1251,6 +1251,22 @@ static const uint8_t *castle_effect_data(KiCastleDisplay *profile, unsigned type
     return raw;
 }
 
+/* The first block of a cinematic replaces the ordinary group.
+ * Resolve it identically for drawing and for interrupt timing. */
+static const KiFighterGroup *castle_body_group(const KiGame *g, unsigned ch, unsigned group) {
+    if (ch >= KI_FIGHTER_ASSET_CHARACTERS || group >= 200) {
+        return NULL;
+    }
+    unsigned index = g->combat.finishing.groups[ch][group];
+    if (!index) {
+        return ki_fighter_body_group(ch, group);
+    }
+    if (index > 25 || ki_cinematics[ch][index - 1].group != group) {
+        return NULL;
+    }
+    return &ki_cinematics[ch][index - 1].body;
+}
+
 static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     /* Fixed work includes the two 2424 calls and the 32 priority slots. */
     bool layered = clock_layered_stage(g->simulation.stage);
@@ -1277,7 +1293,11 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             profile->failed = true;
             return;
         }
-        const KiFighterGroup *b = ki_fighter_body_group(f->character, v.group);
+        const KiFighterGroup *b = castle_body_group(g, f->character, v.group);
+        if (!b) {
+            profile->failed = true;
+            return;
+        }
         KiClockSpriteFrame raw;
         KiCastleSprite o = {.x = roof ? (int32_t)(0u - (uint32_t)f->x_q8) : f->x_q8,
                             .sx = f->screen_x_q16,
@@ -1314,7 +1334,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             second += 256 + cached->body;
         } else {
             raw = (KiClockSpriteFrame){0};
-            if (profile->banks->body_frame) {
+            if (profile->banks->body_frame && !g->combat.finishing.groups[f->character][v.group]) {
                 raw.data =
                     profile->banks->body_frame(i, f->character, v.group, v.frame, &raw.bytes);
             }

@@ -6,7 +6,19 @@
 #include "core/simulation/flat_effect_projection.h"
 #include "core/combat/work.h"
 #include "core/combat/threat.h"
+#include "build/generated/cpu_ai_clock_data.h"
 #include <string.h>
+
+/* MAME 0.289 ATA at 100 MHz. 2DB58 encodes 14 heads x 40 sectors.
+ * Each command begins with a seven-cycle Cause poll. The device
+ * deadline continues during service, even when the CPU stops polling. */
+static inline unsigned castle_start_wait(unsigned delta, unsigned paused) {
+    if (!delta) {
+        return 39;
+    }
+    unsigned numerator = (130000 - 6 - paused) * 419 + 1300000 * delta;
+    return paused + 4 + 7 * ((numerator + 7 * 419 - 1) / (7 * 419));
+}
 
 typedef struct {
     unsigned clip, world, separate, face;
@@ -95,6 +107,33 @@ static unsigned castle_counter_cost(const KiCombatRuntime *r, const KiFighter *f
     return cycles;
 }
 
+/* 271C..27C4 streams the winning fighter's pose before input.
+ * The first read follows the right fighter load. Later reads start
+ * on the cylinder containing the previous sector. */
+static unsigned castle_victory_read(KiCastleClock *profile, unsigned p) {
+    const KiGame *g = profile->game;
+    const KiCinematicState *v = &g->combat.finishing.cinematic[p];
+    if (!v->remaining) {
+        return 0;
+    }
+    if (!p || g->combat.finishing.result_owner != 8 || v->index || v->first > 1 ||
+        g->simulation.stage != KI1_STAGE_CASTLE_INTERIOR ||
+        g->simulation.fighters[p].character != KI_CHARACTER_SABREWULF ||
+        (v->rate != 30 && v->rate != 60) || !v->sector ||
+        v->sector > 419 * 560u - v->remaining || g->combat.freeze_ticks) {
+        profile->failed = true;
+        return 0;
+    }
+    const uint32_t *load = ki_castle_transfers;
+    unsigned previous = v->first ? load[7] + load[8] - 1 : v->sector - 1;
+    unsigned delta = abs((int)(v->sector / 560) - (int)(previous / 560));
+    unsigned n = v->remaining < v->rate ? v->remaining : v->rate;
+    unsigned disk = 4114 + castle_start_wait(delta, 0) + 1295 * n + 34 * (n - 1) + 6;
+    /* 2738 replaces the final short count. The first block calls
+     * 125D4 twice and installs the body group after the read. */
+    return 19 + 2 * (v->remaining < v->rate) + disk + v->first * (2586 + 14);
+}
+
 static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
                                  const KiCombatRuntime *r, unsigned p,
                                  const KiWorkingInputSelection *selection, unsigned clock) {
@@ -111,7 +150,12 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     profile->front[p] = profile->game->effects.order[0];
     /* A zero life value still reaches 28C0 with a danger byte.
      * This path executes the three extra instructions at 28B4. */
-    unsigned danger_input = 3 * (!v->life_q8 && v->danger);
+    unsigned input_extra = 3 * (!v->life_q8 && v->danger);
+    unsigned stream = castle_victory_read(profile, p);
+    if (stream) {
+        work->victory_read = true;
+        input_extra += stream;
+    }
     unsigned warning = 4;
     if (v->life_q8 <= 0x2000) {
         warning = 7;
@@ -137,7 +181,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     if (r->freeze_ticks) {
         /* 2A74 branches directly to 21C8. Include the five-cycle slot advance. */
         profile->work.fighters[p].frozen =
-            castle_input_cost(profile, selection) + danger_input + warning + fade + 7;
+            castle_input_cost(profile, selection) + input_extra + warning + fade + 7;
         return;
     }
     /* 2B38 tests the live identity on either side. */
@@ -198,7 +242,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             }
         }
     }
-    unsigned prefix = castle_input_cost(profile, selection) + danger_input + warning + fade + 24 + orbit + 3 +
+    unsigned prefix = castle_input_cost(profile, selection) + input_extra + warning + fade + 24 + orbit + 3 +
                       castle_counter_cost(r, f, p) + reaction + combo;
     bool stun = v->life_q8 && c->previous_reaction && !(flags & 16) && r->commands[1 - p].hits < 3 &&
                 timer >= 340 && !c->finish;
@@ -270,8 +314,11 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
         int index = (int32_t)((uint32_t)f->x_q8 - 0xfffd89b4u) / 0x193c;
         delta += 56 + (index < 2 || index >= 48);
     }
-    prefix += (stun || danger ? 0 : (flags & 20 ? 8 : 11)) + (air ? 61 : 65) + delta +
-              (air ? 3 : ground);
+    /* 3108 skips both flags and life tests once a result is published. */
+    if (!stun && !danger) {
+        prefix += r->finishing.result_owner ? 4 : (flags & 20 ? 8 : 11);
+    }
+    prefix += (air ? 61 : 65) + delta + (air ? 3 : ground);
     if (!air) {
         profile->jump_test[p] = prefix;
     }
@@ -424,6 +471,19 @@ static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntim
     }
 done:
     profile->work.fighters[p].before_land = cancel + branch + landing;
+    if (p && r->finishing.result_ticks == 190 && r->finishing.result_owner == 8 &&
+        !(flags & 16)) {
+        /* 36DC..3778 enters the winner action through 63EC instead
+         * of the ordinary no-button scan at 377C. The order pass
+         * visits all 32 slots unless already in front. */
+        if (f->character != KI_CHARACTER_SABREWULF || scan != 25 || r->finishing.type ||
+            r->result_mode != KI_RESULT_ORDINARY || r->boss_death_ticks) {
+            profile->failed = true;
+            return;
+        }
+        unsigned order = profile->front[p] == p ? 15 : 346;
+        scan = order + 105;
+    }
     profile->work.fighters[p].after_land = queue + threat + scan;
 }
 
@@ -583,7 +643,7 @@ static inline void castle_observe_trail(KiCastleClock *profile, const KiSimulati
     }
 }
 
-#include "build/generated/cpu_ai_clock_data.h"
+
 
 static unsigned planar_camera_cost(KiCastleClock *profile, unsigned stage, int32_t camera) {
     if (camera < 0 || stage >= sizeof ki_planar_motion / sizeof *ki_planar_motion ||
@@ -838,6 +898,31 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
             extra = (int16_t)((uint32_t)f->velocity_x_q8 * (uint32_t)f->facing) < 0
                         ? (g->simulation.fighters[1 - p].shadow_height_q8 ? 1 : 2)
                         : 0;
+            break;
+        case 22:
+            if (!r->vitals[p].second_bar) {
+                break;
+            }
+            /* 6EB4 repeats the final pose once a winner is present.
+             * The first pass goes through 6EE0 and 6FA4, then D8F0
+             * latches the winner's sector rate before returning. */
+            if (p || f->character != KI_CHARACTER_COMBO || r->vitals[p].life_q8 ||
+                r->finishing.type || r->result_mode != KI_RESULT_ORDINARY ||
+                g->simulation.fighters[1].character != KI_CHARACTER_SABREWULF) {
+                profile->failed = true;
+                return;
+            }
+            if (r->finishing.result_owner == 8) {
+                extra = 21 + 4 + 2;
+            } else if (!r->finishing.result_owner && !r->players[1].group &&
+                       !(r->announcer.music_flags & 8) && !r->announcer.ultra_mode &&
+                       r->vitals[p].danger && !r->vitals[1].second_bar && r->cpu_mask == 2) {
+                extra = 21 + 11 + 24 + 12 + 10249 + 64 +
+                        (g->simulation.fighters[1].motion_rate >= 256);
+            } else {
+                profile->failed = true;
+                return;
+            }
             break;
         case 45:
             extra = !!r->announcer.suppression;
@@ -1129,6 +1214,16 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
     }
     profile->work.world =
         clock_freeze(r) + camera + 12 + 7 + 399 + 56 * active + 2 + 1192 + order + 8;
+    if (r->finishing.result_owner) {
+        /* 22D4..22F8 finds an ordinary result. 2374 decrements
+         * before 239C checks the perfect bonus and skips CPU wins. */
+        if (r->finishing.result_owner != 8 || r->result_mode != KI_RESULT_ORDINARY ||
+            r->finishing.type || r->cpu_mask != 2 || r->finishing.result_ticks < 61) {
+            profile->failed = true;
+            return;
+        }
+        profile->work.world += 10 + 12 + 7 * (r->finishing.result_ticks == 101);
+    }
     if (!rooftop && !layered) {
         profile->work.background =
             2 + planar_camera_cost(profile, s->stage, s->camera_x_q8) + 9 + 2;

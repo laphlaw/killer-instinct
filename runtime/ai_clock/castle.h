@@ -373,7 +373,7 @@ static unsigned castle_shadow_delay(const KiGame *g, const KiCastleBanks *b, con
     if (i < 2) {
         const KiFighter *f = &g->simulation.fighters[i];
         KiFighterVisual v = ki_game_visual(g, i);
-        group = ki_fighter_body_group(f->character, v.group);
+        group = castle_body_group(g, f->character, v.group);
         frame = v.frame;
         o = (KiCastleSprite){.x = f->x_q8, .sx = f->screen_x_q16, .sy = f->screen_y_q16,
                              .height = f->shadow_height_q8, .scale = f->projection_scale,
@@ -507,7 +507,7 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
         if (v.glow || f->projection_scale != 4096) {
             return 0;
         }
-        const KiFighterGroup *group = ki_fighter_body_group(f->character, v.group);
+        const KiFighterGroup *group = castle_body_group(g, f->character, v.group);
         if (!group) {
             return 0;
         }

@@ -32,7 +32,7 @@ typedef struct {
 
 typedef struct {
     unsigned reaction_sample, jump_sample, character, opponent;
-    bool redirect;
+    bool redirect, victory_read;
     unsigned admit, before_land, after_land, match, action, action_draw, motion, tail, movement,
         frozen;
     bool landed, landing_recorded, short_landing;
