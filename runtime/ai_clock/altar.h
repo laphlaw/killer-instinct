@@ -119,7 +119,32 @@ static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsig
     bool key = ki_planar_motion[stage]->keys[frame];
     unsigned pos = 169 + 3 * (stage >= 10) + !phase + 32;
     if (offset + 1 <= pos) {
-        return 0;
+        if (stage != KI1_STAGE_CASTLE_INTERIOR) {
+            return 0;
+        }
+        /* 12DC includes the last foreground group. CD9C..CDB0
+         * retires at the two loads, CDB4..CDD8 at the next load. */
+        unsigned target = offset + 1;
+        if (target > 18 && target <= 34) {
+            return 30 + (target <= 24 ? 24 : 34) - target;
+        }
+        /* At 30B3C the aligned view falls through 30B48 to the
+         * first address byte load. The 30BB0 setup then runs until
+         * the first 30C30 call, before the 30C38 tile loop. */
+        unsigned cursor = 146, lag;
+        if (target <= cursor) {
+            return 0;
+        }
+        if ((phase && (lag = altar_group(&cursor, 3, target))) ||
+            (lag = altar_group(&cursor, phase ? 2 : 6, target)) ||
+            (lag = altar_group(&cursor, 3, target)) ||
+            (lag = altar_group(&cursor, 2, target)) ||
+            (lag = altar_group(&cursor, 3, target)) ||
+            (lag = altar_group(&cursor, 6, target)) ||
+            (lag = altar_group(&cursor, 4, target))) {
+            return lag;
+        }
+        return altar_group(&cursor, 34, target);
     }
     for (unsigned row = 0; row < 30; row++) {
         unsigned strip = key ? 11 : 4605;
@@ -140,8 +165,13 @@ static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsig
             bool odd = (displacement * phase) & 8;
             unsigned cost = 69 + phase + 112 * odd;
             if (offset + 1 <= pos + cost) {
-                if (i == 39 && (offset + 1 > pos + cost - 5 || row == 29)) {
+                if (i == 39 && row == 29) {
                     return 0;
+                }
+                if (i == 39 && offset + 1 > pos + cost - 5) {
+                    /* 30CA0 falls through on the last tile. Continue
+                     * through the taken 30CB0 branch and delay slot. */
+                    return 30 + pos + cost + 4 - (offset + 1);
                 }
                 return altar_tile(offset + 1 - pos, phase, odd);
             }
@@ -149,7 +179,7 @@ static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsig
         }
         pos += 4;
         if (offset + 1 <= pos) {
-            return 0;
+            return row == 29 ? 0 : 30 + pos - (offset + 1);
         }
     }
     return 0;

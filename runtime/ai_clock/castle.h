@@ -518,6 +518,11 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
     }
     unsigned stage = KI1_STAGE_CASTLE_INTERIOR;
     unsigned view = game->simulation.camera_x_q8 / ki_planar_motion[stage]->divisor;
+    /* The background provider clamps the terminal camera at map 99.
+     * Apply that same clamp before selecting decoder instructions. */
+    if (view > 792) {
+        view = 792;
+    }
     unsigned lower = lo < scene ? 0 : planar_decode_delay(view, lo - scene, stage, banks->motion);
     unsigned upper = hi >= end ? 0 : planar_decode_delay(view, hi - scene, stage, banks->motion);
     lower = lower ? lower : 30;
