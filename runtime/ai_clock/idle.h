@@ -160,6 +160,10 @@ static inline bool ki_spatial_idle_draws(KiIdleDraws *out, const KiGame *g,
             offset = roof ? (tick ? 429 : 411) : canyon ? (tick ? 517 : 555) : (tick ? 402 : 440);
         } else if (!tick) {
             offset = roof ? 1129 : canyon ? 1526 : 1149;
+        } else if (canyon && !g->simulation.fighters[0].shadow_height_q8 && !f->shadow_height_q8) {
+            /* Grounded 6670 is 811 cycles after P1 plus its pose extension.
+             * Both actors reach 674C after the same 62-cycle idle branch. */
+            offset = 517 + 811 + pose[0];
         } else if (desert || bridge) {
             offset = pose[0] + (desert ? 1075 : 983);
         } else {

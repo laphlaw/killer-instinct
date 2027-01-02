@@ -293,13 +293,13 @@ static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
     offset -= w->intro;
     if (offset < w->scores) {
         unsigned back = w->scores - offset;
-        if (back <= 10709 || w->scores == 14526 || w->scores == 11096) {
+        unsigned prompt = castle_prompt_work(banks, g->simulation.tick);
+        if (back <= 10709 || w->scores == 11096 + prompt) {
             return castle_label_delay(banks, back);
         }
         /* B66C visits both slots after the optional prompt. Subtract
          * the BC5C return and score tail to locate the 107A8 call.
          * The run decoder uses one-based positions. */
-        unsigned prompt = 3430 * (((banks->initial_prompt + g->simulation.tick) & 31) >= 13);
         const KiAnnouncerState *a = &g->combat.announcer;
         if (a->timer[1] > 48 && offset >= prompt + 268 && back > 10813) {
             KiCastleDisplay d = {.banks = banks};

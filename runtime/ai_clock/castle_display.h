@@ -37,6 +37,7 @@ typedef struct {
     /* Cabinet prompt is separate from HUD art. 23680 increments
      * the selection counter before each display pass. */
     unsigned initial_prompt;
+    bool freeplay;
     /* The selected flat-stage cache owns 1,200 displacement bytes per map. */
     const uint8_t *motion;
     unsigned motion_count, motion_stage;
@@ -1547,6 +1548,15 @@ static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsi
     return c;
 }
 
+/* 234E8 treats free play as sufficient credit. Setting the credit
+ * operands and testing Start takes six extra cycles even while hidden.
+ * When visible, 236A8 selects PRESS START (23) instead of INSERT COIN
+ * (24), adding five instructions and 272 cycles in the text renderer. */
+static inline unsigned castle_prompt_work(const KiCastleBanks *banks, unsigned pass) {
+    bool visible = ((banks->initial_prompt + pass) & 31) >= 13;
+    return 6 * banks->freeplay + (3430 + (5 + 272) * banks->freeplay) * visible;
+}
+
 static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned t,
                             unsigned last_round, unsigned last_timer, unsigned last_clock) {
     unsigned round = g->combat.round_ticks;
@@ -1568,7 +1578,7 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
                 castle_label_work(profile, &ki_combo_ready[age >= 94], scale, y) + 8;
     }
     const KiAnnouncerState *a = &g->combat.announcer;
-    unsigned scores = 11096 + 3430 * (((profile->banks->initial_prompt + 1 + t) & 31) >= 13);
+    unsigned scores = 11096 + castle_prompt_work(profile->banks, t + 1);
     if (a->timer[0]) {
         profile->failed = true;
         return;
