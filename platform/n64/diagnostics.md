@@ -70,3 +70,34 @@ The check covers 80 READY updates and 738 active decisions. The two
 stream-read times within each interval. Read time is part of provider time.
 These timings exclude the hook's per-tick output. Verify presentation cadence
 separately because the normal loop can process many updates per presentation.
+
+### Compare Castle presentation cadence
+
+These two session hooks use the same direct opening and human inputs. The
+baseline calls the normal CPU step. The clock hook uses the provider above.
+Both retain the game's render, audio and catch-up loop. The CPU decisions can
+differ between builds, so their rendering workloads can differ too.
+
+```sh
+for mode in baseline pace; do
+    gmake -j5 n64 SESSION_HOOKS="$PWD/platform/n64/tests/runtime/bout-clock-$mode" \
+        N64_GAME_OUT="$PWD/build/n64-bout-clock-$mode"
+done
+```
+
+Run each headless and muted in Ares with the settings above through
+`CASTLE_PACE tick=818`. Use the verified N64 trace from the decision check
+as the third argument.
+
+```sh
+python3 platform/n64/tests/runtime/bout-clock-pace/report.py \
+    "$BASELINE_LOG" "$PACE_LOG" "$ARES_LOG"
+```
+
+The first record is the first submission reaching or crossing tick 80.
+The report uses the actual tick at that submission. Counters measure display
+submissions, including repeated pictures, and elapsed video interrupts (VI).
+CPU time includes simulation and audio. Only two counter records are emitted,
+with per-update tracing and the copy and pose probes disabled. The final RNG
+check detects a different clock endpoint. Keep the full decision comparison
+as the separate fidelity test.

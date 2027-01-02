@@ -17,8 +17,12 @@ static unsigned castle_reads;
 
 static const uint8_t *castle_bank_span(void *context, size_t offset, size_t bytes) {
     const KiN64FighterBank *bank = *(const KiN64FighterBank **)context;
+    return ki_n64_clock_span(&castle_window, bank, offset, bytes);
+}
+
+static const uint8_t *castle_timed_span(void *context, size_t offset, size_t bytes) {
     uint64_t start = get_ticks();
-    const uint8_t *span = ki_n64_clock_span(&castle_window, bank, offset, bytes);
+    const uint8_t *span = castle_bank_span(context, offset, bytes);
     castle_read_ticks += get_ticks() - start;
     ++castle_reads;
     return span;
@@ -92,7 +96,7 @@ static void castle_pose_check(void) {
     debugf("CASTLE_POSE checked=%u\n", checked);
 }
 
-static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
+static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clocked, bool trace) {
     arena = manual_arena = KI1_STAGE_CASTLE_INTERIOR;
     characters[0] = KI_CHARACTER_COMBO;
     characters[1] = KI_CHARACTER_SABREWULF;
@@ -128,38 +132,46 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
     ki_arcade_ai_new_seeded_run(&original_cpu, seed, stderr);
     cpu_difficulty = (KiCpuAiDifficultyState){0};
     begin_original_cpu(false, 0);
-    const KiStage *flat = &stage->flat;
-    const uint32_t *head = (const uint32_t *)flat->cache;
-    if (!head || flat->cache_bytes < 48 || head[10] > (unsigned)flat->cache_bytes ||
-        head[11] != 99 || head[11] > ((unsigned)flat->cache_bytes - head[10]) / 1200) {
-        ki_n64_fatal("Missing Castle motion");
+    if (clocked) {
+        const KiStage *flat = &stage->flat;
+        const uint32_t *head = (const uint32_t *)flat->cache;
+        if (!head || flat->cache_bytes < 48 || head[10] > (unsigned)flat->cache_bytes ||
+            head[11] != 99 || head[11] > ((unsigned)flat->cache_bytes - head[10]) / 1200) {
+            ki_n64_fatal("Missing Castle motion");
+        }
+        int bytes = 0;
+        const uint8_t *hud = ki_n64_asset_load("/hud.bin", &bytes);
+        castle_window = (KiN64ClockWindow){.data = malloc(KI_N64_CLOCK_WINDOW_BYTES)};
+        static const KiN64FighterBank *body, *glow;
+        body = ki_n64_fighter_bank(false);
+        glow = ki_n64_fighter_bank(true);
+        static KiClockBodyCache bodies;
+        bodies = (KiClockBodyCache){0};
+        castle_banks =
+            (KiCastleBanks){.body_cache = &bodies,
+                            .body_frame = ki_n64_fighter_clock_frame,
+                            .stream = {.size = body->raw_bytes,
+                                       .read = trace ? castle_timed_span : castle_bank_span,
+                                       .context = &body},
+                            .glow = {.size = glow->raw_bytes,
+                                     .read = trace ? castle_timed_span : castle_bank_span,
+                                     .context = &glow},
+                            .effects = {.data = ki_hit_effects_bank(), .size = KI_FX_BYTES},
+                            .combo = {.data = ki_n64_hud_combo_bank(), .size = KI_COMBO_BYTES},
+                            .hud = {.data = hud, .size = bytes},
+                            .initial_prompt = 17,
+                            .motion = flat->cache + head[10],
+                            .motion_count = head[11],
+                            .motion_stage = arena};
+        if (!castle_window.data || !hud || bytes != KI_HUD_BYTES ||
+            !ki_bout_clock_start(&castle_live, &game, &phase, NULL)) {
+            ki_n64_fatal("Cannot start Castle clock");
+        }
+        if (trace) {
+            castle_copy_check();
+            castle_pose_check();
+        }
     }
-    int bytes = 0;
-    const uint8_t *hud = ki_n64_asset_load("/hud.bin", &bytes);
-    castle_window = (KiN64ClockWindow){.data = malloc(KI_N64_CLOCK_WINDOW_BYTES)};
-    static const KiN64FighterBank *body, *glow;
-    body = ki_n64_fighter_bank(false);
-    glow = ki_n64_fighter_bank(true);
-    static KiClockBodyCache bodies;
-    bodies = (KiClockBodyCache){0};
-    castle_banks = (KiCastleBanks){
-        .body_cache = &bodies,
-        .body_frame = ki_n64_fighter_clock_frame,
-        .stream = {.size = body->raw_bytes, .read = castle_bank_span, .context = &body},
-        .glow = {.size = glow->raw_bytes, .read = castle_bank_span, .context = &glow},
-        .effects = {.data = ki_hit_effects_bank(), .size = KI_FX_BYTES},
-        .combo = {.data = ki_n64_hud_combo_bank(), .size = KI_COMBO_BYTES},
-        .hud = {.data = hud, .size = bytes},
-        .initial_prompt = 17,
-        .motion = flat->cache + head[10],
-        .motion_count = head[11],
-        .motion_stage = arena};
-    if (!castle_window.data || !hud || bytes != KI_HUD_BYTES ||
-        !ki_bout_clock_start(&castle_live, &game, &phase, NULL)) {
-        ki_n64_fatal("Cannot start Castle clock");
-    }
-    castle_copy_check();
-    castle_pose_check();
     ki_n64_audio_reset(ki_n64_arena_spec(arena)->music);
     debugf("CASTLE_START seed=%lx level=%u scratch=%u\n", (unsigned long)seed,
            cpu_difficulty.effective_level, (unsigned)sizeof(KiBoutScratch));
@@ -171,17 +183,21 @@ static void castle_input(KiTickInput *record) {
         (KiTickInput){.tick = t, .held = {t >= 19 && t < 99 ? 2 : 0}, .pressed = {t == 19 ? 2 : 0}};
 }
 
-static bool castle_update(KiTickInput *record) {
+static bool castle_update(KiTickInput *record, bool trace) {
     unsigned t = record->tick;
     KiBoutScratch *scratch = ki_n64_fighter_clock_acquire(sizeof *scratch);
     if (!scratch) {
         ki_n64_fatal("Clock workspace busy");
     }
     unsigned frame = castle_live.time.phase.frame;
-    uint64_t start = get_ticks();
+    uint64_t start = trace ? get_ticks() : 0;
     castle_banks.observation = ki_n64_clock_temporary(&castle_window, sizeof(KiClockCost));
     bool ok = ki_bout_clock_step(&castle_live, scratch, &original_cpu, &game, record, &castle_banks,
                                  NULL, NULL, cpu_audio_event, NULL);
+    if (!trace) {
+        ki_n64_fighter_clock_release();
+        return ok;
+    }
     castle_step_ticks += get_ticks() - start;
     if (ok) {
         KiArcadeAiTrial *trial = &scratch->flat.update;
