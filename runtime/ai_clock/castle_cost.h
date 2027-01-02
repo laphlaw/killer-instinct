@@ -611,6 +611,16 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
         c->failed = true;
         return;
     }
+    if ((w->stopped_trails & (1u << slot)) && c->timer && !c->prior_sound) {
+        /* Dispatch to 04D90 takes ten cycles. The call, zero
+         * impulse and speed tests and return take ten more.
+         * A deadline on the following load resumes at 04D9C. */
+        uint64_t load = c->base + c->elapsed + 20;
+        if (c->timer->earliest == c->timer->latest &&
+            c->timer->earliest + 2 * 0xcb735u == load) {
+            c->work_sample = clock_service(c->base, load + 30, load + 30);
+        }
+    }
     if (w->scan[slot] && c->timer && !c->prior_sound) {
         /* 4434..4474 selects position 28. After dispatch and
          * 6314 setup, 6338 loads the byte, 634C branches to

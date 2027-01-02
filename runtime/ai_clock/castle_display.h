@@ -968,6 +968,27 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
                          2 * (count - n) + lead + trail;
                 }
             } else if (left < 0 || right > 320) {
+                /* The left-clipped shrinking path returns to 12248
+                 * after testing the next destination against the edge.
+                 * Follow the source accumulator only when the first
+                 * sample emits and the run stays on one side of zero. */
+                if (!o->mirror && left < 0 && right <= 320 && profile->target &&
+                    !profile->lag && start_phase + s >= 4096 && (x >= 0 || x + count <= 0) &&
+                    profile->target > entry + 31 && profile->target <= entry + 60 + 19 * n) {
+                    unsigned pos = entry + 5 + 26 + (x >= 0 ? 7 + lead : 0);
+                    int phase_x = start_phase + s - 4096;
+                    for (int pixel = 1; pixel < n && profile->target > pos; ++pixel) {
+                        pos += 7;
+                        phase_x += s;
+                        if (phase_x >= 4096) {
+                            phase_x -= 4096;
+                            pos += 11 + (x >= 0);
+                            if (profile->target + 5 > pos && profile->target <= pos) {
+                                profile->lag = 30 + pos - profile->target;
+                            }
+                        }
+                    }
+                }
                 c += 23 + 7 * n;
                 if (count) {
                     c += 9 + (x >= 0 ? 7 + lead : 0) + 11 * (count - 1);

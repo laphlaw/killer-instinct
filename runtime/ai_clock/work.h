@@ -74,6 +74,7 @@ typedef struct {
     /* Display follows the completed actor measurement. */
     union {
         struct {
+            uint32_t stopped_trails; /* 04D90 takes the short 4188 return. */
             uint16_t slot[32];
             uint8_t scan[32]; /* Unchanged entries before the first priority edit. */
         };

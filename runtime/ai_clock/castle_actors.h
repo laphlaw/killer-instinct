@@ -685,6 +685,9 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
             profile->failed = true;
             return 0;
         }
+        if (!e->speed && s->stage == KI1_STAGE_CASTLE_INTERIOR) {
+            profile->work.stopped_trails |= 1u << i;
+        }
         return vm + 180 + stairs + 4 * (height <= 0) - 27 * !e->shadow_height - 28 * !e->speed -
                28 * (!e->speed && e->shadow_height);
     }
