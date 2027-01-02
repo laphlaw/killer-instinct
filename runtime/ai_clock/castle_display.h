@@ -471,7 +471,9 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
         return 42;
     }
     if (m ? left < 0 : left >= 320) {
-        return 103 + m - (sx > 4096) + 2 * (!m && sx > 0 && sx < 4096);
+        /* Growing mirrored flashes reach 10AA8 through 10970.
+         * Count its branch and delay slot even on a full reject. */
+        return 103 + m - (sx > 4096) + 2 * (m ? sx > 4096 : sx > 0 && sx < 4096);
     }
     if (m ? right >= 320 : right <= 0) {
         return 109 + m - (sx > 4096) + (!m ? 3 + ((y >> 12) >= 240) : 0);
