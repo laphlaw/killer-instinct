@@ -68,14 +68,12 @@ static void boot_arena_bank(GameLoop *loop) {
 
 static void boot_fighters(GameLoop *loop) {
     KI_BOOT_NOTE("09: Before fighters/HUD/effects");
-    /* Keep the effects decoder's temporary buffer ahead of the four large
-     * fighter caches. The HUD needs smaller allocations after those slots. */
+    /* Keep permanent HUD and effect allocations ahead of the fighter pool.
+     * Movies borrow both that pool and the heap tail for large video frames. */
     ki_hit_effects_init();
-    ki_fighters_init();
-    /* Decode the HUD in the boot workspace so its temporary bank cannot split
-     * the heap space needed for the retained glyphs and combo bank. */
     ki_n64_hud_init(frontend.media_scratch, frontend.media_scratch_bytes);
     ki_n64_hud_combo_init(frontend.media_scratch, frontend.media_scratch_bytes);
+    ki_fighters_init();
     ki_n64_hud_set_combo_announcements(show_combo_announcements);
     ki_n64_ember_density_mode(cinder_ambient_half);
     debugf("CINDER_AMBIENT_MODE half=%u default=1 scope=type2_fixedslot_only\n",

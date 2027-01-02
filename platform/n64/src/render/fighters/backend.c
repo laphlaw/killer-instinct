@@ -11,7 +11,7 @@ DEFINE_RSP_UCODE(rsp_fighter_half);
 static unsigned res_stage, res_width[2], res_height[2], res_half[2];
 static uint32_t res_overlay;
 static unsigned fighter_frame_mode;
-static KiN64BodyTexture textures[2];
+static KiN64BodyTexture *textures;
 static unsigned prepared, draws, declined;
 static bool allowed;
 static bool flat_body_cache;
@@ -69,6 +69,16 @@ static void complete(unsigned p) {
     rspq_wait();
     pending[0] = pending[1] = false;
     borrowed_body_raw[0] = borrowed_body_raw[1] = false;
+}
+
+/* The fighter owner fences all RSP work before lending texture storage. */
+void ki_n64_body_textures_bind(KiN64BodyTexture *storage) {
+    pending[0] = pending[1] = false;
+    borrowed_body_raw[0] = borrowed_body_raw[1] = false;
+    textures = storage;
+    if (textures) {
+        textures[0].ready = textures[1].ready = false;
+    }
 }
 
 void ki_n64_coliseum_retire_body_borrows(void) {
@@ -331,8 +341,7 @@ bool ki_platform_fighter_body_prepare(unsigned player, const KiFighterBodySource
         res_stage == KI1_STAGE_COLISEUM ? KI_N64_BODY_PIXELS : KI_N64_BODY_STANDARD_PIXELS;
     /* A CI8 source row must also fit the RSP staging row. */
     if (!allowed || bytes > KI_BODY_STAGE_BYTES || !height || !pitch ||
-        pitch > texture_limit / height ||
-        (res_stage == KI1_STAGE_COLISEUM && pitch > 336)) {
+        pitch > texture_limit / height || (res_stage == KI1_STAGE_COLISEUM && pitch > 336)) {
         t->ready = false;
         return false;
     }
@@ -482,7 +491,7 @@ bool ki_platform_fighter_body_draw(uint16_t *pixels, unsigned player, int x0, in
         debugf("FIGHTER_RDP_ACTIVE draws=%u prepared=%u declined=%u texture_bytes=%u "
                "patch_count=%u resident_bytes=%u\n",
                draws, prepared, declined, t->pitch * t->height, t->patch_count,
-               (unsigned)sizeof textures);
+               (unsigned)(2 * sizeof *textures));
     }
     return true;
 }
@@ -491,5 +500,5 @@ void ki_n64_fighter_body_stats(unsigned *out) {
     out[0] = prepared;
     out[1] = draws;
     out[2] = declined;
-    out[3] = sizeof textures;
+    out[3] = (2 * sizeof *textures);
 }

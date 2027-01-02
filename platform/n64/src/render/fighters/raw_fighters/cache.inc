@@ -10,7 +10,7 @@ typedef struct {
 } GroupSlot;
 
 static GroupSlot slots[2][GROUP_SLOTS];
-static bool selection_cache_leased;
+static KiN64FighterWorkspace fighter_workspace;
 static GroupSlot effect_slots[KI_FIGHTER_EFFECT_CACHE_SLOTS];
 #include "platform/n64/src/render/effects/effect_frame_cache.h"
 static KiEffectFrameCache effect_frame_cache;
@@ -31,6 +31,7 @@ typedef struct {
     /* Selected bytes depend on the copied palette; default bytes do not. */
     bool colors_valid, selected_colors;
     SpriteRun runs[KI_BODY_RUN_CAPACITY];
+
     /* A backend frame uses the texture or draws directly from raw. Only
      * the software painter builds cached colors, after retiring staged DMA. */
     union {
@@ -39,7 +40,30 @@ typedef struct {
     };
 } FrameCache;
 
-static FrameCache frames[2];
+static FrameCache *frames;
+
+enum { FIGHTER_FRAME_CACHE_BYTES = 2 * sizeof(FrameCache) };
+
+static KiN64BodyTexture *body_textures;
+
+/* The movie decoder can leave several holes in the heap. Restore the
+ * larger body slots before the smaller aligned transient allocations. */
+static void allocate_fighter_workspace(void) {
+    for (unsigned p = 0; p < 2; ++p) {
+        for (unsigned i = 0; i < group_slots; ++i) {
+            slots[p][i].data = malloc(BODY_SLOT_BYTES);
+            assertf(slots[p][i].data, "Cannot allocate fighter body slot %u:%u", p, i);
+        }
+    }
+    fighter_workspace.scratch = memalign(16, KI_N64_CLOCK_SCRATCH_BYTES);
+    frames = memalign(16, FIGHTER_FRAME_CACHE_BYTES);
+    body_textures = memalign(16, 2 * sizeof *body_textures);
+    effect_slots[0].data = malloc(effect_group_capacity);
+    assertf(fighter_workspace.scratch && frames && body_textures && effect_slots[0].data,
+            "Cannot allocate fighter frame, texture, effect or clock workspace");
+    memset(frames, 0, FIGHTER_FRAME_CACHE_BYTES);
+    ki_n64_body_textures_bind(body_textures);
+}
 
 uint8_t *ki_n64_body_staging(unsigned player) {
     return frames[player].staging;
@@ -122,17 +146,22 @@ static inline unsigned blend(unsigned src, unsigned dst, unsigned c) {
     return ki_fighter_body_blend(src, dst, c);
 }
 
-static GroupSlot *group_lookup(unsigned player, const KiFighterGroup *group) {
-    assertf(!selection_cache_leased, "Fighter cache is still owned by character select");
+static GroupSlot *group_lookup(unsigned player, const KiFighterGroup *group, bool protect_pose) {
+    assertf(frames, "Fighter cache is not active");
     GroupSlot *victim = NULL;
     for (unsigned i = 0; i < group_slots; ++i) {
         GroupSlot *s = &slots[player][i];
+        /* Two windows can refer to the same animation. A projectile copying
+         * a different pose must not overwrite the prepared fighter's pixels. */
+        bool pinned =
+            s->group && (uintptr_t)frames[player].raw - (uintptr_t)s->data < BODY_SLOT_BYTES;
+        if (pinned && protect_pose) {
+            continue;
+        }
         if (s->group && s->group->offset == group->offset) {
             s->stamp = ++serial;
             return s;
         }
-        bool pinned =
-            s->group && frames[player].raw && s->group->offset == frames[player].group_offset;
         if (!pinned && (!victim || !s->group || s->stamp < victim->stamp)) {
             victim = s;
         }
@@ -182,7 +211,7 @@ static void group_read(unsigned player, GroupSlot *slot, unsigned offset, unsign
 
 static const uint8_t *load_group(unsigned player, const KiFighterGroup *group) {
     ki_assert(group->bytes <= BODY_SLOT_BYTES, "Body group exceeds lossless cache capacity");
-    GroupSlot *s = group_lookup(player, group);
+    GroupSlot *s = group_lookup(player, group, false);
     if (!s->full) {
         group_read(player, s, 0, group->bytes);
         s->full = s->header_ready = true;
@@ -305,7 +334,7 @@ static const uint8_t *load_body_frame(unsigned player, const KiFighterGroup *gro
     if (!group->frames || group->frames > 512) {
         return load_group(player, group);
     }
-    GroupSlot *s = group_lookup(player, group);
+    GroupSlot *s = group_lookup(player, group, false);
     if (s->full) {
         return s->data;
     }
@@ -344,14 +373,14 @@ static bool read_body_window(void *context, unsigned source, unsigned target, un
 }
 
 static KiN64CinematicPose load_body_pose(unsigned player, const KiFighterGroup *group,
-                                         unsigned frame, bool partial) {
+                                         unsigned frame, bool partial, bool projectile) {
     if (group->bytes > BODY_SLOT_BYTES) {
-        GroupSlot *slot = group_lookup(player, group);
+        GroupSlot *slot = group_lookup(player, group, projectile);
         BodyWindowRead reader = {player, slot};
         KiN64CinematicPose pose =
             ki_n64_cinematic_pose(&slot->window, slot->data, BODY_SLOT_BYTES, group->bytes,
                                   group->frames, frame, read_body_window, &reader);
-        ki_assert(pose.pixels, "Oversized fighter cinematic frame unavailable");
+        ki_assert(pose.pixels, "Oversized fighter frame unavailable");
         return pose;
     }
     const uint8_t *raw =

@@ -18,5 +18,9 @@ void ki_n64_effect_tint_release(void);
 bool ki_n64_flash_convert_allowed(const uint16_t *source, const uint16_t *destination,
                                   unsigned level);
 void ki_n64_flash_convert(const uint16_t *source, uint16_t *destination, unsigned level);
+/* Single synchronous battle step. Never retain scratch through a phase
+ * change. NULL means unavailable or oversized. Release only on success. */
+void *ki_n64_fighter_clock_acquire(unsigned bytes);
+void ki_n64_fighter_clock_release(void);
 void ki_n64_fighter_selection_acquire(uint16_t *backdrops[4]);
 void ki_n64_fighter_selection_release(void);

@@ -42,6 +42,12 @@ static CachedPage pages[CACHED_PAGES];
 
 bool ki_n64_fighter_bank_workspace(bool needed) {
     if (!needed) {
+        /* Row restoration can exchange the DMA input with any page. */
+        free(compressed);
+        compressed = NULL;
+        for (unsigned i = 0; i < CACHED_PAGES; ++i) {
+            free(pages[i].data);
+        }
         free(workspace);
         workspace = decoder = NULL;
         memset(pages, 0, sizeof pages);
@@ -52,17 +58,25 @@ bool ki_n64_fighter_bank_workspace(bool needed) {
     }
 
     const size_t context_bytes = ki_n64_zstd_context_bytes();
-    workspace = memalign(16, context_bytes + (1 + CACHED_PAGES) * DECODED_PAGE_BYTES);
+    workspace = memalign(16, context_bytes);
     if (!workspace) {
         return false;
     }
-    compressed = workspace;
-    uint8_t *next = compressed + DECODED_PAGE_BYTES;
-    for (unsigned i = 0; i < CACHED_PAGES; ++i) {
-        pages[i].data = next;
-        next += DECODED_PAGE_BYTES;
+    /* Keep all nine cache entries. Small independent buffers can also use
+     * the holes left by the video decoder after a stage or movie change. */
+    compressed = memalign(16, DECODED_PAGE_BYTES);
+    if (!compressed) {
+        ki_n64_fighter_bank_workspace(false);
+        return false;
     }
-    decoder = ki_n64_zstd_init(next, context_bytes);
+    for (unsigned i = 0; i < CACHED_PAGES; ++i) {
+        pages[i].data = memalign(16, DECODED_PAGE_BYTES);
+        if (!pages[i].data) {
+            ki_n64_fighter_bank_workspace(false);
+            return false;
+        }
+    }
+    decoder = ki_n64_zstd_init(workspace, context_bytes);
     if (!decoder) {
         ki_n64_fighter_bank_workspace(false);
         return false;

@@ -10,7 +10,8 @@ static void prepare_frame(unsigned player, const KiFighter *fighter, bool sky_pl
                                       ? &ki_cinematics[character][visual_cinematic[player] - 1].body
                                       : ki_fighter_body_group(character, group_id);
     ki_assert(group->body_rle, "Non-body effect group %u selected as a fighter", group_id);
-    const KiN64CinematicPose view = load_body_pose(player, group, visual_frame[player], true);
+    const KiN64CinematicPose view =
+        load_body_pose(player, group, visual_frame[player], true, false);
     unsigned off = view.offset;
     KI_FINISHER_REPLAY_POSE(player, character, visual_cinematic[player], visual_frame[player],
                             view);

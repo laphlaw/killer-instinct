@@ -1,29 +1,67 @@
 /* Cache leases and the body group memory policy. Private section of raw_fighters.c. */
 
 static bool group_cache_leased;
+static uint16_t *selection_backdrops[4];
 
-void ki_n64_fighter_selection_acquire(uint16_t *backdrops[4]) {
-    _Static_assert(BODY_SLOT_BYTES >= 320 * 240 * sizeof(uint16_t) + 15,
-                   "A fighter slot must hold an entire backdrop");
-    assertf(policy_fighter_initialized && !group_cache_leased && !selection_cache_leased,
-            "Fighter selection workspace unavailable");
+void *ki_n64_fighter_clock_acquire(unsigned bytes) {
+    return ki_n64_workspace_clock_acquire(&fighter_workspace, bytes);
+}
+
+void ki_n64_fighter_clock_release(void) {
+    ki_n64_workspace_clock_release(&fighter_workspace);
+}
+
+static void retire_workspace(void) {
+    assertf(ki_n64_workspace_can_lend(&fighter_workspace), "Fighter workspace is busy");
     rspq_wait();
     if (ki_n64_coliseum_retire_body_borrows) {
         ki_n64_coliseum_retire_body_borrows();
     }
-    memset(frames, 0, sizeof frames);
+    ki_n64_body_textures_bind(NULL);
+    free(body_textures);
+    body_textures = NULL;
+    free(frames);
+    frames = NULL;
+    free(fighter_workspace.scratch);
+    fighter_workspace.scratch = NULL;
     memset(ki_raw_prepare, 0, sizeof ki_raw_prepare);
-    for (unsigned i = 0; i < 4; ++i) {
-        GroupSlot *slot = &slots[i / 2][i % 2];
-        *slot = (GroupSlot){.data = slot->data};
-        backdrops[i] = (uint16_t *)(((uintptr_t)slot->data + 15) & ~(uintptr_t)15);
+    ki_effect_frame_release(&effect_frame_cache);
+    ki_thunder_glow_cached_pose = NULL;
+    frost_resident = false;
+    free(effect_slots[0].data);
+    effect_slots[0] = (GroupSlot){0};
+    for (unsigned p = 0; p < 2; ++p) {
+        for (unsigned i = 0; i < group_slots; ++i) {
+            free(slots[p][i].data);
+            slots[p][i] = (GroupSlot){0};
+        }
     }
-    selection_cache_leased = true;
+    ki_n64_fighter_bank_workspace(false);
+}
+
+static void restore_workspace(void) {
+    allocate_fighter_workspace();
+    if (!ki_n64_fighter_bank_workspace(true)) {
+        ki_n64_fatal("Cannot restore cinematic decoder");
+    }
+}
+
+void ki_n64_fighter_selection_acquire(uint16_t *backdrops[4]) {
+    retire_workspace();
+    for (unsigned i = 0; i < 4; ++i) {
+        backdrops[i] = selection_backdrops[i] = memalign(16, KI_N64_BACKDROP_BYTES);
+        assertf(backdrops[i], "Cannot allocate selection backdrop %u", i);
+    }
 }
 
 void ki_n64_fighter_selection_release(void) {
     /* The selection copy waits for its RSP transfer before returning. */
-    selection_cache_leased = false;
+    assert(selection_backdrops[0]);
+    for (unsigned i = 0; i < 4; ++i) {
+        free(selection_backdrops[i]);
+        selection_backdrops[i] = NULL;
+    }
+    restore_workspace();
 }
 
 bool ki_n64_fighter_movie_workspace_lent(void) {
@@ -35,38 +73,9 @@ void ki_n64_fighter_movie_workspace(bool borrow) {
         return;
     }
     if (borrow) {
-        assertf(!selection_cache_leased, "Character select still owns movie workspace");
-        rspq_wait();
-        if (ki_n64_coliseum_retire_body_borrows) {
-            ki_n64_coliseum_retire_body_borrows();
-        }
-        memset(frames, 0, sizeof frames);
-        memset(ki_raw_prepare, 0, sizeof ki_raw_prepare);
-        ki_n64_fighter_bank_workspace(false);
-        ki_effect_frame_release(&effect_frame_cache);
-        ki_thunder_glow_cached_pose = NULL;
-        frost_resident = false;
-        free(effect_slots[0].data);
-        effect_slots[0] = (GroupSlot){0};
-        for (unsigned p = 0; p < 2; ++p) {
-            for (unsigned i = 0; i < group_slots; ++i) {
-                free(slots[p][i].data);
-                slots[p][i] = (GroupSlot){0};
-            }
-        }
+        retire_workspace();
     } else {
-        /* Restore the larger decoder before the smaller effect slot. */
-        if (!ki_n64_fighter_bank_workspace(true)) {
-            ki_n64_fatal("Cannot restore cinematic decoder");
-        }
-        for (unsigned p = 0; p < 2; ++p) {
-            for (unsigned i = 0; i < group_slots; ++i) {
-                slots[p][i].data = malloc(BODY_SLOT_BYTES);
-                assertf(slots[p][i].data, "Cannot restore fighter group cache");
-            }
-        }
-        effect_slots[0].data = malloc(effect_group_capacity);
-        assertf(effect_slots[0].data, "Cannot restore fighter effects");
+        restore_workspace();
     }
     group_cache_leased = borrow;
 }
@@ -99,7 +108,7 @@ bool ki_n64_fighter_group_slots_set(unsigned n, unsigned reserve) {
     if (n == group_slots) {
         return true;
     }
-    if (group_cache_leased) {
+    if (!ki_n64_workspace_can_lend(&fighter_workspace)) {
         policy_fighter_error = 4;
         return false;
     }
@@ -125,7 +134,7 @@ bool ki_n64_fighter_group_slots_set(unsigned n, unsigned reserve) {
     if (ki_n64_coliseum_retire_body_borrows) {
         ki_n64_coliseum_retire_body_borrows();
     }
-    memset(frames, 0, sizeof frames);
+    memset(frames, 0, FIGHTER_FRAME_CACHE_BYTES);
     memset(ki_raw_prepare, 0, sizeof ki_raw_prepare);
     for (unsigned p = 0; p < 2; ++p) {
         for (unsigned i = 0; i < group_slots; ++i) {

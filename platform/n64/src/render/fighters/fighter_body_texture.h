@@ -21,6 +21,8 @@ typedef struct {
     bool ready;
 } KiN64BodyTexture;
 
+void ki_n64_body_textures_bind(KiN64BodyTexture *storage);
+
 static inline uint16_t ki_body_rgba(unsigned c) {
     return ((c & 31) << 11) | ((c & 992) << 1) | ((c >> 9) & 62) | 1;
 }

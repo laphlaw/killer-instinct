@@ -16,11 +16,12 @@
 #undef KI_N64_DEFINE_CARTRIDGE_CINEMATICS
 #include "cinematic_frame_window.h"
 #include "platform/n64/src/io/fighter_bank.h"
-/* Keep a selection backdrop and every ordinary group except Eyedol 36 in
- * each slot. That group uses the same frame window as large cinematics,
- * leaving room for six more decoded body and glow pages across four slots. */
+#include "fighter_workspace.h"
+#include "fighter_body_texture.h"
+/* Larger groups use the lossless per-pose window. Glacius 71 also needs
+ * room for both held glow textures, shockwave impacts and the RSP tail. */
 #define BODY_ROW_READ_BYTES 272
-#define BODY_SLOT_BYTES (152 * 1024)
+#define BODY_SLOT_BYTES KI_N64_BODY_SLOT_BYTES
 #include "core/simulation/animation.h"
 #ifndef KI_SURFACE_BGR
 #define KI_SURFACE_BGR(s) 0
@@ -64,6 +65,7 @@ void ki_fighters_source_palettes(const uint8_t *data, unsigned count) {
 #define KI_FX_SURFACE_ONLY 1
 #define KI_FX_DIRECT_UNSCALED_RUNS 1
 #include "core/effects/hit_effects_render.h"
+#include <malloc.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

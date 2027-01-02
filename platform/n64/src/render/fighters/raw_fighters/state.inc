@@ -73,34 +73,25 @@ void ki_fighters_init(void) {
                       "Cinematic effect group exceeds bank");
         }
     }
-    assert(effect_group_capacity);
-    for (unsigned i = 0; i < KI_FIGHTER_EFFECT_CACHE_SLOTS; ++i) {
+    allocate_fighter_workspace();
+    for (unsigned i = 1; i < KI_FIGHTER_EFFECT_CACHE_SLOTS; ++i) {
         effect_slots[i].data = malloc(effect_group_capacity);
         assert(effect_slots[i].data);
     }
     effect_resident_bytes =
         KI_FIGHTER_EFFECT_CACHE_SLOTS * effect_group_capacity + sizeof(effect_slots);
-    /* The linked 3D toolkit leaves less contiguous boot heap. Reserve the
-     * cinema decoder and effect workspace before the uniform body slots. */
-    for (unsigned p = 0; p < 2; ++p) {
-        for (unsigned i = 0; i < group_slots; ++i) {
-            slots[p][i].data = malloc(BODY_SLOT_BYTES);
-            assertf(slots[p][i].data, "Cannot allocate fighter group cache %u:%u (%u bytes)", p, i,
-                    BODY_SLOT_BYTES);
-        }
-    }
     ki_fighters_bytes = 2 * group_slots * BODY_SLOT_BYTES + effect_resident_bytes +
-                        sizeof(palette_bgr) + sizeof(palette_rgba) + sizeof(effect_palettes) +
-                        sizeof(player_colors) + sizeof(player_gradients) +
+                        KI_N64_CLOCK_SCRATCH_BYTES + sizeof(palette_bgr) + sizeof(palette_rgba) +
+                        sizeof(effect_palettes) + sizeof(player_colors) + sizeof(player_gradients) +
                         sizeof(player_palette_active);
     policy_fighter_initialized = true;
-    ki_fighters_run_bytes = sizeof(frames);
+    ki_fighters_run_bytes = FIGHTER_FRAME_CACHE_BYTES;
     ki_fighters_load_us = ki_ticks_to_us(ki_ticks() - start);
 }
 
 void ki_fighters_palette(unsigned player, const uint16_t colors[128], const uint16_t gradient[32]) {
     assert(player < 2);
-    if (frames[player].selected_colors) {
+    if (frames && frames[player].selected_colors) {
         frames[player].colors_valid = false;
     }
     player_palette_active[player] = colors && gradient;

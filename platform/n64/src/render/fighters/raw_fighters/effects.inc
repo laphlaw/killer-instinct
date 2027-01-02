@@ -100,7 +100,8 @@ __attribute__((optimize("Os"))) void ki_fighters_draw_projectile(KiSurface *fram
     if (!pose) {
         slice = load_body_pose(e->owner, g, e->frame,
                                paged_cinematic || stream_pose || e->type == 31 ||
-                                   exact_flat_projectile || mapped_launch || shockwave);
+                                   exact_flat_projectile || mapped_launch || shockwave,
+                               true);
         pose = slice.pixels;
     }
     v.additive = 0;
