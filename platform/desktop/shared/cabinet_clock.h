@@ -1,5 +1,6 @@
 #pragma once
 #include "clock_banks.h"
+#include "runtime/ai_clock/paid_retry.h"
 #include "runtime/ai_clock/castle_retry.h"
 #include "runtime/ai_clock/selection_clock.h"
 #include "runtime/ai_clock/selection_title_ui.h"
@@ -10,6 +11,9 @@ typedef struct {
     KiTitleInputs inputs;
     KiArcadeAiFrame phase;
     KiCastleSelection selection, records;
+    KiPaidRetry retry;
+    KiCastleSelection reselect;
+    unsigned retryPass, retryCoins;
     uint32_t seed;
     unsigned prompt, credits, skip, opponent, stage;
     bool ended, pending, active, fast;
@@ -91,9 +95,63 @@ static bool cabinetContinue(CabinetClock *clock, const KiSession *s, const unsig
     return clock->phase.frame < clock->phase.timer.earliest + 2 * 0xcb735u;
 }
 
+static void cabinetRetryTrace(const char *event, uint64_t stamp) {
+    if (ki_desktop.options.aiTrace) {
+        fprintf(ki_desktop.options.aiTrace, "RETRY_%s %" PRIx64 "\n", event, stamp);
+    }
+}
+
+static void cabinetRetry(CabinetClock *c, const KiSession *s, const unsigned held[2]) {
+    if (!c->records.now || s->phase != KI_SESSION_CONTINUE) {
+        return;
+    }
+    if (s->start_edges & 2 || s->coin_edges & 2 || held[0] || held[1] ||
+        ki_session_credit_price(s) != 2 || s->cabinet_freeplay) {
+        c->records.now = 0;
+        return;
+    }
+    if (s->continue_wait > 80) {
+        if (s->start_edges || s->coin_edges) {
+            c->records.now = 0;
+        }
+        return;
+    }
+    unsigned frame = c->records.now / KI_TITLE_VIDEO + 1 + c->retryPass++;
+    if (s->coin_edges) {
+        if (c->retryCoins == 2) {
+            c->records.now = 0;
+            return;
+        }
+        c->retry.inputs.coin[c->retryCoins++] = frame;
+    }
+    if (!s->start_edges) {
+        return;
+    }
+    if (s->continue_wait) {
+        c->retry.skip = frame;
+        return;
+    }
+    KiCastleSelection next = c->records;
+    c->records.now = 0;
+    if (c->retryCoins != 2 || s->credits != 2) {
+        return;
+    }
+    c->retry.inputs.start = frame;
+    int size = 0;
+    const uint8_t *ui = ki_asset_load("/selection-ui.bin", &size);
+    if (ui && size > 18720 &&
+        ki_paid_retry(&next, c->retry, (KiSelectionFonts){ui + 18720, size - 18720},
+                      cabinetRetryTrace)) {
+        c->reselect = next;
+        cabinetRetryTrace("SELECT", next.now);
+    }
+    free((void *)ui);
+}
+
 static void cabinetObserve(KiSession *s, const unsigned held[2], const unsigned pressed[2]) {
     CabinetClock *c = &cabinetClock;
     if (c->ended) {
+        cabinetRetry(c, s, held);
         return;
     }
     if (!s->cabinet || s->cabinet_freeplay != ki_desktop.options.cabinetFree || s->bout ||
