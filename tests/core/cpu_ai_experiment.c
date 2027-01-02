@@ -3200,6 +3200,32 @@ static void defeat_announcer(void) {
     }
 }
 
+static void cinematic_sector_rate(void) {
+    static const unsigned rates[] = {208, 255, 256, 320};
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        KiGame game;
+        assert(ki_game_reset_players(&game, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, 0));
+        KiFighter *winner = &game.simulation.fighters[1];
+        unsigned chunk = i < 2 ? 30 : 60;
+        winner->motion_rate = rates[i];
+        winner->script_rate = game.simulation.fighters[0].motion_rate = i < 2 ? 320 : 208;
+        assert(cinematic_load(&game.combat, &game.simulation, 1, 0));
+        KiCinematicState *stream = &game.combat.finishing.cinematic[1];
+        assert(stream->first && stream->rate == chunk);
+        unsigned start = stream->sector;
+        winner->motion_rate = winner->script_rate;
+        /* Captured fast victory transfers four full chunks and a six-sector tail. */
+        assert(stream->remaining == 246);
+        for (unsigned done = 0; done < 240; done += chunk) {
+            cinematic_advance(&game.combat, &game.simulation, 1);
+            assert(!stream->first && stream->sector == start + done + chunk);
+            assert(stream->remaining == 246 - done - chunk);
+        }
+        cinematic_advance(&game.combat, &game.simulation, 1);
+        assert(stream->sector == start + 246 && !stream->remaining);
+    }
+}
+
 static void timeout_publication(void) {
     for (unsigned winner = 0; winner <= 2; ++winner) {
         for (unsigned ultra = 0; ultra <= 1; ++ultra) {
@@ -3315,6 +3341,7 @@ static void flat_publication(void) {
 
 int main(int argc, char **argv) {
     ready_publication();
+    cinematic_sector_rate();
     timeout_publication();
     defeat_announcer();
     signed_redirects();

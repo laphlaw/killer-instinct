@@ -60,8 +60,10 @@ static bool cinematic_load(KiCombatRuntime *runtime, const KiSimulation *simulat
     if (!definition->body.body_rle) {
         return false;
     }
+    /* D928..D954 samples this actor's +40 once at stream setup. */
+    unsigned rate = simulation->fighters[player].motion_rate < 256 ? 30 : 60;
     runtime->finishing.cinematic[player] =
-        (KiCinematicState){definition->sector, definition->sectors, 1, 30, index};
+        (KiCinematicState){definition->sector, definition->sectors, 1, rate, index};
     return true;
 }
 
