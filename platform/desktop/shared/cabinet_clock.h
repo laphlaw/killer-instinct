@@ -282,7 +282,7 @@ static bool cabinetStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *inp
     KiCastleExit loss;
     if (cabinetBout.stage == KI1_STAGE_CASTLE_INTERIOR && input->tick >= KI_SESSION_CPU_START &&
         ki_castle_exit(&loss, game, &cabinetScratch.flat.layers.base, &cabinetScratch.flat.update,
-                       prior)) {
+                       prior, cabinetClock.retryStart != 0)) {
         fprintf(driver->trace, "CASTLE_EXIT %x %" PRIx64 " %" PRIx64 " %x\n", input->tick,
                 loss.result, loss.disk, loss.cylinder);
         cabinetClock.records = (KiCastleSelection){0};

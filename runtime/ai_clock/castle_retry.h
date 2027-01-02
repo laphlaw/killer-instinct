@@ -11,7 +11,8 @@ typedef struct {
  * world, contact and background passes. Keep the pre-update Compare
  * window. The usual end-of-frame wait never runs on this path. */
 static inline bool ki_castle_exit(KiCastleExit *out, const KiGame *game, const KiCastleProvider *p,
-                                  const KiArcadeAiTrial *trial, KiCpuAiTimerWindow timer) {
+                                  const KiArcadeAiTrial *trial, KiCpuAiTimerWindow timer,
+                                  bool after_records_write) {
     const KiClockWork *w = &p->clock.work;
     const KiCinematicState *v = &game->combat.finishing.cinematic[1];
     unsigned tail = w->world + 205 + w->background;
@@ -27,7 +28,16 @@ static inline bool ki_castle_exit(KiCastleExit *out, const KiGame *game, const K
      * speed also restores the rate at 7058. 7120 returns to 294,
      * then 2E0 enters the common records loader through 2AA24. */
     uint64_t result = trial->engine.return_cycles + (p->render - tail) + 18;
-    uint64_t disk = result + 21 + 4 * (v->rate == 30) + 27 + 2 + 20314 + 29 + 22920;
+    /* 2EBC8 checks the opposite bank's dirty spans (1,1,4,1).
+     * Clean bank 1 reaches the first 2D040 read via 2E7E0 after
+     * four checks, with 13 cycles per additional sector. The
+     * records write at 2EFC0 flips to bank 2. Its first dirty
+     * span reads immediately via 2EBB0, taking the two extra
+     * instructions in the 2D774 low-bit test. */
+    unsigned directory = after_records_write ? 3 + 4 + 15 + 25 + 4
+                                             : 3 + 16 + 4 * (15 + 23 + 4) + 3 * 13 + 4 + 2 + 8;
+    uint64_t disk =
+        result + 21 + 4 * (v->rate == 30) + 27 + 2 + 20314 + 29 + 22680 + directory;
     if (timer.earliest + 2 * 0xcb735u <= disk || timer.latest >= trial->engine.entry_cycles) {
         return false;
     }
