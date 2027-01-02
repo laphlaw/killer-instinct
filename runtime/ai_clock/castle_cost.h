@@ -95,7 +95,7 @@ static unsigned clock_idle_extra(unsigned character) {
 static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter *f, bool idle) {
     static const unsigned char fixed[85] = {
         [1] = 17,  [4] = 59,  [6] = 16,  [7] = 16,  [10] = 19, [12] = 17, [14] = 16,
-        [17] = 40, [18] = 17, [23] = 29, [33] = 15, [34] = 14, [37] = 16,
+        [18] = 17, [23] = 29, [33] = 15, [34] = 14, [37] = 16,
         [41] = 28, [42] = 23, [55] = 18, [54] = 18, [61] = 84, [62] = 70, [78] = 16,
     };
     if (f->n > sizeof f->ops / sizeof f->ops[0]) {
@@ -170,6 +170,9 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
         case 16:
             /* 6314 skips the 32-slot insertion if already ordered. */
             c->elapsed += !op->x ? 15 : 35 + 2 * (op->x >= 10) + 331 * op->extra;
+            break;
+        case 17:
+            c->elapsed += 40 - 2 * op->extra;
             break;
         case 21:
             if (op->extra >= 29) {

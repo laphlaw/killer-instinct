@@ -769,7 +769,9 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
     /* 10B44 rejects strictly below the screen. At equality the
      * source still decodes every skipped row. */
     if (skipped > rows) {
-        return 129 + !grow + 2 * o->mirror + (left < 0);
+        /* 10A80 takes the two-instruction right-edge clip before
+         * the vertical reject. 10AD8 is a single mirrored store. */
+        return 129 + !grow + 2 * o->mirror + (left < 0) + (2 - o->mirror) * (right > 320);
     }
     while (skipped > 0) {
         for (;;) {

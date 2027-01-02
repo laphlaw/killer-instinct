@@ -880,6 +880,19 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
                 extra = g->effects.order[position - 1] != side;
             }
             break;
+        case 17: {
+            /* 06D08 skips both axis stores on an opposing retained
+             * axis. The finishing lock takes a separate path before
+             * either multiply, outside this clock's tested domain. */
+            if (g->cpu_ai_state.reserved[10] || g->cpu_ai_state.reserved[11]) {
+                profile->failed = true;
+                return;
+            }
+            uint32_t dot = (uint32_t)g->simulation.axis_x * (uint32_t)f->motion_axis_x +
+                           (uint32_t)g->simulation.axis_z * (uint32_t)f->motion_axis_z;
+            extra = dot >> 31;
+            break;
+        }
         case 21:
             while (extra < 29 && g->effects.actors[2 + extra].type) {
                 ++extra;
