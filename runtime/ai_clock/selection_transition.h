@@ -37,9 +37,8 @@ static inline unsigned transition_angles(int step, int pass, int *r) {
 }
 
 /* Fixed point Z, X, Y rotations with a truncation at each axis. */
-static inline bool transition_project(KiShadedVertex *p, const uint8_t *src, const int *r,
+static inline bool transition_project(KiShadedVertex *p, int x, int y, int z, const int *r,
                                       const int *pos) {
-    int x = transition_word(src), y = transition_word(src + 4), z = transition_word(src + 8);
     if (x < -320 || x > 320 || y < -240 || y > 240 || z < -240 || z > 240) {
         return false;
     }
@@ -59,43 +58,59 @@ static inline bool transition_project(KiShadedVertex *p, const uint8_t *src, con
 /* Return elapsed cycles from 21048 through return, excluding service.
  * Pass is zero based. A zero result means the supplied scene or pass is
  * unsupported. A zero boundary means no supported group covers due. */
-static inline unsigned ki_selection_transition(const uint8_t *ram, size_t size, unsigned mode,
-                                               unsigned pass, unsigned due, unsigned *boundary) {
+static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t size,
+                                                    const int8_t (*pieces)[14], unsigned mode,
+                                                    unsigned pass, unsigned due,
+                                                    unsigned *boundary) {
     bool title = mode == KI_TRANSITION_TITLE;
     if (boundary) {
         *boundary = 0;
     }
-    if (!ram || size < 0x3bf84 || (!title && mode != KI_TRANSITION_SELECT) ||
-        pass >= (title ? 55u : 100u) || transition_word(ram + 0x3b920) != 8) {
+    if ((!title && mode != KI_TRANSITION_SELECT) || pass >= (title ? 55u : 100u) ||
+        (pieces && title) ||
+        (!pieces && (!ram || size < 0x3bf84 || transition_word(ram + 0x3b920) != 8))) {
         return 0;
     }
     unsigned cost = title ? 43 : 30;
     unsigned objects = title ? 1 : 8;
     for (unsigned j = 0; j < objects; j++) {
-        unsigned offset = title ? 0x3b6c4 : transition_word(ram + 0x3b924 + 4 * j) - 0x88000000u;
-        if (!title && offset != 0x3b944 + j * 176) {
-            return 0;
-        }
-        const uint8_t *h = ram + offset;
-        unsigned vertices = transition_word(h), faces = transition_word(h + 4);
-        unsigned src = transition_word(h + 8) - 0x88000000u;
-        unsigned face = transition_word(h + 12) - 0x88000000u;
-        if (vertices != (title ? 9u : 3u) || faces != (title ? 14u : 2u) ||
-            src > 0x3bf84 - 12 * vertices || face > 0x3bf84 - 44 * faces) {
-            return 0;
-        }
+        unsigned vertices = title ? 9 : 3, faces = title ? 14 : 2, src = 0, face = 0;
         int pos[3] = {0, 0, 170}, velocity[6] = {12, 0, 4, 0, 4, 4};
-        if (!title) {
+        if (pieces) {
+            /* The extractor validates two opposite textured windings,
+             * zero local depth and three XY pairs after the motion. */
             for (unsigned i = 0; i < 2; i++) {
-                pos[i] = transition_word(h + 40 + 4 * i);
-                if (pos[i] < -160 || pos[i] > 160) {
-                    return 0;
-                }
+                pos[i] = pieces[j][i];
             }
             for (unsigned i = 0; i < 6; i++) {
-                velocity[i] = transition_word(ram + 0x3bec4 + j * 24 + 4 * i);
-                if (velocity[i] < -5 || velocity[i] > 5) {
-                    return 0;
+                velocity[i] = pieces[j][2 + i];
+            }
+        } else {
+            unsigned offset =
+                title ? 0x3b6c4 : transition_word(ram + 0x3b924 + 4 * j) - 0x88000000u;
+            if (!title && offset != 0x3b944 + j * 176) {
+                return 0;
+            }
+            const uint8_t *h = ram + offset;
+            src = transition_word(h + 8) - 0x88000000u;
+            face = transition_word(h + 12) - 0x88000000u;
+            if ((unsigned)transition_word(h) != vertices ||
+                (unsigned)transition_word(h + 4) != faces || src > 0x3bf84 - 12 * vertices ||
+                face > 0x3bf84 - 44 * faces) {
+                return 0;
+            }
+            if (!title) {
+                for (unsigned i = 0; i < 2; i++) {
+                    pos[i] = transition_word(h + 40 + 4 * i);
+                    if (pos[i] < -160 || pos[i] > 160) {
+                        return 0;
+                    }
+                }
+                for (unsigned i = 0; i < 6; i++) {
+                    velocity[i] = transition_word(ram + 0x3bec4 + j * 24 + 4 * i);
+                    if (velocity[i] < -5 || velocity[i] > 5) {
+                        return 0;
+                    }
                 }
             }
         }
@@ -113,15 +128,30 @@ static inline unsigned ki_selection_transition(const uint8_t *ram, size_t size, 
         }
         KiShadedVertex p[9];
         for (unsigned i = 0; i < vertices; i++) {
-            if (!transition_project(&p[i], ram + src + 12 * i, r, pos)) {
+            int x, y, z;
+            if (pieces) {
+                x = pieces[j][8 + 2 * i];
+                y = pieces[j][9 + 2 * i];
+                z = 0;
+            } else {
+                const uint8_t *v = ram + src + 12 * i;
+                x = transition_word(v);
+                y = transition_word(v + 4);
+                z = transition_word(v + 8);
+            }
+            if (!transition_project(&p[i], x, y, z, r, pos)) {
                 return 0;
             }
         }
         for (unsigned i = 0; i < faces; i++) {
-            const uint8_t *q = ram + face;
-            unsigned ia = transition_word(q), ib = transition_word(q + 4),
-                     ic = transition_word(q + 8);
-            unsigned kind = transition_word(q + 12);
+            unsigned ia = 0, ib = i ? 2 : 1, ic = i ? 1 : 2, kind = ROOF_TEXTURE;
+            if (!pieces) {
+                const uint8_t *q = ram + face;
+                ia = transition_word(q);
+                ib = transition_word(q + 4);
+                ic = transition_word(q + 8);
+                kind = transition_word(q + 12);
+            }
             if (ia >= vertices || ib >= vertices || ic >= vertices || kind > ROOF_TEXTURE) {
                 return 0;
             }
@@ -145,4 +175,9 @@ static inline unsigned ki_selection_transition(const uint8_t *ram, size_t size, 
         cost += (title ? 35 : 54) + wraps;
     }
     return cost + (title ? 6 * (pass == 54) : 4 + 2 * (pass == 99));
+}
+
+static inline unsigned ki_selection_transition(const uint8_t *ram, size_t size, unsigned mode,
+                                               unsigned pass, unsigned due, unsigned *boundary) {
+    return ki_selection_transition_work(ram, size, NULL, mode, pass, due, boundary);
 }

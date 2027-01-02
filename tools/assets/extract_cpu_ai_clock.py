@@ -87,6 +87,32 @@ def temple_rows(bundle, camera):
     return [sum(((d * phase) >> 3) & 1 for d in tiles[i:i + 40]) for i in range(0, 1200, 40)]
 
 
+def selection_pieces(ram):
+    """Pack the eight flat pieces of the one-player selection transition."""
+    count, *pointers = struct.unpack_from("<9I", ram, 0x3B920)
+    if count != 8:
+        raise ValueError("Unexpected selection transition object count")
+    for i, address in enumerate(pointers):
+        block = address - 0x88000000
+        if block != 0x3B944 + 176 * i:
+            raise ValueError("Unexpected selection object layout")
+        vertices, faces, src, triangles = struct.unpack_from("<4I", ram, block)
+        if (vertices, faces, src, triangles) != (3, 2, address + 52, address + 88):
+            raise ValueError("Unexpected selection object geometry")
+        for j, winding in enumerate(((0, 1, 2, 1), (0, 2, 1, 1))):
+            if struct.unpack_from("<4I", ram, triangles - 0x88000000 + 44 * j) != winding:
+                raise ValueError("Expected both textured windings")
+        xyz = struct.unpack_from("<9i", ram, src - 0x88000000)
+        if any(xyz[2::3]):
+            raise ValueError("Expected flat selection object")
+        pos = struct.unpack_from("<2i", ram, block + 40)
+        velocity = struct.unpack_from("<6i", ram, 0x3BEC4 + 24 * i)
+        piece = (*pos, *velocity, *(v for j, v in enumerate(xyz) if j % 3 != 2))
+        if any(abs(v) > 5 for v in velocity) or any(not -128 <= v <= 127 for v in piece):
+            raise ValueError("Selection motion exceeds compact range")
+        yield piece
+
+
 def extract(ram_path, disk_path):
     ram = ram_path.read_bytes()
     arcade_ram.check_main(ram)
@@ -159,6 +185,10 @@ def extract(ram_path, disk_path):
 
     lines = ["/* Private generated timing inputs. */", "#pragma once", "#include <stdint.h>"]
     lines.append(f"#define KI_TITLE_LAST_SECTOR {title + length - 1}u")
+    lines.append("static const int8_t ki_selection_pieces[8][14] = {")
+    for piece in selection_pieces(ram):
+        lines.append("{" + ",".join(map(str, piece)) + "},")
+    lines.append("};")
     lines.append("static const uint32_t ki_portrait_transfers[][2] = {")
     for lba, count in portraits:
         lines.append(f"{{{lba},{count}}},")

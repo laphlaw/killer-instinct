@@ -10,8 +10,9 @@ static inline unsigned ki_selection_lock(unsigned first, unsigned initial) {
 
 /* 2B240..2B344. Includes menu input, the portrait hold counter and
  * the fading selection countdown. Excludes any Compare service. */
-static inline unsigned ki_selection_status(const uint8_t *ram, size_t size, unsigned pass,
-                                           unsigned confirm, unsigned due, unsigned *boundary) {
+static inline unsigned ki_selection_bank_status(KiSelectionFonts fonts, unsigned pass,
+                                                unsigned confirm, unsigned due,
+                                                unsigned *boundary) {
     if (boundary) {
         *boundary = 0;
     }
@@ -52,7 +53,7 @@ static inline unsigned ki_selection_status(const uint8_t *ram, size_t size, unsi
         return work + 1;
     }
     unsigned end;
-    unsigned cost = ki_selection_glyph(ram, size, 1, digit, fade, due - work, &end);
+    unsigned cost = ki_selection_bank_glyph(fonts, 1, digit, fade, due - work, &end);
     if (!cost) {
         return 0;
     }
@@ -60,6 +61,12 @@ static inline unsigned ki_selection_status(const uint8_t *ram, size_t size, unsi
         *boundary = work + end;
     }
     return work + cost + 4;
+}
+
+static inline unsigned ki_selection_status(const uint8_t *ram, size_t size, unsigned pass,
+                                           unsigned confirm, unsigned due, unsigned *boundary) {
+    return ki_selection_bank_status(ki_selection_ram_fonts(ram, size), pass, confirm, due,
+                                    boundary);
 }
 
 /* 2B364 through the next 2B178. The 125D4 cache sweep visits

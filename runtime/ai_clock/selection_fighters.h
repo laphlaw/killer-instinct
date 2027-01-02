@@ -8,15 +8,15 @@ typedef struct {
 
 /* 224F4 centered font 2 strings in the cold one-player cabinet.
  * 226A4 advances a space without entering the pixel renderer. */
-static inline unsigned ki_selection_string(const uint8_t *ram, size_t bytes, const char *s,
-                                            unsigned work, unsigned due, unsigned *boundary) {
+static inline unsigned ki_selection_bank_string(KiSelectionFonts fonts, const char *s,
+                                                unsigned work, unsigned due, unsigned *boundary) {
     for (; *s; ++s) {
         if (*s == ' ') {
             work += 23;
             continue;
         }
         unsigned end;
-        unsigned cost = ki_selection_glyph(ram, bytes, 2, *s - 'A' + 10, 0, due - work, &end);
+        unsigned cost = ki_selection_bank_glyph(fonts, 2, *s - 'A' + 10, 0, due - work, &end);
         if (!cost) {
             return 0;
         }
@@ -28,12 +28,17 @@ static inline unsigned ki_selection_string(const uint8_t *ram, size_t bytes, con
     return work;
 }
 
+static inline unsigned ki_selection_string(const uint8_t *ram, size_t bytes, const char *s,
+                                           unsigned work, unsigned due, unsigned *boundary) {
+    return ki_selection_bank_string(ki_selection_ram_fonts(ram, bytes), s, work, due, boundary);
+}
+
 /* 2B1EC..2B204, P1 Combo and CPU Sabrewulf. The second portrait
  * starts one step into its animation. Age one is the first ladder pass. */
-static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const uint8_t *ram,
-                                              size_t bytes, const uint8_t *ui, size_t size,
-                                              unsigned pass, unsigned age, unsigned due,
-                                              unsigned *boundary) {
+static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state,
+                                                  KiSelectionFonts fonts, const uint8_t *ui,
+                                                  size_t size, unsigned pass, unsigned age,
+                                                  unsigned due, unsigned *boundary) {
     *boundary = 0;
     if (!ui || size < 18720 + 0xec || !pass || state->hold > 30) {
         return 0;
@@ -51,8 +56,8 @@ static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const u
                 if (names) {
                     return work + 15;
                 }
-                work = ki_selection_string(ram, bytes, "INSERT COIN", work + 32 + 342,
-                                           due, boundary);
+                work =
+                    ki_selection_bank_string(fonts, "INSERT COIN", work + 32 + 342, due, boundary);
                 return work ? work + 44 : 0;
             }
         }
@@ -85,8 +90,8 @@ static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const u
             *boundary = due - p + (p == 0 ? 1 : p < 3 ? 3 : 6);
         }
         unsigned x = side ? 240 + scroll : 80;
-        KiCastleSprite actor = {.sx = x << 16, .sy = 176 << 16, .mirror = side,
-                                .scale = 4096, .stretch = 4096};
+        KiCastleSprite actor = {
+            .sx = x << 16, .sy = 176 << 16, .mirror = side, .scale = 4096, .stretch = 4096};
         KiCastleDisplay profile = {0};
         unsigned cost = castle_regular(&profile, &actor, sprite, limit - offset);
         if (!cost || profile.failed) {
@@ -101,8 +106,8 @@ static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const u
         work += cost + 2 * (cost == 106);
         if (!age || (names && x <= 260)) {
             work += age ? 57 : 51;
-            work = ki_selection_string(ram, bytes, side ? "SABREWULF" : "COMBO",
-                                       work + (side ? 297 : 201), due, boundary);
+            work = ki_selection_bank_string(fonts, side ? "SABREWULF" : "COMBO",
+                                            work + (side ? 297 : 201), due, boundary);
             if (!work) {
                 return 0;
             }
@@ -118,4 +123,12 @@ static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const u
         ++state->hold;
     }
     return work;
+}
+
+static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const uint8_t *ram,
+                                             size_t bytes, const uint8_t *ui, size_t size,
+                                             unsigned pass, unsigned age, unsigned due,
+                                             unsigned *boundary) {
+    return ki_selection_bank_fighters(state, ki_selection_ram_fonts(ram, bytes), ui, size, pass,
+                                      age, due, boundary);
 }

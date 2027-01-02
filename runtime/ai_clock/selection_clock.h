@@ -24,11 +24,18 @@ static inline bool ki_selection_work(KiCastleSelection *s, unsigned cost, unsign
     return true;
 }
 
+typedef struct {
+    KiSelectionFonts fonts;
+    const uint8_t *ram;
+    size_t bytes;
+    const int8_t (*pieces)[14];
+} KiSelectionSource;
+
 /* Begin at the VIDEO edge in 2B180. Leave the machine at the 2B178
  * wait before either the next selection pass or the portrait loads. */
-static inline bool ki_selection_pass(KiSelectionClock *clock, KiCastleSelection *s,
-                                     const uint8_t *ram, size_t bytes, const uint8_t *ui,
-                                     size_t size) {
+static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSelection *s,
+                                            const KiSelectionSource *source, const uint8_t *ui,
+                                            size_t size) {
     unsigned pass = ++clock->pass;
     unsigned age = pass > clock->confirm ? pass - clock->confirm : 0;
     unsigned end, cost;
@@ -46,25 +53,27 @@ static inline bool ki_selection_pass(KiSelectionClock *clock, KiCastleSelection 
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
-    cost = ki_selection_fighters(&clock->actors, ram, bytes, ui, size, pass, age,
-                                 castle_start_due(s) - s->now, &end);
+    cost = ki_selection_bank_fighters(&clock->actors, source->fonts, ui, size, pass, age,
+                                      castle_start_due(s) - s->now, &end);
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
     s->now += 9 + (pass % 79 == 0);
     cost = ki_selection_carousel(pass, pass >= clock->confirm ? age + 1 : 0,
-                                  castle_start_due(s) - s->now, &end);
+                                 castle_start_due(s) - s->now, &end);
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
-    cost = ki_selection_status(ram, bytes, pass, clock->confirm, castle_start_due(s) - s->now, &end);
+    cost = ki_selection_bank_status(source->fonts, pass, clock->confirm,
+                                    castle_start_due(s) - s->now, &end);
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
     if (pass <= 100) {
         s->now += 22;
-        cost = ki_selection_transition(ram, bytes, KI_TRANSITION_SELECT, pass - 1,
-                                        castle_start_due(s) - s->now, &end);
+        cost = ki_selection_transition_work(source->ram, source->bytes, source->pieces,
+                                            KI_TRANSITION_SELECT, pass - 1,
+                                            castle_start_due(s) - s->now, &end);
         if (!ki_selection_work(s, cost, end)) {
             return false;
         }
@@ -73,6 +82,14 @@ static inline bool ki_selection_pass(KiSelectionClock *clock, KiCastleSelection 
     }
     cost = ki_selection_tail(pass, clock->confirm, castle_start_due(s) - s->now, &end);
     return ki_selection_work(s, cost, end);
+}
+
+static inline bool ki_selection_pass(KiSelectionClock *clock, KiCastleSelection *s,
+                                     const uint8_t *ram, size_t bytes, const uint8_t *ui,
+                                     size_t size) {
+    KiSelectionSource source = {
+        .fonts = ki_selection_ram_fonts(ram, bytes), .ram = ram, .bytes = bytes};
+    return ki_selection_source_pass(clock, s, &source, ui, size);
 }
 
 static inline bool ki_selection_wait(KiCastleSelection *s) {
@@ -95,10 +112,10 @@ static inline bool ki_selection_wait(KiCastleSelection *s) {
 
 /* Direct stationary selection from the first video after Start. Input
  * callbacks and the incoming machine state are independent of the trace. */
-static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start, unsigned confirm,
-                                           const uint8_t *ram, size_t bytes, const uint8_t *ui,
-                                           size_t size, unsigned *passes,
-                                           void (*observe)(const char *, uint64_t)) {
+static inline bool ki_selection_source_until_load(KiCastleSelection *s, unsigned start,
+                                                  unsigned confirm, const KiSelectionSource *source,
+                                                  const uint8_t *ui, size_t size, unsigned *passes,
+                                                  void (*observe)(const char *, uint64_t)) {
     if (!s || !passes || !start || confirm <= start || confirm - start >= 1500 ||
         s->timer >= s->now || s->now > UINT64_MAX - UINT64_C(5000000000)) {
         return false;
@@ -120,7 +137,7 @@ static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start,
             observe("VIDEO", next.now);
         }
         previous = next.timer;
-        if (!ki_selection_pass(&c, &next, ram, bytes, ui, size)) {
+        if (!ki_selection_source_pass(&c, &next, source, ui, size)) {
             return false;
         }
         if (observe) {
@@ -133,4 +150,26 @@ static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start,
     *passes = c.pass;
     *s = next;
     return true;
+}
+
+static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start, unsigned confirm,
+                                           const uint8_t *ram, size_t bytes, const uint8_t *ui,
+                                           size_t size, unsigned *passes,
+                                           void (*observe)(const char *, uint64_t)) {
+    KiSelectionSource source = {
+        .fonts = ki_selection_ram_fonts(ram, bytes), .ram = ram, .bytes = bytes};
+    return ki_selection_source_until_load(s, start, confirm, &source, ui, size, passes, observe);
+}
+
+/* Borrow the KISU font and sprite bank. Only the eight pieces need
+ * geometry outside this bank. No selection RAM image is required. */
+static inline bool ki_selection_until_load_ui(KiCastleSelection *s, unsigned start,
+                                              unsigned confirm, const uint8_t *ui, size_t size,
+                                              unsigned *passes,
+                                              void (*observe)(const char *, uint64_t)) {
+    if (!ui || size < 18720 + 0xec) {
+        return false;
+    }
+    KiSelectionSource source = {.fonts = {ui + 18720, size - 18720}, .pieces = ki_selection_pieces};
+    return ki_selection_source_until_load(s, start, confirm, &source, ui, size, passes, observe);
 }

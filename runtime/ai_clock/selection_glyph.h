@@ -38,29 +38,46 @@ static inline void glyph_pixels(KiGlyphClock *c, unsigned n, unsigned opacity) {
     }
 }
 
+/* Both the private selection RAM and KISU store this bank at the
+ * same source addresses. The UI path borrows its existing buffer. */
+typedef struct {
+    const uint8_t *bank;
+    size_t size;
+} KiSelectionFonts;
+
+static inline KiSelectionFonts ki_selection_ram_fonts(const uint8_t *ram, size_t size) {
+    if (!ram || size < 0x5a0000) {
+        return (KiSelectionFonts){0};
+    }
+    return (KiSelectionFonts){ram + 0x5a0000, size - 0x5a0000};
+}
+
 /* From 227B8 to return. Full-height unscaled cabinet text only, with
  * normal shadow and no special symbols. Fade is the raw value at F27C.
  * Exclude service from cost and return the interrupted group's end. */
-static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsigned font,
-                                          unsigned glyph, unsigned fade, unsigned due,
-                                          unsigned *boundary) {
+static inline unsigned ki_selection_bank_glyph(KiSelectionFonts fonts, unsigned font,
+                                               unsigned glyph, unsigned fade, unsigned due,
+                                               unsigned *boundary) {
     if (boundary) {
         *boundary = 0;
     }
-    if (!ram || size < 0x5a00c4 || font > 3 || glyph >= 41 || fade > 63) {
+    const uint8_t *bank = fonts.bank;
+    size_t size = fonts.size;
+    if (!bank || size < 0xc4 || font > 3 || glyph >= 41 || fade > 63) {
         return 0;
     }
-    const uint8_t *slot = ram + 0x5a00b4 + 4 * font;
+    const uint8_t *slot = bank + 0xb4 + 4 * font;
     size_t base = slot[0] | slot[1] << 8 | slot[2] << 16;
-    if (slot[3] != 0x88 || base > size - 16 - 4 * glyph) {
+    if (slot[3] != 0x88 || base < 0x5a0000 || base - 0x5a0000 > size - 16 - 4 * glyph) {
         return 0;
     }
-    const uint8_t *entry = ram + base + 12 + 4 * glyph;
+    base -= 0x5a0000;
+    const uint8_t *entry = bank + base + 12 + 4 * glyph;
     size_t offset = (uint32_t)entry[0] << 24 | entry[1] << 16 | entry[2] << 8 | entry[3];
     if (offset > size - base - 4) {
         return 0;
     }
-    const uint8_t *data = ram + base + offset;
+    const uint8_t *data = bank + base + offset;
     unsigned width = data[0] | data[1] << 8, height = data[2] | data[3] << 8;
     if (!width || width > 320 || !height || height > 240) {
         return 0;
@@ -73,8 +90,8 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
     for (unsigned i = 0; i < 28; ++i) {
         glyph_group(&c, 1);
     }
-    static const uint8_t header[] = {2, 3, 2, 2, 5, 2, 6, 6, 2, 2, 3,
-                                     5, 1, 4, 1, 3, 3, 3, 4, 2, 7, 2, 6, 10};
+    static const uint8_t header[] = {2, 3, 2, 2, 5, 2, 6, 6, 2, 2, 3, 5,
+                                     1, 4, 1, 3, 3, 3, 4, 2, 7, 2, 6, 10};
     for (unsigned i = 0; i < sizeof header; i++) {
         glyph_group(&c, header[i]);
     }
@@ -82,7 +99,7 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
         glyph_group(&c, 2);
         unsigned x = 0;
         for (;;) {
-            if (data >= ram + size) {
+            if (data >= bank + size) {
                 return 0;
             }
             unsigned code = *data++;
@@ -94,7 +111,7 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
             }
             unsigned n = 1, opacity = code;
             if (code > 127) {
-                if (data >= ram + size) {
+                if (data >= bank + size) {
                     return 0;
                 }
                 n = 256 - code;
@@ -129,4 +146,11 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
         *boundary = c.end;
     }
     return c.elapsed;
+}
+
+static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsigned font,
+                                          unsigned glyph, unsigned fade, unsigned due,
+                                          unsigned *boundary) {
+    return ki_selection_bank_glyph(ki_selection_ram_fonts(ram, size), font, glyph, fade, due,
+                                   boundary);
 }
