@@ -1,5 +1,6 @@
 /* Runs arcade CPU bouts against the native game state and emits diagnostic traces. */
 #include "arcade_ai.h"
+#include "runtime/clock_copy.h"
 #include "session.h"
 #include "arcade_sound.h"
 #include "core/ai/cpu_ai_lifecycle.h"
@@ -1504,7 +1505,7 @@ void ki_arcade_ai_copy_flat(KiGame *dst, const KiGame *src) {
                    "Only the four inactive projected scenes may be skipped");
     const size_t first = offsetof(KiGame, projected_scene);
     const size_t after = offsetof(KiGame, projected_flash);
-    memcpy(dst, src, first);
+    ki_clock_copy(dst, src, first);
     memcpy((uint8_t *)dst + after, (const uint8_t *)src + after, sizeof *src - after);
 }
 

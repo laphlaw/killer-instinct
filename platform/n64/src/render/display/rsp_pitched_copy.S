@@ -6,6 +6,7 @@ RSPQ_BeginOverlayHeader
     RSPQ_DefineCommand PitchedLeRows, 16
     RSPQ_DefineCommand ValidateBgr15, 8
     RSPQ_DefineCommand NormalizeBgr15, 4
+    RSPQ_DefineCommand CopyState, 12
 RSPQ_EndOverlayHeader
 RSPQ_EmptySavedState
     .bss
@@ -154,5 +155,32 @@ NormalizeBgrVector:
     addiu s3, s3, -1
     bnez s3, NormalizeBgrChunk
     nop
+    j RSPQ_Loop
+    nop
+
+/* a0 and a1 are disjoint physical addresses. a2 is a positive multiple
+ * of 16. Finish each DMA before reusing the same 2 KiB band. */
+CopyState:
+    sll s1, a0, 8
+    srl s1, s1, 8
+    move s2, a1
+    move s3, a2
+CopyStateBand:
+    li t1, 2048
+    sltu t3, s3, t1
+    beqz t3, CopyStateReady
+    nop
+    move t1, s3
+CopyStateReady:
+    li s4, %lo(PitchedPixels)
+    addiu t0, t1, -1
+    jal DMAIn
+    move s0, s1
+    jal DMAOut
+    move s0, s2
+    addu s1, s1, t1
+    subu s3, s3, t1
+    bnez s3, CopyStateBand
+    addu s2, s2, t1
     j RSPQ_Loop
     nop

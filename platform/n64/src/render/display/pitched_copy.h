@@ -21,3 +21,7 @@ void ki_n64_pitched_validation_stats(unsigned[2]);
  * and return synchronously. Other buffers/counts keep the CPU alias contract.
  * No allocation and no lower15bit/color changes. */
 void ki_n64_pitched_bgr15_normalize(uint16_t *, size_t);
+
+/* Synchronous copy of disjoint cached game buffers. Returns false before
+ * any stores when the caller should use memcpy instead. */
+bool ki_n64_copy_state(void *dst, const void *src, size_t bytes);

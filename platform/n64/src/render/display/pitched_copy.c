@@ -150,3 +150,30 @@ void ki_n64_pitched_bgr15_normalize(uint16_t *p, size_t words) {
 #endif
     ki_n64_normalize_bgr15_cpu(p, words);
 }
+
+bool ki_n64_copy_state(void *dst, const void *src, size_t bytes) {
+#ifdef N64
+    uintptr_t d = address(dst), s = address(src);
+    if (bytes < 4096 || ((s | d) & 7) || ((uintptr_t)src & 0xe0000000u) != 0x80000000u ||
+        ((uintptr_t)dst & 0xe0000000u) != 0x80000000u || !inside(s, bytes, 0, 8388608) ||
+        !inside(d, bytes, 0, 8388608) || !apart(d, bytes, s, bytes) ||
+        !ki_n64_pitched_copy_init()) {
+        return false;
+    }
+    /* DMA owns only whole destination cache lines. Flush both game
+     * buffers before starting, then finish the two edges on the CPU. */
+    size_t head = d & 8;
+    size_t end = head + ((bytes - head) & ~(size_t)15);
+    data_cache_writeback_invalidate_all();
+    rspq_write(overlay_id, 3, s + head, d + head, end - head);
+    rspq_wait();
+    memcpy(dst, src, head);
+    memcpy((uint8_t *)dst + end, (const uint8_t *)src + end, bytes - end);
+    return true;
+#else
+    (void)dst;
+    (void)src;
+    (void)bytes;
+    return false;
+#endif
+}

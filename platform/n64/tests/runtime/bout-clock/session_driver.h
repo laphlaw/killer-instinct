@@ -1,6 +1,7 @@
 #pragma once
 #include "platform/n64/src/render/hud/hud_batch.h"
 #include "fighter_workspace.h"
+#include "platform/n64/src/render/display/pitched_copy.h"
 
 _Static_assert(sizeof(KiBoutScratch) <= KI_N64_CLOCK_SCRATCH_BYTES, "clock lease too small");
 
@@ -23,6 +24,30 @@ static const uint8_t *castle_bank_span(void *context, size_t offset, size_t byte
     castle_read_ticks += get_ticks() - start;
     ++castle_reads;
     return ok ? castle_window : NULL;
+}
+
+static void castle_copy_check(void) {
+    enum { n = offsetof(KiGame, projected_scene), span = (n + 63) & ~15 };
+
+    uint8_t *base = ki_n64_fighter_clock_acquire(span * 2);
+    if (!base) {
+        ki_n64_fatal("No copy test workspace");
+    }
+    for (unsigned i = 0; i < span; i++) {
+        base[i] = (uint8_t)(i * 73 + (i >> 8));
+    }
+    for (unsigned offset = 0; offset <= 8; offset += 8) {
+        uint8_t *src = base + 16 + (8 - offset);
+        uint8_t *dst = base + span + 16 + offset;
+        memset(base + span, 0x5a, span);
+        if (!ki_n64_copy_state(dst, src, n) || memcmp(dst, src, n) != 0 || dst[-1] != 0x5a ||
+            dst[n] != 0x5a || ki_n64_copy_state(dst, src + 1, n) ||
+            ki_n64_copy_state(src + 8, src, n)) {
+            ki_n64_fatal("Clock copy mismatch");
+        }
+    }
+    ki_n64_fighter_clock_release();
+    debugf("CASTLE_COPY bytes=%u aligned=2 rejected=4\n", (unsigned)n);
 }
 
 static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
@@ -90,6 +115,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
         !ki_bout_clock_start(&castle_live, &game, &phase, NULL)) {
         ki_n64_fatal("Cannot start Castle clock");
     }
+    castle_copy_check();
     ki_n64_audio_reset(ki_n64_arena_spec(arena)->music);
     debugf("CASTLE_START seed=%lx level=%u scratch=%u\n", (unsigned long)seed,
            cpu_difficulty.effective_level, (unsigned)sizeof(KiBoutScratch));
