@@ -9,7 +9,7 @@
 typedef struct {
     KiTitleInputs inputs;
     KiArcadeAiFrame phase;
-    KiCastleSelection selection;
+    KiCastleSelection selection, records;
     uint32_t seed;
     unsigned prompt, credits, skip, opponent, stage;
     bool ended, pending, active, fast;
@@ -167,6 +167,15 @@ static bool cabinetStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *inp
                        prior)) {
         fprintf(driver->trace, "CASTLE_EXIT %x %" PRIx64 " %" PRIx64 " %x\n", input->tick,
                 loss.result, loss.disk, loss.cylinder);
+        cabinetClock.records = (KiCastleSelection){0};
+        if (prior.earliest == prior.latest) {
+            KiCastleSelection records = {loss.disk, prior.latest, prior.tick, loss.cylinder};
+            if (ki_castle_records(&records, NULL)) {
+                cabinetClock.records = records;
+                fprintf(driver->trace, "CASTLE_RECORDS %" PRIx64 " %" PRIx64 " %x\n",
+                        records.now, records.timer, records.tick);
+            }
+        }
     }
     traceFlatClock(driver, &cabinetBout, &cabinetScratch, input->tick, frame);
     return true;

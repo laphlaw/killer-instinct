@@ -680,16 +680,18 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
             return;
         }
     }
-    if (c->timer && !w->particles && !c->prior_sound) {
+    /* Only project an exact entry. Moving one endpoint of an
+     * interval to another instruction group can lose the tighter
+     * bound in the later colour decoder. */
+    if (c->timer && c->timer->earliest == c->timer->latest && !w->particles && !c->prior_sound) {
         /* 21DC to 2208 is 1205 cycles on the empty path.
          * Back up over the final three cycles and 199 full rows.
          * The first load can share work with the preceding slot. */
         uint64_t first = c->base + c->elapsed + 1205 - 3 - 199 * 6;
-        uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
-        uint64_t hi = c->timer->latest + 2 * 0xcb735u;
-        if (lo >= first && hi < first + 199 * 6) {
-            c->work_sample = clock_service(c->base, lo + castle_scan_delay(lo - first),
-                                           hi + castle_scan_delay(hi - first));
+        uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+        if (due >= first && due < first + 199 * 6) {
+            uint64_t sample = due + castle_scan_delay(due - first);
+            c->work_sample = clock_service(c->base, sample, sample);
         }
     }
     c->elapsed += 1229 + w->particles + w->turn + w->world;
