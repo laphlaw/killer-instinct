@@ -300,7 +300,8 @@ static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
             if (f->character == KI_CHARACTER_ORCHID) {
                 c->elapsed += 15;
             }
-        } else if (anim == 5 && f->landed && old->animation == 4 && s->index == 1) {
+        } else if (anim == 5 && f->landed && old->animation == 4 &&
+                   s->index == 1u + f->short_landing) {
             c->elapsed += 16;
         } else if (old->animation == anim && old->remaining >= 256) {
             c->elapsed += 16;
@@ -388,6 +389,9 @@ static void clock_landing(KiClockCost *c, unsigned p, const KiClockFighter *f) {
         c->prior_sound = sound;
         c->elapsed += 10312;
     }
+    /* 067E4 underflows on the first one-unit pose at 320. The next
+     * timed pose is part of this call, before 03554 tests the queue. */
+    c->elapsed += 51 * f->short_landing;
     /* Indexed stores (17 each), mask setup, facing and frame return. */
     c->elapsed += (id == KI_CHARACTER_CINDER ? 9 : 11) * 17 + 28 + 16 + 31 + 55;
     if (id != KI_CHARACTER_COMBO && id != KI_CHARACTER_SPINAL) {

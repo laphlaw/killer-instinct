@@ -697,6 +697,10 @@ static void castle_record_action(void *ctx, const KiActionWork *a) {
 
 static void castle_record_land(void *ctx, unsigned p, unsigned flags) {
     KiCastleClock *profile = ctx;
+    const KiFighter *f = &profile->game->simulation.fighters[p];
+    profile->work.fighters[p].short_landing =
+        f->script_rate == 320 &&
+        (f->character == KI_CHARACTER_SABREWULF || f->character == KI_CHARACTER_JAGO);
     profile->work.fighters[p].landed = true;
     profile->work.fighters[p].air_flags = flags;
 }

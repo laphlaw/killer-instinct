@@ -470,6 +470,19 @@ static void cabinet_rates(unsigned p) {
         assert(!f->walk_phase_q8 && f->x_q8 == x + sign * (i == 2 ? 240 : 156));
         ki_simulation_crouch_input(f, -sign);
         assert(f->walk_phase_q8 == 45 * 256 - (i == 2 ? 400 : 260));
+        /* 354C and 384C each call the VM on touchdown. At 320 the
+         * first call consumes two poses, leaving 0x165 before 384C. */
+        f->script_rate = rates[i];
+        f->animation = KI_ANIM_JUMP;
+        f->reaction_landing = true;
+        f->velocity_y_q8 = -256;
+        f->elevation_q8 = ki_simulation_ground(&g.simulation, p);
+        const KiInput neutral[2] = {0};
+        ki_simulation_tick_inputs(&g.simulation, neutral);
+        assert(f->animation == KI_ANIM_LANDING && f->motion_frame == 19 && f->motion_index == 2);
+        assert(f->motion_timer_q8 == (i == 2 ? 0x65 : 433));
+        ki_simulation_tick_inputs(&g.simulation, neutral);
+        assert(f->motion_timer_q8 == (i == 2 ? 0x31 : 177));
     }
 }
 

@@ -41,6 +41,7 @@ static void motion_advance(KiFighter *fighter, unsigned player) {
     }
     const MotionFrame *script;
     unsigned count;
+next_pose:
     if (fighter->animation == KI_ANIM_LANDING) {
         script = player == 9   ? land_spinal
                  : player == 8 ? land_riptor
@@ -131,6 +132,12 @@ static void motion_advance(KiFighter *fighter, unsigned player) {
     fighter->motion_timer_q8 =
         (fighter->motion_timer_q8 & 255) +
         ((int)frame.duration << 16) / (fighter->script_rate ? fighter->script_rate : 208) - 256;
+    /* 067E4 immediately consumes the next pose on underflow. Carry only
+     * +18's low byte, even when the one-unit pose was too short to show.
+     * Do not loop on the held final pose of a free jump. */
+    if (fighter->motion_timer_q8 < 0 && fighter->motion_index < count) {
+        goto next_pose;
+    }
 }
 
 static void crouch_advance(KiFighter *fighter, unsigned player, bool down) {
