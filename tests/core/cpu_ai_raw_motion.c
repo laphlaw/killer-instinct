@@ -445,12 +445,41 @@ static void retained(unsigned p) {
     assert(!memcmp(&b, &before, sizeof b));
 }
 
+/* Exercise the ordinary animation and walk paths separately from the
+ * checked raw helper. A zero rate preserves legacy checkpoint timing. */
+static void cabinet_rates(unsigned p) {
+    static const int rates[] = {0, 208, 320};
+    for (unsigned i = 0; i < 3; ++i) {
+        KiGame g;
+        initialize(&g, p);
+        KiFighter *f = &g.simulation.fighters[p];
+        f->script_rate = rates[i];
+        f->motion_rate = 208;
+        KiAnimationState idle = {0};
+        ki_animation_tick_choice(&idle, p, f, 0);
+        assert(idle.frame == 1 && idle.timer_q8 == (i == 2 ? 0x3cc : 1634));
+        f->motion_rate = rates[i];
+        f->script_rate = 208;
+        f->walk_phase_q8 = 0;
+        int x = f->x_q8;
+        int sign = p ? -1 : 1;
+        ki_simulation_resume_walk(&g.simulation, p, sign, f->character);
+        assert(f->walk_phase_q8 == (i == 2 ? 400 : 260));
+        assert(f->x_q8 == x + sign * (i == 2 ? 720 : 468));
+        ki_simulation_resume_walk(&g.simulation, p, -sign, f->character);
+        assert(!f->walk_phase_q8 && f->x_q8 == x + sign * (i == 2 ? 240 : 156));
+        ki_simulation_crouch_input(f, -sign);
+        assert(f->walk_phase_q8 == 45 * 256 - (i == 2 ? 400 : 260));
+    }
+}
+
 int main(void) {
     for (unsigned p = 0; p < 2; ++p) {
         for (unsigned reason = 0; reason < 5; ++reason) {
             no_jump(p, reason);
         }
         jumps(p);
+        cabinet_rates(p);
         walks(p);
         passive(p);
         special_walks(p);

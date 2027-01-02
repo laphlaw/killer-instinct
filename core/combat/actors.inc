@@ -375,8 +375,9 @@ static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatR
         (landing_edge || held_crouch) &&
         ((state->active && !state->reaction && state->air && fighter->reaction_landing) ||
          fighter->animation == KI_ANIM_LANDING || fighter->shadow_height_q8 > 0)) {
-        int64_t velocity = (int64_t)fighter->velocity_y_q8 * 256 - fighter->gravity * 208;
-        int64_t next = fighter->elevation_q8 + ((velocity * 208) >> 16);
+        int rate = fighter->motion_rate ? fighter->motion_rate : 208;
+        int64_t velocity = (int64_t)fighter->velocity_y_q8 * 256 - fighter->gravity * rate;
+        int64_t next = fighter->elevation_q8 + ((velocity * rate) >> 16);
         if (velocity <= 0 && next <= ki_simulation_ground(simulation, player) +
                                          (fighter->reaction_landing ? 2048 : 0)) {
             /* 0354C executes before the new input. Do not let free crouch

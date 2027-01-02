@@ -36,6 +36,11 @@ enum {
     KI_REGULAR_CHARACTER_COUNT = KI_CHARACTER_EYEDOL
 };
 
+/* 03A44..03A5C advances +38 independently of the character speed table. */
+static inline unsigned ki_fighter_walk_step_q8(unsigned rate) {
+    return ((rate ? rate : 208) * 320) >> 8;
+}
+
 static inline int ki_fighter_walk_period_q8(unsigned character) {
     return (character == 6 || character == 8 || character == 9) ? 48 * 256
            : character == 5                                     ? 39 * 256

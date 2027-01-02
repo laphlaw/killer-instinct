@@ -268,7 +268,8 @@ static void advance_walk_phase(KiFighter *fighter, int step) {
     if (phase >= period) {
         phase -= period;
     }
-    fighter->walk_phase_q8 = (uint16_t)phase;
+    /* Keep malformed checkpoint rates outside the pose table. */
+    fighter->walk_phase_q8 = (unsigned)phase < (unsigned)period ? (uint16_t)phase : 0;
 }
 
 void ki_simulation_crouch_input(KiFighter *fighter, int direction) {
@@ -277,7 +278,8 @@ void ki_simulation_crouch_input(KiFighter *fighter, int direction) {
     } else if (fighter->push_notice) {
         --fighter->push_notice;
     }
-    advance_walk_phase(fighter, direction ? (direction == fighter->facing ? 260 : -260) : 0);
+    int step = ki_fighter_walk_step_q8(fighter->motion_rate);
+    advance_walk_phase(fighter, direction ? (direction == fighter->facing ? step : -step) : 0);
 }
 
 void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int direction,
@@ -287,7 +289,8 @@ void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int directi
     KiAnimation animation = direction == 0                 ? KI_ANIM_IDLE
                             : direction == fighter->facing ? KI_ANIM_FORWARD
                                                            : KI_ANIM_BACKWARD;
-    int phase_step = direction ? (animation == KI_ANIM_FORWARD ? 260 : -260) : 0;
+    int step = ki_fighter_walk_step_q8(fighter->motion_rate);
+    int phase_step = direction ? (animation == KI_ANIM_FORWARD ? step : -step) : 0;
     if (direction) {
         fighter->push_notice = 0;
     } else if (fighter->push_notice) {
@@ -317,17 +320,17 @@ void ki_simulation_resume_walk(KiSimulation *simulation, unsigned i, int directi
     /* 02CFC..02D1C selects the speed table before the fighter VM.
      * 039C8 reloads identity for the walk phase, but 03A78..03AC0
      * still use the original speed on a mid-update morph. */
-    int32_t speed =
+    /* 03AFC multiplies the selected signed speed by +40. Both cabinet
+     * rates (208 and 320) produce integral Q8 steps before projection. */
+    int speed =
         animation == KI_ANIM_FORWARD
-            ? (speed_character == 10                                                    ? 494
-               : speed_character == 9                                                   ? 325
-               : (speed_character == 5 || speed_character == 6 || speed_character == 8) ? 442
-               : (speed_character == 3 || speed_character == 4)                         ? 494
-               : speed_character == 2                                                   ? 468
-                                      : KI_FORWARD_Q8)
-        : speed_character == 10 ? 416
-                                : KI_BACKWARD_Q8;
-    int32_t step = direction * speed;
+            ? (speed_character == 9                                                    ? 400
+               : speed_character == 2                                                  ? 576
+               : speed_character == 3 || speed_character == 4 || speed_character == 10 ? 608
+                                                                                       : 544)
+            : (speed_character == 10 ? 512 : 384);
+    int rate = fighter->motion_rate ? fighter->motion_rate : 208;
+    step = direction * ((rate * speed) >> 8);
     /* 03b50–03b80 moves along actor74/78 even on flat stages. The
      * projected facing used to choose backwalk can oppose that world axis. */
     if (!projected(simulation) && fighter->motion_axis_x * fighter->facing * (i ? -1 : 1) < 0) {

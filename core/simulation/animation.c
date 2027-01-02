@@ -63,7 +63,7 @@ typedef struct {
 #define SCRIPT(a) {a, sizeof(a) / sizeof((a)[0])}
 
 /* Original scripts, rooted at 0x88033a5c[character]. Durations are original
- * bytes, not frame counts: each is converted by (duration<<16)/208. */
+ * bytes, not frame counts: each uses the fighter's +42 script rate. */
 static const IdleEntry combo0[] = {{6, 3},  {7, 3},  {8, 3}, {9, 3}, {10, 3},
                                    {11, 3}, {10, 3}, {9, 3}, {8, 3}, {7, 3}};
 static const IdleEntry combo1[] = {{6, 3}, {5, 3}, {4, 3}, {3, 3}, {2, 3}, {3, 3}, {4, 3}, {5, 3}};
@@ -239,7 +239,8 @@ void ki_animation_tick_choice(KiAnimationState *s, unsigned player, const KiFigh
         }
         IdleEntry entry = script->entries[s->idle_next++];
         s->frame = entry.frame;
-        s->timer_q8 = (s->timer_q8 & 255) + ((int)entry.duration << 16) / 208;
+        int rate = fighter->script_rate ? fighter->script_rate : 208;
+        s->timer_q8 = (s->timer_q8 & 255) + ((int)entry.duration << 16) / rate;
         s->group = 0;
     }
     s->timer_q8 -= 256;

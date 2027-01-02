@@ -200,13 +200,13 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     }
     /* 842C integrates vertical speed. 85F4 selects the floor before 8754
      * clamps the fighter and 3308 refreshes the grounded counter. */
-    if (f->motion_rate != 208) {
+    if (f->motion_rate != 208 && f->motion_rate != 320) {
         profile->failed = true;
         return;
     }
-    int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * 208;
+    int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * f->motion_rate;
     int32_t surface = ki_simulation_ground(s, p);
-    bool air = f->elevation_q8 + ((speed * 208) >> 16) > surface;
+    bool air = f->elevation_q8 + ((speed * f->motion_rate) >> 16) > surface;
     unsigned ground = air ? 0 : 8 + 13 * (r->floor_refresh[p] <= 1);
     if (s->stage_fall_ticks || f->ground_drop_q8) {
         profile->failed = true;
@@ -279,8 +279,9 @@ static void castle_observe_controls(KiCastleClock *profile, const KiCombatRuntim
     unsigned held = r->input.held[p], permission = f->action_mask;
     bool interrupt = f->guard_interrupt, land = f->reaction_landing;
     unsigned block = guard->block_script;
-    int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * 208;
-    int64_t height = (int64_t)f->elevation_q8 - ki_simulation_ground(s, p) + ((speed * 208) >> 16);
+    int64_t speed = (int64_t)f->velocity_y_q8 * 256 - f->gravity * f->motion_rate;
+    int64_t height = (int64_t)f->elevation_q8 - ki_simulation_ground(s, p) +
+                     ((speed * f->motion_rate) >> 16);
     KiClockFighter *work = &profile->work.fighters[p];
     bool jump = height <= 0 && r->round_ticks <= 32 && (held & permission & 64) &&
                 !r->jump_gate[p] && r->vitals[p].life_q8;
@@ -430,12 +431,13 @@ static unsigned castle_fighter_motion_cost(KiCastleClock *profile, const KiFight
 
         /* 3AC4 adds the period on zero as well as underflow. At
          * exactly zero 3AD4 then subtracts it again. */
+        unsigned step = ki_fighter_walk_step_q8(f->motion_rate);
         bool back = direction != f->facing;
         if (back && !f->walk_phase_q8) {
             cost += 2;
         }
         return cost + 74 + 2 * p - 17 * crouch + back * (1 + (f->facing > 0)) +
-               (back ? f->walk_phase_q8 >= period - 260 : f->walk_phase_q8 < 260);
+               (back ? f->walk_phase_q8 >= period - step : f->walk_phase_q8 < step);
     }
     if (f->push_notice >= 5) {
         if (crouch) {
