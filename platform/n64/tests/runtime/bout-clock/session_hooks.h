@@ -1,8 +1,13 @@
 #pragma once
+#ifdef KI_CANYON_COLD_CONFIRM
+#define KI_CABINET_CLOCK 1
+#include "runtime/ai_clock/selection_title_ui.h"
+#include "runtime/ai_clock/selection_clock.h"
+#endif
 #include "runtime/ai_clock/bout.h"
 #include "platform/n64/src/diagnostics/session/session_hooks.h"
-/* A private Canyon control may supply its 04C4 phase. */
-#ifdef KI_CANYON_SELECTION
+/* Either the input edges or the direct selection phase drive Canyon. */
+#if defined(KI_CANYON_SELECTION) || defined(KI_CANYON_COLD_CONFIRM)
 #ifndef KI_CANYON_TICKS
 #define KI_CANYON_TICKS 175
 #endif

@@ -61,11 +61,14 @@ typedef struct {
     unsigned left[KI_PORTRAIT_FRAMES], right[KI_PORTRAIT_FRAMES];
     size_t bit[2][KI_PORTRAIT_FRAMES];
 } KiPortraitWork;
-#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
+
+/* A session hook may opt into timing after including this header.
+ * Only clock builds provide decoder timing implementations. */
 unsigned ki_movie_title_work(const uint8_t *clip, size_t bytes, const uint8_t *bank,
                              size_t bank_bytes, unsigned due, unsigned *boundary);
 unsigned ki_movie_portrait_boundary(const KiPortraitWork *, const uint8_t *bank, size_t bytes,
                                     unsigned side, unsigned frame, unsigned due);
+#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
 int ki_movie_clip_work(unsigned *out, const uint8_t *bank, size_t bytes, unsigned character,
                        unsigned side);
 int ki_movie_pair_work(KiPortraitWork *, const uint8_t *bank, size_t bytes, unsigned opponent);

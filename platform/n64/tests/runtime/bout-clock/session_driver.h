@@ -2,6 +2,10 @@
 #include "platform/n64/src/render/hud/hud_batch.h"
 #include "fighter_workspace.h"
 #include "ready_hud.h"
+#ifdef KI_CANYON_COLD_CONFIRM
+#include "portrait_index.h"
+#include "cold_selection.h"
+#endif
 #include "platform/n64/src/io/clock_window.h"
 #include "platform/n64/src/render/display/pitched_copy.h"
 
@@ -110,6 +114,17 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
         check_ready_hud();
     }
     ki_n64_frontend_start(&frontend, characters);
+#ifdef KI_CANYON_COLD_CONFIRM
+    KiCastleSelection initial;
+    unsigned prompt, epoch = ki_cold_count_epoch();
+    uint64_t before = get_ticks();
+    if (!cold_selection(&initial, &prompt)) {
+        ki_n64_fatal("Cannot derive cabinet selection");
+    }
+    debugf("COLD now=%lx timer=%lx tick=%u cylinder=%u epoch=%x prompt=%u us=%u\n",
+           (unsigned long)initial.now, (unsigned long)initial.timer, initial.tick,
+           initial.cylinder, epoch, prompt, (unsigned)TIMER_MICROS(get_ticks() - before));
+#endif
     frontend.session.characters[1] = characters[1];
     ki_n64_frontend_capture_palettes(&frontend);
     ki_n64_frontend_stop(&frontend);
@@ -125,6 +140,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
     ki_n64_frontend_apply_palettes(&frontend, &game);
     ki_n64_chicago_rooftop_inputs_changed(stage);
 
+#ifndef KI_CANYON_COLD_CONFIRM
     /* Same external direct-selection phase as the Castle desktop control.
      * No CPU decisions, frame times or RNG outputs are supplied. */
 #ifdef KI_CANYON_SELECTION
@@ -133,6 +149,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
 #else
     KiCastleSelection initial = {0x757268c0, 0x756be104, 10, 343};
     const unsigned epoch = 0x22a9, prompt = 17;
+#endif
 #endif
     KiArcadeAiFrame phase;
     uint32_t seed;
@@ -155,7 +172,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
          * index has the same lifetime and is rebuilt on every mount. */
         static union {
             KiClockBodyCache bodies;
-#ifdef KI_CANYON_SELECTION
+#if defined(KI_CANYON_SELECTION) || defined(KI_CANYON_COLD_CONFIRM)
             KiLayerClockCache layers;
 #endif
         } cache;
@@ -175,7 +192,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
                             .freeplay = BOUT_CANYON};
         if (BOUT_CANYON) {
             bout_layers = &stage->coliseum.asset;
-#ifdef KI_CANYON_SELECTION
+#if defined(KI_CANYON_SELECTION) || defined(KI_CANYON_COLD_CONFIRM)
             static const uint16_t runs[] = KI_CANYON_CLOCK_RUNS;
             if (!ki_layer_clock_index(&cache.layers, bout_layers, runs,
                                       sizeof runs / sizeof runs[0])) {
