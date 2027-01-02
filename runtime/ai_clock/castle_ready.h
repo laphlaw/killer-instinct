@@ -555,9 +555,10 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
                 } else {
                     /* The device can complete during service after
                      * either the poll branch or the following load.
-                     * At 2DBC8 the 2DBDC marker follows the interrupt
-                     * return with no further charged poll cycles. */
-                    unsigned remaining = phase % 7 == 4;
+                     * The first 2DBC8 follows the counter setup at
+                     * 2DBC0. Later iterations branch back to 2DBC4
+                     * and omit that initial instruction. */
+                    unsigned remaining = phase % 7 == 4 || phase == 33;
                     if (!i || phase - 29 + remaining > wait) {
                         return false;
                     }
@@ -694,9 +695,12 @@ static bool castle_start_roof(KiCastleSelection *c, unsigned stage) {
 }
 
 /* Stage and opponent use arcade selection indices, not native enums.
- * The result ends at frame zero. Each READY provider admits its own pair. */
-static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch, unsigned stage,
-                                    unsigned opponent, KiArcadeAiFrame *frame, uint32_t *seed) {
+ * The result ends at frame zero. Each READY provider admits its own pair.
+ * 04C4 mixes Count into 7268. The warm clear at 002AC leaves
+ * that word intact, including when a Continue repeats the bout. */
+static inline bool ki_select_with_rng(KiCastleSelection selection, uint64_t epoch, unsigned stage,
+                                      unsigned opponent, uint32_t prior, unsigned result,
+                                      KiArcadeAiFrame *frame, uint32_t *seed) {
     KiCastleSelection *c = &selection;
     const uint32_t *p = NULL;
     for (size_t i = 0; i < sizeof ki_selection_profiles / sizeof ki_selection_profiles[0]; ++i) {
@@ -711,7 +715,10 @@ static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch,
         castle_start_due(c) <= c->now + 120) {
         return false;
     }
-    uint32_t rng = ki_cpu_ai_random_mix(0, (c->now + 2 + 7 - epoch) >> 1);
+    if (result && (result != 2 || stage != KI1_STAGE_CASTLE_INTERIOR)) {
+        return false;
+    }
+    uint32_t rng = ki_cpu_ai_random_mix(prior, (c->now + 2 + 7 - epoch) >> 1);
     /* 04DC selects one of two stage pairs before E188 loads the
      * background. E16C changes 6238 to Canyon but keeps the original
      * stage 20 transfer. Reject an incompatible requested profile. */
@@ -757,6 +764,12 @@ static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch,
         unsigned scene = alternate ? 144 : stage == 5 ? 116 : 5;
         c->now += (stage < 6 ? 7 : 10) + scene + 10 + (stage == 5 ? 847 : 61);
     }
+    /* 0350 preserves the previous 6204 result in DC29. D2D0
+     * branches straight to the store on reset. A second-slot win
+     * adds the positive camera offset via D2D8 and D2E4..D2EC. */
+    if (result) {
+        c->now += 5;
+    }
     c->now += 10263 + 2;
     if (castle_start_due(c) <= c->now) {
         return false;
@@ -765,6 +778,11 @@ static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch,
         .frame = c->now, .epoch = epoch, .timer = {c->timer, c->timer, c->tick}, .flip = 1};
     *seed = rng;
     return true;
+}
+
+static inline bool ki_direct_select(KiCastleSelection selection, uint64_t epoch, unsigned stage,
+                                    unsigned opponent, KiArcadeAiFrame *frame, uint32_t *seed) {
+    return ki_select_with_rng(selection, epoch, stage, opponent, 0, 0, frame, seed);
 }
 
 static inline bool ki_castle_select(KiCastleSelection selection, uint64_t epoch,
