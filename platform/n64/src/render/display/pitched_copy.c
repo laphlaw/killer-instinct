@@ -171,11 +171,16 @@ bool ki_n64_copy_state(void *dst, const void *src, size_t first, size_t after, s
     data_cache_writeback_invalidate_all();
     rspq_write(overlay_id, 3, s + head, d + head, end - head);
     rspq_write(overlay_id, 3, s + tail, d + tail, limit - tail);
-    rspq_wait();
+    /* The RSP command waits for its final output DMA. No RDP command
+     * accesses these buffers. Let the CPU finish the disjoint edge
+     * lines while the RSP works, then wait for this copy alone. */
+    rspq_syncpoint_t copied = rspq_syncpoint_new();
+    rspq_flush();
     memcpy(dst, src, head);
     memcpy((uint8_t *)dst + end, (const uint8_t *)src + end, first - end);
     memcpy((uint8_t *)dst + after, (const uint8_t *)src + after, tail - after);
     memcpy((uint8_t *)dst + limit, (const uint8_t *)src + limit, bytes - limit);
+    rspq_syncpoint_wait(copied);
     return true;
 #else
     (void)dst;
