@@ -1018,7 +1018,7 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
              * instructions. Each occupied slot adds 15 cycles to
              * the eight-cycle test and advance. Bound only the dense
              * prefix whose occupancy follows from the last index. */
-            if (count == work->last_projected + 1 && scan >= 32 * 8 + count * 15 + 5) {
+            if (count == work->last_projected + 1u && scan >= 32 * 8 + count * 15 + 5) {
                 uint64_t first = scan - (32 * 8 + count * 15 + 5);
                 if (hi >= first && hi < first + 23 * count && (hi - first) % 23 == 19) {
                     /* The component store at 1070 completes the
