@@ -274,6 +274,11 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     }
 }
 
+static void clock_idle_sample(KiClockCost *c, const KiClockFighter *f, unsigned idle) {
+    c->elapsed += (idle == 3 || f->prior.animation == 5) ? 62 : 33;
+    clock_draw(c, 0, false);
+}
+
 static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     const KiClockScript *s = &f->script;
     const KiClockPrior *old = &f->prior;
@@ -345,8 +350,7 @@ static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
         return;
     }
     if (f->idle) {
-        c->elapsed += (f->idle == 3 || old->animation == 5) ? 62 : 33;
-        clock_draw(c, 0, false);
+        clock_idle_sample(c, f, f->idle);
         c->elapsed += 76 + clock_idle_extra(f->character);
     } else {
         if (!s->on) {
@@ -462,7 +466,8 @@ static void clock_ambient(KiClockCost *c, const KiClockFighter *f) {
     c->elapsed += f->tail - f->motion;
 }
 
-static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra, bool to_trail) {
+static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra, bool prefix,
+                               unsigned idle) {
     /* The second 13C0 pass calls C020 before entering the actor loop. */
     c->elapsed += 33 + 51 * extra;
     bool frozen = w->fighters[0].frozen != 0;
@@ -477,7 +482,8 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
             continue;
         }
         bool trail = p && f->character == KI_CHARACTER_SABREWULF;
-        if (!f->admit || (!f->movement && !(to_trail && trail)) || !f->tail) {
+        bool current = prefix && w->player == p;
+        if (!f->admit || (!f->movement && !current) || (!f->tail && !(current && idle))) {
             c->failed = true;
             return;
         }
@@ -487,6 +493,10 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
         }
         clock_before_queue(c, p, f);
         clock_dispatch(c, f);
+        if (current && idle) {
+            clock_idle_sample(c, f, idle);
+            return;
+        }
         clock_script(c, p, f);
         c->elapsed += f->motion;
         clock_ambient(c, f);
@@ -495,7 +505,7 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
             if (w->allocation) {
                 clock_draw(c, w->allocation, false);
             }
-            if (to_trail) {
+            if (current) {
                 return;
             }
             c->elapsed += w->trail;
@@ -505,7 +515,7 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
 }
 
 static void clock_fighters(KiClockCost *c, const KiClockWork *w, bool extra) {
-    clock_fighter_pass(c, w, extra, false);
+    clock_fighter_pass(c, w, extra, false, 0);
 }
 
 static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slot) {

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/simulation/animation.h"
 #include "castle_display.h"
 #include "altar.h"
 #include "altar_sprites.h"
@@ -38,16 +39,33 @@ static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame
     return engine && trails && game;
 }
 
-/* Sabrewulf reaches the trail draw after both actors' tails and
- * before his movement is recorded. Use that much of the ordinary cost
- * walk to seed the trial. The full walk still verifies every draw,
- * including any allocation and subsequent contact samples. */
+/* At an idle draw the animation has selected the entry path, but the
+ * observer receives its result only after the draw returns. Ask the
+ * same pure selector on the trial. Sabrewulf's later trail draw occurs
+ * after both tails, before movement. The full walk checks both costs. */
 static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsigned index) {
     KiCastleProvider *p = context;
     const KiClockWork *w = &p->clock.work;
-    const KiClockFighter *f = &w->fighters[1];
-    if (index > 1 || p->clock.failed || !f->tail || f->movement || f->frozen ||
-        f->character != KI_CHARACTER_SABREWULF || (index && !w->allocation)) {
+    if (p->clock.failed || w->player > 1) {
+        return 0;
+    }
+    unsigned actor = w->player;
+    const KiClockFighter *f = &w->fighters[actor];
+    if (!f->admit || f->frozen || f->movement) {
+        return 0;
+    }
+    unsigned idle = 0;
+    if (!f->tail) {
+        if (f->script.active || f->script.animation >= KI_ANIM_CROUCH || f->n || f->idle) {
+            return 0;
+        }
+        const KiGame *game = p->clock.game;
+        idle = ki_animation_idle_entry(&game->animation[actor], actor,
+                                       &game->simulation.fighters[actor]);
+        if (!idle) {
+            return 0;
+        }
+    } else if (!actor || f->character != KI_CHARACTER_SABREWULF) {
         return 0;
     }
     KiClockCost *cost = p->banks->observation;
@@ -55,7 +73,7 @@ static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsign
     cost->failed = false;
     cost->base = engine->return_cycles;
     cost->timer = p->timer;
-    clock_fighter_pass(cost, w, false, true);
+    clock_fighter_pass(cost, w, false, true, idle);
     return !cost->failed && cost->samples.count == index + 1 ? cost->samples.offsets[index] : 0;
 }
 
