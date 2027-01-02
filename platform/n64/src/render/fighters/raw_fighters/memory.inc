@@ -15,6 +15,48 @@ void ki_n64_fighter_clock_release(void) {
     ki_n64_workspace_clock_release(&fighter_workspace);
 }
 
+/* Prime the same partial body slot the next draw will request. Nothing
+ * points into that slot after the clock has counted this sprite's rows.
+ * Do not use the painter's tolerant end-marker fallback for a clock. */
+const uint8_t *ki_n64_fighter_clock_frame(unsigned player, unsigned character, unsigned index,
+                                          unsigned frame, unsigned *bytes) {
+    if (!fighter_workspace.clock || group_cache_leased || player >= 2 ||
+        character >= KI_FIGHTER_ASSET_CHARACTERS || index >= 200 || !bytes) {
+        return NULL;
+    }
+    const KiFighterGroup *g = ki_fighter_body_group(character, index);
+    unsigned header = 8 + 4 * g->frames;
+    if (!frame || frame > g->frames || g->frames > UINT8_MAX || header > g->bytes ||
+        g->bytes > BODY_SLOT_BYTES || g->offset > body_bank.raw_bytes ||
+        g->bytes > body_bank.raw_bytes - g->offset) {
+        return NULL;
+    }
+    GroupSlot *slot = group_lookup(player, g, false);
+    if (slot->group->bytes != g->bytes || slot->group->frames != g->frames) {
+        return NULL;
+    }
+    if (!slot->header_ready) {
+        if (!group_read_to(player, slot, 0, 0, header)) {
+            return NULL;
+        }
+        slot->header_ready = true;
+    }
+    unsigned off;
+    unsigned len = ki_fighter_frame_span(slot->data, g->frames, g->bytes, frame, &off);
+    if (!len) {
+        return NULL;
+    }
+    unsigned bit = frame - 1;
+    if (!slot->full && !(slot->loaded[bit >> 5] & (1u << (bit & 31)))) {
+        if (!group_read_to(player, slot, off, off, len)) {
+            return NULL;
+        }
+        slot->loaded[bit >> 5] |= 1u << (bit & 31);
+    }
+    *bytes = len;
+    return slot->data + off;
+}
+
 static void retire_workspace(void) {
     assertf(ki_n64_workspace_can_lend(&fighter_workspace), "Fighter workspace is busy");
     rspq_wait();

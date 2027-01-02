@@ -1,3 +1,4 @@
+#include "core/render/fighter_frame_bounds.h"
 #include "platform/n64/src/io/clock_window.h"
 #include "platform/n64/src/render/fighters/cinematic_frame_window.h"
 #include "platform/n64/src/render/fighters/fighter_workspace.h"
@@ -32,6 +33,23 @@ bool ki_n64_fighter_bank_read(const KiN64FighterBank *bank, uint32_t offset, voi
     ++bank_reads;
     memset(dst, bank->handle, n);
     return !fail_read;
+}
+
+static void check_clock_directory(void) {
+    unsigned offset = 0;
+    uint8_t dir[24] = {[2] = 4, [4] = 42, [8] = 32, [12] = 24, [16] = 32, [20] = 42};
+    assert(ki_fighter_frame_span(dir, 4, 42, 1, &offset) == 10 && offset == 32);
+    assert(ki_fighter_frame_span(dir, 4, 42, 2, &offset) == 8 && offset == 24);
+    assert(ki_fighter_frame_span(dir, 4, 42, 3, &offset) == 10 && offset == 32);
+    assert(!ki_fighter_frame_span(dir, 4, 42, 4, &offset));
+    assert(!ki_fighter_frame_span(dir, 4, 42, 0, &offset));
+    assert(!ki_fighter_frame_span(dir, 4, 42, 5, &offset));
+    assert(!ki_fighter_frame_span(dir, 3, 42, 2, &offset));
+    assert(!ki_fighter_frame_span(dir, 4, 43, 1, &offset));
+    dir[12] = 23;
+    assert(!ki_fighter_frame_span(dir, 4, 42, 2, &offset));
+    dir[12] = 25;
+    assert(!ki_fighter_frame_span(dir, 4, 42, 2, &offset));
 }
 
 static void check_clock_window(void) {
@@ -77,6 +95,7 @@ static void check_clock_lease(void) {
 int main(void) {
     check_clock_lease();
     check_clock_window();
+    check_clock_directory();
     KiN64CinematicWindow window = {0};
     KiN64CinematicPose pose =
         ki_n64_cinematic_pose(&window, slot, sizeof slot, sizeof group, 4, 1, read_group, NULL);

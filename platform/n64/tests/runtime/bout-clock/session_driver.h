@@ -60,6 +60,38 @@ static void castle_copy_check(void) {
            (unsigned)(after - n));
 }
 
+static void castle_pose_check(void) {
+    unsigned got = 0;
+    if (ki_n64_fighter_clock_frame(0, characters[0], 0, 1, &got)) {
+        ki_n64_fatal("Pose borrow outside clock lease");
+    }
+    uint8_t *data = ki_n64_fighter_clock_acquire(KI_N64_CLOCK_SCRATCH_BYTES);
+    unsigned checked = 0;
+    for (unsigned i = 0; i < 2; ++i) {
+        const KiFighterGroup *group = ki_fighter_body_group(characters[i], 0);
+        if (!data || group->bytes > KI_N64_CLOCK_SCRATCH_BYTES ||
+            !ki_n64_fighter_bank_read(ki_n64_fighter_bank(false), group->offset, data,
+                                      group->bytes)) {
+            ki_n64_fatal("Clock pose reference unavailable");
+        }
+        for (unsigned frame = 1; frame <= group->frames; ++frame) {
+            unsigned off = ki_fighter_frame_word(data + 4 + 4 * frame);
+            const uint8_t *pose = ki_n64_fighter_clock_frame(i, characters[i], 0, frame, &got);
+            if (off == group->bytes && !pose) {
+                continue;
+            }
+            if (!pose || off >= group->bytes ||
+                got != ki_fighter_frame_bytes(data, group->frames, off) ||
+                memcmp(pose, data + off, got)) {
+                ki_n64_fatal("Clock pose mismatch");
+            }
+            ++checked;
+        }
+    }
+    ki_n64_fighter_clock_release();
+    debugf("CASTLE_POSE checked=%u\n", checked);
+}
+
 static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
     arena = manual_arena = KI1_STAGE_CASTLE_INTERIOR;
     characters[0] = KI_CHARACTER_COMBO;
@@ -112,6 +144,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
     bodies = (KiClockBodyCache){0};
     castle_banks = (KiCastleBanks){
         .body_cache = &bodies,
+        .body_frame = ki_n64_fighter_clock_frame,
         .stream = {.size = body->raw_bytes, .read = castle_bank_span, .context = &body},
         .glow = {.size = glow->raw_bytes, .read = castle_bank_span, .context = &glow},
         .effects = {.data = ki_hit_effects_bank(), .size = KI_FX_BYTES},
@@ -126,6 +159,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
         ki_n64_fatal("Cannot start Castle clock");
     }
     castle_copy_check();
+    castle_pose_check();
     ki_n64_audio_reset(ki_n64_arena_spec(arena)->music);
     debugf("CASTLE_START seed=%lx level=%u scratch=%u\n", (unsigned long)seed,
            cpu_difficulty.effective_level, (unsigned)sizeof(KiBoutScratch));

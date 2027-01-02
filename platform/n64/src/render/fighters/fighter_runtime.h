@@ -25,5 +25,8 @@ void ki_n64_flash_convert(const uint16_t *source, uint16_t *destination, unsigne
  * change. NULL means unavailable or oversized. Release only on success. */
 void *ki_n64_fighter_clock_acquire(unsigned bytes);
 void ki_n64_fighter_clock_release(void);
+/* Only valid during the clock lease, until another body lookup. */
+const uint8_t *ki_n64_fighter_clock_frame(unsigned player, unsigned character, unsigned group,
+                                          unsigned frame, unsigned *bytes);
 void ki_n64_fighter_selection_acquire(uint16_t *backdrops[4]);
 void ki_n64_fighter_selection_release(void);

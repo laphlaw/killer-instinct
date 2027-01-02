@@ -21,6 +21,7 @@ def check(n64, desktop):
     log = n64.read_text()
     assert "BOUT_STOP" not in log and "CASTLE_START" in log
     assert re.search(r"CASTLE_COPY bytes=\d+ aligned=2 rejected=4", log)
+    assert re.search(r"CASTLE_POSE checked=[1-9]\d*", log)
     assert "CASTLE_COST end=817 " in log
     assert not re.search(r"(?:combat_error[12]|effects_error)=[1-9]", log)
     rows = [line.split() for line in log.splitlines() if line.startswith("BOUT ")]

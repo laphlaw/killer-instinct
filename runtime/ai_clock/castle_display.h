@@ -40,6 +40,10 @@ typedef struct {
     const uint8_t *motion;
     unsigned motion_count, motion_stage;
     KiClockBodyCache *body_cache;
+    /* Optional synchronous borrow of the same verified frame from the
+     * painter. NULL requests the stream path, including oversized groups. */
+    const uint8_t *(*body_frame)(unsigned player, unsigned character, unsigned group,
+                                 unsigned frame, unsigned *bytes);
 } KiCastleBanks;
 
 typedef struct {
@@ -955,16 +959,12 @@ static KiClockSpriteFrame castle_fighter_frame(KiCastleDisplay *profile, const K
     if (frame && frame <= g->frames && g->frames <= UINT8_MAX && header <= g->bytes &&
         g->offset <= bank->size && g->bytes <= bank->size - g->offset) {
         const uint8_t *dir = castle_span(bank, g->offset, header);
-        if (dir && dir[2] == g->frames && castle_word(dir + 4) == g->bytes) {
-            unsigned off = castle_word(dir + 4 + 4 * frame);
-            if (off >= header && off < g->bytes) {
-                unsigned len = ki_fighter_frame_bytes(dir, g->frames, off);
-                if (len >= 8) {
-                    const uint8_t *data = castle_span(bank, (size_t)g->offset + off, len);
-                    if (data) {
-                        return (KiClockSpriteFrame){data, len};
-                    }
-                }
+        unsigned off;
+        unsigned len = ki_fighter_frame_span(dir, g->frames, g->bytes, frame, &off);
+        if (len) {
+            const uint8_t *data = castle_span(bank, (size_t)g->offset + off, len);
+            if (data) {
+                return (KiClockSpriteFrame){data, len};
             }
         }
     }
@@ -1028,7 +1028,14 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             first += cached->shade;
             second += 256 + cached->body;
         } else {
-            raw = castle_fighter_frame(profile, b, false, v.frame);
+            raw = (KiClockSpriteFrame){0};
+            if (profile->banks->body_frame) {
+                raw.data =
+                    profile->banks->body_frame(i, f->character, v.group, v.frame, &raw.bytes);
+            }
+            if (!raw.data) {
+                raw = castle_fighter_frame(profile, b, false, v.frame);
+            }
             unsigned shadow =
                 castle_frame_cost(profile, (roof || layered) && o.scale != 4096 ? 2 : i,
                                   KI_CASTLE_SHADE, shade, 4096, raw, false);

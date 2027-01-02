@@ -22,4 +22,25 @@ static inline unsigned ki_fighter_frame_bytes(const uint8_t *group, unsigned fra
     }
     return end - offset;
 }
+
+/* The caller has borrowed the complete directory, not necessarily the
+ * pixels. For cycle accounting, reject the end marker instead of falling
+ * back to a previous frame as a renderer may do. */
+static inline unsigned ki_fighter_frame_span(const uint8_t *dir, unsigned frames, unsigned bytes,
+                                             unsigned frame, unsigned *offset) {
+    if (!dir || !frame || frame > frames || frames > UINT8_MAX || bytes < 8 + 4 * frames ||
+        dir[2] != frames || ki_fighter_frame_word(dir + 4) != bytes) {
+        return 0;
+    }
+    unsigned off = ki_fighter_frame_word(dir + 4 + 4 * frame);
+    if (off < 8 + 4 * frames || off >= bytes) {
+        return 0;
+    }
+    unsigned n = ki_fighter_frame_bytes(dir, frames, off);
+    if (n < 8) {
+        return 0;
+    }
+    *offset = off;
+    return n;
+}
 #endif
