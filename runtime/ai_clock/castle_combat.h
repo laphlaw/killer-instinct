@@ -142,11 +142,14 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
         reaction = store + 3 + 2 * (timer == 1);
         --timer;
     }
+    bool first_bar = !p && !v->life_q8 && !v->second_bar && !v->defeated &&
+                     !r->players[p].active && !(flags & 20) && !r->finishing.type &&
+                     f->character == KI_CHARACTER_COMBO && !(r->players[p].command_gate & 64);
     unsigned combo = 2;
     if (c->previous_reaction) {
         combo = 4;
         if (!(flags & 16)) {
-            if (p || !v->life_q8) {
+            if (p || (!v->life_q8 && !first_bar)) {
                 profile->failed = true;
                 return;
             }
@@ -158,13 +161,13 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
                 }
                 combo = 118 + (timer >= 300);
             } else {
-                combo = 30 + 3 * (timer >= 340);
+                combo = first_bar ? 26 : 30 + 3 * (timer >= 340);
             }
         }
     }
     unsigned prefix = castle_input_cost(profile, selection) + warning + fade + 24 + orbit + 3 +
                       castle_counter_cost(r, f, p) + reaction + combo;
-    bool stun = c->previous_reaction && !(flags & 16) && r->commands[1 - p].hits < 3 &&
+    bool stun = v->life_q8 && c->previous_reaction && !(flags & 16) && r->commands[1 - p].hits < 3 &&
                 timer >= 340 && !c->finish;
     if (stun) {
         /* 2F50 branches before 30EC. Count is read inside 7284.
@@ -180,6 +183,11 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
         /* From 5BF0: six cycles to 72AC, short hint path, call, then
          * 54 instructions plus four skipped script words and 2F6C. */
         prefix = prefix + 16 + 6 + 22 + 2 + 54 + 16 + 2;
+    }
+    if (first_bar) {
+        /* 312C jumps to 31F8, 3208 skips danger and 325C installs
+         * reaction 36. Combo has seven leading script command words. */
+        prefix += 2 + 6 + 12 + 2 + 54 + 7 * 4;
     }
     /* 842C integrates vertical speed. 85F4 selects the floor before 8754
      * clamps the fighter and 3308 refreshes the grounded counter. */
@@ -804,8 +812,14 @@ static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned no
                      : f->airborne                     ? 2
                                                        : f->crouching;
 
-    unsigned cost = castle_fighter_motion_cost(profile, f, p, flags, profile->prior_notice[p],
-                                               direction, e->order[0], notice, priority, clipped);
+    unsigned front = e->order[0], ordering = 0;
+    if (p && g->combat.downed_priority) {
+        unsigned downed = g->combat.downed_priority & 1;
+        ordering = 14 + 331 * (front != downed);
+        front = downed;
+    }
+    unsigned cost = ordering + castle_fighter_motion_cost(profile, f, p, flags, profile->prior_notice[p],
+                                                          direction, front, notice, priority, clipped);
     unsigned status = f->character == KI_CHARACTER_SABREWULF
                           ? 19 + 2 * !!profile->trails[p]
                           : castle_fighter_status_cost(profile, p);

@@ -450,8 +450,11 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
             intervals[i] = elapsed - before;
             continue;
         }
-        elapsed += ((owner->x_q8 - e->saved_x) >> 4) >= 2048;
-        elapsed += ((68608 + owner->depth_q8 - e->saved_z) >> 4) >= 2048;
+        /* 53CC and 53DC each execute one extra LI on saturation.
+         * The negative clamp is taken at exactly -2048 as well. */
+        int dx = (owner->x_q8 - e->saved_x) >> 4;
+        int dz = (68608 + owner->depth_q8 - e->saved_z) >> 4;
+        elapsed += (dx <= -2048 || dx >= 2048) + (dz <= -2048 || dz >= 2048);
         unsigned quadrant = (uint16_t)(e->orbit_phase + e->orbit_delta) >> 14;
         elapsed += 287 + (quadrant == 1 ? 4 : 0) - (quadrant == 3);
         intervals[i] = elapsed - before;
