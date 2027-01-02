@@ -27,6 +27,7 @@ enum {
     INPUT_HORIZONTAL = INPUT_LEFT | INPUT_RIGHT,
     SELECTION_REPEAT_TICKS = 12, /* 46 pixels per portrait at 4 pixels per tick. */
     RESULT_HANDOFF_TICKS = 60,
+    PAID_RECORDS_PASSES = 80,
     FULL_LIFE_Q8 = 0x7800
 };
 
@@ -46,6 +47,7 @@ static void enter_phase(KiSession *session, KiSessionPhase session_phase) {
         session->breaker_ports = 0;
         session->speed_ports = 0;
     }
+    session->continue_wait = 0;
     session->phase = session_phase;
     session->phase_ticks = 0;
 }
@@ -943,6 +945,13 @@ static bool step_result(KiSession *session, const KiGame *game, bool confirm) {
         session->record_flags = ki_records_qualifies(session->records, &session->pending_record);
     }
     finish_result(session, game);
+    if (session->phase == KI_SESSION_CONTINUE && session->cabinet &&
+        !session->cabinet_freeplay) {
+        /* The paid records load reaches 278EC six video edges after
+         * 7040. One edge enters this phase and the next four finish
+         * loading. 2789C then gives 28450 eighty display passes. */
+        session->continue_wait = 4 + PAID_RECORDS_PASSES;
+    }
     return false;
 }
 
@@ -1220,9 +1229,10 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
                 ++session->credits;
             }
             ++session->cabinet_coin_serial;
-            /* Original28680 resets the continue digit on a credit change. */
-            if (session->phase == KI_SESSION_CONTINUE) {
-                session->phase_ticks = 0;
+            /* 28680 restores the digit to nine on a credit change
+             * but leaves the subsecond accumulator at F554 intact. */
+            if (session->phase == KI_SESSION_CONTINUE && session->phase_ticks >= 154) {
+                session->phase_ticks = 64 + (session->phase_ticks - 64) % 90;
             }
         }
     }
@@ -1231,6 +1241,17 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
     unsigned price = ki_session_credit_price(session);
     bool start = (starts || *confirm) && (session->cabinet_freeplay || session->credits >= price);
     session->coin_edges = session->start_edges = 0;
+    if (session->phase == KI_SESSION_CONTINUE && session->continue_wait) {
+        /* 28444 skips the remaining records passes on Start. It
+         * cannot spend the credits until a later Continue poll. */
+        bool skip = (starts & (1u << session->input_player)) || *confirm;
+        if (session->continue_wait <= PAID_RECORDS_PASSES && skip) {
+            session->continue_wait = 0;
+        } else {
+            --session->continue_wait;
+        }
+        return true;
+    }
     if (open_title) {
         restore_attract_players(session, held);
         enter_phase(session, KI_SESSION_TITLE);
@@ -1303,7 +1324,10 @@ static bool step_continue(KiSession *session, const unsigned held[2], bool confi
     if (session->cabinet) {
         /* Original28748: one digit per90 updates; attack accelerates5x.
          * Initial accumulator -64 gives the first digit154 updates. */
-        session->phase_ticks += elapsed;
+        /* 28760 discards overshoot when a held attack crosses 90. */
+        unsigned left = session->phase_ticks < 154 ? 154 - session->phase_ticks
+                                                   : 90 - (session->phase_ticks - 154) % 90;
+        session->phase_ticks += elapsed < left ? elapsed : left;
         if (session->phase_ticks >= KI_SESSION_CABINET_CONTINUE_TICKS) {
             enter_phase(session, KI_SESSION_GAME_OVER);
         }

@@ -101,6 +101,7 @@ typedef struct {
     bool cabinet, continuing; /* Cabinet flow; continue reselects at the same ladder position. */
     uint8_t submitted_record_flags; /* Record categories committed on this step. */
     bool cabinet_two_credits;       /* Price for both Start and Continue. */
+    uint8_t continue_wait; /* Paid records display before the first Continue poll. */
     unsigned credits, coin_edges, start_edges, cabinet_coin_serial, input_player;
     unsigned attract_resume_tick, attract_demos;
     unsigned attract_volume, attract_volume_ticks;

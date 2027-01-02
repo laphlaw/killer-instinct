@@ -1406,7 +1406,7 @@ static void replayInput(void) {
 typedef struct {
     KiSessionPhase old;
     unsigned oldCredits, oldCoins, oldPhaseTicks;
-    bool oldRecordsShortcut;
+    bool oldRecordsShortcut, waitingForContinue;
     unsigned priorConfirmed[2];
     int priorLadderScroll;
     bool joined, breakingTitle;
@@ -1415,6 +1415,7 @@ typedef struct {
 static SessionStep sessionStepBegin(void) {
     SessionStep step = {
         .old = ki_desktop.session.phase,
+        .waitingForContinue = ki_desktop.session.continue_wait != 0,
         .oldCredits = ki_desktop.session.credits,
         .oldCoins = ki_desktop.session.cabinet_coin_serial,
         .oldPhaseTicks = ki_desktop.session.phase_ticks,
@@ -1532,6 +1533,11 @@ static void sessionPhaseChanges(SessionStep *step) {
                                      ki_desktop.audioEnabled ? combatAudio : NULL, NULL)) {
             fprintf(stderr, "MAC_SESSION timeout result could not start\n");
         }
+    }
+    if (old == KI_SESSION_CONTINUE && step->waitingForContinue &&
+        !ki_desktop.session.continue_wait && ki_desktop.session.phase == KI_SESSION_CONTINUE) {
+        fprintf(stderr, "MAC_CONTINUE records_done=%u credits=%u\n", ki_desktop.session.ticks,
+                ki_desktop.session.credits);
     }
     if (ki_desktop.session.cabinet && (step->oldCredits != ki_desktop.session.credits ||
                                        step->oldCoins != ki_desktop.session.cabinet_coin_serial ||
@@ -1835,11 +1841,13 @@ static void sessionPhaseSounds(const SessionStep *step) {
         if (cue.source) {
             ki_audio_event(NULL, &cue);
         }
-        if (ki_desktop.session.cabinet && ki_desktop.session.phase == KI_SESSION_CONTINUE) {
-            KiSoundEvent voice = {
-                .tick = ki_desktop.session.ticks, .source = 0x88028614, .value = 1394, .direct = 1};
-            ki_audio_event(NULL, &voice);
-        }
+    }
+    if (ki_desktop.session.cabinet && ki_desktop.session.phase == KI_SESSION_CONTINUE &&
+        !ki_desktop.session.continue_wait &&
+        (old != KI_SESSION_CONTINUE || step->waitingForContinue)) {
+        KiSoundEvent voice = {
+            .tick = ki_desktop.session.ticks, .source = 0x88028614, .value = 1394, .direct = 1};
+        ki_audio_event(NULL, &voice);
     }
 }
 
@@ -2453,6 +2461,9 @@ static bool cabinetResultShown(void) {
 
 static void drawCabinetResult(uint16_t *p) {
     memcpy(p, recordsBackdrop, sizeof recordsBackdrop);
+    if (ki_desktop.session.continue_wait) {
+        return;
+    }
     if (ki_desktop.session.phase == KI_SESSION_CONTINUE) {
         if (ki_desktop.session.cabinet_freeplay) {
             ki_cabinet_home_continue_draw(&ki_desktop.selection, p, ki_desktop.session.phase_ticks);

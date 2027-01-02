@@ -629,6 +629,38 @@ static void cabinet_price(void) {
     assert(session.continuing && session.bout == 3);
 }
 
+static void cabinet_records_wait(void) {
+    for (unsigned skip = 0; skip < 2; ++skip) {
+        clear();
+        start();
+        session.cabinet = session.cabinet_two_credits = true;
+        defeat(0);
+        assert(!step(false, false) && session.phase == KI_SESSION_RESULT);
+        assert(!step(true, false) && session.phase == KI_SESSION_CONTINUE);
+        assert(session.continue_wait == 84);
+        ki_session_cabinet_input(&session, 3, 1);
+        assert(!step(false, false) && session.credits == 2 && session.continue_wait == 83);
+        for (unsigned i = 1; i < (skip ? 67u : 84u); ++i) {
+            if (skip && i == 66) {
+                ki_session_cabinet_input(&session, 0, 1);
+            }
+            assert(!step(false, false) && session.phase == KI_SESSION_CONTINUE);
+            assert(session.credits == 2 && !session.phase_ticks);
+        }
+        assert(!session.continue_wait);
+        session.phase_ticks = 152;
+        held[0] = 16;
+        assert(!step(false, false) && session.phase_ticks == 154);
+        held[0] = 0;
+        session.phase_ticks = 174;
+        ki_session_cabinet_input(&session, 1, 0);
+        assert(!step(false, false) && session.phase_ticks == 85 && session.credits == 3);
+        ki_session_cabinet_input(&session, 0, 1);
+        assert(!step(false, false) && session.phase == KI_SESSION_SELECT && session.continuing);
+        assert(session.credits == 1);
+    }
+}
+
 static void cabinet_title_menu(void) {
     clear();
     session.cabinet = true;
@@ -905,6 +937,7 @@ int main(void) {
     arcade_clock_timeout();
     cabinet_title_menu();
     cabinet_price();
+    cabinet_records_wait();
     cabinet_freeplay();
     cabinet_challenge();
     selection_repeat();
