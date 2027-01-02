@@ -1,5 +1,7 @@
 #pragma once
 #include "runtime/ai_clock/bout.h"
+#include "runtime/ai_clock/selection_clock.h"
+#include "runtime/ai_clock/selection_title.h"
 #include <inttypes.h>
 #include <limits.h>
 
@@ -54,6 +56,34 @@ static KiClockBank castleStream(const char *path, int *handle, const char *magic
     size_t bytes =
         (size_t)header[12] << 24 | (size_t)header[13] << 16 | (size_t)header[14] << 8 | header[15];
     return (KiClockBank){.size = bytes, .read = castleReadFrame, .context = handle};
+}
+
+/* Private diagnostic inputs are original media, never timer values.
+ * Only the verified fresh cabinet pulses and stationary P1 route apply. */
+static bool castleReadMedia(const char *key, long offset, void *dst, size_t bytes) {
+    const char *name = getenv(key);
+    FILE *f = name ? fopen(name, "rb") : NULL;
+    if (!f) {
+        return false;
+    }
+    bool ok = !fseek(f, offset, SEEK_SET) && fread(dst, 1, bytes, f) == bytes;
+    return !fclose(f) && ok;
+}
+
+static bool castleColdSelection(KiCastleSelection *s, const uint8_t *movies, size_t bytes,
+                                unsigned confirm, unsigned *passes) {
+    uint8_t *ram = malloc(KI_TITLE_RAM);
+    uint8_t clip[50 * 512];
+    int size = 0;
+    void *ui = ki_asset_load("/selection-ui.bin", &size);
+    bool valid = ram && ui && size > 0 &&
+                 castleReadMedia("KI_CASTLE_SELECTION_RAM", 0, ram, KI_TITLE_RAM) &&
+                 castleReadMedia("KI_CASTLE_DISK", 0x3d718L * 512, clip, sizeof clip) &&
+                 ki_selection_title(s, ram, KI_TITLE_RAM, clip, sizeof clip, movies, bytes, NULL) &&
+                 ki_selection_until_load_ui(s, 700, confirm, ui, size, passes, NULL);
+    free(ui);
+    free(ram);
+    return valid;
 }
 
 static void castleSession(void) {
@@ -120,7 +150,18 @@ static void castleSession(void) {
         unsigned passes;
         KiCastlePortrait prediction;
         bool invalid = arg || pair || prompt, load = false;
-        if (!invalid && !strncmp(portrait, "start,", 6)) {
+        if (!invalid && !strncmp(portrait, "boot,", 5)) {
+            unsigned confirm;
+            epoch = ki_cold_count_epoch();
+            boot = ki_fresh_boot_sample();
+            invalid = sscanf(portrait + 5, "%u%c", &confirm, &extra) != 1 ||
+                      !castleColdSelection(&selection, bank, size, confirm, &passes);
+            if (!invalid) {
+                load = true;
+                fprintf(stderr, "CASTLE_BOOT %" PRIx64 " %" PRIx64 " %x %x %x\n",
+                        selection.timer, selection.now, selection.tick, selection.cylinder, passes);
+            }
+        } else if (!invalid && !strncmp(portrait, "start,", 6)) {
             unsigned start, confirm, pairs;
             epoch = ki_cold_count_epoch();
             boot = ki_fresh_boot_sample();
@@ -151,6 +192,7 @@ static void castleSession(void) {
                              &boot, &epoch, &selection.timer, &selection.tick, &selection.now,
                              &selection.cylinder, &passes, &extra) != 7;
         }
+        KiCastleMoviePass proof = {0};
         invalid = invalid || boot < epoch || boot >= selection.timer;
         if (!invalid && (load || passes == 362 || passes == 363 || passes == 386 || passes == 387)) {
             int first = load ? -1 : passes < 386 ? 1 : 25;
@@ -171,11 +213,13 @@ static void castleSession(void) {
                     }
                     fprintf(stderr, "\n");
                 }
+                proof = history[45 - first];
                 passes += 46 - first;
             }
         }
-        if (invalid ||
-            !ki_castle_portrait(&selection, passes, &work, bank, (size_t)size, &prediction)) {
+        invalid = invalid || !ki_castle_portrait(&selection, passes, &work, bank, (size_t)size,
+                                                 proof.wait ? &proof : NULL, &prediction);
+        if (invalid) {
             fprintf(stderr, "Unsupported Castle portrait phase\n");
             exit(2);
         }

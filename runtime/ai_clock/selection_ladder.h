@@ -16,7 +16,9 @@ static inline unsigned ki_ladder_sprite(int y, bool shadow, unsigned start, unsi
     unsigned stride = shadow ? 114 : 81;
     unsigned first = start + setup;
     unsigned end = first + stride * lines;
-    if (due >= first && due < end) {
+    if (shadow && y >= 0 && due >= start + 38 && due < start + 42) {
+        *boundary = start + 42; /* 2A8E8 branches past the top clip. */
+    } else if (due >= first && due < end) {
         unsigned x = (due - first) % stride;
         unsigned row = due - x;
         /* 2A96C or 253AC, eleven eight-byte groups and the row branch. */

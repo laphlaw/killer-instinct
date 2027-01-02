@@ -61,6 +61,7 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 #include "boot.h"
 #include "selection_backdrop.h"
 #include "selection_ladder.h"
+#include "selection_glyph.h"
 
 static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count);
 
@@ -188,6 +189,32 @@ static inline bool ki_cold_backdrop(const uint8_t *ui, size_t bytes, unsigned pa
     return true;
 }
 
+/* 29EF4 returns to the fading name. 224E0 resets the glyph fade
+ * before the text draw. Interrupts can occur throughout the label. */
+static inline unsigned ki_portrait_name_boundary(const uint8_t *ui, size_t bytes, unsigned length,
+                                                 unsigned offset) {
+    if (!ui || bytes < 18720 + 0xc4 || length < 38316) {
+        return 0;
+    }
+    KiSelectionFonts fonts = {ui + 18720, bytes - 18720};
+    unsigned work = length - 38316 + 27 + 28 + 297;
+    for (const char *p = "SABREWULF"; *p; ++p) {
+        if (offset < work) {
+            return 0;
+        }
+        unsigned end;
+        unsigned cost = ki_selection_bank_glyph(fonts, 1, *p - 'A' + 10, 0, offset - work, &end);
+        if (!cost) {
+            return 0;
+        }
+        if (end) {
+            return work + end;
+        }
+        work += cost + 28;
+    }
+    return 0;
+}
+
 static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned passes,
                                         const KiPortraitWork *work, const uint8_t *bank,
                                         size_t bytes, const uint8_t *ui, size_t ui_bytes,
@@ -281,15 +308,8 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
                 }
                 unsigned offset = due - c.now;
                 unsigned end = ki_movie_portrait_boundary(work, bank, bytes, side, i, offset);
-                /* The right clip returns through 29EF4. Only the
-                 * final group of the observed 22A68 blend is known
-                 * outside the tile loop. The alpha-six path uses
-                 * six arithmetic operations then ADDU, JR and SH. */
                 if (!end && side && i == 45) {
-                    unsigned blend = length - 38316 + 27 + 7831;
-                    if (offset >= blend - 9 && offset < blend) {
-                        end = blend;
-                    }
+                    end = ki_portrait_name_boundary(ui, ui_bytes, length, offset);
                 }
                 if (!end) {
                     return false;
@@ -330,7 +350,7 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
  * inside the two tile loops. */
 static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned passes,
                                       const KiPortraitWork *work, const uint8_t *bank, size_t bytes,
-                                      KiCastlePortrait *result) {
+                                      const KiCastleMoviePass *proof, KiCastlePortrait *result) {
     if (!selection || !work || !result || (passes != 407 && passes != 408)) {
         return false;
     }
@@ -346,16 +366,23 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
     }
     /* Validate the supplied last sample against the preceding frame.
      * Work after its right decoder consists of the final service,
-     * prompt and return to 2B178. Outside the tile loop the only
-     * supported sample is the 22A68 blend return, 7831 after 29EF4. */
+     * prompt and return to 2B178. A detached stamp cannot establish
+     * the incoming deadline of a name draw. Preserve its narrow
+     * 22A68 check unless the full preceding pass was simulated. */
     unsigned prior = work->right[last - 1];
     unsigned tail = prior + 291 + 6 + 17244 + 11;
     if (c.now - c.timer + 29 >= tail) {
         return false;
     }
     unsigned boundary = tail - (unsigned)(c.now - c.timer) - 29;
-    if (boundary != prior - 38316 + 27 + 7831 &&
-        ki_movie_portrait_boundary(work, bank, bytes, 1, last - 1, boundary - 1) != boundary) {
+    if (proof) {
+        unsigned pre_video = proof->samples[0] < proof->video;
+        if (proof->wait != c.now || proof->count != 3 + pre_video ||
+            proof->samples[2 + pre_video] != c.timer || proof->portrait + 17244 + 11 != c.now) {
+            return false;
+        }
+    } else if (boundary != prior - 38316 + 27 + 7831 &&
+               ki_movie_portrait_boundary(work, bank, bytes, 1, last - 1, boundary - 1) != boundary) {
         return false;
     }
     /* 12624 and 12638 poll Cause in six-cycle steps. No timer can
@@ -455,10 +482,15 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
                     }
                     wait = castle_start_wait(delta, cost);
                 } else {
-                    if (!i || phase % 7 != 4 || phase - 28 > wait) {
+                    /* The device can complete during service after
+                     * either the poll branch or the following load.
+                     * At 2DBC8 the 2DBDC marker follows the interrupt
+                     * return with no further charged poll cycles. */
+                    unsigned remaining = phase % 7 == 4;
+                    if (!i || phase - 29 + remaining > wait) {
                         return false;
                     }
-                    wait = phase - 28 + cost;
+                    wait = phase - 29 + remaining + cost;
                 }
             }
             c->now += wait;
