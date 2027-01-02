@@ -51,6 +51,11 @@ typedef struct {
 
 enum { KI_PORTRAIT_FRAMES = 47 };
 
+/* 25034 counts down by two for each pair. Frame zero means hidden. */
+static inline unsigned ki_portrait_logo(unsigned pair) {
+    return pair < 4 ? 0 : pair >= 24 ? 41 : 2 * (pair - 3);
+}
+
 typedef struct {
     unsigned left[KI_PORTRAIT_FRAMES], right[KI_PORTRAIT_FRAMES];
     size_t bit[2][KI_PORTRAIT_FRAMES];

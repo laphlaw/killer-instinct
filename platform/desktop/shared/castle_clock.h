@@ -148,11 +148,17 @@ static void castleSession(void) {
                              &selection.cylinder, &passes, &extra) != 7;
         }
         invalid = invalid || boot < epoch || boot >= selection.timer;
-        if (!invalid && (passes == 386 || passes == 387)) {
-            KiCastleMoviePass history[21];
-            invalid = !ki_castle_movie_tail(&selection, passes, &work, bank, (size_t)size, history);
+        if (!invalid && (passes == 362 || passes == 363 || passes == 386 || passes == 387)) {
+            unsigned first = passes < 386 ? 1 : 25;
+            KiCastleMoviePass history[45];
+            int ui_size = 0;
+            void *ui = ki_asset_load("/selection-ui.bin", &ui_size);
+            invalid = !ui || ui_size <= 0 ||
+                      !ki_castle_movie_tail(&selection, passes, &work, bank, (size_t)size, ui,
+                                            (size_t)ui_size, first, history);
+            free(ui);
             if (!invalid) {
-                for (unsigned i = 0; i < 21; ++i) {
+                for (unsigned i = 0; i < 46 - first; ++i) {
                     const KiCastleMoviePass *r = &history[i];
                     fprintf(stderr, "CASTLE_MOVIE_PASS %x %" PRIx64 " %" PRIx64 " %" PRIx64,
                             r->flip, r->video, r->portrait, r->wait);
@@ -161,7 +167,7 @@ static void castleSession(void) {
                     }
                     fprintf(stderr, "\n");
                 }
-                passes += 21;
+                passes += 46 - first;
             }
         }
         if (invalid ||

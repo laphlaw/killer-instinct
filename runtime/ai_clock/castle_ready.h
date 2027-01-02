@@ -89,7 +89,7 @@ static inline bool ki_cold_portrait_state(KiCastleSelection *selection, uint64_t
  * The 30-pass hold counts the first pass where both are frozen. */
 static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned confirm,
                                          unsigned pairs, uint64_t long_frames, unsigned *passes) {
-    if (!passes || !start || confirm <= start || (pairs != 25 && pairs != 46)) {
+    if (!passes || !start || confirm <= start || (pairs != 1 && pairs != 25 && pairs != 46)) {
         return false;
     }
     uint64_t pass = (uint64_t)confirm - start + 1;
@@ -124,10 +124,41 @@ static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned
     return true;
 }
 
-/* The steady prompt follows the moving text. Start at 2B178 before
- * decode 26. The two supported selection histories differ by one
- * pass. F60E starts ten increments ahead of the prompt pass count.
- * 2C928 clears it every 51 flips. */
+/* 25034..250E4 draws the VS widget after the countdown. The
+ * first visible frame also publishes sound 231 and loads its palette.
+ * Use the selection bank's actual RLE runs for the moving frames. */
+static inline bool ki_portrait_overlay(const uint8_t *ui, size_t bytes, unsigned pair,
+                                       unsigned *cycles) {
+    unsigned frame = ki_portrait_logo(pair);
+    if (!frame) {
+        *cycles = 1713;
+        return true;
+    }
+    if (!ui || bytes < 18720 + 80 || memcmp(ui, "KISU", 4) ||
+        castle_word(ui + 8) != bytes || castle_word(ui + 20) != 18720) {
+        return false;
+    }
+    ui += 18720;
+    bytes -= 18720;
+    unsigned group = castle_word(ui + 0x4c) - 0x885a0000u;
+    if (group > bytes - 8 || frame >= (bytes - group - 8) / 4) {
+        return false;
+    }
+    const uint8_t *raw = ui + group;
+    unsigned limit = castle_word(raw + 4);
+    unsigned offset = castle_word(raw + 8 + frame * 4);
+    if (frame >= raw[2] || limit > bytes - group || offset >= limit || limit - offset < 8) {
+        return false;
+    }
+    KiCastleSprite logo = {.sx = 160 << 16, .sy = 208 << 16, .scale = 4096, .stretch = 4096};
+    KiCastleDisplay display = {0};
+    unsigned draw = castle_regular(&display, &logo, raw + offset, limit - offset);
+    *cycles = draw + 1834 + (frame == 41) + 4 * (frame <= 4) + 10652 * (frame == 2);
+    return !display.failed;
+}
+
+/* First-bout F60E starts ten increments ahead of the prompt pass
+ * count. 2C928 clears it every 51 flips. */
 typedef struct {
     uint64_t video, portrait, wait, samples[4];
     unsigned count, flip;
@@ -135,17 +166,20 @@ typedef struct {
 
 static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned passes,
                                         const KiPortraitWork *work, const uint8_t *bank,
-                                        size_t bytes, KiCastleMoviePass history[21]) {
-    if (!selection || !work || !history || (passes != 386 && passes != 387)) {
+                                        size_t bytes, const uint8_t *ui, size_t ui_bytes,
+                                        unsigned first, KiCastleMoviePass *history) {
+    if (!selection || !work || !history || (first != 1 && first != 25) ||
+        (passes != 361 + first && passes != 362 + first)) {
         return false;
     }
     KiCastleSelection c = *selection;
     const unsigned period = 1695456;
-    if (c.now > UINT64_MAX - 70 * period || c.timer >= c.now || c.cylinder >= 419 ||
-        c.tick != 18 + 2 * (passes - 386) || castle_start_due(&c) <= c.now) {
+    unsigned tick = first == 1 ? 30 + (passes - 362) : 18 + 2 * (passes - 386);
+    if (c.now > UINT64_MAX - 100 * period || c.timer >= c.now || c.cylinder >= 419 ||
+        c.tick != tick || castle_start_due(&c) <= c.now) {
         return false;
     }
-    for (unsigned i = 25; i < 46; ++i, ++passes) {
+    for (unsigned i = first; i < 46; ++i, ++passes) {
         KiCastleMoviePass row = {.flip = (passes + 10) % 51};
         uint64_t edge = c.now + period - c.now % period;
         /* 12638 polls in six-cycle steps. An interrupt takes time
@@ -161,6 +195,20 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
         }
         row.video = edge + 6 - (edge - c.now) % 6;
         c.now = row.video + 25362 + (row.flip == 50);
+        if (castle_start_due(&c) < c.now) {
+            /* 2A970 loop entry follows BNEZ and its delay slot.
+             * LDR, LDL and the first SDR end the next three groups. */
+            uint64_t due = castle_start_due(&c);
+            uint64_t end = row.video + 468;
+            if (due < end - 2 || due >= end + 7) {
+                return false;
+            }
+            if (due >= end) {
+                end += due < end + 2 ? due - end + 1 : 7;
+            }
+            row.samples[row.count++] = end + 29;
+            c.now += castle_start_service(&c, end + 29);
+        }
         for (unsigned side = 0; side < 2; ++side) {
             unsigned length = (side ? work->right : work->left)[i];
             while (castle_start_due(&c) < c.now + length) {
@@ -190,12 +238,24 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             c.now += length;
         }
         row.portrait = c.now + 6 + ((passes + 1) % 79 == 0);
-        row.wait = row.portrait + 17244 + 11;
-        if (castle_start_due(&c) <= row.wait) {
+        unsigned overlay;
+        if (!ki_portrait_overlay(ui, ui_bytes, i, &overlay)) {
             return false;
         }
+        row.wait = row.portrait + overlay;
+        if (castle_start_due(&c) <= row.wait) {
+            /* The unblended lead takes the branch to 10E18 on the
+             * settled logo. Reject deadlines outside that group. */
+            uint64_t end = row.portrait + 7804;
+            if (ki_portrait_logo(i) != 41 || row.count >= 4 ||
+                castle_start_due(&c) < end - 4 || castle_start_due(&c) >= end) {
+                return false;
+            }
+            row.samples[row.count++] = end + 29;
+            row.wait += castle_start_service(&c, end + 29);
+        }
         c.now = row.wait;
-        history[i - 25] = row;
+        history[i - first] = row;
     }
     *selection = c;
     return true;
@@ -350,6 +410,10 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
                     /* Due on the 2D978 branch. Service waits through
                      * its delay slot and overlaps the next sector. */
                     phase++;
+                } else if (offset == 2) {
+                    /* 2DBDC returns through the device load in its
+                     * delay slot. Resume at 2D96C after eight cycles. */
+                    phase = 8 + 29;
                 } else if (offset == 8) {
                     phase--;
                 } else {
@@ -361,11 +425,13 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
                     }
                 }
                 transfer += castle_start_service(c, c->now + phase);
-                if (offset == 1293 || offset == 1295) {
+                if (offset == 1290 || offset == 1293 || offset == 1295) {
                     if (i + 1 >= block) {
                         return false;
                     }
-                    transfer++;
+                    /* At 2DC5C the device also completes during
+                     * service but the return has no extra cycle. */
+                    transfer += offset != 1290;
                     wait = 4;
                 }
             }
