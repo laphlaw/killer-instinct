@@ -288,8 +288,10 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
     }
     c->elapsed += 7;
     if (count) {
-        if (c->prior_sound && c->base + sounds[0] - c->prior_sound <= 10249 + 1190) {
-            c->elapsed += clock_poll_retry(c, c->prior_sound, c->base + sounds[0], 1190);
+        /* A second script can issue a command after processing a
+         * queue. Use the same poll range as a subsequent impact. */
+        if (c->prior_sound && c->base + sounds[0] - c->prior_sound <= 10249 + 12000) {
+            c->elapsed += clock_poll_retry(c, c->prior_sound, c->base + sounds[0], 12000);
         }
         c->prior_sound = c->base + sounds[count - 1];
     }
@@ -771,7 +773,20 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
     if (found) {
         c->elapsed += 22 + lookup;
         clock_draw(c, 0, false);
-        c->elapsed += 58 + 10249 + 2 + clock_retry(c, first, c->elapsed + 58);
+        unsigned second = c->elapsed + 58;
+        c->elapsed += 58 + 10249 + 2 + clock_retry(c, first, second);
+        /* A69C masks Compare separately from A674. If the entire
+         * deadline window is inside this second transfer, the
+         * service follows the last damage draw and precedes A6A4. */
+        if (c->timer && !c->samples.serviced_sound && !c->samples.serviced_contact) {
+            uint64_t start = c->base + second;
+            uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+            uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+            if (lo > start + 320 && hi < start + 10000) {
+                c->samples.serviced_sound = second;
+                c->elapsed += 291 + 11 * (c->timer->tick == 58);
+            }
+        }
     } else {
         if (!h.projectile) {
             c->failed = true;
