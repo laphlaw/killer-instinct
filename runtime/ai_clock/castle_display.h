@@ -418,6 +418,13 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
                         c += 8;
                         n -= e - 320;
                         j = end;
+                        if (m && !n) {
+                            /* Column 320 retains the leading blend.
+                             * 110FC jumps to 1129C without copying
+                             * any whole pixels before the row exit. */
+                            c += 29 + castle_edge(a, 8);
+                            break;
+                        }
                     }
                 }
             }
