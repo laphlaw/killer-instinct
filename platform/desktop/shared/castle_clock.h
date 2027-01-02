@@ -261,7 +261,7 @@ static bool rooftopReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 read
         uint64_t origin;
         unsigned pass;
         bool twice;
-        KiProjectedDrawState visits;
+        KiRoofOrder draw_order;
     } Display;
 
     Display *saved = malloc(sizeof *saved);
@@ -273,13 +273,13 @@ static bool rooftopReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 read
     saved->origin = clock->origin;
     saved->pass = clock->pass;
     saved->twice = clock->twice;
-    saved->visits = castleClock.live.visits;
+    saved->draw_order = castleClock.live.draw_order;
     bool ok = castleReload(driver, game, reader);
     if (ok) {
         memset(&castleClock.scratch, 0, sizeof castleClock.scratch);
         *clock = (KiRoofClock){castleClock.live.time.phase, saved->boundary, saved->origin,
                                saved->pass, saved->twice};
-        castleClock.live.visits = saved->visits;
+        castleClock.live.draw_order = saved->draw_order;
         castleClock.reload = true;
     }
     free(saved);

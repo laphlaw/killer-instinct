@@ -93,7 +93,7 @@ static inline bool ki_roof_sprites(KiRoofSprites *out, const KiRoofGraph *graph,
 /* Count the two parts of the sorted scene on either side of the actor
  * draw and the 19150 world pass. Keep the sort state across displays. */
 static inline bool roof_scene_work(const KiGame *game, const KiProjectedDrawAsset *mesh,
-                                   KiProjectedDrawState *state, unsigned *scene, unsigned *world) {
+                                   KiRoofOrder *state, unsigned *scene, unsigned *world) {
     unsigned stage = game->simulation.stage;
     KiRoofGraph graph = {.mesh = mesh,
                          .state = state,

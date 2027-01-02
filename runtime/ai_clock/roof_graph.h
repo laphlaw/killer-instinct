@@ -2,12 +2,54 @@
 #include "runtime/ai_clock/roof_raster.h"
 #include "runtime/projected_draw.h"
 
+/* The three rooftop meshes have at most one sorted child list (nine
+ * entries on Castle, eight on Desert, none on Chicago). All other links
+ * are immutable. A skipped display must retain the previous permutation. */
+enum { KI_ROOF_SORTED = 9, KI_ROOF_EDGES = 512 };
+
+typedef struct {
+    unsigned node, count;
+    uint32_t order[KI_ROOF_SORTED];
+} KiRoofOrder;
+
+static inline bool ki_roof_order_init(KiRoofOrder *out, const KiProjectedDrawAsset *mesh) {
+    if (!out || !mesh || mesh->node_count > KI_PROJECTED_DRAW_ITEMS ||
+        mesh->link_count > KI_PROJECTED_DRAW_LINKS || mesh->edge_count > KI_ROOF_EDGES) {
+        return false;
+    }
+    KiRoofOrder order = {0};
+    for (unsigned i = 0; i < mesh->node_count; ++i) {
+        const KiProjectedDrawNode *n = &mesh->node[i];
+        if (n->kind != 2) {
+            continue;
+        }
+        if (order.count || !n->count || n->count > KI_ROOF_SORTED || n->first > mesh->link_count ||
+            n->count > mesh->link_count - n->first) {
+            return false;
+        }
+        order.node = i;
+        order.count = n->count;
+        for (unsigned j = 0; j < n->count; ++j) {
+            unsigned child = mesh->link[n->first + j];
+            if (child >= mesh->node_count || mesh->node[child].kind != 1) {
+                return false;
+            }
+            order.order[j] = child;
+        }
+    }
+    *out = order;
+    return true;
+}
+
 /* One display at 143B4. Retain the draw state's stable order across
  * displays, including those with an intervening extra simulation pass.
  * Actor (14CEC..14CFC) and sprite (14CB8..14CC0) work are separate. */
 typedef struct {
     const KiProjectedDrawAsset *mesh;
-    KiProjectedDrawState *state;
+    KiRoofOrder *state;
+    /* Reset per display. No renderer state is shared with a timing trial. */
+    uint8_t visits[KI_ROOF_EDGES];
+    bool filled[KI_ROOF_EDGES];
     const int32_t (*points)[3];
     const float *origin;
     int32_t actor_scale;
@@ -53,7 +95,7 @@ static inline unsigned roof_setup(const KiRoofGraph *d, const KiProjectedDrawPri
  * Only the left actor key calls the 125D4 cache loop. */
 static inline unsigned roof_sort(KiRoofGraph *d, unsigned id, int32_t scale) {
     const KiProjectedDrawNode *node = &d->mesh->node[id];
-    uint32_t *order = &d->state->order[node->first];
+    uint32_t *order = d->state->order;
     unsigned cost = 0;
     bool again;
     do {
@@ -112,8 +154,7 @@ static inline bool roof_group(KiRoofGraph *d, unsigned id) {
             for (unsigned i = 0; i < 2; i++) {
                 /* The second solid triangle has the opposite winding. */
                 bool solid = q->kind == ROOF_SOLID;
-                KiShadedVertex a = v[0], b = v[i ? (solid ? 2 : 3) : 1],
-                               c = v[i && solid ? 3 : 2];
+                KiShadedVertex a = v[0], b = v[i ? (solid ? 2 : 3) : 1], c = v[i && solid ? 3 : 2];
                 unsigned elapsed = roof_triangle_cycles(q->kind, a, b, c);
                 d->raster += elapsed;
                 if (d->observe) {
@@ -127,10 +168,12 @@ static inline bool roof_group(KiRoofGraph *d, unsigned id) {
             if (edge == UINT32_MAX) {
                 continue;
             }
-            d->state->filled[edge] += visible;
-            d->traversal += 9 + 2 * (d->state->filled[edge] != 0);
-            if (++d->state->visits[edge] == d->mesh->edge[edge].references &&
-                d->state->filled[edge]) {
+            if (edge >= d->mesh->edge_count || d->visits[edge] == UINT8_MAX) {
+                return false;
+            }
+            d->filled[edge] |= visible;
+            d->traversal += 9 + 2 * (d->filled[edge] != 0);
+            if (++d->visits[edge] == d->mesh->edge[edge].references && d->filled[edge]) {
                 d->traversal += 5;
                 KiShadedVertex a = v[(i + visible) % 4], b = v[(i + !visible) % 4];
                 unsigned elapsed = roof_edge_cycles(a.x, a.y, b.x, b.y);
@@ -146,7 +189,7 @@ static inline bool roof_group(KiRoofGraph *d, unsigned id) {
 
 static inline bool roof_node(KiRoofGraph *d, unsigned id, bool sorted) {
     const KiProjectedDrawNode *node = &d->mesh->node[id];
-    const uint32_t *order = &d->state->order[node->first];
+    const uint32_t *order = &d->mesh->link[node->first];
     if (node->kind == 1) {
         d->traversal += !sorted ? 15 : 0;
         d->traversal += node->leaf_kind == 2   ? 17
@@ -173,6 +216,11 @@ static inline bool roof_node(KiRoofGraph *d, unsigned id, bool sorted) {
             }
         }
     } else if (node->kind == 2) {
+        if (id != d->state->node || node->count != d->state->count ||
+            node->count > KI_ROOF_SORTED) {
+            return false;
+        }
+        order = d->state->order;
         d->traversal += 17 + 6 * node->count + roof_sort(d, id, d->actor_scale);
         for (unsigned i = 0; i < node->count; i++) {
             if (!roof_node(d, order[i], true)) {
@@ -189,15 +237,17 @@ static inline bool roof_node(KiRoofGraph *d, unsigned id, bool sorted) {
 }
 
 /* Use only opened rooftop meshes and the corresponding native scene.
- * Initialize state with ki_projected_draw_state_init once at selection. */
+ * Initialize state with ki_roof_order_init once at selection. */
 static inline bool ki_roof_graph(KiRoofGraph *d) {
     unsigned order[4];
     if (!d || !d->mesh || !d->mesh->source || !d->state || !d->origin || !d->points ||
-        d->mesh->source->original_stage < 6 || d->mesh->source->original_stage > 8 ||
+        d->mesh->edge_count > KI_ROOF_EDGES || d->mesh->source->original_stage < 6 ||
+        d->mesh->source->original_stage > 8 ||
         !ki_projected_root_order(d->mesh->source, d->origin[1], order)) {
         return false;
     }
-    ki_projected_draw_begin(d->state, d->mesh);
+    memset(d->visits, 0, d->mesh->edge_count * sizeof *d->visits);
+    memset(d->filled, 0, d->mesh->edge_count * sizeof *d->filled);
     d->sprite_count = d->before_actors = 0;
     d->raster = 0;
     d->traversal = 49 + 9 * order[3] + 3 * (order[3] != 0) + 4 * 72;

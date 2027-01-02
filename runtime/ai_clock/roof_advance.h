@@ -54,7 +54,7 @@ typedef struct {
 typedef struct {
     KiArcadeAiTrial update;
     KiRoofCounter counter;
-    KiProjectedDrawState visits;
+    KiRoofOrder draw_order;
     KiRoofClock next;
     uint64_t gate, poll;
     KiCpuAiTimerWindow work[2];
@@ -109,10 +109,10 @@ static inline bool roof_service(KiCpuAiTimerWindow *timer, uint64_t *origin, uin
  * Commit the game, driver, drawing order and clock together on success. */
 static inline bool ki_roof_advance(KiRoofTrial *out, const KiArcadeAi *ai, const KiGame *game,
                                    const KiCastleBanks *banks, const KiProjectedDrawAsset *mesh,
-                                   const KiProjectedDrawState *visits, const KiRoofClock *clock,
+                                   const KiRoofOrder *draw_order, const KiRoofClock *clock,
                                    const KiTickInput *input) {
-    if (!out || !ai || !game || !banks || !mesh || !visits || !clock || !input ||
-        clock == &out->next || visits == &out->visits || !banks->effects.data ||
+    if (!out || !ai || !game || !banks || !mesh || !draw_order || !clock || !input ||
+        clock == &out->next || draw_order == &out->draw_order || !banks->effects.data ||
         banks->effects.size < KI_FX_BYTES || !clock->pass || clock->pass > input->tick ||
         input->tick != game->simulation.tick) {
         return false;
@@ -154,7 +154,7 @@ static inline bool ki_roof_advance(KiRoofTrial *out, const KiArcadeAi *ai, const
     unsigned n = trial->samples.count;
     uint64_t ret = trial->engine.return_cycles;
     uint64_t last = ret + (n ? trial->samples.offsets[n - 1] : 0);
-    out->visits = *visits;
+    out->draw_order = *draw_order;
     out->gate = ret + counter->contact;
     out->poll = 0;
     KiCpuAiTimerWindow timer = extra ? boundary->timer : phase->timer;
@@ -163,7 +163,7 @@ static inline bool ki_roof_advance(KiRoofTrial *out, const KiArcadeAi *ai, const
     } else {
         KiRoofActiveWork w;
         if (!roof_active_work(&w, game, &trial->game, next->pass, clock->twice, ai->frame_clock,
-                              banks, mesh, &out->visits)) {
+                              banks, mesh, &out->draw_order)) {
             return false;
         }
         out->gate += w.display + w.hud;

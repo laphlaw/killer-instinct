@@ -6,7 +6,7 @@
  * selection. Only projected stages retain a pending second update. */
 typedef struct {
     KiRoofClock time;
-    KiProjectedDrawState visits;
+    KiRoofOrder draw_order;
     unsigned stage, cpu, tick;
 } KiBoutClock;
 
@@ -37,8 +37,10 @@ static inline bool ki_bout_clock_start(KiBoutClock *clock, KiGame *game,
     }
     unsigned stage = game->simulation.stage, cpu = game->simulation.fighters[1].character;
     if (ki_bout_projected(stage)) {
+        KiRoofOrder order;
         /* The host can pre-render the camera. READY must own its first update. */
-        if (!mesh || !mesh->source || mesh->source->original_stage != stage) {
+        if (!mesh || !mesh->source || mesh->source->original_stage != stage ||
+            !ki_roof_order_init(&order, mesh)) {
             return false;
         }
         bool ok = stage == KI1_STAGE_CASTLE_ROOFTOP
@@ -52,7 +54,7 @@ static inline bool ki_bout_clock_start(KiBoutClock *clock, KiGame *game,
         if (!ok) {
             return false;
         }
-        ki_projected_draw_state_init(&clock->visits, mesh);
+        clock->draw_order = order;
     } else if (!clock_active_pair(game)) {
         return false;
     }
@@ -155,7 +157,7 @@ static inline bool ki_bout_clock_step(KiBoutClock *clock, KiBoutScratch *scratch
         KiRoofTrial *step = &scratch->roof;
         if (!mesh || !mesh->source || mesh->source->original_stage != clock->stage ||
             !(fight ? ki_roof_advance : ki_roof_opening_trial)(
-                step, driver, game, banks, mesh, &clock->visits, &clock->time, record)) {
+                step, driver, game, banks, mesh, &clock->draw_order, &clock->time, record)) {
             return false;
         }
         trial = &step->update;
@@ -172,7 +174,7 @@ static inline bool ki_bout_clock_step(KiBoutClock *clock, KiBoutScratch *scratch
     }
     if (projected) {
         clock->time = scratch->roof.next;
-        clock->visits = scratch->roof.visits;
+        clock->draw_order = scratch->roof.draw_order;
     } else {
         clock->time.phase = phase;
     }

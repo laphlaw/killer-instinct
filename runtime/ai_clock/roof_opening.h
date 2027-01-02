@@ -53,10 +53,10 @@ static inline bool roof_ready_gate(KiRoofTrial *out, unsigned stage, uint64_t ac
 static inline bool ki_roof_opening_trial(KiRoofTrial *out, const KiArcadeAi *ai, const KiGame *game,
                                          const KiCastleBanks *banks,
                                          const KiProjectedDrawAsset *mesh,
-                                         const KiProjectedDrawState *visits,
-                                         const KiRoofClock *clock, const KiTickInput *input) {
-    if (!out || !ai || !game || !banks || !mesh || !mesh->source || !visits || !clock || !input ||
-        clock == &out->next || visits == &out->visits || !banks->effects.data ||
+                                         const KiRoofOrder *draw_order, const KiRoofClock *clock,
+                                         const KiTickInput *input) {
+    if (!out || !ai || !game || !banks || !mesh || !mesh->source || !draw_order || !clock ||
+        !input || clock == &out->next || draw_order == &out->draw_order || !banks->effects.data ||
         banks->effects.size < KI_FX_BYTES || clock->pass > input->tick ||
         input->tick != game->simulation.tick || input->tick >= KI_SESSION_CPU_START ||
         mesh->source->original_stage != game->simulation.stage) {
@@ -66,7 +66,7 @@ static inline bool ki_roof_opening_trial(KiRoofTrial *out, const KiArcadeAi *ai,
     out->update.sound_count = 0;
     KiGame *after = &out->update.game;
     *after = *game;
-    out->visits = *visits;
+    out->draw_order = *draw_order;
     out->next = *clock;
     out->services = 0;
     out->poll = 0;
@@ -102,7 +102,7 @@ static inline bool ki_roof_opening_trial(KiRoofTrial *out, const KiArcadeAi *ai,
                                   roof_fighters(after, banks, game->effects.order[0], NULL)};
         if (!w.fighters ||
             !roof_display_work(w, &w, game, after, next->pass, clock->twice, banks, mesh,
-                               &out->visits) ||
+                               &out->draw_order) ||
             w.display < 1500016 || w.display >= 2500016) {
             return false;
         }

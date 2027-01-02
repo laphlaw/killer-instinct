@@ -15,8 +15,7 @@ typedef struct {
 static inline bool roof_display_work(KiRoofActiveWork w, KiRoofActiveWork *out,
                                      const KiGame *before, const KiGame *after, unsigned pass,
                                      bool twice, const KiCastleBanks *banks,
-                                     const KiProjectedDrawAsset *mesh,
-                                     KiProjectedDrawState *state) {
+                                     const KiProjectedDrawAsset *mesh, KiRoofOrder *state) {
 
     const KiSimulation *s = &after->simulation;
     unsigned stage = s->stage;
@@ -58,7 +57,7 @@ static inline bool roof_display_work(KiRoofActiveWork w, KiRoofActiveWork *out,
 static inline bool roof_active_work(KiRoofActiveWork *out, const KiGame *before,
                                     const KiGame *after, unsigned pass, bool twice, unsigned clock,
                                     const KiCastleBanks *banks, const KiProjectedDrawAsset *mesh,
-                                    KiProjectedDrawState *state) {
+                                    KiRoofOrder *state) {
     KiRoofActiveWork w = {0};
     unsigned stage = after->simulation.stage;
     unsigned shake = castle_shake_work(after, before->simulation.shake_active, clock);
