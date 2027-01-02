@@ -6,6 +6,8 @@ from pathlib import Path
 
 import arcade_ram
 
+NATIVE_CURSOR = (0, 9, 6, 1, 4, 2, 3, 5, 7, 8, 10)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
@@ -29,7 +31,7 @@ def main():
     assert len(ram) == 0x800000
     arcade_ram.check_selection(ram)
     victory = a.kind == "victory"
-    raw_actor = (0, 9, 6, 1, 4, 2, 3, 5, 7, 8) if victory else (0, 9, 6, 1, 4, 2, 3, 5, 7, 8, 10)
+    raw_actor = NATIVE_CURSOR[:-1] if victory else NATIVE_CURSOR
     frames = (
         (62, 66, 62, 61, 75, 61, 52, 60, 64, 61)
         if victory

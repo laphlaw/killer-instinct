@@ -13,6 +13,7 @@ import struct
 import tempfile
 
 import arcade_ram
+from build_selection_movies import NATIVE_CURSOR
 
 
 def groups(bank, offset):
@@ -142,6 +143,15 @@ def extract(ram_path, disk_path):
             bank = read(lba, sectors)
             return lba, sectors, groups(bank, 0) + groups(bank, offset)
 
+        # The final portrait load leaves the disk head at the end of
+        # the right clip. Index transfers by native character.
+        portraits = []
+        for actor in NATIVE_CURSOR:
+            lba, count, one, zero = struct.unpack_from("<4I", ram, 0x3D540 + (13 + actor) * 16)
+            if (one, zero) != (1, 0) or not count or lba + count > 560 * 419:
+                raise ValueError(f"Invalid portrait transfer for actor {actor}")
+            portraits.append((lba, count))
+
         # Direct selection with TJ in slot zero, using disk indices.
         first = fighter(1)
         profiles = []
@@ -155,6 +165,10 @@ def extract(ram_path, disk_path):
             profiles.append((stage_id, opponent, *stage, *props, *first, *fighter(opponent)))
 
     lines = ["/* Private generated timing inputs. */", "#pragma once", "#include <stdint.h>"]
+    lines.append("static const uint32_t ki_portrait_transfers[][2] = {")
+    for lba, count in portraits:
+        lines.append(f"{{{lba},{count}}},")
+    lines.append("};")
     lines.append("static const uint32_t ki_selection_profiles[][12] = {")
     for profile in profiles:
         lines.append("{" + ",".join(map(str, profile)) + "},")

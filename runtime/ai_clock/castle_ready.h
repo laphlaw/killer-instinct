@@ -58,6 +58,29 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 }
 
 #ifdef KI_CASTLE_CLOCK
+/* Limit this reconstruction to the cold opening. The first Compare
+ * service is between a half and two thirds of a period after the boot
+ * Count read. In this interval accumulated interrupt delay stays inside
+ * that same band, so the quotient gives the preincrement timer index.
+ * Never use this after the opening or across a timer reset. */
+static inline bool ki_cold_portrait_state(KiCastleSelection *selection, uint64_t boot,
+                                          unsigned right_actor) {
+    if (!selection || selection->timer <= boot ||
+        right_actor >= sizeof ki_portrait_transfers / sizeof ki_portrait_transfers[0]) {
+        return false;
+    }
+    const unsigned period = 2 * 0xcb735u;
+    uint64_t elapsed = selection->timer - boot;
+    unsigned phase = elapsed % period;
+    if (elapsed / period >= 788 || phase <= period / 2 || phase >= 2 * period / 3) {
+        return false;
+    }
+    const uint32_t *clip = ki_portrait_transfers[right_actor];
+    selection->cylinder = (clip[0] + clip[1] - 1) / 560;
+    selection->tick = (elapsed / period) % 60;
+    return true;
+}
+
 /* The steady prompt follows the moving text. Start at 2B178 before
  * decode 26. The two supported selection histories differ by one
  * pass. F60E starts ten increments ahead of the prompt pass count.

@@ -57,6 +57,6 @@ $(ARCADE_SOURCE)/build/generated/attract_overlay_data.h: $(ARCADE_TOOLS)/build_a
 # Optional independent Castle CPU timing profile.
 .PHONY: cpu-ai-clock-assets
 cpu-ai-clock-assets: $(ARCADE_SOURCE)/build/generated/cpu_ai_clock_data.h
-$(ARCADE_SOURCE)/build/generated/cpu_ai_clock_data.h: $(ARCADE_TOOLS)/extract_cpu_ai_clock.py \
+$(ARCADE_SOURCE)/build/generated/cpu_ai_clock_data.h: $(ARCADE_TOOLS)/extract_cpu_ai_clock.py $(ARCADE_TOOLS)/build_selection_movies.py \
     $(ARCADE_TOOLS)/arcade_ram.py $(ARCADE_MAIN_RAM) $(wildcard $(ARCADE_DISK))
 	python3 "$<" --ram "$(ARCADE_MAIN_RAM)" --disk "$(ARCADE_DISK)" --output "$@"

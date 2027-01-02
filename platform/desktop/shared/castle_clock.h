@@ -119,12 +119,21 @@ static void castleSession(void) {
         uint64_t boot;
         unsigned passes;
         KiCastlePortrait prediction;
-        bool invalid =
-            arg || pair || prompt ||
-            sscanf(portrait, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u,%u%c", &boot,
-                   &epoch, &selection.timer, &selection.tick, &selection.now, &selection.cylinder,
-                   &passes, &extra) != 7 ||
-            boot < epoch || boot >= selection.timer;
+        bool invalid = arg || pair || prompt;
+        if (!invalid && !strncmp(portrait, "cold,", 5)) {
+            invalid =
+                sscanf(portrait + 5, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%u%c", &boot,
+                       &epoch, &selection.timer, &selection.now, &passes, &extra) != 5 ||
+                !ki_cold_portrait_state(&selection, boot, cpu);
+            if (!invalid) {
+                fprintf(stderr, "CASTLE_COLD %x %x\n", selection.tick, selection.cylinder);
+            }
+        } else if (!invalid) {
+            invalid = sscanf(portrait, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%x,%" SCNx64 ",%u,%u%c",
+                             &boot, &epoch, &selection.timer, &selection.tick, &selection.now,
+                             &selection.cylinder, &passes, &extra) != 7;
+        }
+        invalid = invalid || boot < epoch || boot >= selection.timer;
         if (!invalid && (passes == 386 || passes == 387)) {
             KiCastleMoviePass history[21];
             invalid = !ki_castle_movie_tail(&selection, passes, &work, bank, (size_t)size, history);

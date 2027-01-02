@@ -638,7 +638,7 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
         c->elapsed += h.hits == 1 ? 12 : 8;
     }
     c->elapsed += (h.velocity ? ((int8_t)h.velocity < 5 ? 18 : 11) : 10) + 9 + 5;
-    c->elapsed += h.projectile ? 16 + 30 * h.projectile_status
+    c->elapsed += h.projectile ? 16u + 30u * h.projectile_status
                                : 41 + h.axis + h.negative + 3 * h.forward + h.recoil + 5 * h.lift;
     if (h.spread) {
         c->elapsed += 298 + clock_allocate(c, &h.occupied);
