@@ -936,6 +936,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     /* 19460 already passes the projected scale on both axes. Its
      * shadows halve the row increment only, without fighter shear. */
     int sx = o->scale, s = world ? sx : sx >> 1;
+    bool unit = fighter || (!world && sx == 4096);
     bool m = o->mirror;
     int dir = m ? -1 : 1;
     if (!sx && !world) {
@@ -1001,7 +1002,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
         size_t j;
         for (;;) {
             if (end + 1 >= bytes - 5) {
-                return c - 3 * fighter + 10 * ((4095 - phase) / (s >> 1));
+                return c - 3 * unit + 10 * ((4095 - phase) / (s >> 1));
             }
             j = castle_next_row(profile, r, bytes, &end);
             if (profile->failed) {
@@ -1055,12 +1056,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             bool trim = false;
             if (clip) {
                 if (m ? x < 0 : x >= 320) {
-                    c += 25 - 15 * fighter;
+                    c += 25 - 15 * unit;
                     break;
                 }
                 if (m ? x >= 320 : x < 0) {
                     if (m ? target >= 320 : target <= 0) {
-                        c += 32 - 15 * fighter + 2 * (j < end);
+                        c += 32 - 15 * unit + 2 * (j < end);
                         x = target;
                         continue;
                     }
@@ -1075,7 +1076,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                     n = dir * (target - x) + trim;
                 }
             }
-            c += (fighter ? 7 : 22) + 8 * clip + 2 * (j < end);
+            c += (unit ? 7 : 22) + 8 * clip + 2 * (j < end);
             if (n <= 0) {
                 profile->failed = true;
                 return 0;
@@ -1100,7 +1101,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             x += dir * n;
         }
     }
-    return c + 3 - 3 * fighter;
+    return c + 3 - 3 * unit;
 }
 
 enum KiCastleDisplayMode { KI_CASTLE_SHADE, KI_CASTLE_BODY, KI_CASTLE_GLOW };

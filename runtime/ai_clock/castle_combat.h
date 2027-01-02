@@ -117,16 +117,13 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
         if (!(r->announcer.music_flags & (1u << p))) {
             warning = r->announcer.suppression ? 27 : 10282;
             if (v->second_bar) {
-                /* 29C0 selects the second notice and 29E0 tests the
-                 * shared stage cue. Only a suppressed notice guarantees
-                 * the stage command runs without paired device polling. */
+                /* 29C0 selects the second notice. At 29E0 the stage
+                 * cue follows after nine more instructions, long enough
+                 * for the device to accept it without a poll retry.
+                 * Suppression skips only the notice (10282 - 27). */
                 warning += 5;
                 if (!(r->announcer.music_flags & 4)) {
-                    if (!r->announcer.suppression) {
-                        profile->failed = true;
-                        return;
-                    }
-                    warning = 10294;
+                    warning += 13 + 10249;
                 }
             }
         }
