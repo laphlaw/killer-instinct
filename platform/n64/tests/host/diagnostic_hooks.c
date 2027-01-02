@@ -69,6 +69,7 @@ int main(void) {
     KI_BOOT_AUDIO_BEFORE_ARENA(work(1));
     assert(calls == 7);
     assert(KI_SESSION_CPU_ENABLED(work(2)) == 2 && calls == 8);
+    assert(KI_SESSION_CPU_RUN(work, 7) == 7 && calls == 9);
     KI_SP_RECORD(1, KI_SP_OBJECTS, work(1));
     assert(KI_SESSION_ARCADE_OPENING && !strcmp(KI_SESSION_LOG_PREFIX, "KIPF"));
     puts("PASS disabled diagnostic hooks");

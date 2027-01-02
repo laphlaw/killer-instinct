@@ -331,7 +331,7 @@ rsp_chicago_rooftop_tv.S: $(N64)/src/arenas/chicago_rooftop/rsp_chicago_rooftop_
 	@cp $< $@
 
 # The generated sample table and the vendored decoder name headers by folder.
-audio.o arcade_ai.o: LOCAL_FLAGS += -I$(ROOT)/core
+main.o audio.o arcade_ai.o: LOCAL_FLAGS += -I$(ROOT)/core
 DCSDecoderNative.o: LOCAL_FLAGS += -I$(N64)/src/audio
 
 include $(N64)/mk/opening.mk
@@ -367,7 +367,7 @@ cpu-panorama.o:
 $(OBJECTS): $(addprefix $(N64)/mk/,playable.mk sdk.mk arenas.mk opening.mk warnings.mk profiles/game.mk profiles/diagnostics.mk) \
     $(ROOT)/warnings.mk
 include $(N64)/mk/build_config.mk
-fighters.o combat.o state.o arcade_ai.o: $(CARTRIDGE_CINEMATICS_HEADER)
+main.o fighters.o combat.o state.o arcade_ai.o: $(CARTRIDGE_CINEMATICS_HEADER)
 # Make the core tables before compiling; the .d files track later changes.
 $(OBJECTS): | $(ARCADE_CORE_HEADERS)
 include $(ROOT)/platform/n64/mk/dependencies.mk

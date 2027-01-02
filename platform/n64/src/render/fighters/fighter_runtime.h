@@ -1,5 +1,8 @@
 #pragma once
 #include "core/render/fighters.h"
+#include "platform/n64/src/io/fighter_bank.h"
+
+const KiN64FighterBank *ki_n64_fighter_bank(bool glow);
 
 void ki_fighters_prepare_early(KiSurface *frame, const KiGame *game);
 void ki_fighters_prepare_draw(KiSurface *frame, const KiSimulation *simulation);

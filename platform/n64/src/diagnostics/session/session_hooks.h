@@ -24,6 +24,7 @@
 /* Simulation ticks. */
 #define KI_SESSION_TICK_INPUT(record, stop) ((void)0)
 #define KI_SESSION_CPU_ENABLED(mask) (mask)
+#define KI_SESSION_CPU_RUN(step, record) step(record)
 #define KI_SESSION_CPU_STEP(ok, cpu, stop) ((void)0)
 #define KI_SESSION_TICK_DONE(advance, record, stop) ((void)0)
 #define KI_SESSION_SOUND(event) ((void)0)

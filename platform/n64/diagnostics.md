@@ -36,3 +36,37 @@ Tests the [split leaderboard format](settings.md#split-leaderboard-saves) withou
 1. Build `gmake -f platform/n64/Makefile records-split-check`.
 2. Boot in Ares with a blank EEPROM, press A once, wait for 5 verified saves (writes synthetic entries to all 75 ranks).
 3. Restart with the same EEPROM and verify `Recovered save 5/5`.
+
+## First Castle bout clock
+
+Build the dedicated direct-selection control with the normal game compiler settings.
+
+```sh
+gmake -j5 n64 SESSION_HOOKS="$PWD/platform/n64/tests/runtime/bout-clock" \
+    N64_GAME_OUT="$PWD/build/n64-bout-clock"
+```
+
+Use a fresh save with the default difficulty (operator 2, level 13). Run the
+ROM in headless, muted Ares with Homebrew Mode and the Expansion Pak enabled.
+Capture ISViewer output through `CASTLE_COST end=817`. The control stops
+advancing there. Stopping when the CPU call counter reaches 738 can truncate
+the last record.
+
+The hook starts Combo against Sabrewulf in the Castle interior. It supplies
+the external direct-selection phase, drives right on ticks 19 through 98 and
+calls the shared bout provider on each live update. It borrows the fighter
+scratch only during that update. Normal builds use their existing CPU step.
+
+Compare the log with the matching desktop `--ai-trace` from the direct
+Castle control verified against MAME. The expected desktop phase is
+`KI_CASTLE_PHASE=1370af11,22a9,756be104,a,757268c0,343`.
+
+```sh
+python3 platform/n64/tests/runtime/bout-clock/compare.py "$ARES_LOG" "$DESKTOP_TRACE"
+```
+
+The check covers 80 READY updates and 738 active decisions. The two
+`CASTLE_COST` records report the heap remaining and cumulative provider and
+stream-read times within each interval. Read time is part of provider time.
+These timings exclude the hook's per-tick output. Verify presentation cadence
+separately because the normal loop can process many updates per presentation.

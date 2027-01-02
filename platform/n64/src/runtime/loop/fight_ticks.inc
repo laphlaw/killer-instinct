@@ -211,7 +211,7 @@ static inline __attribute__((always_inline)) void run_due_ticks(GameLoop *loop, 
         if (challenge) {
             combo_step(loop, record, false);
         } else if (advance && KI_SESSION_CPU_ENABLED(game.combat.cpu_mask)) {
-            const bool ok = step_original_cpu(&record);
+            const bool ok = KI_SESSION_CPU_RUN(step_original_cpu, &record);
             KI_SESSION_CPU_STEP(ok, &original_cpu, break);
             if (!ok) {
                 ki_n64_fatal("Original CPU stopped: %s source=%08lx read=%08lx",

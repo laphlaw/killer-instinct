@@ -3,6 +3,10 @@
 static bool group_cache_leased;
 static uint16_t *selection_backdrops[4];
 
+const KiN64FighterBank *ki_n64_fighter_bank(bool glow) {
+    return glow ? &effect_bank : &body_bank;
+}
+
 void *ki_n64_fighter_clock_acquire(unsigned bytes) {
     return ki_n64_workspace_clock_acquire(&fighter_workspace, bytes);
 }

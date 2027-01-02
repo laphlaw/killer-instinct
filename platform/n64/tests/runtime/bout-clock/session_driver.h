@@ -1,0 +1,137 @@
+#pragma once
+#include "platform/n64/src/render/hud/hud_batch.h"
+#include "fighter_workspace.h"
+
+_Static_assert(sizeof(KiBoutScratch) <= KI_N64_CLOCK_SCRATCH_BYTES, "clock lease too small");
+
+static KiBoutClock castle_live;
+static KiCastleBanks castle_banks;
+
+/* The shared provider never retains a frame across reads. Reuse the
+ * renderer's current bank and share its decompressed page cache. */
+enum { CASTLE_WINDOW_BYTES = 12 * 1024 };
+
+static uint8_t *castle_window;
+static uint64_t castle_read_ticks, castle_step_ticks;
+static unsigned castle_reads;
+
+static const uint8_t *castle_bank_span(void *context, size_t offset, size_t bytes) {
+    const KiN64FighterBank *bank = *(const KiN64FighterBank **)context;
+    uint64_t start = get_ticks();
+    bool ok = bytes <= CASTLE_WINDOW_BYTES &&
+              ki_n64_fighter_bank_read(bank, offset, castle_window, bytes);
+    castle_read_ticks += get_ticks() - start;
+    ++castle_reads;
+    return ok ? castle_window : NULL;
+}
+
+static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
+    arena = manual_arena = KI1_STAGE_CASTLE_INTERIOR;
+    characters[0] = KI_CHARACTER_COMBO;
+    characters[1] = KI_CHARACTER_SABREWULF;
+    ki_n64_frontend_stop(&frontend);
+    if (*stage_loaded) {
+        ki_n64_arena_close(stage);
+    }
+    ki_n64_frontend_start(&frontend, characters);
+    frontend.session.characters[1] = characters[1];
+    ki_n64_frontend_capture_palettes(&frontend);
+    ki_n64_frontend_stop(&frontend);
+    load_reserved_stage(stage, arena);
+    *stage_loaded = true;
+    reset_arena_fight(stage, 2);
+    ki_session_init_arcade(&frontend.session, characters[0]);
+    frontend.session.characters[1] = characters[1];
+    frontend.session.phase = KI_SESSION_READY;
+    frontend.session.arena = arena;
+    frontend.session.cabinet = true;
+    frontend.active = true;
+    ki_n64_frontend_apply_palettes(&frontend, &game);
+    ki_n64_chicago_rooftop_inputs_changed(stage);
+
+    /* Same external direct-selection phase as the Castle desktop control.
+     * No CPU decisions, frame times or RNG outputs are supplied. */
+    KiCastleSelection initial = {0x757268c0, 0x756be104, 10, 343};
+    KiArcadeAiFrame phase;
+    uint32_t seed;
+    if (!ki_direct_select(initial, 0x22a9, arena, ki_character_original(characters[1]) - 1, &phase,
+                          &seed)) {
+        ki_n64_fatal("Cannot derive Castle opening");
+    }
+    ki_arcade_ai_new_seeded_run(&original_cpu, seed, stderr);
+    cpu_difficulty = (KiCpuAiDifficultyState){0};
+    begin_original_cpu(false, 0);
+    const KiStage *flat = &stage->flat;
+    const uint32_t *head = (const uint32_t *)flat->cache;
+    if (!head || flat->cache_bytes < 48 || head[10] > (unsigned)flat->cache_bytes ||
+        head[11] != 99 || head[11] > ((unsigned)flat->cache_bytes - head[10]) / 1200) {
+        ki_n64_fatal("Missing Castle motion");
+    }
+    int bytes = 0;
+    const uint8_t *hud = ki_n64_asset_load("/hud.bin", &bytes);
+    castle_window = malloc(CASTLE_WINDOW_BYTES);
+    static const KiN64FighterBank *body, *glow;
+    body = ki_n64_fighter_bank(false);
+    glow = ki_n64_fighter_bank(true);
+    castle_banks = (KiCastleBanks){
+        .stream = {.size = body->raw_bytes, .read = castle_bank_span, .context = &body},
+        .glow = {.size = glow->raw_bytes, .read = castle_bank_span, .context = &glow},
+        .effects = {.data = ki_hit_effects_bank(), .size = KI_FX_BYTES},
+        .combo = {.data = ki_n64_hud_combo_bank(), .size = KI_COMBO_BYTES},
+        .hud = {.data = hud, .size = bytes},
+        .initial_prompt = 17,
+        .motion = flat->cache + head[10],
+        .motion_count = head[11],
+        .motion_stage = arena};
+    if (!castle_window || !hud || bytes != KI_HUD_BYTES ||
+        !ki_bout_clock_start(&castle_live, &game, &phase, NULL)) {
+        ki_n64_fatal("Cannot start Castle clock");
+    }
+    ki_n64_audio_reset(ki_n64_arena_spec(arena)->music);
+    debugf("CASTLE_START seed=%lx level=%u scratch=%u\n", (unsigned long)seed,
+           cpu_difficulty.effective_level, (unsigned)sizeof(KiBoutScratch));
+}
+
+static void castle_input(KiTickInput *record) {
+    unsigned t = record->tick;
+    *record =
+        (KiTickInput){.tick = t, .held = {t >= 19 && t < 99 ? 2 : 0}, .pressed = {t == 19 ? 2 : 0}};
+}
+
+static bool castle_update(KiTickInput *record) {
+    unsigned t = record->tick;
+    KiBoutScratch *scratch = ki_n64_fighter_clock_acquire(sizeof *scratch);
+    if (!scratch) {
+        ki_n64_fatal("Clock workspace busy");
+    }
+    unsigned frame = castle_live.time.phase.frame;
+    uint64_t start = get_ticks();
+    bool ok = ki_bout_clock_step(&castle_live, scratch, &original_cpu, &game, record, &castle_banks,
+                                 NULL, NULL, cpu_audio_event, NULL);
+    castle_step_ticks += get_ticks() - start;
+    if (ok) {
+        KiArcadeAiTrial *trial = &scratch->flat.update;
+        debugf("BOUT %u %x %x %x %x %x %lx ", t, frame,
+               t < 80 ? 0 : (unsigned)trial->engine.entry_cycles,
+               t < 80 ? 0 : (unsigned)trial->engine.return_cycles,
+               t < 80 ? (unsigned)scratch->flat.ready_gate : (unsigned)trial->next.gate_before,
+               t < 80 ? 0 : (unsigned)trial->next.gate_after,
+               (unsigned long)original_cpu.rng_state);
+        for (unsigned i = 0; i < 8; i++) {
+            debugf("%02x", original_cpu.published[i]);
+        }
+        debugf(" %x\n", original_cpu.queued_BF);
+    } else {
+        debugf("BOUT_STOP %u\n", t);
+    }
+    ki_n64_fighter_clock_release();
+    if (ok && (t == 79 || t == 817)) {
+        heap_stats_t heap;
+        sys_get_heap_stats(&heap);
+        debugf("CASTLE_COST end=%u heap_free=%d step_us=%u reads=%u read_us=%u\n", t, heap.free,
+               (unsigned)TIMER_MICROS(castle_step_ticks), castle_reads,
+               (unsigned)TIMER_MICROS(castle_read_ticks));
+        castle_read_ticks = castle_step_ticks = castle_reads = 0;
+    }
+    return ok;
+}

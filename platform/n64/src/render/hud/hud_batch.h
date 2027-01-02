@@ -5,6 +5,7 @@ enum { KI_N64_HUD_CPU_SCORE, KI_N64_HUD_CPU_BLANK, KI_N64_HUD_CPU_PRESS_START };
 
 void ki_n64_hud_init(void *workspace, unsigned capacity);
 void ki_n64_hud_combo_init(void *workspace, unsigned capacity);
+const uint8_t *ki_n64_hud_combo_bank(void);
 void ki_n64_hud_set_cpu_score(unsigned display, unsigned side);
 /* All earlier GPU/CPU framebuffer owners must be complete and published.
  * Uses shared paint functions in their original order; no simulation updates. */

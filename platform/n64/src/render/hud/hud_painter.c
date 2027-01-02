@@ -445,6 +445,11 @@ void ki_hud_draw(KiSurface *frame, const KiHudState *state) {
  * Breaker99 shares this path; bonus scores, finisher queues and
  * graphics-disable622c are separate. */
 static uint8_t *combo_art;
+
+const uint8_t *ki_n64_hud_combo_bank(void) {
+    return combo_art;
+}
+
 static bool combo_flight_spans_enabled, combo_flight_art_matches;
 
 static void check_combo_flight_art(const uint8_t *data, unsigned bytes) {
