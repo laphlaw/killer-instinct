@@ -88,8 +88,8 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
     }
     unsigned stage = KI1_STAGE_CASTLE_INTERIOR;
     unsigned view = trial->game.simulation.camera_x_q8 / ki_planar_motion[stage].divisor;
-    unsigned lower = planar_decode_delay(view, lo - scene, stage, ki_castle_interior_tiles);
-    unsigned upper = planar_decode_delay(view, hi - scene, stage, ki_castle_interior_tiles);
+    unsigned lower = planar_decode_delay(view, lo - scene, stage, p->banks->motion);
+    unsigned upper = planar_decode_delay(view, hi - scene, stage, p->banks->motion);
     if (lower && upper && lo + lower >= timer->earliest && hi + upper <= timer->latest &&
         lo + lower <= hi + upper) {
         timer->earliest = lo + lower;

@@ -111,7 +111,7 @@ static inline unsigned altar_tile(unsigned target, unsigned phase, bool odd) {
  * deadline lies outside the qualified portion of the decoder. */
 static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsigned stage,
                                            const uint8_t *tiles) {
-    if (view > 792 || offset > 500000) {
+    if (!tiles || view > 792 || offset > 500000) {
         return 0;
     }
     unsigned phase = view & 7, frame = view >> 3;
@@ -134,8 +134,9 @@ static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsig
         }
         for (unsigned i = 0; i < 40; i++) {
             unsigned tile = row * 40 + i;
-            unsigned pair = phase ? tiles[frame * 600 + tile / 2] : 0;
-            bool odd = ((pair >> (4 * (tile & 1))) * phase) & 8;
+            /* Map 99 is the terminal key with no displacement map. */
+            unsigned displacement = phase ? tiles[frame * 1200 + tile] : 0;
+            bool odd = (displacement * phase) & 8;
             unsigned cost = 69 + phase + 112 * odd;
             if (offset + 1 <= pos + cost) {
                 if (i == 39 && (offset + 1 > pos + cost - 5 || row == 29)) {
@@ -153,6 +154,6 @@ static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsig
     return 0;
 }
 
-static inline unsigned altar_decode_delay(unsigned view, unsigned offset) {
-    return planar_decode_delay(view, offset, KI1_STAGE_ALTAR, ki_castle_altar_tiles);
+static inline unsigned altar_decode_delay(unsigned view, unsigned offset, const uint8_t *tiles) {
+    return planar_decode_delay(view, offset, KI1_STAGE_ALTAR, tiles);
 }

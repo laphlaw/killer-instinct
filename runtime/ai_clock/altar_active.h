@@ -38,8 +38,8 @@ static inline bool altar_refine(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow *w
     }
     unsigned lower = 0, upper = 0;
     if (lo >= display.scene && hi < display.render) {
-        lower = altar_decode_delay(view, lo - display.scene);
-        upper = altar_decode_delay(view, hi - display.scene);
+        lower = altar_decode_delay(view, lo - display.scene, banks->motion);
+        upper = altar_decode_delay(view, hi - display.scene, banks->motion);
     } else if (lo >= display.render && hi < display.end) {
         lower = altar_body_delay(g, banks, display.end, lo);
         upper = altar_body_delay(g, banks, display.end, hi);
@@ -161,7 +161,8 @@ static inline bool ki_altar_trial(KiArcadeAiTrial *trial, KiCpuAiTimerWindow *wo
     KiArcadeAiModel model;
     unsigned offset;
     if (!g || !input || input->tick != g->simulation.tick || !phase || !work || !banks ||
-        banks->effects.size < KI_FX_BYTES || g->simulation.stage != KI1_STAGE_ALTAR ||
+        banks->effects.size < KI_FX_BYTES || !banks->motion || banks->motion_count != 99 ||
+        banks->motion_stage != KI1_STAGE_ALTAR || g->simulation.stage != KI1_STAGE_ALTAR ||
         !ki_castle_clock_model(provider, banks, g, &model, &offset) ||
         !ki_arcade_ai_fit_update(ai, g, banks->effects.data, input, phase, phase->frame + offset,
                                  (KiProjectedOpening){0}, &model, trial)) {

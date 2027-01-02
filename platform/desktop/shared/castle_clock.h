@@ -318,6 +318,11 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
     KiRoofClock *clock = &live->time;
     uint64_t frame = clock->phase.frame;
     uint64_t start = clock->boundary.extra ? clock->boundary.extra : frame;
+    if (live->stage == KI1_STAGE_CASTLE_INTERIOR || live->stage == KI1_STAGE_ALTAR) {
+        KiCastleBanks *banks = &castleClock.banks;
+        banks->motion = ki_stage_motion_maps(live->stage, &banks->motion_count);
+        banks->motion_stage = live->stage;
+    }
     if (!ki_bout_clock_step(live, &castleClock.scratch, driver, game, record, &castleClock.banks,
                             &castleClock.asset, &castleClock.mesh, sound, context)) {
         return false;

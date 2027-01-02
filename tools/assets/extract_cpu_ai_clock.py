@@ -69,18 +69,6 @@ def motion(bundle):
     return keys, odd
 
 
-def tile_phases(bundle):
-    # Each horizontal tile chooses a path from bit 3 of displacement
-    # times phase. Keep just the low four bits per tile in scan order.
-    maps = 4 + struct.unpack_from("<I", bundle, 4)[0]
-    count = struct.unpack_from(">I", bundle, maps + 8)[0]
-    packed = bytearray()
-    for offset in struct.unpack_from(f">{count}I", bundle, maps + 12):
-        tiles = struct.unpack_from("1200B", bundle, maps + offset)
-        packed.extend((x & 15) | ((y & 15) << 4) for x, y in zip(tiles[::2], tiles[1::2]))
-    return packed
-
-
 def temple_rows(bundle, camera):
     # 30B4C loads one displacement per eight-pixel tile. An odd
     # displacement takes the longer horizontal interpolation branch.
@@ -127,10 +115,6 @@ def extract(ram_path, disk_path):
             bundle = read(*stage)
             keys, odd = motion(bundle)
             maps.append((index, divisor, keys, odd))
-            if index == 1:
-                interior = tile_phases(bundle)
-            if index == 12:
-                altar = tile_phases(bundle)
             if index == 3:
                 rows = temple_rows(bundle, (264 << 8) // divisor)
         for i in range(3):
@@ -192,8 +176,6 @@ def extract(ram_path, disk_path):
     for name, bits, values in (
         ("stages", 8, ram[0xE528:0xE554]),
         ("temple_rows", 8, rows),
-        ("altar_tiles", 8, altar),
-        ("interior_tiles", 8, interior),
         ("runs", 8, runs),
     ):
         lines.append(f"static const uint{bits}_t ki_castle_{name}[] = {{")

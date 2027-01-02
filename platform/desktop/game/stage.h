@@ -33,6 +33,8 @@ const char *ki_stage_label_at(unsigned stage);
 int ki_stage_index(const char *key);
 int ki_stage_index_original(unsigned original);
 unsigned ki_stage_original(void);
+/* Borrow the current flat-stage displacement maps until the next selection. */
+const uint8_t *ki_stage_motion_maps(unsigned original, unsigned *count);
 
 /* Original01314..0136c clears columns313..319 after fight/HUD drawing.
  * Canyon5 and Storm6 bypass it. This is separate from background sampling;

@@ -149,6 +149,10 @@ static inline bool ki_bout_clock_step(KiBoutClock *clock, KiBoutScratch *scratch
         record->tick != game->simulation.tick || record->tick != driver->frame_clock) {
         return false;
     }
+    if ((clock->stage == KI1_STAGE_CASTLE_INTERIOR || clock->stage == KI1_STAGE_ALTAR) &&
+        (!banks->motion || banks->motion_count != 99 || banks->motion_stage != clock->stage)) {
+        return false;
+    }
     bool fight = record->tick >= KI_SESSION_CPU_START;
     bool projected = ki_bout_projected(clock->stage);
     KiArcadeAiTrial *trial;

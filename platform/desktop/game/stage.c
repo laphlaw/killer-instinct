@@ -832,6 +832,17 @@ unsigned ki_stage_original(void) {
     return original_ids[selected];
 }
 
+const uint8_t *ki_stage_motion_maps(unsigned original, unsigned *count) {
+    if (!bank || ki_stage_is_ki2() || original != ki_stage_original() ||
+        !stages[selected].maps || motion_count != stages[selected].maps ||
+        motion_offset > bytes || motion_count > (bytes - motion_offset) / 1200) {
+        *count = 0;
+        return NULL;
+    }
+    *count = motion_count;
+    return bank + motion_offset;
+}
+
 const char *ki_stage_name_at(unsigned stage) {
     assert(stage < ki_stage_count());
     return stages[stage].name;

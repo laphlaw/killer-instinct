@@ -20,6 +20,9 @@ typedef struct {
     /* Cabinet prompt is separate from HUD art. 23680 increments
      * the selection counter before each display pass. */
     unsigned initial_prompt;
+    /* The selected flat-stage cache owns 1,200 displacement bytes per map. */
+    const uint8_t *motion;
+    unsigned motion_count, motion_stage;
 } KiCastleBanks;
 
 typedef struct {
