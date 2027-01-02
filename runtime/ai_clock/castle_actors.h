@@ -641,8 +641,16 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
     }
     /* Trail initialization moves twice. A negative speed reverses the
      * axis, and zero speed skips the multiply on the second move. */
+    int floor_x = e->x;
+    if (e->type == 29 && s->stage == KI1_STAGE_CASTLE_INTERIOR) {
+        /* 04D90 calls 4188 before 85F4. The stair test and the
+         * subsequent script height use the first move only. */
+        int amount = (uint16_t)(e->impulse ? e->impulse : e->speed);
+        floor_x += (amount * e->dx) >> 8;
+    }
+    unsigned stairs = s->stage == KI1_STAGE_CASTLE_INTERIOR ? castle_stairs(floor_x) : 0;
     if (e->type == 29 && !e->pc) {
-        return 590 + 8 * (e->speed < 0) - 27 * !e->speed;
+        return 590 + 8 * (e->speed < 0) - 27 * !e->speed + stairs;
     }
     if (!bank || e->pc > 1516) {
         profile->failed = true;
@@ -657,7 +665,7 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
         return 107 + 50 * advance - 28 * !e->speed + 160 * (op == 20);
     }
     int vy = e->vy - e->gravity;
-    int ground = ki_simulation_ground_at(s, e->x, e->z, 0);
+    int ground = ki_simulation_ground_at(s, floor_x, e->z, 0);
     bool layered = s->stage == KI1_STAGE_CANYON || s->stage == KI1_STAGE_COLISEUM;
     bool roof = s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_SKY_PLATFORM;
     int height = layered ? 8192 : e->y + vy - ground;
@@ -677,16 +685,13 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
             profile->failed = true;
             return 0;
         }
-        return vm + 180 + 4 * (height <= 0) - 27 * !e->shadow_height - 28 * !e->speed -
+        return vm + 180 + stairs + 4 * (height <= 0) - 27 * !e->shadow_height - 28 * !e->speed -
                28 * (!e->speed && e->shadow_height);
     }
     int mean = (s->prior_fighters[0].projection_scale + s->prior_fighters[1].projection_scale) >> 1;
     bool front = e->scale >= (roof ? mean + (mean >> 4) : 4352);
     int delta = layered ? -30 : roof ? 22 : s->stage == KI1_STAGE_CASTLE_INTERIOR ? 0 : -4;
-    if (s->stage == KI1_STAGE_CASTLE_INTERIOR && e->x <= -0x6600) {
-        /* 8658..867C includes the DIVU stall on the left stairs. */
-        delta += 41 + (e->x <= -0x9200);
-    }
+    delta += stairs;
     if (op == 16 && (!r[2] || r[2] > 32)) {
         profile->failed = true;
         return 0;

@@ -87,6 +87,9 @@ static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsign
         clock_fighters(cost, w, false);
         for (unsigned i = 2; i < slot; i++) {
             clock_effect_slot(cost, w, i);
+            if (i >= 6 && i <= 8 && p->clock.game->simulation.stage == KI1_STAGE_CASTLE_INTERIOR) {
+                cost->elapsed += castle_bat_stairs(&p->clock.game->effects.actors[i]);
+            }
         }
         if (index < cost->samples.count) {
             return 0;

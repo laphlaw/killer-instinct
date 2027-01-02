@@ -84,6 +84,11 @@ static unsigned castle_input_cost(KiCastleClock *profile, const KiWorkingInputSe
     }
 }
 
+/* 8658..867C includes the DIVU stall on the left stairs. */
+static unsigned castle_stairs(int32_t x) {
+    return x <= -0x6600 ? 41 + (x <= -0x9200) : 0;
+}
+
 static unsigned castle_counter_cost(const KiCombatRuntime *r, const KiFighter *f, unsigned p) {
     const KiActorCommands *c = &r->commands[p];
     unsigned cycles = 47 + 2 * !!r->floor_refresh[p] + !!c->invulnerability;
@@ -293,7 +298,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     }
     int delta = -4; /* 8640 branches directly to 874C on a flat stage. */
     if (s->stage == KI1_STAGE_CASTLE_INTERIOR) {
-        delta = 0;
+        delta = castle_stairs(f->x_q8);
     } else if (s->stage >= KI1_STAGE_CASTLE_ROOFTOP && s->stage <= KI1_STAGE_SKY_PLATFORM) {
         if (surface) {
             profile->failed = true;
@@ -1145,6 +1150,12 @@ static unsigned clock_layered_setup(KiCastleClock *profile) {
     return camera + mesh + 1621;
 }
 
+/* 53AC samples the bat's new orbit position. This is available after
+ * its actor update, before spread draws and the world pass. */
+static unsigned castle_bat_stairs(const KiEffect *e) {
+    return e->type == 18 && (e->kind == 20 || e->kind == 21) ? castle_stairs(e->x) : 0;
+}
+
 static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombatRuntime *r,
                                 unsigned clock, bool shaking) {
     KiCastleClock *profile = ctx;
@@ -1167,6 +1178,9 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
     unsigned active = 0;
     for (unsigned i = 2; i < 32; ++i) {
         const KiEffect *e = &g->effects.actors[i];
+        if (castle && i >= 6 && i <= 8) {
+            profile->work.slot[i] += castle_bat_stairs(e);
+        }
         /* The spread source itself is excluded by the type table. */
         if (e->type && e->type != 16) {
             /* A late emitter can reuse a slot that already ran. The
