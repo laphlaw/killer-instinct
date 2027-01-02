@@ -39,6 +39,12 @@ static inline bool ki_layered_clock_model(KiLayeredProvider *p, const KiCastleBa
     }
     p->asset = asset;
     model->context = p;
+    /* Canyon shares the fighter pass through the draw. The scenery
+     * charge follows it. Use the same tentative Count, then require
+     * every sample to match the complete measured pass as usual. */
+    if (game->simulation.stage == KI1_STAGE_CANYON && banks->observation) {
+        model->predict = castle_predict;
+    }
     model->measure = layered_measure;
     model->finish = layered_finish;
     return true;
