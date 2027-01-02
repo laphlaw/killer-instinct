@@ -179,6 +179,7 @@ static bool castle_update(KiTickInput *record) {
     }
     unsigned frame = castle_live.time.phase.frame;
     uint64_t start = get_ticks();
+    castle_banks.observation = ki_n64_clock_temporary(&castle_window, sizeof(KiClockCost));
     bool ok = ki_bout_clock_step(&castle_live, scratch, &original_cpu, &game, record, &castle_banks,
                                  NULL, NULL, cpu_audio_event, NULL);
     castle_step_ticks += get_ticks() - start;

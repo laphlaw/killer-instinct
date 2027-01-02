@@ -40,10 +40,15 @@ static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame
 static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGame *game,
                            KiArcadeAiSamples *samples) {
     KiCastleProvider *p = context;
-    return p->clock.game == game && !p->clock.failed && !p->clock.pending_stun &&
-           !p->clock.pending_jump && !p->clock.pending_hint && !p->clock.pending_reaction &&
-           castle_measure_samples(game, engine, &p->clock.work, samples, &p->render, p->timer,
-                                  true);
+    if (p->clock.game != game || p->clock.failed || p->clock.pending_stun ||
+        p->clock.pending_jump || p->clock.pending_hint || p->clock.pending_reaction) {
+        return false;
+    }
+    KiClockCost *cost = p->banks->observation;
+    if (cost && samples == &cost->samples) {
+        return castle_measure_samples(game, engine, &p->clock.work, cost, &p->render, p->timer);
+    }
+    return ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render, p->timer);
 }
 
 static bool castle_finish(void *context, const KiGame *before, const KiGame *after,
@@ -71,13 +76,15 @@ static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBa
     provider->timer = NULL;
     provider->actors = ki_castle_actor_hooks(&provider->clock);
     provider->combat = ki_castle_combat_hooks(&provider->clock);
-    *model = (KiArcadeAiModel){.context = provider,
-                               .work = &provider->actors,
-                               .combat = &provider->combat,
-                               .begin = castle_begin,
-                               .measure = castle_measure,
-                               .finish = castle_finish,
-                               .max_delay = 64};
+    *model =
+        (KiArcadeAiModel){.context = provider,
+                          .work = &provider->actors,
+                          .combat = &provider->combat,
+                          .begin = castle_begin,
+                          .measure = castle_measure,
+                          .finish = castle_finish,
+                          .max_delay = 64,
+                          .observation = banks->observation ? &banks->observation->samples : NULL};
     return true;
 }
 

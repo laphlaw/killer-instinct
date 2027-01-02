@@ -69,9 +69,19 @@ static void check_clock_window(void) {
     fail_read = false;
     assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 1);
     assert(ki_n64_clock_span(&window, &glow, 42, 13)[12] == 2 && bank_reads == 5);
+    assert(!ki_n64_clock_temporary(&window, 0));
+    assert(!ki_n64_clock_temporary(&window, sizeof bytes + 1));
+    /* The failed transfer left the cursor in place. Refilled spans
+     * occupy 32 and 48, so lend only the second span's region. */
+    const size_t split = 48;
+    uint8_t *temp = ki_n64_clock_temporary(&window, sizeof bytes - split);
+    assert(temp == bytes + split);
+    memset(temp, 0, sizeof bytes - split);
+    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 1 && bank_reads == 5);
+    assert(ki_n64_clock_span(&window, &glow, 42, 13)[12] == 2 && bank_reads == 6);
     window = (KiN64ClockWindow){.data = bytes};
     body.handle = 3;
-    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 3 && bank_reads == 6);
+    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 3 && bank_reads == 7);
 }
 
 static void check_clock_lease(void) {

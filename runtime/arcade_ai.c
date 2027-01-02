@@ -1457,7 +1457,6 @@ typedef struct {
     const KiArcadeAiModel *model;
     KiArcadeAiTrial *trial;
     unsigned cursor;
-    bool *damage;
     bool overflow;
 } FramePass;
 
@@ -1485,7 +1484,7 @@ static uint64_t predict_sample(void *context, const KiCpuAiClock *engine, bool d
         return 0;
     }
     unsigned i = pass->cursor++;
-    pass->damage[i] = damage;
+    plan->damage[i] = damage;
     /* Newly reached draws need a tentative Count until the complete pass
      * has revealed their cost. Never commit an unmeasured offset. */
     if (i >= plan->count) {
@@ -1508,6 +1507,40 @@ void ki_arcade_ai_copy_flat(KiGame *dst, const KiGame *src) {
     ki_clock_copy(dst, src, first, after, sizeof *src);
 }
 
+/* Use the trial for predictions. A provider with its own observation
+ * buffer writes only the active prefix. On convergence every predicted
+ * entry agrees, so only the unused tail must be cleared for publication. */
+static bool measure_pass(FramePass *pass, const KiCpuAiClock *engine, KiArcadeAiSamples *measured,
+                         bool *stable) {
+    const KiArcadeAiModel *model = pass->model;
+    KiArcadeAiSamples *plan = &pass->trial->samples;
+    if (measured == plan || !model->measure(model->context, engine, &pass->trial->game, measured) ||
+        measured->count != pass->cursor) {
+        return false;
+    }
+    unsigned last = 0;
+    *stable = true;
+    for (unsigned i = 0; i < pass->cursor; i++) {
+        if (measured->damage[i] != plan->damage[i] || measured->offsets[i] <= last) {
+            return false;
+        }
+        last = measured->offsets[i];
+        if (plan->offsets[i] != last) {
+            *stable = false;
+            plan->offsets[i] = last;
+        }
+    }
+    plan->count = pass->cursor;
+    plan->serviced_sound = measured->serviced_sound;
+    plan->serviced_contact = measured->serviced_contact;
+    if (*stable && plan->count < KI_AI_FRAME_SAMPLES) {
+        unsigned tail = KI_AI_FRAME_SAMPLES - plan->count;
+        memset(plan->offsets + plan->count, 0, tail * sizeof plan->offsets[0]);
+        memset(plan->damage + plan->count, 0, tail * sizeof plan->damage[0]);
+    }
+    return true;
+}
+
 static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
                        const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
                        KiProjectedOpening opening, const KiArcadeAiModel *model,
@@ -1521,12 +1554,7 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         (!opening.pass && (opening.extra || opening.double_step))) {
         return false;
     }
-    /* predict_sample fills every new offset and damage bit up to cursor.
-     * Retain only that prefix while measuring into the cleared result.
-     * The accepted trial still includes the zeroed tail of both arrays. */
     trial->samples.count = 0;
-    uint32_t predicted[KI_AI_FRAME_SAMPLES];
-    bool damage[KI_AI_FRAME_SAMPLES];
     for (unsigned attempt = 0; attempt <= KI_AI_FRAME_SAMPLES; ++attempt) {
         if (flat) {
             ki_arcade_ai_copy_flat(&trial->game, g);
@@ -1536,7 +1564,7 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         trial->ai = *s;
         trial->sound_count = 0;
         trial->attempts = attempt + 1;
-        FramePass pass = {.model = model, .trial = trial, .damage = damage};
+        FramePass pass = {.model = model, .trial = trial};
         KiArcadeAiTiming time = {.frame = frame->frame,
                                  .epoch = frame->epoch,
                                  .entry = entry,
@@ -1557,22 +1585,15 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
             time.engine.return_cycles < entry) {
             return false;
         }
-        KiArcadeAiSamples *measured = &trial->samples;
-        memcpy(predicted, measured->offsets, pass.cursor * sizeof *predicted);
-        *measured = (KiArcadeAiSamples){0};
-        if (!model->measure(model->context, &time.engine, &trial->game, measured) ||
-            measured->count != pass.cursor) {
-            return false;
-        }
-        bool stable = true;
-        unsigned last = 0;
-        for (unsigned i = 0; i < pass.cursor; ++i) {
-            if (measured->damage[i] != pass.damage[i] || measured->offsets[i] <= last) {
+        bool stable;
+        if (model->observation) {
+            if (!measure_pass(&pass, &time.engine, model->observation, &stable)) {
                 return false;
             }
-            last = measured->offsets[i];
-            if (predicted[i] != last) {
-                stable = false;
+        } else {
+            KiArcadeAiSamples measured = {0};
+            if (!measure_pass(&pass, &time.engine, &measured, &stable)) {
+                return false;
             }
         }
         if (!stable) {

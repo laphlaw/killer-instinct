@@ -40,6 +40,8 @@ typedef struct {
     const uint8_t *motion;
     unsigned motion_count, motion_stage;
     KiClockBodyCache *body_cache;
+    /* Optional from begin through measure only. No bank reads until finish. */
+    KiClockCost *observation;
     /* Optional synchronous borrow of the same verified frame from the
      * painter. NULL requests the stream path, including oversized groups. */
     const uint8_t *(*body_frame)(unsigned player, unsigned character, unsigned group,

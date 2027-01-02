@@ -19,6 +19,22 @@ typedef struct {
     unsigned cursor, next;
 } KiN64ClockWindow;
 
+/* Between frame reads, the end of the window may be lent to an actor
+ * observation. The lease ends at the next span request. */
+static inline void *ki_n64_clock_temporary(KiN64ClockWindow *window, size_t bytes) {
+    if (!window->data || !bytes || bytes > KI_N64_CLOCK_WINDOW_BYTES) {
+        return NULL;
+    }
+    unsigned start = (KI_N64_CLOCK_WINDOW_BYTES - bytes) & ~15u;
+    for (unsigned i = 0; i < KI_N64_CLOCK_SPANS; ++i) {
+        KiN64ClockSpan *s = &window->spans[i];
+        if ((unsigned)s->start + s->bytes > start) {
+            s->bank = NULL;
+        }
+    }
+    return window->data + start;
+}
+
 static inline const uint8_t *ki_n64_clock_span(KiN64ClockWindow *window,
                                                const KiN64FighterBank *bank, size_t offset,
                                                size_t bytes) {

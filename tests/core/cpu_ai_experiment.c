@@ -1274,6 +1274,13 @@ static void castle_measurement(void) {
     assert(render > 42 && samples.count == 0);
     KiArcadeAiSamples empty = {0};
     assert(!memcmp(&empty, &samples, sizeof samples));
+    KiClockCost observation;
+    memset(&observation, 0x5a, sizeof observation);
+    unsigned repeat = 0;
+    assert(castle_measure_samples(&g, &clock, &w, &observation, &repeat, NULL));
+    assert(repeat == render && !observation.samples.count && !observation.samples.serviced_sound &&
+           !observation.samples.serviced_contact);
+    assert(observation.samples.offsets[0] == 0x5a5a5a5au);
 }
 
 static void arcade_timing(const uint8_t *bank, FILE *trace) {

@@ -227,11 +227,14 @@ typedef struct {
     const KiActorWorkHooks *work;
     const struct KiCombatWorkHooks *combat;
     bool (*begin)(void *, const KiCpuAiClock *, const KiGame *, const uint8_t trails[2]);
-    /* Each call receives a cleared sample list. Write the active prefix. */
+    /* Without a dedicated observation buffer the sample list arrives cleared. */
     bool (*measure)(void *, const KiCpuAiClock *, const KiGame *, KiArcadeAiSamples *);
     bool (*finish)(void *, const KiGame *before, const KiGame *after,
                    KiArcadeAiProjection *projection, uint32_t *duration);
     unsigned max_delay;
+    /* Optional separate scratch owned by measure, which then writes
+     * the header and active entries without assuming an initial clear. */
+    KiArcadeAiSamples *observation;
 } KiArcadeAiModel;
 
 /* Caller-owned, separate from the live game. Results valid on success only.
