@@ -1718,12 +1718,16 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
          * return to gate), and exclude masked writes and edge ambiguity. */
         KiCpuAiFrameWindow work;
         uint64_t end = trial->engine.return_cycles + last;
-        /* For an isolated read, 26754 schedules the next Compare
-         * relative to its previous sample. Service latency can only
-         * delay entry, so a read strictly before the earliest deadline
-         * is independent of latency. Retain the contact margin for
-         * sequences whose later reads may depend on earlier draws. */
-        unsigned margin = trial->samples.count == 1 ? 0 : KI_AI_CONTACT_LATENCY;
+        /* 26754 schedules Compare relative to its previous sample.
+         * A final isolated draw strictly before the earliest deadline
+         * cannot move, even following an earlier non-damage draw that
+         * is itself outside the 320-cycle service margin. Keep the
+         * contact margin for damage or closely spaced draws. */
+        const KiArcadeAiSamples *samples = &trial->samples;
+        bool isolated = samples->count == 1 ||
+                        (samples->count == 2 && !samples->damage[0] && !samples->damage[1] &&
+                         last - samples->offsets[0] > 320);
+        unsigned margin = isolated ? 0 : KI_AI_CONTACT_LATENCY;
         if (!flat || !last || trial->sound_count || end < frame->timer.earliest ||
             end - frame->timer.earliest >= 2 * 0xcb735u - margin ||
             !ki_cpu_ai_frame_window_bounded(&work, frame->epoch, frame->frame,

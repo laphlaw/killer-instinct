@@ -397,6 +397,23 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
             }
             int e = x + n, a = (f >> 1) & 3, b = (f >> 4) & 3;
             if (clip) {
+                /* 11004..1100C are separate loads. The following
+                 * branch group ends at 11050 for an interior run or
+                 * at 11080 for a run entirely past the left edge. */
+                if (!m && profile->target > c - 5) {
+                    unsigned step = profile->target - (c - 5);
+                    if (step <= 3) {
+                        profile->lag = 30;
+                    } else if (x > 0 && e < 320 && step <= 12) {
+                        profile->lag = 30 + 12 - step;
+                    } else if (e <= 0 && step <= 17) {
+                        profile->lag = 30 + 17 - step;
+                    } else if (e <= 0 && j != end && step <= 22) {
+                        profile->lag = 30 + 22 - step;
+                    } else if (x > 0 && e < 320 && step <= 18) {
+                        profile->lag = 30 + 18 - step;
+                    }
+                }
                 if (x >= 320 + m) {
                     c += 9;
                     break;
@@ -440,19 +457,15 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
             /* The return epilogue is counted up front. Skip the
              * nonuniform entry instructions when clipped. */
             unsigned from = c - 5;
-            /* 11024..11030 branches over the leading edge trim. */
-            if (clip && !m && x > 0 && e < 320 && profile->target > from + 1 &&
-                profile->target <= from + 5) {
-                profile->lag = 30 + from + 6 - profile->target;
-            }
             /* 11050..1105C branches to the blend setup after both
              * clipping tests succeed without trimming the span. */
-            if (clip && x > 0 && e < 320 && profile->target > from + 8 &&
+            if (clip && m && x > 0 && e < 320 && profile->target > from + 8 &&
                 profile->target <= from + 12) {
                 profile->lag = 30 + from + 12 - profile->target;
             }
             c += ki_sprite_run_cost(n, a, b, j < end);
-            if (!profile->lag && profile->target > from + 15 * clip && profile->target <= c - 5) {
+            unsigned setup = !clip ? 0 : (!m && x > 0 && e < 320 ? 12 : 15);
+            if (!profile->lag && profile->target > from + setup && profile->target <= c - 5) {
                 profile->lag = castle_full_run_delay(&from, profile->target, n, a, b, j < end);
             }
             x = e;

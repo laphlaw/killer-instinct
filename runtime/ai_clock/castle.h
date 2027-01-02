@@ -524,14 +524,16 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
         }
         if (slot >= 2) {
             const KiEffect *e = &g->effects.actors[slot];
+            bool fixed = slot == 5 && e->type == 24 &&
+                         g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR;
             bool bat = slot <= 4;
             bool glow = e->type == 18 && e->group == 85;
             bool body = e->type == 18 && (glow || e->group == 150);
             bool flash = e->type == 21 || e->type == 26;
-            if (!bat && !body && !flash && e->type != 29 && e->type != 17) {
+            if (!bat && !fixed && !body && !flash && e->type != 29 && e->type != 17) {
                 return 0;
             }
-            unsigned overhead = bat ? 280 : 280 + 12 * (e->group != 62 && e->group != 6) +
+            unsigned overhead = bat || fixed ? 280 : 280 + 12 * (e->group != 62 && e->group != 6) +
                                                   8 * flash;
             if (glow) {
                 overhead += 82 - 2 * (e->frame == 1);
@@ -545,7 +547,8 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
                                 .scale = e->scale,
                                 .stretch = e->stretch_x ? e->stretch_x : 4096,
                                 .mirror = e->facing < 0,
-                                .headers_only = bat};
+                                .stationary = fixed,
+                                .headers_only = bat || fixed};
             unsigned sy = e->stretch_y ? e->stretch_y : 4096;
             unsigned len;
             if (body) {
@@ -561,10 +564,18 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
                                         raw, glow);
             } else {
                 unsigned size = sizeof ki_castle_runs;
-                const uint8_t *data = bat ? ki_castle_runs
+                const uint8_t *data = bat || fixed ? ki_castle_runs
                                           : castle_effect_data(&d, e->type, e->group, &size);
                 if (!data) {
                     return 0;
+                }
+                if (fixed) {
+                    unsigned base = castle_word(data + 4);
+                    if (base >= size) {
+                        return 0;
+                    }
+                    data += base;
+                    size -= base;
                 }
                 unsigned frame = e->frame;
                 if (!frame && e->type == 17 && (e->group == 1 || e->group == 51)) {
