@@ -524,12 +524,36 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
         }
         const KiFighter *f = &g->simulation.fighters[slot];
         KiFighterVisual v = ki_game_visual(g, slot);
-        if (v.glow || f->projection_scale != 4096) {
+        if (v.glow >= 200 || f->projection_scale != 4096) {
             return 0;
         }
         const KiFighterGroup *group = castle_body_group(g, f->character, v.group);
         if (!group) {
             return 0;
+        }
+        if (v.glow) {
+            /* 1DCC submits the additive group first. 1DD4..1E64
+             * restores the body arguments before the second call. */
+            unsigned start_glow = 284 + 89 - 2 * (v.frame == 1) - 29;
+            if (offset < start_glow) {
+                return 0;
+            }
+            KiCastleDisplay glow = {.banks = b, .target = offset - start_glow + 1};
+            const KiFighterGroup *light = ki_fighter_glow_group(f->character, v.glow);
+            KiClockSpriteFrame sprite = castle_fighter_frame(&glow, light, true, v.frame);
+            KiCastleSprite o = {.sx = f->screen_x_q16, .sy = f->screen_y_q16,
+                                .scale = 4096, .stretch = 4096, .mirror = f->facing < 0};
+            unsigned cycles = castle_frame_cost(&glow, slot, KI_CASTLE_GLOW, o, 4096, sprite, true);
+            if (glow.failed || cycles + start_glow + 29 > span) {
+                return 0;
+            }
+            if (glow.target <= cycles) {
+                return glow.lag;
+            }
+            span -= cycles + start_glow + 29 - 284;
+            if (back > span - 284) {
+                return 0;
+            }
         }
         KiCastleDisplay d = {.banks = b};
         KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, v.frame);

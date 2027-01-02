@@ -429,6 +429,11 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
             /* The return epilogue is counted up front. Skip the
              * nonuniform entry instructions when clipped. */
             unsigned from = c - 5;
+            /* 11024..11030 branches over the leading edge trim. */
+            if (clip && !m && x > 0 && e < 320 && profile->target > from + 1 &&
+                profile->target <= from + 5) {
+                profile->lag = 30 + from + 6 - profile->target;
+            }
             /* 11050..1105C branches to the blend setup after both
              * clipping tests succeed without trimming the span. */
             if (clip && x > 0 && e < 320 && profile->target > from + 8 &&
