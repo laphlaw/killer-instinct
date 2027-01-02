@@ -310,7 +310,7 @@ static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const Ki
             return false;
         }
         const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
-        const uint8_t *raw = castle_display_bank(&d, b, false);
+        KiClockSpriteFrame raw = castle_fighter_frame(&d, b, false, v.frame);
         KiCastleSprite o = {.x = f->x_q8,
                             .sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
@@ -318,12 +318,10 @@ static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const Ki
                             .stretch = 4096,
                             .mirror = f->facing < 0};
         fighters -= 2 * (v.frame == 1) + (v.frame == b->frames);
-        fighters +=
-            castle_display_call(&d, i, KI_CASTLE_BODY, o, 4096, raw, b->bytes, v.frame, false);
+        fighters += castle_frame_cost(&d, i, KI_CASTLE_BODY, o, 4096, raw, false);
         /* 01920, low altitude. The projected shadow uses the general span path. */
         o.sy += (int64_t)f->shadow_height_q8 * ((196 * o.scale) >> 8) >> 4;
-        fighters +=
-            castle_display_call(&d, 2, KI_CASTLE_SHADE, o, 4096, raw, b->bytes, v.frame, false);
+        fighters += castle_frame_cost(&d, 2, KI_CASTLE_SHADE, o, 4096, raw, false);
     }
     castle_hud_pass(&d, game, input->tick, last_round, 0, last_clock);
     if (d.failed || work.hud > 1695456) {

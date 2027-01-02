@@ -1,6 +1,7 @@
 #pragma once
 #include "runtime/ai_clock/bout.h"
 #include <inttypes.h>
+#include <limits.h>
 
 /* Headless direct-selection diagnostic. Inputs describe the external
  * machine phase only. The session still shuffles the full ladder. */
@@ -27,7 +28,32 @@ static KiClockBank castleBank(const char *path) {
         fprintf(stderr, "Missing Castle clock bank %s\n", path);
         exit(2);
     }
-    return (KiClockBank){data, (size_t)size};
+    return (KiClockBank){.data = data, .size = (size_t)size};
+}
+
+/* Body and glow are consumed serially, including after a restore. Seek
+ * independently of the renderer and never retain a borrowed frame. */
+static const uint8_t *castleReadFrame(void *context, size_t offset, size_t bytes) {
+    static uint8_t frame[12 * 1024];
+    int handle = *(const int *)context;
+    if (bytes > sizeof frame || offset > INT_MAX || ki_asset_seek(handle, (int)offset, SEEK_SET) ||
+        ki_asset_read(frame, 1, (int)bytes, handle) != (int)bytes) {
+        return NULL;
+    }
+    return frame;
+}
+
+static KiClockBank castleStream(const char *path, int *handle, const char *magic) {
+    *handle = ki_asset_open(path);
+    uint8_t header[16];
+    if (*handle < 0 || ki_asset_read(header, 1, sizeof header, *handle) != sizeof header ||
+        memcmp(header, magic, 4)) {
+        fprintf(stderr, "Invalid clock stream %s\n", path);
+        exit(2);
+    }
+    size_t bytes =
+        (size_t)header[12] << 24 | (size_t)header[13] << 16 | (size_t)header[14] << 8 | header[15];
+    return (KiClockBank){.size = bytes, .read = castleReadFrame, .context = handle};
 }
 
 static void castleSession(void) {
@@ -142,12 +168,14 @@ static void castleSession(void) {
     }
     /* 2AAB0 reads Count before the eight 2594C draws. */
     ki_desktop.session.rng = count | 0xaaaaaaaau;
-    if (!castleClock.banks.stream.data) {
-        castleClock.banks = (KiCastleBanks){.stream = castleBank("/fighter-stream.bin"),
-                                            .glow = castleBank("/fighter-effects.bin"),
-                                            .effects = castleBank("/hit-effects.bin"),
-                                            .hud = castleBank("/hud.bin"),
-                                            .combo = castleBank("/combo.bin")};
+    if (!castleClock.banks.stream.read) {
+        static int body, glow;
+        castleClock.banks =
+            (KiCastleBanks){.stream = castleStream("/fighter-stream.bin", &body, "KIFB"),
+                            .glow = castleStream("/fighter-effects.bin", &glow, "KIFE"),
+                            .effects = castleBank("/hit-effects.bin"),
+                            .hud = castleBank("/hud.bin"),
+                            .combo = castleBank("/combo.bin")};
     }
     if (prompt &&
         (pair || (strcmp(prompt, "13") && strcmp(prompt, "14") && strcmp(prompt, "17")))) {

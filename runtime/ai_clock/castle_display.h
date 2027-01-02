@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_actors.h"
+#include "core/render/fighter_frame_bounds.h"
 #include "core/generated/hud_data.h"
 #include "core/generated/fighter_stream_data.h"
 #include "core/generated/hit_effects_data.h"
@@ -9,6 +10,9 @@
 typedef struct {
     const uint8_t *data;
     size_t size;
+    /* Fighter streams may lend one span until the next read. */
+    const uint8_t *(*read)(void *context, size_t offset, size_t bytes);
+    void *context;
 } KiClockBank;
 
 typedef struct {
@@ -857,6 +861,40 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
 
 enum KiCastleDisplayMode { KI_CASTLE_SHADE, KI_CASTLE_BODY, KI_CASTLE_GLOW };
 
+typedef struct {
+    const uint8_t *data;
+    unsigned bytes;
+} KiClockSpriteFrame;
+
+static unsigned castle_frame_cost(KiCastleDisplay *profile, unsigned slot,
+                                  enum KiCastleDisplayMode mode, KiCastleSprite o, int stretch_y,
+                                  KiClockSpriteFrame sprite, bool additive) {
+    const uint8_t *r = sprite.data;
+    unsigned bytes = sprite.bytes;
+    if (!r || bytes < 8) {
+        profile->failed = true;
+        return 0;
+    }
+    unsigned cost;
+    if (mode == KI_CASTLE_SHADE) {
+        cost = castle_shade_cost(profile, &o, r, bytes, slot < 2, false);
+    } else if (additive) {
+        int sy = o.scale * stretch_y >> 12;
+        o.scale = o.scale * o.stretch >> 12;
+        cost = castle_add_cost(profile, &o, r, bytes, sy);
+    } else if (o.scale == 4096 && o.stretch == 4096) {
+        cost = castle_regular(profile, &o, r, bytes);
+    } else {
+        if (stretch_y != (int)o.stretch) {
+            profile->failed = true;
+            return 0;
+        }
+        cost = castle_scaled_body(profile, &o, r, bytes);
+    }
+
+    return cost;
+}
+
 static unsigned castle_display_call(KiCastleDisplay *profile, unsigned slot,
                                     enum KiCastleDisplayMode mode, KiCastleSprite o, int stretch_y,
                                     const uint8_t *raw, unsigned bytes, unsigned frame,
@@ -871,39 +909,52 @@ static unsigned castle_display_call(KiCastleDisplay *profile, unsigned slot,
         return 0;
     }
     const uint8_t *r = raw + off;
-    unsigned cost;
-    if (mode == KI_CASTLE_SHADE) {
-        unsigned end = frame == raw[2] ? bytes : castle_word(raw + 8 + 4 * frame);
+    unsigned end = bytes;
+    if (mode == KI_CASTLE_SHADE && frame != raw[2]) {
+        end = castle_word(raw + 8 + 4 * frame);
         if (end > bytes || end < off + 8) {
             profile->failed = true;
             return 0;
         }
-        cost = castle_shade_cost(profile, &o, r, end - off, slot < 2, false);
-    } else if (additive) {
-        int sy = o.scale * stretch_y >> 12;
-        o.scale = o.scale * o.stretch >> 12;
-        cost = castle_add_cost(profile, &o, r, bytes - off, sy);
-    } else if (o.scale == 4096 && o.stretch == 4096) {
-        cost = castle_regular(profile, &o, r, bytes - off);
-    } else {
-        if (stretch_y != (int)o.stretch) {
-            profile->failed = true;
-            return 0;
-        }
-        cost = castle_scaled_body(profile, &o, r, bytes - off);
     }
-
-    return cost;
+    return castle_frame_cost(profile, slot, mode, o, stretch_y, (KiClockSpriteFrame){r, end - off},
+                             additive);
 }
 
-static const uint8_t *castle_display_bank(KiCastleDisplay *profile, const KiFighterGroup *g,
-                                          bool glow) {
-    KiClockBank b = glow ? profile->banks->glow : profile->banks->stream;
-    if (!b.data || g->bytes < 8 || g->offset > b.size || g->bytes > b.size - g->offset) {
-        profile->failed = true;
+static const uint8_t *castle_span(const KiClockBank *bank, size_t off, size_t bytes) {
+    if (off > bank->size || bytes > bank->size - off) {
         return NULL;
     }
-    return b.data + g->offset;
+    if (bank->read) {
+        return bank->read(bank->context, off, bytes);
+    }
+    return bank->data ? bank->data + off : NULL;
+}
+
+/* The second read may invalidate the directory. Aliases share a physical
+ * frame, so a logical successor cannot be used as the byte limit. */
+static KiClockSpriteFrame castle_fighter_frame(KiCastleDisplay *profile, const KiFighterGroup *g,
+                                               bool glow, unsigned frame) {
+    const KiClockBank *bank = glow ? &profile->banks->glow : &profile->banks->stream;
+    unsigned header = 8 + 4u * g->frames;
+    if (frame && frame <= g->frames && g->frames <= UINT8_MAX && header <= g->bytes &&
+        g->offset <= bank->size && g->bytes <= bank->size - g->offset) {
+        const uint8_t *dir = castle_span(bank, g->offset, header);
+        if (dir && dir[2] == g->frames && castle_word(dir + 4) == g->bytes) {
+            unsigned off = castle_word(dir + 4 + 4 * frame);
+            if (off >= header && off < g->bytes) {
+                unsigned len = ki_fighter_frame_bytes(dir, g->frames, off);
+                if (len >= 8) {
+                    const uint8_t *data = castle_span(bank, (size_t)g->offset + off, len);
+                    if (data) {
+                        return (KiClockSpriteFrame){data, len};
+                    }
+                }
+            }
+        }
+    }
+    profile->failed = true;
+    return (KiClockSpriteFrame){0};
 }
 
 static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
@@ -928,7 +979,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             return;
         }
         const KiFighterGroup *b = &ki_fighter_groups[f->character][v.group];
-        const uint8_t *raw = castle_display_bank(profile, b, false);
+        KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, v.frame);
         KiCastleSprite o = {.x = roof ? (int32_t)(0u - (uint32_t)f->x_q8) : f->x_q8,
                             .sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
@@ -948,20 +999,18 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             shade.sy += (int64_t)o.height * ((factor * o.scale) >> 8) >> 4;
             shade.height = 0;
         }
-        first += castle_display_call(profile, (roof || layered) && o.scale != 4096 ? 2 : i,
-                                     KI_CASTLE_SHADE, shade, 4096, raw, b->bytes, v.frame, false);
-        second += 256 + castle_display_call(profile, i, KI_CASTLE_BODY, o, 4096, raw, b->bytes,
-                                            v.frame, false);
+        first += castle_frame_cost(profile, (roof || layered) && o.scale != 4096 ? 2 : i,
+                                   KI_CASTLE_SHADE, shade, 4096, raw, false);
+        second += 256 + castle_frame_cost(profile, i, KI_CASTLE_BODY, o, 4096, raw, false);
         if (v.glow) {
             if (i != 1 || v.glow >= 200) {
                 profile->failed = true;
                 return;
             }
             b = &ki_fighter_character_effect_groups[f->character][v.glow];
-            raw = castle_display_bank(profile, b, true);
+            raw = castle_fighter_frame(profile, b, true, v.frame);
             second += 89 - 2 * (v.frame == 1) +
-                      castle_display_call(profile, i, KI_CASTLE_GLOW, o, 4096, raw, b->bytes,
-                                          v.frame, true);
+                      castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, 4096, raw, true);
         }
     }
     for (unsigned i = 2; i < 32; i++) {
@@ -996,10 +1045,9 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                 return;
             }
             const KiFighterGroup *b = &ki_fighter_groups[KI_CHARACTER_GLACIUS][group];
-            const uint8_t *raw = castle_display_bank(profile, b, false);
+            KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, frame);
             first += 89 - 2 * (frame == 1) - (frame == b->frames);
-            second += 268 + castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, raw, b->bytes,
-                                                frame, true);
+            second += 268 + castle_frame_cost(profile, i, KI_CASTLE_BODY, o, sy, raw, true);
             continue;
         }
         if (g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR && i < 6) {
@@ -1027,12 +1075,10 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                     &ki_fighter_character_effect_groups[e->character][group];
                 first += 89 - 2 * (frame == 1) - (frame == b->frames);
                 second += 268 + 82 - 2 * (frame == 1);
-                second += castle_display_call(profile, i, KI_CASTLE_GLOW, o, sy,
-                                              castle_display_bank(profile, glow, true), glow->bytes,
-                                              frame, true);
-                second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy,
-                                              castle_display_bank(profile, b, false), b->bytes,
-                                              frame, false);
+                second += castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, sy,
+                                            castle_fighter_frame(profile, glow, true, frame), true);
+                second += castle_frame_cost(profile, i, KI_CASTLE_BODY, o, sy,
+                                            castle_fighter_frame(profile, b, false, frame), false);
                 continue;
             }
             if (group != 150 && group != 85) {
@@ -1040,20 +1086,17 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                 return;
             }
             const KiFighterGroup *b = &ki_fighter_groups[KI_CHARACTER_SABREWULF][group];
-            const uint8_t *raw = castle_display_bank(profile, b, false);
+            KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, frame);
             first += 152 - 2 * (frame == 1) - (frame == b->frames) +
-                     castle_display_call(profile, i, KI_CASTLE_SHADE, o, sy, raw, b->bytes, frame,
-                                         false);
+                     castle_frame_cost(profile, i, KI_CASTLE_SHADE, o, sy, raw, false);
             second += 268;
             if (group == 85) {
                 b = &ki_fighter_character_effect_groups[KI_CHARACTER_SABREWULF][group];
-                raw = castle_display_bank(profile, b, true);
+                raw = castle_fighter_frame(profile, b, true, frame);
                 second += 82 - 2 * (frame == 1) +
-                          castle_display_call(profile, i, KI_CASTLE_GLOW, o, sy, raw, b->bytes,
-                                              frame, true);
+                          castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, sy, raw, true);
             } else {
-                second += castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, raw, b->bytes,
-                                              frame, false);
+                second += castle_frame_cost(profile, i, KI_CASTLE_BODY, o, sy, raw, false);
             }
             continue;
         }
@@ -1300,7 +1343,7 @@ static uint8_t planar_clip_class(int32_t sx, int32_t sy) {
 }
 
 static inline bool planar_particle_time(const KiCastleBanks *banks, const KiGame *g,
-                                 KiArcadeAiProjection *history, uint32_t *duration) {
+                                        KiArcadeAiProjection *history, uint32_t *duration) {
     const KiSimulation *s = &g->simulation;
     if (s->stage != KI1_STAGE_INDUSTRIAL_WAREHOUSE) {
         for (unsigned i = 0; i < KI_PARTICLES; i++) {

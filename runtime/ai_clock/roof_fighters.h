@@ -33,7 +33,7 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
             return 0;
         }
         const KiFighterGroup *group = &ki_fighter_groups[f->character][v.group];
-        const uint8_t *raw = castle_display_bank(&d, group, false);
+        KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, v.frame);
         KiCastleSprite o = {.x = (int32_t)(0u - (uint32_t)f->x_q8),
                             .sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
@@ -41,8 +41,7 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
                             .stretch = 4096,
                             .mirror = f->facing < 0};
         o.sy += (int64_t)f->shadow_height_q8 * ((288 * o.scale) >> 8) >> 4;
-        unsigned cost =
-            castle_display_call(&d, 2, KI_CASTLE_SHADE, o, 4096, raw, group->bytes, v.frame, false);
+        unsigned cost = castle_frame_cost(&d, 2, KI_CASTLE_SHADE, o, 4096, raw, false);
         if (observe) {
             observe(0x19e0, o.sx >> 8, o.sy >> 8, o.scale >> 1, cost);
         }
@@ -62,18 +61,18 @@ static inline unsigned roof_fighters(const KiGame *g, const KiCastleBanks *banks
                 if (v.glow) {
                     const KiFighterGroup *glow =
                         &ki_fighter_character_effect_groups[f->character][v.glow];
-                    unsigned cost = castle_display_call(&d, i, KI_CASTLE_GLOW, o, 4096,
-                                                        castle_display_bank(&d, glow, true),
-                                                        glow->bytes, v.frame, true);
+                    unsigned cost =
+                        castle_frame_cost(&d, i, KI_CASTLE_GLOW, o, 4096,
+                                          castle_fighter_frame(&d, glow, true, v.frame), true);
                     if (observe) {
                         observe(0x1dd4, o.sx >> 8, o.sy >> 8, o.scale, cost);
                     }
                     total += 89 + cost;
                 }
                 const KiFighterGroup *group = &ki_fighter_groups[f->character][v.group];
-                unsigned cost = castle_display_call(&d, i, KI_CASTLE_BODY, o, 4096,
-                                                    castle_display_bank(&d, group, false),
-                                                    group->bytes, v.frame, false);
+                unsigned cost =
+                    castle_frame_cost(&d, i, KI_CASTLE_BODY, o, 4096,
+                                      castle_fighter_frame(&d, group, false, v.frame), false);
                 if (observe) {
                     observe(0x1e68, o.sx >> 8, o.sy >> 8, o.scale, cost);
                 }

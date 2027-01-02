@@ -148,26 +148,23 @@ static inline unsigned altar_body_delay(const KiGame *g, const KiCastleBanks *b,
             return 0;
         }
         const KiFighterGroup *grp = &ki_fighter_groups[f->character][v.group];
-        const uint8_t *raw = castle_display_bank(&d, grp, false);
+        KiClockSpriteFrame raw = castle_fighter_frame(&d, grp, false, v.frame);
         KiCastleSprite o = {.sx = f->screen_x_q16,
                             .sy = f->screen_y_q16,
                             .height = f->shadow_height_q8,
                             .scale = f->projection_scale,
                             .stretch = 4096,
                             .mirror = f->facing < 0};
-        unsigned len =
-            castle_display_call(&d, slot, KI_CASTLE_BODY, o, 4096, raw, grp->bytes, v.frame, false);
+        unsigned len = castle_frame_cost(&d, slot, KI_CASTLE_BODY, o, 4096, raw, false);
         if (d.failed || end < len) {
             return 0;
         }
-        unsigned off = castle_word(raw + 4 + 4 * v.frame);
         end -= len;
         if (due >= end) {
-            if (castle_cost_at(&d, raw + off, grp->bytes - off, 4096, o.mirror, 0) != len ||
-                d.failed) {
+            if (castle_cost_at(&d, raw.data, raw.bytes, 4096, o.mirror, 0) != len || d.failed) {
                 return 0;
             }
-            return altar_sprite_delay(raw + off, grp->bytes - off, o.mirror, due - end);
+            return altar_sprite_delay(raw.data, raw.bytes, o.mirror, due - end);
         }
         if (end < due + 284 || slot != 1 || k >= 2 || g->effects.order[k + 1] != 0) {
             return 0;
