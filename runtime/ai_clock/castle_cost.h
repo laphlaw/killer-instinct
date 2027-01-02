@@ -139,7 +139,7 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
                 c->failed = true;
                 return;
             }
-            c->elapsed += 64 + (15 + !!op->height) * (llabs((long long)op->dx) <= (int)op->x);
+            c->elapsed += 64 + (15 + !!op->height) * op->extra;
             break;
         case 11:
             if (op->height <= (int)op->y * 256 && op->vy >= 0) {

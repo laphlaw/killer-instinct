@@ -5,6 +5,7 @@
 #include "core/stages.h"
 #include "core/simulation/flat_effect_projection.h"
 #include "core/combat/work.h"
+#include "core/combat/threat.h"
 #include <string.h>
 
 typedef struct {
@@ -796,6 +797,10 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
         case 0:
             extra = !!r->commands[p].received_metadata;
             break;
+        case 8:
+            extra = ki_combat_threat_in_range(&g->simulation, 1 - p, (uint32_t)f->x_q8,
+                                              (uint32_t)f->depth_q8 + 68608u, x);
+            break;
         case 16:
             if (x) {
                 unsigned side = x >= 10 ? 1 - p : p;
@@ -849,7 +854,6 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
                                          frame ? 0 : castle_script_byte(profile, address + 3),
                                          f->shadow_height_q8,
                                          f->velocity_y_q8,
-                                         (g->simulation.fighters[1 - p].x_q8 - f->x_q8) >> 8,
                                          r->vitals[p].life_q8,
                                          r->vitals[p].danger_ticks,
                                          r->vitals[p].second_bar,

@@ -7,7 +7,7 @@
  * pass discards the previous record, including any tentative effects. */
 typedef struct {
     unsigned address, frame, code, flags, x, y;
-    int height, vy, dx;
+    int height, vy;
     unsigned life, danger, bar, extra;
 } KiClockOp;
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_combat.h"
+#include "core/combat/threat.h"
 #include "core/generated/hit_effects_data.h"
 
 /* State at 2088, after script motion but before camera clipping. The other
@@ -294,8 +295,8 @@ static unsigned castle_special_bat_work(KiCastleClock *profile, const KiGame *g,
     unsigned op = e->timer >= 256 || castle_script_byte(profile, e->pc)
                       ? 0
                       : castle_script_byte(profile, e->pc + 1);
-    int distance = (g->simulation.fighters[0].x_q8 - e->x) >> 8;
-    bool in_range = (int64_t)distance * distance <= 200 * 200;
+    bool in_range = ki_combat_threat_in_range(&g->simulation, 0, (uint32_t)e->x,
+                                               (uint32_t)e->z, 200);
     if (e->kind == 21) {
         /* 50FC..512C selected bat ascends to the target. The script
          * changes group at selection and installs an attack before flight. */
