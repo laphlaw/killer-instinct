@@ -2049,7 +2049,11 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
  * with a distinct READY cue at80. Observe an advancing edge so a frozen
  * frame cannot replay it; presentation must not reset either fighter. */
 static void readyCue(unsigned previousRoundTicks) {
-    if (ki_desktop.audioEnabled && !ki_desktop_cabinet_demo() &&
+    bool observe = false;
+#ifdef KI_CABINET_CLOCK
+    observe = cabinetClock.active && !ki_desktop.audioEnabled;
+#endif
+    if ((ki_desktop.audioEnabled || observe) && !ki_desktop_cabinet_demo() &&
         !(ki_desktop.options.sessionEnabled && ki_session_cpu_ready(&ki_desktop.session)) &&
         previousRoundTicks > 80 && ki_desktop.game.combat.round_ticks == 80) {
         KiSoundEvent cue = {.tick = ki_desktop.options.sessionEnabled ? ki_desktop.session.ticks
@@ -2057,6 +2061,15 @@ static void readyCue(unsigned previousRoundTicks) {
                             .source = 0x8800c38c,
                             .value = ki_stage_original() == KI1_STAGE_SKY_PLATFORM ? 1360 : 1386,
                             .direct = 1};
+#ifdef KI_CABINET_CLOCK
+        if (observe) {
+            /* The refill command is issued outside the actor step. Use
+             * fight-relative ticks like the other muted clock requests. */
+            cue.tick = sim.tick;
+            castleSound(&ki_desktop.arcadeCpu, &cue);
+            return;
+        }
+#endif
         ki_audio_event(NULL, &cue);
     }
 }
