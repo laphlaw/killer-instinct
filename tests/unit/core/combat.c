@@ -76,18 +76,18 @@ static void breaker_delay_lifetime(void) {
     game.combat.cpu_breaker_delay[1] = 3;
     game.combat.players[1].flags = 16;
 
-    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 0, 0);
+    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 0, 0, false);
     assert(game.combat.cpu_breaker_delay[1] == 3);
     /* The reaction continues even while the command gate closes. */
     game.combat.players[1].command_gate = 0;
-    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0);
+    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0, false);
     assert(game.combat.cpu_breaker_delay[1] == 2);
-    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0);
+    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0, false);
     assert(game.combat.cpu_breaker_delay[1] == 1);
-    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0);
+    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0, false);
     assert(game.combat.cpu_breaker_delay[1] == 1);
     game.combat.players[1].flags = 0;
-    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0);
+    (void)prepare_actor(&game.combat, NULL, &game.simulation, inputs, 1, 0, false);
     assert(game.combat.cpu_breaker_delay[1] == 0);
 }
 
@@ -139,6 +139,28 @@ static void round_transition_preserves_jump(void) {
         assert(jumper->animation == KI_ANIM_LANDING && !jumper->airborne);
         assert(jumper->elevation_q8 == 0 && jumper->velocity_y_q8 == -1536);
     }
+}
+
+static void downed_priority_checkpoint(void) {
+    KiGame game, restored;
+    assert(ki_game_reset_players(&game, 0, 1, 0));
+    uint8_t wire[KI_GAME_STATE_CAPACITY];
+    size_t bytes = ki_game_save(&game, wire, sizeof wire);
+    assert(bytes && wire[4] == 72);
+    for (unsigned p = 0; p < 2; ++p) {
+        game.combat.downed_priority = 128 + p;
+        game.combat.danger_lock = 1;
+        game.combat.defeat_retries = p;
+        assert(ki_game_save(&game, wire, sizeof wire) == bytes && wire[4] == 75);
+        assert(ki_game_load(&restored, wire, bytes));
+        assert(restored.combat.downed_priority == 128 + p && restored.combat.danger_lock == 1);
+        assert(restored.combat.defeat_retries == p);
+        wire[4] = p ? 74 : 72;
+        assert(!ki_game_load(&restored, wire, bytes));
+    }
+    game.combat.downed_priority = 130;
+    assert(ki_game_save(&game, wire, sizeof wire) == bytes);
+    assert(!ki_game_load(&restored, wire, bytes));
 }
 
 static void clock_and_checkpoint(void) {
@@ -316,6 +338,7 @@ int main(void) {
     }
     breaker_delay_lifetime();
     round_transition_preserves_jump();
+    downed_priority_checkpoint();
     clock_and_checkpoint();
     hud_score_display();
     camera_snap_matches_fight_framing();

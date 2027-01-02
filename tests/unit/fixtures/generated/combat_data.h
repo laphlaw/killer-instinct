@@ -1,5 +1,6 @@
 /* Minimal synthetic tables for the combat, clock and save-state contracts.
  * Only action zero and a single test hit are populated. */
+static const unsigned char air_wait_radius[KI_CHARACTER_COUNT + 1] = {0};
 static const uint32_t script_base[KI_CHARACTER_COUNT] = {0};
 static const unsigned char *const script_data[KI_CHARACTER_COUNT] = {0};
 static const unsigned script_size[KI_CHARACTER_COUNT] = {0};

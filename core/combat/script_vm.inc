@@ -1888,6 +1888,7 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
                 VM_RETURN();
             }
             if (!vitals->life_q8) {
+                runtime->downed_priority = 0; /* 06E00 */
                 vitals->danger_ticks = 0;
                 runtime->commands[player].stun = runtime->commands[player].finish = 0;
                 runtime->commands[player].invulnerability = 0;

@@ -1443,6 +1443,13 @@ static unsigned actor_after(void *context, KiSimulation *simulation, unsigned pl
         working_context->runtime->players[player].error) {
         return 0;
     }
+    /* 3854..3878, after P2's script and before ordinary grounded priority.
+     * Effect actors can have taken the front since the previous update. */
+    if (player && working_context->runtime->downed_priority && working_context->hooks &&
+        working_context->hooks->order) {
+        working_context->hooks->order(working_context->hooks->context,
+                                      working_context->runtime->downed_priority & 1, 1);
+    }
     /* B16C reads the walking direction before 02088 restores the saved input. */
     const uint16_t working_held = working_context->runtime->input.held[player];
     KiWorkingInputToken *token = &working_context->working[player];

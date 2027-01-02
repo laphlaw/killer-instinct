@@ -362,7 +362,9 @@ static void visit_KiFinishingState(Codec *c, KiFinishingState *v, uint8_t *resul
         unsigned owner = result & 255u, mode = (result >> 8) & 255u, retries = result >> 16;
         if ((c->version < DEFEAT_RETRY_STATE_VERSION &&
              ((c->version == STATE_VERSION) != (mode == KI_RESULT_ORDINARY))) ||
-            (c->version == DEFEAT_RETRY_STATE_VERSION) != (retries != 0) || retries > 100 ||
+            (c->version < DOWNED_STATE_VERSION &&
+             ((c->version == DEFEAT_RETRY_STATE_VERSION) != (retries != 0))) ||
+            retries > 100 ||
             mode > KI_RESULT_TIMEOUT_DRAW ||
             (mode == KI_RESULT_TIMEOUT && owner != 8 && owner != 9) ||
             (mode == KI_RESULT_TIMEOUT_DRAW && owner != 9)) {
@@ -813,8 +815,18 @@ static void visit_KiGame_appended(Codec *c, KiGame *v) {
     }
     /* Append shared globals after the complete v59 payload. */
     visit_KiCpuAiNativeSharedGlobals(c, &v->cpu_ai_globals);
-    /* Append v61 raw contact snapshot after the complete v60 payload. */
-    U8(v->combat.danger_lock);
+    /* Version 75 uses the second byte only while 84F6 is live.
+     * Earlier payloads keep their original size and range check. */
+    uint32_t locks = v->combat.danger_lock | ((uint32_t)v->combat.downed_priority << 8);
+    U(locks);
+    if (c->in) {
+        unsigned downed = locks >> 8;
+        if (c->version == DOWNED_STATE_VERSION ? (downed != 128 && downed != 129) : downed != 0) {
+            c->ok = false;
+        }
+        v->combat.danger_lock = (uint8_t)locks;
+        v->combat.downed_priority = (uint8_t)downed;
+    }
     /* Append v62 raw packed clock after the complete v61 payload. */
     U(v->match_clock);
     /* Append v63 raw counter/half after the complete v62 payload. */

@@ -15,7 +15,8 @@ _Static_assert(sizeof(unsigned) == 4 && sizeof(int) == 4, "State requires 32-bit
 
 /* All scalars occupy four little-endian bytes. Narrow integers and booleans
  * are range-checked on load; padding and native endian order never enter it. */
-enum { STATE_VERSION = 72, TIMEOUT_STATE_VERSION = 73, DEFEAT_RETRY_STATE_VERSION = 74 };
+enum { STATE_VERSION = 72, TIMEOUT_STATE_VERSION = 73, DEFEAT_RETRY_STATE_VERSION = 74,
+       DOWNED_STATE_VERSION = 75 };
 
 typedef struct {
     uint8_t *out;
@@ -115,6 +116,9 @@ size_t ki_game_save(const KiGame *g, void *out, size_t capacity) {
     unsigned version = g->combat.result_mode ? TIMEOUT_STATE_VERSION : STATE_VERSION;
     if (g->combat.defeat_retries) {
         version = DEFEAT_RETRY_STATE_VERSION;
+    }
+    if (g->combat.downed_priority) {
+        version = DOWNED_STATE_VERSION;
     }
     Codec c = {.out = out, .size = size, .ok = true, .version = version};
     scalar(&c, 0x5347494b);
@@ -479,7 +483,7 @@ bool ki_game_load(KiGame *g, const void *data, size_t size) {
         return false;
     }
     c.version = scalar(&c, 0);
-    if ((c.version < STATE_VERSION || c.version > DEFEAT_RETRY_STATE_VERSION) ||
+    if ((c.version < STATE_VERSION || c.version > DOWNED_STATE_VERSION) ||
         scalar(&c, 0) != size) {
         return false;
     }

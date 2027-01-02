@@ -216,6 +216,7 @@ typedef struct {
      * written by generic byte stores. Collision code that reads it is not
      * modelled. It is not +0xA4, +0xA5 or +0x91. */
     uint8_t reaction_ticks[2]; /* arcade +0xF4 */
+    uint8_t downed_priority; /* 84F6, zero or 0x80 | slot, between reaction and opcode 22. */
     /* The fighter's base rate (+0x4C/4E) and base group (+0x1C), separate
      * from the current rate (+0x40/42) and the drawn group (+0x34). Zero
      * means not set, not a default rate. */

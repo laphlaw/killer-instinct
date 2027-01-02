@@ -1000,8 +1000,9 @@ KI_ALWAYS_INLINE bool prepare_danger_timer(KiCombatRuntime *runtime, const KiCom
                     if (response) {
                         commands->invulnerability = 128;
                         fighter->recovery_protection = 224;
+                        runtime->downed_priority = 128 + player; /* 03274 */
                         begin_reaction(runtime, hooks, simulation, player, 36);
-                    } /* 0x84F6 and the rest of the response are not modelled. */
+                    }
                     return true; /* 031f0 skips combo/morph/generic zero-life. */
                 }
                 static const uint32_t recovery[KI_CHARACTER_COUNT] = {
@@ -1136,6 +1137,7 @@ static bool prepare_actor(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
         } else {
             commands->invulnerability = 128;
             fighter->recovery_protection = 224;
+            runtime->downed_priority = 128 + player; /* 03274 */
             begin_reaction(runtime, hooks, simulation, player, 36);
         } /* 0325c–0328c. */
     }
