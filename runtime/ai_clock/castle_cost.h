@@ -422,6 +422,14 @@ static void clock_motion(KiClockCost *c, unsigned p, const KiClockFighter *f) {
  * P2 scripts reach a timed pose after the guard and sound selectors. */
 static void clock_landing(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     unsigned id = f->character;
+    if (p && id == KI_CHARACTER_SABREWULF && (f->air_flags & 192) == 64 &&
+        !f->short_landing) {
+        /* Opcode 24 falls through. Opcode 42 takes 7600..760C,
+         * replacing the cursor and skipping the landing sound.
+         * The guarded script takes 361 cycles to the 67E4 test. */
+        c->elapsed += 11 + 19 + 27 + 361 + 7;
+        return;
+    }
     if (!p || id >= KI_CHARACTER_EYEDOL || (f->air_flags & 192) == 64) {
         c->failed = true;
         return;
