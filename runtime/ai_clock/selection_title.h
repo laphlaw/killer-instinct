@@ -22,7 +22,7 @@ typedef struct {
     const KiTitleShape *shape;
     const uint8_t *banner;
     size_t banner_bytes;
-    unsigned banner_cost;
+    KiBackdropRuns banner_runs;
     unsigned pulse, age, credits;
     bool freeplay;
     const uint8_t *ram;
@@ -130,30 +130,14 @@ static inline bool title_still(KiTitleClock *t, unsigned image) {
         data = t->ram + off;
         bytes = limit - off;
     }
-    if (bytes < 4 || castle_word(data) != (240u << 16 | 320)) {
+    /* Only the repeating title uses a persistent index. An attract
+     * still may have the same dimensions but a different run list. */
+    KiBackdropRuns temporary;
+    KiBackdropRuns *runs = image == 5 ? &t->banner_runs : &temporary;
+    if ((image != 5 || !runs->count) && !ki_backdrop_index(runs, data, bytes)) {
         return false;
     }
-    const uint8_t *runs = data + 4;
-    /* The banner is immutable throughout this replay. Validate its
-     * runs once, then walk them only for services during the draw. */
-    unsigned cost = image == 5 ? t->banner_cost : 0;
-    if (!cost) {
-        unsigned pos = 4, pixels = 0;
-        while (pixels < 320 * 240) {
-            if (bytes - pos < 3) {
-                return false;
-            }
-            pixels += 1 + data[pos];
-            pos += 3;
-        }
-        if (pixels != 320 * 240 || bytes - pos > 3) {
-            return false;
-        }
-        cost = 5 * 320 * 240 + 7 * ((pos - 4) / 3) + 5 * 240;
-        if (image == 5) {
-            t->banner_cost = cost;
-        }
-    }
+    unsigned cost = 5 * 320 * 240 + 7 * runs->count + 5 * 240;
     uint64_t due = castle_start_due(&t->state) - t->state.now;
     return title_work(t, cost, due < cost ? ki_backdrop_boundary(runs, (unsigned)due, 0) : 0);
 }

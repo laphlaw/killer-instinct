@@ -2,11 +2,43 @@
 #include "runtime/selection.h"
 #include "boot.h"
 
-/* Color bytes have no effect on the C598 instruction path. The five
- * validated run lists borrow the selection UI bank. */
+/* Index complete groups of runs during validation. All 320x240 images
+ * fit even when every pixel has a separate color record. The index
+ * borrows the immutable image for one title or selection replay. */
+enum { KI_BACKDROP_STRIDE = 1024 };
 typedef struct {
-    const uint8_t *runs[5];
-    unsigned count[5];
+    const uint8_t *runs;
+    unsigned count;
+    unsigned pixels[320 * 240 / KI_BACKDROP_STRIDE];
+} KiBackdropRuns;
+
+static inline bool ki_backdrop_index(KiBackdropRuns *index, const uint8_t *data, size_t bytes) {
+    if (bytes < 4 || castle_word(data) != (240u << 16 | 320)) {
+        return false;
+    }
+    unsigned pixels = 0, runs = 0;
+    size_t pos = 4;
+    while (pixels < 320 * 240) {
+        if (bytes - pos < 3) {
+            return false;
+        }
+        pixels += 1 + data[pos];
+        pos += 3;
+        ++runs;
+        if (runs % KI_BACKDROP_STRIDE == 0) {
+            index->pixels[runs / KI_BACKDROP_STRIDE - 1] = pixels;
+        }
+    }
+    if (pixels != 320 * 240 || bytes - pos > 3) {
+        return false;
+    }
+    index->runs = data + 4;
+    index->count = runs;
+    return true;
+}
+
+typedef struct {
+    KiBackdropRuns image[5];
     KiSelectionBackdrop animation;
 } KiBackdropClock;
 
@@ -21,23 +53,9 @@ static inline bool ki_backdrop_cold(KiBackdropClock *clock, const uint8_t *ui, s
     for (unsigned i = 0; i < 5; ++i) {
         unsigned pos = castle_word(ui + 0xd4 + 4 * i) - 0x885a0000u;
         unsigned end = castle_word(ui + 0xd8 + 4 * i) - 0x885a0000u;
-        if (end > bytes || pos >= end || end - pos < 4 ||
-            castle_word(ui + pos) != (240u << 16 | 320)) {
+        if (end > bytes || pos >= end || !ki_backdrop_index(&clock->image[i], ui + pos, end - pos)) {
             return false;
         }
-        clock->runs[i] = ui + pos + 4;
-        unsigned pixels = 0, runs = 0;
-        for (pos += 4; pixels < 320 * 240; pos += 3) {
-            if (end - pos < 3) {
-                return false;
-            }
-            pixels += ui[pos] + 1;
-            ++runs;
-        }
-        if (pixels != 320 * 240 || end - pos > 3) {
-            return false;
-        }
-        clock->count[i] = runs;
     }
     KiSession session = {0};
     uint32_t count = (uint32_t)((ki_fresh_boot_sample() + freeplay - ki_cold_count_epoch()) >> 1);
@@ -53,11 +71,27 @@ static inline bool ki_backdrop_start(KiBackdropClock *clock, const uint8_t *ui, 
 /* A taken C624 ends the repeat branch. On fallthrough the next
  * accounting point is the jump and delay slot at C62C. A run can
  * straddle a scanline, including at its final pixel. */
-static inline unsigned ki_backdrop_boundary(const uint8_t *run, unsigned due, unsigned start) {
+static inline unsigned ki_backdrop_boundary(const KiBackdropRuns *image, unsigned due, unsigned start) {
     if (due < start) {
         return 0;
     }
-    unsigned pixels = 0, at = start;
+    /* The last pixel omits the repeat branch, leaving seven cycles
+     * per run beyond the five per pixel and five per completed row.
+     * A deadline exactly at a block end belongs to the next group. */
+    unsigned lo = 0, hi = image->count / KI_BACKDROP_STRIDE;
+    while (lo < hi) {
+        unsigned mid = (lo + hi + 1) / 2;
+        unsigned pixels = image->pixels[mid - 1];
+        unsigned end = start + 7 * KI_BACKDROP_STRIDE * mid + 5 * (pixels + pixels / 320);
+        if (end <= due) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    unsigned pixels = lo ? image->pixels[lo - 1] : 0;
+    unsigned at = start + 7 * KI_BACKDROP_STRIDE * lo + 5 * (pixels + pixels / 320);
+    const uint8_t *run = image->runs + 3 * KI_BACKDROP_STRIDE * lo;
     while (pixels < 320 * 240) {
         unsigned n = 1 + *run;
         run += 3;
@@ -107,7 +141,8 @@ static inline unsigned ki_backdrop_step(KiBackdropClock *clock, unsigned pass, u
     unsigned update = phase ? 21 + !b->phase : 25 + 32 * !!b->phase;
     update += 31 * !(b->countdown & 3) + (b->variant < 2) + (b->variant < 3);
     unsigned setup = update + 26 + 3 * !(pass & 1);
-    unsigned total = setup + 5 * 320 * 240 + 7 * clock->count[b->frame] + 5 * 240 + 6;
-    *boundary = due < total ? ki_backdrop_boundary(clock->runs[b->frame], due, setup) : 0;
+    const KiBackdropRuns *image = &clock->image[b->frame];
+    unsigned total = setup + 5 * 320 * 240 + 7 * image->count + 5 * 240 + 6;
+    *boundary = due < total ? ki_backdrop_boundary(image, due, setup) : 0;
     return total;
 }
