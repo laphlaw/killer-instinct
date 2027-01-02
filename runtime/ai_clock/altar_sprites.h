@@ -30,65 +30,8 @@ static unsigned altar_sprite_delay(const uint8_t *r, size_t bytes, bool mirror, 
             }
             unsigned n = r[i + 2], a = (r[i] >> 1) & 3, z = (r[i] >> 4) & 3;
             i += n + 3;
-            pos += 3;
-            if (pos >= target) {
-                return 30;
-            }
-            if ((lag = altar_group(&pos, a ? 15 : 12, target))) {
-                return lag;
-            }
-            if (a) {
-                pos += 2;
-                if (pos >= target) {
-                    return 30;
-                }
-                if ((lag = altar_group(&pos, 2, target)) ||
-                    (lag = altar_group(&pos, a == 2 ? 5 : 7, target)) ||
-                    (lag = altar_group(&pos, 1, target))) {
-                    return lag;
-                }
-            }
-            if ((lag = altar_group(&pos, 4, target))) {
-                return lag;
-            }
-            if (n < 32 && (lag = altar_group(&pos, 3, target))) {
-                return lag;
-            }
-            /* Unrolled groups of 32 pixels. A whole block takes
-             * the branch to 10E48 and joins the first load. */
-            bool joined = false;
-            while (n) {
-                unsigned len = n < 32 ? n : 32;
-                pos += len * 3 - joined;
-                joined = false;
-                if (pos >= target) {
-                    return 30;
-                }
-                if ((lag = altar_group(&pos, 2, target))) {
-                    return lag;
-                }
-                n -= len;
-                if (n >= 32) {
-                    if ((lag = altar_group(&pos, 3, target)) ||
-                        (lag = altar_group(&pos, 2, target))) {
-                        return lag;
-                    }
-                    joined = true;
-                } else if (n && (lag = altar_group(&pos, 6, target))) {
-                    return lag;
-                }
-            }
-            if ((lag = altar_group(&pos, z ? 5 : 3, target))) {
-                return lag;
-            }
-            if (z && ((lag = altar_group(&pos, 3, target)) ||
-                      (lag = altar_group(&pos, z == 2 ? 5 : 7, target)))) {
-                return lag;
-            }
-            if ((lag = altar_group(&pos, 2, target))) {
-                return lag;
-            }
-            if (i < end && (lag = altar_group(&pos, 2, target))) {
+            lag = castle_full_run_delay(&pos, target, n, a, z, i < end);
+            if (lag) {
                 return lag;
             }
         }

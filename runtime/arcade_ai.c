@@ -1458,6 +1458,8 @@ typedef struct {
     KiArcadeAiTrial *trial;
     unsigned cursor;
     bool overflow;
+    const KiCpuAiTimerWindow *timer;
+    bool *early;
 } FramePass;
 
 void ki_arcade_ai_trial_sound(void *context, const KiSoundEvent *event) {
@@ -1523,15 +1525,33 @@ static bool measure_pass(FramePass *pass, const KiCpuAiClock *engine, KiArcadeAi
         return false;
     }
     unsigned last = 0;
+    /* Silent Castle work can take Compare after CPU return but before
+     * the first actor draw. Shift the predicted reads together, then
+     * require convergence and a bounded work service before publication. */
+    unsigned service = 0;
+    if (pass->early) {
+        const uint64_t period = 2 * 0xcb735u;
+        const KiCpuAiTimerWindow *timer = pass->timer;
+        *pass->early = false;
+        if (pass->cursor && !pass->trial->sound_count && !measured->serviced_contact &&
+            !measured->serviced_sound && model->max_delay >= 30 &&
+            timer->earliest + period > engine->return_cycles + 320 &&
+            timer->latest + period + model->max_delay - 30 <
+                engine->return_cycles + measured->offsets[0]) {
+            service = 291 + 11 * (timer->tick == 58);
+            *pass->early = true;
+        }
+    }
     *stable = true;
     for (unsigned i = 0; i < pass->cursor; i++) {
-        if (measured->damage[i] != plan->damage[i] || measured->offsets[i] <= last) {
+        if (measured->damage[i] != plan->damage[i] || measured->offsets[i] <= last ||
+            measured->offsets[i] > UINT32_MAX - service) {
             return false;
         }
         last = measured->offsets[i];
-        if (plan->offsets[i] != last) {
+        if (plan->offsets[i] != last + service) {
             *stable = false;
-            plan->offsets[i] = last;
+            plan->offsets[i] = last + service;
         }
     }
     plan->count = pass->cursor;
@@ -1548,7 +1568,7 @@ static bool measure_pass(FramePass *pass, const KiCpuAiClock *engine, KiArcadeAi
 static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
                        const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
                        KiProjectedOpening opening, const KiArcadeAiModel *model,
-                       KiArcadeAiTrial *trial, bool flat) {
+                       KiArcadeAiTrial *trial, bool flat, bool *early) {
     if (!s || !g || !in || !bank || !trial || !model || !model->begin || !model->measure ||
         !ki_arcade_ai_valid_phase(frame) || s == &trial->ai || g == &trial->game ||
         !s->arcade_profile || s->attract_profile || s->stopped || in->tick < KI_SESSION_CPU_START ||
@@ -1568,7 +1588,7 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         trial->ai = *s;
         trial->sound_count = 0;
         trial->attempts = attempt + 1;
-        FramePass pass = {.model = model, .trial = trial};
+        FramePass pass = {.model = model, .trial = trial, .timer = &frame->timer, .early = early};
         KiArcadeAiTiming time = {.frame = frame->frame,
                                  .epoch = frame->epoch,
                                  .entry = entry,
@@ -1613,16 +1633,18 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
                              const KiTickInput *in, const KiArcadeAiFrame *frame, uint64_t entry,
                              KiProjectedOpening opening, const KiArcadeAiModel *model,
                              KiArcadeAiTrial *trial) {
-    return fit_update(s, g, bank, in, frame, entry, opening, model, trial, false);
+    return fit_update(s, g, bank, in, frame, entry, opening, model, trial, false, NULL);
 }
 
 static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
                        const KiTickInput *in, KiArcadeAiFrame *frame, unsigned entry_offset,
                        const KiArcadeAiModel *model, KiArcadeAiTrial *trial, bool flat) {
+    bool early = false;
+    bool castle = flat && g && g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR;
     if (!frame || !model || !model->finish || entry_offset >= 1695456u || model->max_delay < 30 ||
         model->max_delay > 128 ||
         !fit_update(s, g, bank, in, frame, frame->frame + entry_offset, (KiProjectedOpening){0},
-                    model, trial, flat)) {
+                    model, trial, flat, castle ? &early : NULL)) {
         return false;
     }
     unsigned last = trial->samples.count ? trial->samples.offsets[trial->samples.count - 1] : 0;
@@ -1633,7 +1655,16 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         return false;
     }
     trial->gate = trial->engine.return_cycles + duration;
-    if (trial->samples.serviced_contact) {
+    if (early) {
+        KiCpuAiFrameWindow work;
+        if (!ki_cpu_ai_frame_window_bounded(&work, frame->epoch, frame->frame,
+                                            trial->engine.return_cycles, trial->gate, frame->flip,
+                                            frame->timer, model->max_delay) ||
+            !work.service_in_work) {
+            return false;
+        }
+        trial->next = (KiCpuAiFrameAdvance){work.gate, work.gate, work.frame, work.timer, work.flip};
+    } else if (trial->samples.serviced_contact) {
         unsigned i = trial->samples.serviced_contact - 1;
         unsigned service = 291 + 11 * (frame->timer.tick == 58);
         if (!i || i >= trial->samples.count || !trial->samples.damage[i] ||

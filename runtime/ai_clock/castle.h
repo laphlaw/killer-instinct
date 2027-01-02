@@ -156,7 +156,45 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
             back -= span;
             continue;
         }
-        if (slot >= 2 || span < 284 || back > span - 284) {
+        if (slot >= 2) {
+            const KiEffect *e = &g->effects.actors[slot];
+            bool bat = slot <= 4;
+            bool body = e->type == 18 && e->group == 150;
+            bool flash = e->type == 21 || e->type == 26;
+            if (!bat && !body && !flash && e->type != 29 && e->type != 17) {
+                return 0;
+            }
+            unsigned overhead = bat ? 280 : 280 + 12 * (e->group != 62 && e->group != 6) +
+                                                  8 * flash;
+            if (span < overhead + back) {
+                return 0;
+            }
+            KiCastleDisplay d = {.banks = b, .target = span - overhead - back + 1};
+            KiCastleSprite o = {.sx = e->sx,
+                                .sy = e->sy,
+                                .scale = e->scale,
+                                .stretch = e->stretch_x ? e->stretch_x : 4096,
+                                .mirror = e->facing < 0,
+                                .headers_only = bat};
+            unsigned sy = e->stretch_y ? e->stretch_y : 4096;
+            unsigned len;
+            if (body) {
+                const KiFighterGroup *group = ki_fighter_body_group(KI_CHARACTER_SABREWULF, 150);
+                KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, e->frame);
+                len = castle_frame_cost(&d, slot, KI_CASTLE_BODY, o, sy, raw, false);
+            } else {
+                unsigned size = sizeof ki_castle_runs;
+                const uint8_t *data = bat ? ki_castle_runs
+                                          : castle_effect_data(&d, e->type, e->group, &size);
+                if (!data) {
+                    return 0;
+                }
+                len = castle_display_call(&d, slot, KI_CASTLE_BODY, o, sy, data, size, e->frame,
+                                          flash);
+            }
+            return !d.failed && len == span - overhead ? d.lag : 0;
+        }
+        if (span < 284 || back > span - 284) {
             return 0;
         }
         const KiFighter *f = &g->simulation.fighters[slot];
@@ -170,9 +208,17 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
         }
         KiCastleDisplay d = {.banks = b};
         KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, v.frame);
-        if (d.failed || !raw.data ||
-            castle_cost_at(&d, raw.data, raw.bytes, 4096, f->facing < 0, 0) != span - 284 ||
-            d.failed) {
+        if (d.failed || !raw.data) {
+            return 0;
+        }
+        if (castle_cost_at(&d, raw.data, raw.bytes, 4096, f->facing < 0, 0) != span - 284) {
+            KiCastleSprite o = {.sx = f->screen_x_q16, .sy = f->screen_y_q16,
+                                .mirror = f->facing < 0};
+            d.target = span - 284 - back + 1;
+            unsigned len = castle_regular(&d, &o, raw.data, raw.bytes);
+            return !d.failed && len == span - 284 ? d.lag : 0;
+        }
+        if (d.failed) {
             return 0;
         }
         return altar_sprite_delay(raw.data, raw.bytes, f->facing < 0, span - 284 - back);
@@ -182,7 +228,7 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
 
 /* A decoder deadline rounds monotonically to the next instruction
  * group. For the unmasked Castle sprite and HUD pass, use the empirical
- * 30..42 envelope (13 cycles including the multiply and delay slot in
+ * 30..42 envelope for sprites and 30..36 for HUD (13 cycles including the multiply and delay slot in
  * the full-scale run at 110A0). Keep the generic window at transitions.
  * READY excludes the masked voice interval. */
 static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow prior,
@@ -194,11 +240,17 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
         timer->latest != hi + 64) {
         return;
     }
+    /* 1300..1844 starts with a short prologue, then the first fighter
+     * lookup. No divide or sprite inner loop is reachable here. */
+    if (lo >= end && hi < end + 128) {
+        timer->latest = hi + 40;
+        return;
+    }
     if (lo > end + 320 && hi + 320 < end + display) {
         unsigned lower = castle_color_delay(game, banks, work, end + work->display, lo);
         unsigned upper = castle_color_delay(game, banks, work, end + work->display, hi);
         lower = lower ? lower : 30;
-        upper = upper ? upper : 42;
+        upper = upper ? upper : hi < end + work->display ? 42 : 36;
         if (lo + lower <= hi + upper && hi + upper <= timer->latest) {
             timer->earliest = lo + lower;
             timer->latest = hi + upper;
@@ -237,6 +289,17 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
                                   (prior.tick + 1) % 60};
         castle_work_timer(twice ? &mid : timer, prior, p->banks, &trial->game,
                           end - work->background + 2, end, work->display + work->hud, work);
+        uint64_t gate = trial->gate;
+        if (!twice && timer->tick == (prior.tick + 1) % 60 &&
+            prior.earliest + period + 1400 > gate && prior.latest + period + 48 < gate) {
+            /* 1358..136C clears a scanline in six instructions. */
+            timer->latest = prior.latest + period + 31;
+        }
+        /* An unmasked first service entirely before the background
+         * pass uses the shorter actor instruction groups. */
+        if (twice && prior.latest + period < end - work->background) {
+            mid.latest = prior.latest + period + 40;
+        }
         if (twice) {
             uint64_t phase = trial->next.gate_before + 18;
             if (mid.earliest + period < phase) {

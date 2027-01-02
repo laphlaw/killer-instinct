@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_actors.h"
+#include "altar.h"
 #include "sprite_run.h"
 #include "core/render/fighter_frame_bounds.h"
 #include "core/generated/hud_data.h"
@@ -52,6 +53,7 @@ typedef struct {
     const KiCastleBanks *banks;
     KiClockWork *work;
     bool failed, reflected;
+    unsigned target, lag;
 } KiCastleDisplay;
 
 /* Horizontally unclipped regular sprites. Full scale unrolls 32 pixels at a time
@@ -268,6 +270,76 @@ static unsigned castle_clock_glyph(KiCastleDisplay *profile, unsigned t, unsigne
     return cycles;
 }
 
+/* Shared accounting points in the 10DC4 and 11094 colour loops.
+ * When the target is beyond this run, advance to the next one. */
+static unsigned castle_full_run_delay(unsigned *cursor, unsigned target, unsigned n, unsigned a,
+                                      unsigned z, bool more) {
+    unsigned pos = *cursor, lag;
+    pos += 3;
+    if (pos >= target) {
+        return 30;
+    }
+    if ((lag = altar_group(&pos, a ? 15 : 12, target))) {
+        return lag;
+    }
+    if (a) {
+        pos += 2;
+        if (pos >= target) {
+            return 30;
+        }
+        if ((lag = altar_group(&pos, 2, target)) ||
+            (lag = altar_group(&pos, a == 2 ? 5 : 7, target)) ||
+            (lag = altar_group(&pos, 1, target))) {
+            return lag;
+        }
+    }
+    if ((lag = altar_group(&pos, 4, target))) {
+        return lag;
+    }
+    if (n < 32 && (lag = altar_group(&pos, 3, target))) {
+        return lag;
+    }
+    /* Unrolled groups of 32 pixels. A whole block takes
+     * the branch to 10E48 and joins the first load. */
+    bool joined = false;
+    while (n) {
+        unsigned len = n < 32 ? n : 32;
+        pos += len * 3 - joined;
+        joined = false;
+        if (pos >= target) {
+            return 30;
+        }
+        if ((lag = altar_group(&pos, 2, target))) {
+            return lag;
+        }
+        n -= len;
+        if (n >= 32) {
+            if ((lag = altar_group(&pos, 3, target)) ||
+                (lag = altar_group(&pos, 2, target))) {
+                return lag;
+            }
+            joined = true;
+        } else if (n && (lag = altar_group(&pos, 6, target))) {
+            return lag;
+        }
+    }
+    if ((lag = altar_group(&pos, z ? 5 : 3, target))) {
+        return lag;
+    }
+    if (z && ((lag = altar_group(&pos, 3, target)) ||
+              (lag = altar_group(&pos, z == 2 ? 5 : 7, target)))) {
+        return lag;
+    }
+    if ((lag = altar_group(&pos, 2, target))) {
+        return lag;
+    }
+    if (more && (lag = altar_group(&pos, 2, target))) {
+        return lag;
+    }
+    *cursor = pos;
+    return 0;
+}
+
 /* 11004 and 112D4 clip whole runs before the unrolled full-scale loop.
  * In mirrored coordinates the visible range is 1 through 320. */
 static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o, const uint8_t *r,
@@ -351,7 +423,13 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
                 profile->failed = true;
                 return 0;
             }
+            /* The return epilogue is counted up front. Skip the
+             * nonuniform entry instructions when clipped. */
+            unsigned from = c - 5;
             c += ki_sprite_run_cost(n, a, b, j < end);
+            if (!profile->lag && profile->target > from + 15 * clip && profile->target <= c - 5) {
+                profile->lag = castle_full_run_delay(&from, profile->target, n, a, b, j < end);
+            }
             x = e;
         }
     }
@@ -454,6 +532,7 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
             }
             c += sx == 4096 ? 4 : 11;
             do {
+                unsigned start_cost = c;
                 int code = r[j++];
                 if (!code) {
                     profile->failed = true;
@@ -492,6 +571,21 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                     }
                 }
                 c += 11 * count;
+                if (!m && profile->target && !profile->lag && count &&
+                    profile->target > start_cost - 5 && profile->target <= (unsigned)c - 7) {
+                    unsigned at = start_cost - 5;
+                    unsigned target = profile->target;
+                    profile->lag = altar_group(&at, 10, target);
+                    if (!profile->lag && target > (unsigned)c - 7 - 11 * count) {
+                        unsigned xrun = (target - (c - 7 - 11 * count) - 1) % 11;
+                        profile->lag = 30 + (xrun ? 10 - xrun : 0);
+                    } else if (!profile->lag && !clip) {
+                        profile->lag = altar_group(&at, 7, target);
+                        if (!profile->lag) {
+                            profile->lag = 30;
+                        }
+                    }
+                }
                 p = to;
                 if (j == end) {
                     break;
@@ -506,6 +600,92 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
         }
     }
     return c;
+}
+
+/* 11AF0 and 120A4 share the first two loads. Reconstruct only
+ * unclipped spans. Return zero outside a recognized instruction group. */
+/* Track the same source-pixel phase as the scaled cost loop below.
+ * Each group ends at a recompiler accounting point. */
+static unsigned castle_run_delay(unsigned target, bool grow, unsigned phase, unsigned scale,
+                                  unsigned n, unsigned a, unsigned z, bool more) {
+    unsigned pos = 0, lag;
+#define KI_CLOCK_GROUP(cycles)                               \
+    do {                                                     \
+        if ((lag = altar_group(&pos, (cycles), target))) {   \
+            return lag;                                      \
+        }                                                    \
+    } while (0)
+    KI_CLOCK_GROUP(1);
+    KI_CLOCK_GROUP(grow ? 1 : 2);
+    KI_CLOCK_GROUP(11);
+    if (grow) {
+        KI_CLOCK_GROUP(2);
+        KI_CLOCK_GROUP(1);
+        KI_CLOCK_GROUP(1);
+        KI_CLOCK_GROUP(6);
+    }
+    bool first = true;
+    for (unsigned i = 0; i < n; ++i) {
+        phase += scale;
+        if (!grow) {
+            if (phase < 4096) {
+                KI_CLOCK_GROUP(7);
+                continue;
+            }
+            KI_CLOCK_GROUP(8);
+            if (first) {
+                KI_CLOCK_GROUP(5);
+            } else {
+                KI_CLOCK_GROUP(2);
+            }
+        }
+        if (first && a) {
+            KI_CLOCK_GROUP(3);
+            KI_CLOCK_GROUP(1);
+            KI_CLOCK_GROUP(2);
+            KI_CLOCK_GROUP(a == 2 ? 5 : 7);
+            KI_CLOCK_GROUP(1);
+            KI_CLOCK_GROUP(1);
+        }
+        if (grow) {
+            if (first) {
+                KI_CLOCK_GROUP(2);
+            } else {
+                KI_CLOCK_GROUP(1);
+                KI_CLOCK_GROUP(2);
+            }
+            KI_CLOCK_GROUP(2);
+            if (phase >= 8192) {
+                KI_CLOCK_GROUP(4);
+                KI_CLOCK_GROUP(i + 1 == n ? 6 : 4);
+            } else {
+                KI_CLOCK_GROUP(3);
+                KI_CLOCK_GROUP(i + 1 == n ? 5 : 3);
+            }
+        } else {
+            KI_CLOCK_GROUP(1);
+            KI_CLOCK_GROUP(2);
+        }
+        first = false;
+        phase &= 4095;
+    }
+    if (!grow) {
+        KI_CLOCK_GROUP(3);
+    }
+    if (!first) {
+        if (z) {
+            KI_CLOCK_GROUP(5);
+            KI_CLOCK_GROUP(1);
+            KI_CLOCK_GROUP(2);
+            KI_CLOCK_GROUP(z == 2 ? 5 : 7);
+            KI_CLOCK_GROUP(1);
+        } else {
+            KI_CLOCK_GROUP(3);
+        }
+    }
+    KI_CLOCK_GROUP(more ? 4 : 2);
+#undef KI_CLOCK_GROUP
+    return 0;
 }
 
 /* 11A98 and 12044 include partially visible mirrored runs on both sides. */
@@ -689,6 +869,12 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
                     c += 31 + 7 * consumed + lead + 12 * (pixels - 1);
                 }
                 break;
+            }
+            unsigned from = c - 5;
+            if (profile->target > from && !profile->lag && !o->mirror &&
+                left >= 0 && right <= 320 && s < 8192) {
+                profile->lag = castle_run_delay(profile->target - from, grow, start_phase, s, n,
+                                                 flags >> 1 & 3, flags >> 4 & 3, j != end);
             }
             c += 2 * (j != end) + 2 * o->mirror;
             if (grow) {
@@ -974,8 +1160,33 @@ static KiClockSpriteFrame castle_fighter_frame(KiCastleDisplay *profile, const K
     return (KiClockSpriteFrame){0};
 }
 
-static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
+static const uint8_t *castle_effect_data(KiCastleDisplay *profile, unsigned type, unsigned group,
+                                         unsigned *bytes) {
     const uint8_t *fx_bank = profile->banks->effects.data;
+    const uint8_t *raw = ki_sabrewulf_trail_group;
+    unsigned size = sizeof ki_sabrewulf_trail_group;
+    if (type == 17 && group == 57) {
+        raw = ki_blood_group_57;
+        size = sizeof ki_blood_group_57;
+    } else if (group != 62) {
+        const KiEffectGroup *bank = NULL;
+        for (unsigned j = 0; j < sizeof ki_effect_groups / sizeof *ki_effect_groups; j++) {
+            if (ki_effect_groups[j].group == group) {
+                bank = &ki_effect_groups[j];
+            }
+        }
+        if (!bank || bank->offset + bank->bytes > KI_FX_BYTES) {
+            profile->failed = true;
+            return NULL;
+        }
+        raw = fx_bank + bank->offset;
+        size = bank->bytes;
+    }
+    *bytes = size;
+    return raw;
+}
+
+static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     /* Fixed work includes the two 2424 calls and the 32 priority slots. */
     bool layered = clock_layered_stage(g->simulation.stage);
     bool roof = clock_rooftop_stage(g->simulation.stage);
@@ -1155,24 +1366,10 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             }
             continue;
         }
-        const uint8_t *raw = ki_sabrewulf_trail_group;
-        unsigned size = sizeof ki_sabrewulf_trail_group;
-        if (type == 17 && group == 57) {
-            raw = ki_blood_group_57;
-            size = sizeof ki_blood_group_57;
-        } else if (group != 62) {
-            const KiEffectGroup *bank = NULL;
-            for (unsigned j = 0; j < sizeof ki_effect_groups / sizeof *ki_effect_groups; j++) {
-                if (ki_effect_groups[j].group == group) {
-                    bank = &ki_effect_groups[j];
-                }
-            }
-            if (!bank || bank->offset + bank->bytes > KI_FX_BYTES) {
-                profile->failed = true;
-                return;
-            }
-            raw = fx_bank + bank->offset;
-            size = bank->bytes;
+        unsigned size;
+        const uint8_t *raw = castle_effect_data(profile, type, group, &size);
+        if (!raw) {
+            return;
         }
         /* 1760 walks the group list. The first and last frames shorten 1794..17C0. */
         if (type != 17 && type != 21 && type != 26 && type != 29) {
