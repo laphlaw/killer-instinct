@@ -1,6 +1,7 @@
 #pragma once
 #include "castle_display.h"
 #include "altar.h"
+#include "altar_sprites.h"
 
 /* Opt-in active-frame provider for the planar Castle pair. The model
  * borrows the provider and the banks until solve_frame returns. Keep
@@ -119,21 +120,71 @@ static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCas
            clock_pair_model(provider, banks, game, model, entry);
 }
 
+/* 1A84 reads the priority array backwards. Walk from 1308 to the
+ * colour call containing the deadline, after the terminal 2424 pass. */
+static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *b,
+                                          const KiClockWork *w, uint64_t end, uint64_t due) {
+    if (due > end || end - due < 1863) {
+        return 0;
+    }
+    uint64_t back = end - due - 1863;
+    for (unsigned k = 0; k < 32; ++k) {
+        unsigned slot = g->effects.order[k];
+        if (slot >= 32) {
+            return 0;
+        }
+        unsigned span = w->color_work[slot];
+        if (back > span) {
+            back -= span;
+            continue;
+        }
+        if (slot >= 2 || span < 284 || back > span - 284) {
+            return 0;
+        }
+        const KiFighter *f = &g->simulation.fighters[slot];
+        KiFighterVisual v = ki_game_visual(g, slot);
+        if (v.glow || f->projection_scale != 4096) {
+            return 0;
+        }
+        const KiFighterGroup *group = ki_fighter_body_group(f->character, v.group);
+        if (!group) {
+            return 0;
+        }
+        KiCastleDisplay d = {.banks = b};
+        KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, v.frame);
+        if (d.failed || !raw.data ||
+            castle_cost_at(&d, raw.data, raw.bytes, 4096, f->facing < 0, 0) != span - 284 ||
+            d.failed) {
+            return 0;
+        }
+        return altar_sprite_delay(raw.data, raw.bytes, f->facing < 0, span - 284 - back);
+    }
+    return 0;
+}
+
 /* A decoder deadline rounds monotonically to the next instruction
  * group. For the unmasked Castle sprite and HUD pass, use the empirical
  * 30..42 envelope (13 cycles including the multiply and delay slot in
- * the full-scale run at 110A0). Keep the generic window at transitions
- * and double services. READY excludes the masked voice interval. */
+ * the full-scale run at 110A0). Keep the generic window at transitions.
+ * READY excludes the masked voice interval. */
 static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow prior,
                                      const KiCastleBanks *banks, const KiGame *game,
-                                     uint64_t scene, uint64_t end, unsigned display) {
+                                     uint64_t scene, uint64_t end, unsigned display,
+                                     const KiClockWork *work) {
     uint64_t lo = prior.earliest + 2 * 0xcb735u, hi = prior.latest + 2 * 0xcb735u;
     if (timer->tick != (prior.tick + 1) % 60 || timer->earliest != lo + 30 ||
         timer->latest != hi + 64) {
         return;
     }
     if (lo > end + 320 && hi + 320 < end + display) {
-        timer->latest = hi + 42;
+        unsigned lower = castle_color_delay(game, banks, work, end + work->display, lo);
+        unsigned upper = castle_color_delay(game, banks, work, end + work->display, hi);
+        lower = lower ? lower : 30;
+        upper = upper ? upper : 42;
+        if (lo + lower <= hi + upper && hi + upper <= timer->latest) {
+            timer->earliest = lo + lower;
+            timer->latest = hi + upper;
+        }
         return;
     }
     if (hi < scene || lo >= end || !banks->motion) {
@@ -156,9 +207,30 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
                                           KiCpuAiTimerWindow prior, KiArcadeAiTrial *trial) {
     if (trial->next.gate_before == trial->next.gate_after) {
         uint64_t end = trial->engine.return_cycles + p->render;
-        castle_work_timer(timer, prior, p->banks, &trial->game,
-                          end - p->clock.work.background + 2, end,
-                          p->clock.work.display + p->clock.work.hud);
+        const unsigned period = 2 * 0xcb735u;
+        const KiClockWork *work = &p->clock.work;
+        bool twice = timer->tick == (prior.tick + 2) % 60;
+        if (twice && (trial->samples.serviced_contact || trial->samples.serviced_sound)) {
+            return;
+        }
+        /* Keep the intermediate work service separate. Only after
+         * refining it can we round the second deadline to a wait poll. */
+        KiCpuAiTimerWindow mid = {prior.earliest + period + 30, prior.latest + period + 64,
+                                  (prior.tick + 1) % 60};
+        castle_work_timer(twice ? &mid : timer, prior, p->banks, &trial->game,
+                          end - work->background + 2, end, work->display + work->hud, work);
+        if (twice) {
+            uint64_t phase = trial->next.gate_before + 18;
+            if (mid.earliest + period < phase) {
+                return;
+            }
+            uint64_t a = phase + 6 * ((mid.earliest + period + 30 - phase + 5) / 6);
+            uint64_t b = phase + 6 * ((mid.latest + period + 30 - phase + 5) / 6);
+            if (a >= timer->earliest && b <= timer->latest && a <= b) {
+                timer->earliest = a;
+                timer->latest = b;
+            }
+        }
         trial->next.timer = *timer;
     }
 }

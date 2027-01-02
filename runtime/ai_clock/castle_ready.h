@@ -855,7 +855,7 @@ static inline bool ki_castle_ready_finish(const KiCastleReady *ready, const KiCa
     uint64_t end = ready->actors + world;
     if (next->service_in_work && !next->service_in_wait) {
         castle_work_timer(&next->timer, phase->timer, banks, after, end - camera - 11, end,
-                          cost.work.display + (t == 31 ? 0 : cost.work.hud));
+                          cost.work.display + (t == 31 ? 0 : cost.work.hud), &cost.work);
     }
     return true;
 }

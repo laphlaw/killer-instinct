@@ -980,12 +980,15 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     bool layered = clock_layered_stage(g->simulation.stage);
     bool roof = clock_rooftop_stage(g->simulation.stage);
     unsigned first = 18, second = 4473;
+    unsigned base;
+    unsigned *color = profile->work->color_work;
     if (layered) {
         /* Both rope sprite calls are charged separately. */
         second += 480 + (g->simulation.fighters[0].projection_scale <
                          g->simulation.fighters[1].projection_scale);
     }
     for (unsigned i = 0; i < 2; i++) {
+        base = second;
         const KiFighter *f = &g->simulation.fighters[i];
         KiFighterVisual v = ki_game_visual(g, i);
         if (f->character >= KI_FIGHTER_ASSET_CHARACTERS || v.group >= 200 ||
@@ -1060,8 +1063,12 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             second += 89 - 2 * (v.frame == 1) +
                       castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, 4096, raw, true);
         }
+        color[i] = second - base + 28;
     }
-    for (unsigned i = 2; i < 32; i++) {
+    /* 1A84..1AF8 spends 24 cycles even on empty effect slots.
+     * Fighter slots also visit the four-instruction priority swap. */
+    for (unsigned i = 2; i < 32; color[i++] = second - base + 24) {
+        base = second;
         const KiEffect *e = &g->effects.actors[i];
         unsigned type = e->type, group = e->group, frame = e->frame;
         if (!type || type == 16 || type == 20) {
