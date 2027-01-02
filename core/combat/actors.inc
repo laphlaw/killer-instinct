@@ -1088,11 +1088,8 @@ static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimu
         }
         fighter->animation = KI_ANIM_CROUCH;
         fighter->motion_controls = false;
-        if (free_landing || actor_context->prior_animation[player] == KI_ANIM_LANDING) {
-            /* The simulation already ran its movement pass as landing.
-             * 039E8 still advances the walk phase on the new crouch. */
-            ki_simulation_crouch_input(fighter, input[player].direction);
-        }
+        /* The crouch VM returns through actor_after_action, which
+         * already advances the directional phase at 039E8. */
     }
     if (actor_context->landing_input & (1u << player)) {
         /* The free landing has started; stop the old air script before

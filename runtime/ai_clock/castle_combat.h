@@ -831,8 +831,9 @@ static void castle_record_tail(void *ctx, unsigned p, int direction, unsigned no
     const KiEffectsState *e = &g->effects;
     unsigned flags = state->active                     ? state->flags
                      : f->animation == KI_ANIM_LANDING ? 4
+                     : f->crouching                    ? 1
                      : f->airborne                     ? 2
-                                                       : f->crouching;
+                                                       : 0;
 
     unsigned front = e->order[0], ordering = 0;
     if (p && g->combat.downed_priority) {
@@ -1035,13 +1036,15 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
         camera = 1633 + height + 15 * active + clock_rooftop_projection(profile);
     } else if (layered) {
         camera += clock_layered_setup(profile);
-    } else if (!castle) {
+    } else {
         /* 0C3C clips the midpoint. 0DF0..0E10 caps the camera
          * step at 1024. After that step the remaining difference
          * lies in [-7168,7175] exactly when no cap was needed. */
         int delta = s->target_x_q8 - s->camera_x_q8;
         camera += (p[0].x_q8 + p[1].x_q8 < 0) + (delta < -7168 || delta > 7175);
-        camera += clock_flat_particles(g);
+        if (!castle) {
+            camera += clock_flat_particles(g);
+        }
     }
     unsigned order = rooftop ? 340 + 15 * active : 348 + 21 * active + 2 * !castle;
     if (layered) {
