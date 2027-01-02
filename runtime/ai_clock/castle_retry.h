@@ -34,3 +34,29 @@ static inline bool ki_castle_exit(KiCastleExit *out, const KiGame *game, const K
     *out = (KiCastleExit){result, disk, timer, (v->sector - 1) / 560};
     return true;
 }
+
+/* Starting at 2D940, follow the two directory reads, title image,
+ * palette and records sectors. The outgoing video poll returns at
+ * 1264C, eleven cycles before the first 278EC records pass. */
+static inline bool ki_castle_records(KiCastleSelection *state, uint64_t reads[5]) {
+    KiCastleSelection c = *state;
+    static const unsigned sectors[] = {5, 11, 0x1adb0, 0xa50, 7};
+    static const unsigned sizes[] = {1, 1, 0x119e, 10, 4};
+    /* Final transfer to 27874, records setup to 23008, page
+     * initialization to 12614, then the first 12638 poll. */
+    static const unsigned gaps[] = {679, 10822, 398, 867, 13945 + 54 + 230442 + 10};
+    for (unsigned i = 0; i < 5; ++i) {
+        if (reads) {
+            reads[i] = c.now;
+        }
+        if (!castle_start_read(&c, sectors[i], sizes[i]) ||
+            !ki_selection_work(&c, gaps[i], 0)) {
+            return false;
+        }
+    }
+    if (!ki_selection_wait(&c) || !ki_selection_work(&c, 11, 0)) {
+        return false;
+    }
+    *state = c;
+    return true;
+}
