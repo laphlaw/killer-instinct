@@ -1689,6 +1689,27 @@ static void scripted_half_velocity(void) {
 }
 
 /* 0A020 reads the facing-relative signed halfword, even on the left. */
+static void castle_reaction_height(void) {
+    KiGame g;
+    for (unsigned p = 0; p < 2; ++p) {
+        for (int height = 0; height <= 1; ++height) {
+            reset_arcade(&g, KI_CHARACTER_COMBO, KI_CHARACTER_SABREWULF, KI1_STAGE_CASTLE_INTERIOR);
+            KiFighter *f = &g.simulation.fighters[p];
+            KiCombatState *state = &g.combat.players[p];
+            f->x_q8 = -128 * 256;
+            int32_t ground = ki_simulation_ground(&g.simulation, p);
+            assert(ground > f->ground_q8);
+            f->elevation_q8 = ground + height;
+            f->shadow_height_q8 = height;
+            f->airborne = !height;
+            *state = (KiCombatState){.active = 1, .reaction = 1, .flags = 0x14};
+            finish_action(&g.combat, NULL, &g.simulation, f, state, p, false);
+            assert(!state->active && f->airborne == (height != 0));
+            assert(f->animation == KI_ANIM_IDLE && f->motion_controls);
+        }
+    }
+}
+
 static void airborne_hit_velocity(void) {
     static KiGame g;
     const uint8_t row[32] = {[21] = 20};
@@ -3529,6 +3550,7 @@ int main(int argc, char **argv) {
     palette_halfword_neighbors();
     bat_priority_alias();
     bat_selection_counter();
+    castle_reaction_height();
     airborne_hit_velocity();
     scripted_half_velocity();
     bat_selection_expiry();

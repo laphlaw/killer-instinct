@@ -46,9 +46,12 @@ static void finish_action(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
     /* 066f8 idle setup does not insert the fighter into painter order. */
     if (reaction) {
         runtime->vitals[player].chain_hits = 0;
-        fighter->airborne = simulation->stage == KI1_STAGE_CANYON
-                                ? fighter->shadow_height_q8 > 0
-                                : fighter->elevation_q8 > fighter->ground_q8;
+        /* 85F4/8754 already measured the surface under this fighter.
+         * A grounded reaction can end above the Castle floor baseline. */
+        bool raised = simulation->stage == KI1_STAGE_CANYON ||
+                      simulation->stage == KI1_STAGE_CASTLE_INTERIOR;
+        fighter->airborne = raised ? fighter->shadow_height_q8 > 0
+                                   : fighter->elevation_q8 > fighter->ground_q8;
         fighter->animation = KI_ANIM_IDLE;
         fighter->motion_controls = true;
     }
