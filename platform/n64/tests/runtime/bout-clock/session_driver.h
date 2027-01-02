@@ -1,6 +1,7 @@
 #pragma once
 #include "platform/n64/src/render/hud/hud_batch.h"
 #include "fighter_workspace.h"
+#include "platform/n64/src/io/clock_window.h"
 #include "platform/n64/src/render/display/pitched_copy.h"
 
 _Static_assert(sizeof(KiBoutScratch) <= KI_N64_CLOCK_SCRATCH_BYTES, "clock lease too small");
@@ -10,20 +11,17 @@ static KiCastleBanks castle_banks;
 
 /* The shared provider never retains a frame across reads. Reuse the
  * renderer's current bank and share its decompressed page cache. */
-enum { CASTLE_WINDOW_BYTES = 12 * 1024 };
-
-static uint8_t *castle_window;
+static KiN64ClockWindow castle_window;
 static uint64_t castle_read_ticks, castle_step_ticks;
 static unsigned castle_reads;
 
 static const uint8_t *castle_bank_span(void *context, size_t offset, size_t bytes) {
     const KiN64FighterBank *bank = *(const KiN64FighterBank **)context;
     uint64_t start = get_ticks();
-    bool ok = bytes <= CASTLE_WINDOW_BYTES &&
-              ki_n64_fighter_bank_read(bank, offset, castle_window, bytes);
+    const uint8_t *span = ki_n64_clock_span(&castle_window, bank, offset, bytes);
     castle_read_ticks += get_ticks() - start;
     ++castle_reads;
-    return ok ? castle_window : NULL;
+    return span;
 }
 
 static void castle_copy_check(void) {
@@ -94,7 +92,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
     }
     int bytes = 0;
     const uint8_t *hud = ki_n64_asset_load("/hud.bin", &bytes);
-    castle_window = malloc(CASTLE_WINDOW_BYTES);
+    castle_window = (KiN64ClockWindow){.data = malloc(KI_N64_CLOCK_WINDOW_BYTES)};
     static const KiN64FighterBank *body, *glow;
     body = ki_n64_fighter_bank(false);
     glow = ki_n64_fighter_bank(true);
@@ -111,7 +109,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
         .motion = flat->cache + head[10],
         .motion_count = head[11],
         .motion_stage = arena};
-    if (!castle_window || !hud || bytes != KI_HUD_BYTES ||
+    if (!castle_window.data || !hud || bytes != KI_HUD_BYTES ||
         !ki_bout_clock_start(&castle_live, &game, &phase, NULL)) {
         ki_n64_fatal("Cannot start Castle clock");
     }

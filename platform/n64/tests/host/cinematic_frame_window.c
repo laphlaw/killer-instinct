@@ -1,3 +1,4 @@
+#include "platform/n64/src/io/clock_window.h"
 #include "platform/n64/src/render/fighters/cinematic_frame_window.h"
 #include "platform/n64/src/render/fighters/fighter_workspace.h"
 #include <assert.h>
@@ -21,6 +22,40 @@ static bool read_group(void *context, unsigned source, unsigned target, unsigned
     return true;
 }
 
+static unsigned bank_reads;
+static bool fail_read;
+
+bool ki_n64_fighter_bank_read(const KiN64FighterBank *bank, uint32_t offset, void *dst,
+                              unsigned n) {
+    assert(!((uintptr_t)dst & 15));
+    assert(offset <= bank->raw_bytes && n <= bank->raw_bytes - offset);
+    ++bank_reads;
+    memset(dst, bank->handle, n);
+    return !fail_read;
+}
+
+static void check_clock_window(void) {
+    static _Alignas(16) uint8_t bytes[KI_N64_CLOCK_WINDOW_BYTES];
+    KiN64ClockWindow window = {.data = bytes};
+    KiN64FighterBank body = {.handle = 1, .raw_bytes = sizeof bytes};
+    KiN64FighterBank glow = {.handle = 2, .raw_bytes = sizeof bytes};
+    assert(!ki_n64_clock_span(&window, &body, 0, 0));
+    assert(!ki_n64_clock_span(&window, &body, 1, sizeof bytes));
+    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 1);
+    assert(ki_n64_clock_span(&window, &glow, 42, 13)[12] == 2);
+    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 1 && bank_reads == 2);
+    /* A failing read that wraps and overwrites both cached spans must
+     * not let either one appear valid. */
+    fail_read = true;
+    assert(!ki_n64_clock_span(&window, &glow, 0, sizeof bytes));
+    fail_read = false;
+    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 1);
+    assert(ki_n64_clock_span(&window, &glow, 42, 13)[12] == 2 && bank_reads == 5);
+    window = (KiN64ClockWindow){.data = bytes};
+    body.handle = 3;
+    assert(ki_n64_clock_span(&window, &body, 42, 13)[12] == 3 && bank_reads == 6);
+}
+
 static void check_clock_lease(void) {
     static _Alignas(16) uint8_t scratch[KI_N64_CLOCK_SCRATCH_BYTES];
     KiN64FighterWorkspace workspace = {0};
@@ -41,6 +76,7 @@ static void check_clock_lease(void) {
 
 int main(void) {
     check_clock_lease();
+    check_clock_window();
     KiN64CinematicWindow window = {0};
     KiN64CinematicPose pose =
         ki_n64_cinematic_pose(&window, slot, sizeof slot, sizeof group, 4, 1, read_group, NULL);
