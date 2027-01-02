@@ -707,6 +707,12 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
         return;
     }
     unsigned stage = KI1_STAGE_CASTLE_INTERIOR;
+    /* CE00..CE0C runs the camera divide and two address loads.
+     * The interrupt resumes at CE10 before the map clamp. */
+    if (lo >= scene + 77 && hi < scene + 81) {
+        timer->latest = timer->earliest = scene + 81 + 29;
+        return;
+    }
     unsigned view = game->simulation.camera_x_q8 / ki_planar_motion[stage]->divisor;
     /* The background provider clamps the terminal camera at map 99.
      * Apply that same clamp before selecting decoder instructions. */

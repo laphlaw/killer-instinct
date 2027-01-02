@@ -574,6 +574,14 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                 return 0;
             }
             c += sx == 4096 ? 4 : 11;
+            /* At full scale the first gap takes four cycles instead
+             * of eleven. The row branch still resumes at 11860. */
+            if (!m && sx == 4096 && sy == 4096 && j == start + 1 && profile->target) {
+                int back = c - (int)profile->target;
+                if (back >= 16 && back < 23) {
+                    profile->lag = 30 + back - 16;
+                }
+            }
             /* The scaled row begins with 11860, then the scale load
              * ends at 11870. A repeated row skips the source advance.
              * Targets are one-based, measured from the same call as c. */
@@ -1144,6 +1152,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             if (!unit && !world && repeated && profile->target > c - 22 &&
                 profile->target <= c - 20) {
                 profile->lag = 30 + c - 20 - profile->target;
+            }
+            /* A shrinking trail can consume another row after a
+             * repeated source. Its 11418 load pair ends at 11420. */
+            if (!fighter && !unit && !world && !clip && !m && repeated &&
+                profile->target > c && profile->target <= c + 2) {
+                profile->lag = 30 + c + 2 - profile->target;
             }
             phase += s >> 1;
             if (phase > 4095) {

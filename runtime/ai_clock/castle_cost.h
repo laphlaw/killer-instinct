@@ -917,6 +917,17 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
         /* 8CE4..8D18 still ages a live slot. Protection at 8D30
          * bypasses expiry and geometry. The credited fighter exits
          * at 8D1C or 8D24 according to ownership. */
+        if (!hit->life && c->timer && !c->prior_sound) {
+            /* The first 8CD8 load shares setup work. Each of the
+             * remaining 31 empty slots tests life and loops at 8FBC. */
+            uint64_t first = c->base + c->elapsed + 15;
+            uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+            uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+            if (lo >= first && hi < first + 31 * 6) {
+                c->work_sample = clock_service(c->base, lo + castle_scan_delay(lo - first),
+                                               hi + castle_scan_delay(hi - first));
+            }
+        }
         c->elapsed += 205;
         if (hit->life) {
             if (!hit->owner || hit->owner > 6) {
@@ -1074,6 +1085,11 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
     /* The second transform visits 32 empty entries. Each depth
      * rejection at 1A13C takes the short 29-cycle path. The three
      * loads and first arithmetic group still end at 1A138. */
+    /* The 19F44 prologue saves six registers in consecutive
+     * stores before the second camera rotation. */
+    if (lo == hi && lo + 225 == camera) {
+        return clock_service(cost->base, lo + 30, lo + 30);
+    }
     if (lo >= camera + 44 && hi < camera + 44 + 32 * 29) {
         unsigned phase = (lo - camera - 44) % 29;
         if (phase >= 3 && phase < 21 && hi - lo < 21 - phase) {
