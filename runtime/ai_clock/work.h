@@ -56,6 +56,7 @@ typedef struct {
     unsigned owner, life;
     int orient, facing, defender_facing;
     bool allowed, unequal;
+    uint8_t reject, priority;
     int polygons[16];
     unsigned vertices;
     KiClockImpact impact;

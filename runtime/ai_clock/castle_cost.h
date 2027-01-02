@@ -757,6 +757,30 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
             for (unsigned j = 0; j < 4; j++) {
                 c->elapsed += j ? 7 : 100 + 3 * (a.u < a.x) + 3 * (a.v < a.y);
                 if (clock_cross(c, a, clock_edge(hit->polygons + 8, j))) {
+                    if (hit->reject) {
+                        /* A720 resumes the inner walk without reloading
+                         * the attack edge. 9218 replaces T4 with a signed
+                         * actor pointer, below every polygon coordinate.
+                         * 9224 loads A3. The longer path also overwrites
+                         * T5, T6 and A2 before 9360 rejects the class. */
+                        a.u = a.u > a.x ? a.u : a.x;
+                        a.x = INT32_MIN;
+                        a.b = hit->reject - 1;
+                        if (a.b) {
+                            a.v = a.y > a.v ? a.y : a.v;
+                            a.y = hit->priority;
+                            if (a.y > a.v) {
+                                c->failed = true;
+                                return;
+                            }
+                            a.u = 0;
+                            a.m = 16 * j;
+                            c->elapsed += 50 - 2 * hit->unequal;
+                        } else {
+                            c->elapsed += 26;
+                        }
+                        continue;
+                    }
                     if (!hit->allowed) {
                         c->failed = true;
                         return;

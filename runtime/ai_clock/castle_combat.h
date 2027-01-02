@@ -1111,6 +1111,15 @@ static void castle_record_polygons(void *ctx, int orient, int facing, bool allow
     c->facing = facing;
     c->allowed = allowed;
     c->unequal = a->priority != d->priority;
+    /* A zero class returns at 9228. Keep the later class-table offset
+     * only for ordinary, untied reactions rejected at 9360. */
+    unsigned index = a->attack_class * 20u + d->attack;
+    if (!a->attack_class) {
+        c->reject = 1;
+    } else if (!allowed && (!a->priority || c->unequal) && index < UINT8_MAX) {
+        c->reject = 1 + index;
+    }
+    c->priority = d->priority;
     for (unsigned i = 0; i < 8; ++i) {
         c->polygons[i] = attack[i];
         c->polygons[i + 8] = victim[i];
@@ -1139,7 +1148,10 @@ static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
         h->scale_cost += 7 + (delta <= -48 || delta >= 64);
     }
     /* 9B70 tests the low-life threshold before adding stun. */
-    if (second && !r->commands[v].finish && !r->commands[v].stun_cooldown) {
+    if (!r->commands[v].finish && r->commands[v].stun_cooldown) {
+        /* 9B60 skips the life check and all three additions through 9B98. */
+        h->scale_cost -= 8;
+    } else if (second && !r->commands[v].finish) {
         h->scale_cost += 4 + (r->vitals[v].life_q8 < 0x3000);
     }
     h->finish = !!r->commands[v].finish;
