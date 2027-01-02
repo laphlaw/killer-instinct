@@ -413,8 +413,9 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
                     b = 0;
                     c += 2;
                     if (e > 320) {
-                        /* 1107C repeats the multiply after clipping. */
-                        c += m ? 6 : 8;
+                        /* 1107C and 11348 both repeat the multiply
+                         * after trimming the run to the viewport. */
+                        c += 8;
                         n -= e - 320;
                         j = end;
                     }
