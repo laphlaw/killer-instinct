@@ -1,5 +1,6 @@
 #pragma once
 #include "clock_banks.h"
+#include "runtime/ai_clock/castle_retry.h"
 #include "runtime/ai_clock/selection_clock.h"
 #include "runtime/ai_clock/selection_title_ui.h"
 
@@ -141,10 +142,18 @@ static bool cabinetStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *inp
         cabinetBanks.motion = ki_stage_motion_maps(cabinetBout.stage, &cabinetBanks.motion_count);
         cabinetBanks.motion_stage = cabinetBout.stage;
     }
+    KiCpuAiTimerWindow prior = cabinetBout.time.phase.timer;
     uint64_t frame = cabinetBout.time.phase.frame;
     if (!ki_bout_clock_step(&cabinetBout, &cabinetScratch, driver, game, input, &cabinetBanks,
                               NULL, NULL, sound ? sound : castleSound, sound ? NULL : driver)) {
         return false;
+    }
+    KiCastleExit loss;
+    if (cabinetBout.stage == KI1_STAGE_CASTLE_INTERIOR && input->tick >= KI_SESSION_CPU_START &&
+        ki_castle_exit(&loss, game, &cabinetScratch.flat.layers.base, &cabinetScratch.flat.update,
+                       prior)) {
+        fprintf(driver->trace, "CASTLE_EXIT %x %" PRIx64 " %" PRIx64 " %x\n", input->tick,
+                loss.result, loss.disk, loss.cylinder);
     }
     traceFlatClock(driver, &cabinetBout, &cabinetScratch, input->tick, frame);
     return true;
