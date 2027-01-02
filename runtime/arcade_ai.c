@@ -1468,6 +1468,7 @@ typedef struct {
     bool overflow;
     const KiCpuAiTimerWindow *timer;
     bool *early;
+    bool aging_service;
 } FramePass;
 
 void ki_arcade_ai_trial_sound(void *context, const KiSoundEvent *event) {
@@ -1544,9 +1545,19 @@ static bool measure_pass(FramePass *pass, const KiCpuAiClock *engine, KiArcadeAi
         const uint64_t period = 2 * 0xcb735u;
         const KiCpuAiTimerWindow *timer = pass->timer;
         *pass->early = false;
-        if (pass->cursor && !pass->trial->sound_count && !measured->serviced_contact &&
+        /* EC84 increments the shared age. Every 64th call executes
+         * 800 iterations of ECB0..ECF8 (at least ten cycles each)
+         * before a strategy draw. Restrict service to the interior
+         * of the sweep and require a draw-free engine call. */
+        pass->aging_service =
+            !(pass->trial->game.cpu_ai_state.selector.bytes[0x66e] & 63) && !engine->draws &&
+            engine->return_cycles - engine->entry_cycles >= 8000 &&
+            timer->earliest + period > engine->entry_cycles + 320 &&
+            timer->latest + period + 320 < engine->entry_cycles + 8000;
+        if (pass->cursor && (pass->aging_service || !pass->trial->sound_count) &&
+            !measured->serviced_contact &&
             !measured->serviced_sound && model->max_delay >= 30 &&
-            timer->earliest + period > engine->return_cycles &&
+            (pass->aging_service || timer->earliest + period > engine->return_cycles) &&
             timer->latest + period + model->max_delay - 30 <
                 engine->return_cycles + measured->offsets[0]) {
             service = 291 + 11 * (timer->tick == 58);
@@ -1635,6 +1646,16 @@ static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
             continue;
         }
         trial->engine = time.engine;
+        if (early && *early && pass.aging_service) {
+            /* The predictions already include the handler. Move it
+             * from the actor offsets into the CPU return timestamp. */
+            unsigned service = 291 + 11 * (frame->timer.tick == 58);
+            trial->engine.return_cycles += service;
+            trial->ai.experimental_count = (trial->engine.return_cycles - frame->epoch) >> 1;
+            for (unsigned i = 0; i < trial->samples.count; ++i) {
+                trial->samples.offsets[i] -= service;
+            }
+        }
         return true;
     }
     return false;
@@ -1723,9 +1744,12 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
     }
     trial->gate = trial->engine.return_cycles + duration;
     if (early) {
-        /* measure_pass proves the entire deadline interval strictly
-         * follows CPU return and, including dispatch, precedes the first
-         * draw. Bound the service inside the video frame independently. */
+        /* The handler precedes the first actor draw. For a selector
+         * sweep the return already includes it. Let the window charge
+         * the handler once and retain the original gate convention. */
+        if (frame->timer.latest + 2 * 0xcb735u < trial->engine.return_cycles) {
+            trial->gate -= 291 + 11 * (frame->timer.tick == 58);
+        }
         KiCpuAiFrameWindow work;
         if (!ki_cpu_ai_frame_window_bounded(&work, frame->epoch, frame->frame,
                                             frame->frame, trial->gate, frame->flip,
