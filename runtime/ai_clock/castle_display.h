@@ -636,7 +636,13 @@ static unsigned castle_run_delay(unsigned target, bool grow, unsigned phase, uns
     } while (0)
     KI_CLOCK_GROUP(1);
     KI_CLOCK_GROUP(grow ? 1 : 2);
-    KI_CLOCK_GROUP(11);
+    /* In the shrinking path 120C8 branches to the byte load at
+     * 120D8. Compare can interrupt before that load or after it,
+     * when 120DC starts the source-pixel loop. */
+    KI_CLOCK_GROUP(grow ? 11 : 10);
+    if (!grow) {
+        KI_CLOCK_GROUP(1);
+    }
     if (grow) {
         KI_CLOCK_GROUP(2);
         KI_CLOCK_GROUP(1);
