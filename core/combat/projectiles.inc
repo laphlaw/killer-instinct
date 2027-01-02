@@ -111,8 +111,12 @@ static void orbit_kinematics(KiCombatRuntime *runtime, KiEffectsState *effects,
     KiEffect *effect = &effects->actors[actor];
     const KiFighter *owner_fighter = &simulation->fighters[effect->owner];
     int target = effect->return_speed ? 0x400 : effect->orbit_height;
-    if (effect->kind == 21 && effect->select_ticks) {
-        if (--effect->select_ticks) {
+    if (effect->kind == 21) {
+        /* 05104 tests the signed difference before the delay-slot byte
+         * store truncates it. Zero expires even though the byte becomes 255. */
+        int remaining = effect->select_ticks - 1;
+        effect->select_ticks = (uint8_t)remaining;
+        if (remaining > 0) {
             effect->y += (((int)effect->select_height * 256 - effect->y) >> 5);
             target = 0x1400;
             goto plane;

@@ -5,6 +5,7 @@
 #include "core/generated/hit_effects_data.h"
 #include "runtime/projected_stage.h"
 #include "runtime/session.h"
+#include "core/ai/cpu_ai_native.h"
 #include "core/combat/combat.c"
 #include "core/stages.h"
 #include "core/effects/shadow_draw.h"
@@ -1604,6 +1605,59 @@ static void bat_priority_alias(void) {
         KiCombatHooks hooks = {.effects = &g.effects, .raw_actors = &raw};
         ki_combat_tick_state(&g.combat, &hooks, &g.simulation, NULL);
         assert(priority == (uint8_t)((uint32_t)targets[i] >> 16));
+    }
+}
+
+static void bat_selection_counter(void) {
+    static KiGame g;
+    for (unsigned player = 0; player < 2; ++player) {
+        for (unsigned timer = 0; timer < 256; ++timer) {
+            KiEffect *bat = &g.effects.actors[2];
+            *bat = (KiEffect){.owner = player,
+                              .type = 18,
+                              .kind = 21,
+                              .character = KI_CHARACTER_SABREWULF,
+                              .timer = 512,
+                              .select_ticks = timer};
+            g.combat.attacks[0] = (KiAttack){.owner = 2, .life = 10};
+            g.combat.attacks[1] = (KiAttack){.owner = 3, .life = 10};
+            ki_combat_projectile_tick(&g.combat, NULL, &g.effects, &g.simulation, 2);
+            assert(bat->select_ticks == (uint8_t)(timer - 1));
+            assert(bat->kind == (timer <= 1 ? 20 : 21));
+            assert(bat->timer == (timer <= 1 ? 0 : 256));
+            assert(bat->pc == (timer <= 1 ? 0x8806d53cu : 0));
+            assert(g.combat.attacks[0].life == (timer <= 1 ? 0 : 10));
+            assert(g.combat.attacks[1].life == 10);
+        }
+    }
+}
+
+/* 0A020 reads the facing-relative signed halfword, even on the left. */
+static void airborne_hit_velocity(void) {
+    static KiGame g;
+    const uint8_t row[32] = {[21] = 20};
+    for (unsigned p = 0; p < 2; ++p) {
+        KiFighter *a = &g.simulation.fighters[p], *v = &g.simulation.fighters[1 - p];
+        KiHit h = {.runtime = &g.combat,
+                   .simulation = &g.simulation,
+                   .attacker = p,
+                   .victim = 1 - p,
+                   .attacker_fighter = a,
+                   .victim_fighter = v,
+                   .response = row,
+                   .high = true};
+        for (int facing = -1; facing <= 1; facing += 2) {
+            for (int speed = -32768; speed <= 32767; ++speed) {
+                *a = (KiFighter){.facing = facing, .elevation_q8 = 256,
+                                 .velocity_x_q8 = speed * facing};
+                *v = (KiFighter){0};
+                hit_impact_motion(&h, 0, 0);
+                int expected = speed < 0 ? speed : speed / 4;
+                assert(a->velocity_x_q8 == expected * facing);
+                assert(ki_cpu_ai_actor_velocity(a) == (uint16_t)expected);
+                assert(v->impact_speed_q8 == (speed < 0 ? 768 : speed ? 576 + speed / 2 : 960));
+            }
+        }
     }
 }
 
@@ -3347,6 +3401,8 @@ int main(int argc, char **argv) {
     interrupted_indexed_stores();
     palette_halfword_neighbors();
     bat_priority_alias();
+    bat_selection_counter();
+    airborne_hit_velocity();
     bat_selection_expiry();
     arcade_adapter(bank, trace);
     arcade_projectile_hints(bank, trace);

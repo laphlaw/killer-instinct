@@ -793,7 +793,9 @@ KI_ALWAYS_INLINE void hit_impact_motion(KiHit *h, int prior_impact_impulse, int 
             }
             int vx = attacker_fighter->velocity_x_q8 * attacker_fighter->facing;
             victim_fighter->impact_speed_q8 = (vx >> 1) + 576 + (vx == 0 ? 384 : 0);
-            attacker_fighter->velocity_x_q8 >>= 2;
+            /* 0A044 quarters the nonnegative actor +28 before facing
+             * converts it back to world motion. */
+            attacker_fighter->velocity_x_q8 = (vx >> 2) * attacker_fighter->facing;
             victim_fighter->impact_decay_q8 = 8;
             victim_fighter->gravity = 128;
         }
