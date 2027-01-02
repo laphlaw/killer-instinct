@@ -60,6 +60,7 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 #ifdef KI_CASTLE_CLOCK
 #include "boot.h"
 #include "selection_backdrop.h"
+#include "selection_ladder.h"
 
 static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count);
 
@@ -212,6 +213,8 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
         c.tick != tick || castle_start_due(&c) <= c.now) {
         return false;
     }
+    unsigned unused;
+    unsigned ladder = ki_selection_ladder(155, UINT32_MAX, &unused);
     for (int i = first; i < 46; ++i, ++passes) {
         KiCastleMoviePass row = {.flip = (passes + 10) % 51};
         uint64_t edge = c.now + period - c.now % period;
@@ -227,7 +230,7 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             }
         }
         row.video = edge + 6 - (edge - c.now) % 6;
-        c.now = row.video + (i <= 0 ? lead[i + 1] : 25362) + (row.flip == 50);
+        c.now = row.video + (i <= 0 ? lead[i + 1] : 283 + ladder) + (row.flip == 50);
         if (i < 0) {
             /* 2419C reaches 2D940 for each clip. The intervening
              * stream initialization includes 31504 quantization and
@@ -255,16 +258,17 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             continue;
         }
         if (castle_start_due(&c) < c.now) {
-            /* 2A970 loop entry follows BNEZ and its delay slot.
-             * LDR, LDL and the first SDR end the next three groups. */
+            uint64_t start = c.now - ladder;
             uint64_t due = castle_start_due(&c);
-            uint64_t end = row.video + 468;
-            if (due < end - 2 || due >= end + 7) {
+            if (due < start) {
                 return false;
             }
-            if (due >= end) {
-                end += due < end + 2 ? due - end + 1 : 7;
+            unsigned boundary;
+            ki_selection_ladder(155, due - start, &boundary);
+            if (!boundary) {
+                return false;
             }
+            uint64_t end = start + boundary;
             row.samples[row.count++] = end + 29;
             c.now += castle_start_service(&c, end + 29);
         }
