@@ -302,13 +302,12 @@ static unsigned castle_full_run_delay(unsigned *cursor, unsigned target, unsigne
     if (n < 32 && (lag = altar_group(&pos, 3, target))) {
         return lag;
     }
-    /* Unrolled groups of 32 pixels. A whole block takes
-     * the branch to 10E48 and joins the first load. */
-    bool joined = false;
+    /* Each additional block branches to 10E48. Its pointer
+     * increment and the load at 10E4C are separate interrupt
+     * boundaries, as are 11118 and 1111C for mirrored runs. */
     while (n) {
         unsigned len = n < 32 ? n : 32;
-        pos += len * 3 - joined;
-        joined = false;
+        pos += len * 3;
         if (pos >= target) {
             return 30;
         }
@@ -318,10 +317,9 @@ static unsigned castle_full_run_delay(unsigned *cursor, unsigned target, unsigne
         n -= len;
         if (n >= 32) {
             if ((lag = altar_group(&pos, 3, target)) ||
-                (lag = altar_group(&pos, 2, target))) {
+                (lag = altar_group(&pos, 1, target))) {
                 return lag;
             }
-            joined = true;
         } else if (n && (lag = altar_group(&pos, 6, target))) {
             return lag;
         }
