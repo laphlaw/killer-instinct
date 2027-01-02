@@ -58,6 +58,8 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 }
 
 #ifdef KI_CASTLE_CLOCK
+#include "boot.h"
+
 /* Limit this reconstruction to the cold opening. The first Compare
  * service is between a half and two thirds of a period after the boot
  * Count read. In this interval accumulated interrupt delay stays inside
