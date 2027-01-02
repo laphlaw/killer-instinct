@@ -65,9 +65,12 @@ Castle control verified against MAME. The expected desktop phase is
 python3 platform/n64/tests/runtime/bout-clock/compare.py "$ARES_LOG" "$DESKTOP_TRACE"
 ```
 
-The check covers 80 READY updates and 738 active decisions. The two
+Before starting the bout, the hook compares every pixel of the batched HUD
+against separate scalar draws for all 113 READY countdown values. It varies
+the timer, overlay, and row offset. The bout then covers 80 READY updates
+and 738 active decisions. The two
 `CASTLE_COST` records report the heap remaining and cumulative provider and
-stream-read times within each interval. Read time is part of provider time.
+stream-read times and trial counts within each interval. Read time is part of provider time.
 These timings exclude the hook's per-tick output. Verify presentation cadence
 separately because the normal loop can process many updates per presentation.
 

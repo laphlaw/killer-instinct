@@ -1,6 +1,7 @@
 #pragma once
 #include "platform/n64/src/render/hud/hud_batch.h"
 #include "fighter_workspace.h"
+#include "ready_hud.h"
 #include "platform/n64/src/io/clock_window.h"
 #include "platform/n64/src/render/display/pitched_copy.h"
 
@@ -103,6 +104,9 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
     ki_n64_frontend_stop(&frontend);
     if (*stage_loaded) {
         ki_n64_arena_close(stage);
+    }
+    if (trace) {
+        check_ready_hud();
     }
     ki_n64_frontend_start(&frontend, characters);
     frontend.session.characters[1] = characters[1];

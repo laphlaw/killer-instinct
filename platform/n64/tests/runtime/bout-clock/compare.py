@@ -20,6 +20,7 @@ def check(n64, desktop):
     ]
     log = n64.read_text()
     assert "BOUT_STOP" not in log and "CASTLE_START" in log
+    assert "HUD_MATCH cases=113 bytes=153600" in log
     assert re.search(r"CASTLE_COPY bytes=\d+ aligned=2 rejected=4", log)
     assert re.search(r"CASTLE_POSE checked=[1-9]\d*", log)
     assert "CASTLE_COST end=817 " in log

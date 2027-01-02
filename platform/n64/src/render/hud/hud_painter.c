@@ -528,7 +528,9 @@ static void combo_sprite(uint16_t *pixels, const KiComboGlyph *glyph, int x, int
             return;
         }
     }
-    if (!additive && ki_n64_flat_hud_active && settled_hud_glyph(glyph) &&
+    if (!additive &&
+        ((ki_n64_flat_hud_active && settled_hud_glyph(glyph)) || glyph == &ki_combo_ready[0] ||
+         glyph == &ki_combo_ready[1]) &&
         settled_label_draw(pixels, &v, raw, combo_palette)) {
         return;
     }

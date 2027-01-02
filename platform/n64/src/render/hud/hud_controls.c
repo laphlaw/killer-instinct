@@ -1,3 +1,4 @@
+#include "platform/n64/src/render/display/frame_acquire.h"
 #include "platform/n64/src/render/controls/cpu_render_controls_internal.h"
 /* Compile the unchanged shared HUD through a platform cache adapter. Individual
  * entry points keep their original barriers. Only compose() owns a whole batch. */
@@ -106,7 +107,13 @@ static void hud_compose(KiSurface *frame, const KiAnnouncerState *a, const KiHud
     bool bottom = small && combo_hud_timer_bottom(h);
     const unsigned owned_bytes = small ? small * 640 : 153600;
     if (combo || ready) {
-        data_cache_hit_invalidate(p, owned_bytes);
+        /* READY owns the full frame after the actors have published it.
+         * Use the same whole-frame cache protocol as those painters. */
+        if (ready) {
+            ki_n64_frame_acquire(p, owned_bytes);
+        } else {
+            data_cache_hit_invalidate(p, owned_bytes);
+        }
         if (bottom) {
             data_cache_hit_invalidate(p + 239 * 320, 640);
         }
@@ -115,7 +122,11 @@ static void hud_compose(KiSurface *frame, const KiAnnouncerState *a, const KiHud
     hud_compose_painters(frame, a, h, remaining, use_combo_flight_spans);
     if (batch) {
         batch = false;
-        data_cache_hit_writeback(p, owned_bytes);
+        if (ready) {
+            ki_n64_cpu_frame_publish(p, owned_bytes);
+        } else {
+            data_cache_hit_writeback(p, owned_bytes);
+        }
         if (bottom) {
             data_cache_hit_writeback(p + 239 * 320, 640);
         }
