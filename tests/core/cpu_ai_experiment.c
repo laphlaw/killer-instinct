@@ -548,9 +548,11 @@ static void cinder(const uint8_t *bank, FILE *trace) {
             .tick = g.simulation.tick, .held = {held, 0}, .pressed = {held & ~previous, 0}};
         previous = held;
         unsigned cursor = g.combat.input.cursor, count = g.combat.input.count;
-        if (t == 462) {
+        if (t == 1677) {
             assert(g.combat.guards[1].active && g.combat.players[1].flags == 12);
             assert(g.simulation.fighters[1].action_mask == 255);
+            assert(!g.combat.jump_gate[1] && !g.combat.round_ticks &&
+                   g.combat.vitals[1].life_q8 == 7936);
         }
         bool ok = ki_arcade_ai_step(&e, &g, bank, &in, NULL, NULL);
         if (!ok) {
@@ -576,8 +578,8 @@ static void cinder(const uint8_t *bank, FILE *trace) {
         assert(g.combat.input.samples[0][cursor] == word(e.published) &&
                g.combat.input.samples[1][cursor] == word(e.published + 4));
         uint32_t w = word(e.published + 4);
-        if (t == 462) {
-            assert((w & 64) && !g.combat.guards[1].active);
+        if (t == 1677) {
+            assert(w == 320 && (w & 64) && !g.combat.guards[1].active);
             assert(g.simulation.fighters[1].animation == KI_ANIM_JUMP);
         }
         changes += w != last_word;
@@ -614,10 +616,10 @@ static void cinder(const uint8_t *bank, FILE *trace) {
             ++representatives;
         }
     }
-    /* The open guard jump at 462 changes the later route. Pin every
+    /* The two-axis threat rejection at 354 changes the later route. Pin every
      * denied read and require a representative for each denial. */
-    static const unsigned expected[] = {233, 359, 821, 1277, 1289, 1323, 1446, 1550, 1757, 1769};
-    assert(representatives == reads.late_calls && representatives == 10 &&
+    static const unsigned expected[] = {233, 359, 1334, 1586, 1634, 1799};
+    assert(representatives == reads.late_calls && representatives == 6 &&
            !memcmp(reads.ticks, expected, sizeof expected) && !fseek(trace, end, SEEK_SET));
     fprintf(stderr, "CINDER explicit_F368_representatives=%u strict_late_denials=%u\n",
             representatives, reads.late_calls);

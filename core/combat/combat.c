@@ -3,6 +3,7 @@
  * selector. Most of the code lives in the .inc files included below. */
 
 #include "core/combat/combat.h"
+#include "core/combat/threat.h"
 #include "core/combat/work.h"
 #include "core/combat/commands.h"
 #include "core/render/projection.h"

@@ -1,4 +1,4 @@
-/* Source-conditioned fighter-only opcode8; immutable corpus, no natural caller.
+/* Original fighter opcode8 words, shared radius cases for both actor kinds.
  * CLI: original-word corpus. Valid original IDs1..11, flat storedstage0/3 only. */
 #include "core/game/game.h"
 #include "core/ai/cpu_ai_data.h"
@@ -108,10 +108,29 @@ static void corpus(const char *path) {
             guard->kind = kind;
             guard->ticks = ticks;
         }
+        KiGame ordinary = g;
+        KiGuardState guard = g.combat.guards[1 - p];
         source_vm(&g, p);
         expected_frame(&expected, p, pc);
         same(&g, &expected);
         assert(!g.combat.players[p].error);
+        KiInput input = {0};
+        advance_fighter_script(&ordinary.combat, NULL, &ordinary.simulation, p, &input);
+        same(&ordinary, &expected);
+        /* Use the same positions and operands with a type 18 source.
+         * The original corpus is for fighters, so adjust the source ID. */
+        KiEffect shot = {.owner = p,
+                         .x = raw_motion_word(sx),
+                         .z = raw_motion_word(sz),
+                         .shadow_height = raw_motion_word(height)};
+        ordinary.combat.guards[1 - p] = guard;
+        projectile_threat(&ordinary.combat, &ordinary.simulation, &shot, 2,
+                          script_byte(p, pc + 2), script_byte(p, pc + 3));
+        if (published) {
+            expected.combat.guards[1 - p].source = 3;
+            expected.combat.guards[1 - p].held_source = 3;
+        }
+        same(&ordinary, &expected);
         ++count;
     }
     assert(feof(file) && !ferror(file) && !fclose(file) && count == 1000);
@@ -130,6 +149,12 @@ static void legacy_and_morph(unsigned p) {
     expected_frame(&expected, p, PC);
     same(&raw, &expected);
     KiInput input = {0};
+    advance_fighter_script(&legacy_game.combat, NULL, &legacy_game.simulation, p, &input);
+    same(&legacy_game, &expected);
+    legacy_game = expected;
+    legacy_game.simulation.fighters[1 - p].depth_q8 = 150 * 256;
+    legacy_game.combat.players[p].script = PC;
+    legacy_game.combat.players[p].timer_q8 = 0;
     advance_fighter_script(&legacy_game.combat, NULL, &legacy_game.simulation, p, &input);
     assert(legacy_game.combat.guards[1 - p].source == p + 1 &&
            legacy_game.combat.guards[1 - p].kind == 6 &&
@@ -158,7 +183,7 @@ static void legacy_and_morph(unsigned p) {
     KiGame restored;
     assert(n && ki_game_load(&restored, wire, n));
     same(&raw, &restored);
-    puts("THREAT_GEOMETRY_LEGACY unchanged_Xonly_depth_counterexample "
+    puts("THREAT_GEOMETRY_LEGACY depth_reject_boundary_publish "
          "current_valid_morphID_oldSpinal_bank GP_not_character passed");
 }
 

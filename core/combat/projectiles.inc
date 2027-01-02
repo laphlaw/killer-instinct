@@ -313,9 +313,8 @@ KI_ALWAYS_INLINE bool projectile_byte_store(KiEffect *effect, unsigned x, unsign
 KI_ALWAYS_INLINE void projectile_threat(KiCombatRuntime *runtime, const KiSimulation *simulation,
                                         const KiEffect *effect, unsigned actor, unsigned x,
                                         unsigned y) {
-    int distance = (simulation->fighters[1 - effect->owner].x_q8 - effect->x) >> 8;
-    unsigned radius = x == 255 ? 300 : x;
-    if ((unsigned)(distance * distance) <= radius * radius) {
+    if (ki_combat_threat_in_range(simulation, 1 - effect->owner, (uint32_t)effect->x,
+                                  (uint32_t)effect->z, x)) {
         KiGuardState *g = &runtime->guards[1 - effect->owner];
         g->source_air = effect->shadow_height != 0; /* 06abc..06acc snapshot. */
         g->source = g->held_source = actor + 1;

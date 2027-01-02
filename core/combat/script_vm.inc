@@ -920,24 +920,14 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
         if (opcode == 8 && source_call) {
             unsigned radius;
             VM_READ(radius, address + 2, 0x88006a24u);
-            if (radius == 255) {
-                radius = 300;
-            }
             /* Mountain Temple here includes every KI2 stage. */
             if (simulation->stage != KI1_STAGE_BOXING_GYM &&
                 simulation->stage != KI1_STAGE_MOUNTAIN_TEMPLE) {
                 state->error = 0x88006a74u; /* First world-coordinate load: stages 0/3 only. */
                 VM_RETURN();
             }
-            const KiFighter *other = &simulation->fighters[1 - player];
-            uint32_t target_x = (uint32_t)other->x_q8; /* 06A74..06A80 order. */
-            uint32_t source_x = (uint32_t)fighter->x_q8;
-            uint32_t target_z = (uint32_t)other->depth_q8 + 68608u;
-            uint32_t source_z = (uint32_t)fighter->depth_q8 + 68608u;
-            uint32_t dx = (uint32_t)raw_motion_shift(target_x - source_x, 8);
-            uint32_t dz = (uint32_t)raw_motion_shift(target_z - source_z, 8);
-            uint32_t distance_squared = dx * dx + dz * dz; /* MULT/ADDU low32. */
-            if (raw_motion_word(distance_squared) <= (int32_t)(radius * radius)) {
+            if (ki_combat_threat_in_range(simulation, 1 - player, (uint32_t)fighter->x_q8,
+                                          (uint32_t)fighter->depth_q8 + 68608u, radius)) {
                 KiGuardState *other_guard = &runtime->guards[1 - player];
                 other_guard->source_air = fighter->shadow_height_q8 != 0; /* 06ACC. */
                 other_guard->source = player + 1;                         /* 06AD4 before06AD8. */
@@ -1513,9 +1503,8 @@ static void advance_fighter_script_from(KiCombatRuntime *runtime, const KiCombat
             break;
         }
         case 8: { /* 0x88006a24: threat radius, guard kind and notification lifetime. */
-            int distance = (simulation->fighters[1 - player].x_q8 - fighter->x_q8) >> 8;
-            unsigned radius = operand_x == 255 ? 300 : operand_x;
-            if ((unsigned)(distance * distance) <= radius * radius) {
+            if (ki_combat_threat_in_range(simulation, 1 - player, (uint32_t)fighter->x_q8,
+                                          (uint32_t)fighter->depth_q8 + 68608u, operand_x)) {
                 KiGuardState *g = &runtime->guards[1 - player];
                 g->source_air = fighter->shadow_height_q8 != 0; /* 06abc..06acc snapshot. */
                 g->source = g->held_source = player + 1;

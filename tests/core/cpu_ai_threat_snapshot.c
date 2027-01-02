@@ -1,7 +1,7 @@
 /* Source06abc..06acc publication through actual private production paths.
  * TJ action8's immutable opcode8/frame prefix is supplied to both interpreters;
  * projectile use is a conditioned native fixture, not a natural shot witness.
- * Existing X-only radius admission remains unchanged and is not arcade parity. */
+ * Projectile Z includes the flat-stage origin at 68608. */
 #include "core/combat/combat.c"
 #include <limits.h>
 #include <stdio.h>
@@ -41,6 +41,7 @@ static void projectile_publish(KiCombatRuntime *runtime, KiSimulation *simulatio
                          .owner = (uint8_t)owner,
                          .character = KI_CHARACTER_COMBO,
                          .pc = PROGRAM,
+                         .z = 68608,
                          .shadow_height = height,
                          .y = height == 0 ? 12345 : 0};
     /* Notification belongs to the recipient and samples this pool actor,
@@ -107,7 +108,7 @@ static void rejection_and_overwrite(void) {
             fighter_publish(&runtime, &simulation, 0, -1);
         }
         assert(memcmp(&before, &runtime.guards[1], sizeof before) == 0);
-        /* Exact150 boundary qualifies under the retained native X policy.
+        /* Exact150 boundary qualifies at equal depth.
          * A new publication replaces the old raw byte, including1->0. */
         simulation.fighters[1].x_q8 = 150 * 256;
         if (projectile) {
@@ -122,6 +123,43 @@ static void rejection_and_overwrite(void) {
             fighter_publish(&runtime, &simulation, 0, 0);
         }
         assert(runtime.guards[1].source_air == 0);
+    }
+}
+
+/* The arcade rounds the signed world deltas, not the absolute range.
+ * With X=90 and Z=120 the test sits exactly on a radius of 150. */
+static void projected_boundary(void) {
+    const unsigned stages[] = {KI1_STAGE_BOXING_GYM, KI1_STAGE_CASTLE_ROOFTOP,
+                               KI1_STAGE_CHICAGO_ROOFTOP, KI1_STAGE_DESERT_ROOFTOP,
+                               KI1_STAGE_SKY_PLATFORM};
+    for (unsigned i = 0; i < sizeof stages / sizeof stages[0]; ++i) {
+        int sign = stages[i] == KI1_STAGE_BOXING_GYM || stages[i] == KI1_STAGE_SKY_PLATFORM
+                       ? 1
+                       : -1;
+        for (unsigned axis = 0; axis < 2; ++axis) {
+            for (unsigned extra = 255; extra <= 256; ++extra) {
+                for (unsigned projectile = 0; projectile < 2; ++projectile) {
+                    KiCombatRuntime runtime = {0};
+                    KiSimulation sim;
+                    ki_simulation_reset(&sim);
+                    sim.stage = stages[i];
+                    sim.fighters[0].x_q8 = sim.fighters[0].depth_q8 = 0;
+                    sim.fighters[1].x_q8 = sign * (90 * 256 + (axis ? 0 : (int)extra));
+                    sim.fighters[1].depth_q8 = sign * (120 * 256 + (axis ? (int)extra : 0));
+                    if (projectile) {
+                        KiEffectsState effects = {0};
+                        projectile_publish(&runtime, &sim, &effects, 0, 1);
+                    } else {
+                        fighter_publish(&runtime, &sim, 0, 1);
+                    }
+                    if (extra == 255) {
+                        published(&runtime.guards[1], projectile ? PROJECTILE_SLOT + 1 : 1, 1);
+                    } else {
+                        assert(!runtime.guards[1].source && !runtime.guards[1].ticks);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -165,6 +203,7 @@ int main(void) {
     original_program();
     unsigned cases = publication_cases();
     rejection_and_overwrite();
+    projected_boundary();
     expiry_retains();
     retained_natural_invariant();
     printf("THREAT_SNAPSHOT publication_cases=%u both_slots=1 integer_word98=1 "
