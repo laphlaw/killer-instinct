@@ -38,6 +38,7 @@ typedef struct {
      * the selection counter before each display pass. */
     unsigned initial_prompt;
     bool freeplay;
+    uint8_t retained_bats; /* Interior screen anchors carried across Continue. */
     /* The selected flat-stage cache owns 1,200 displacement bytes per map. */
     const uint8_t *motion;
     unsigned motion_count, motion_stage;
@@ -1160,6 +1161,9 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
         c += l + 2 * b;
     }
     if (left >= 320 || right <= 0) {
+        if (fighter && !m && right <= 0 && extra < 0 && unit && !profile->reflected) {
+            return 154;
+        }
         return (left >= 320 ? 150 : 157) + (sx < 4096) + 2 * (extra >= 0);
     }
     size_t end = 8;
@@ -1378,6 +1382,12 @@ static unsigned castle_frame_cost(KiCastleDisplay *profile, unsigned slot,
     if (!r || bytes < 8) {
         profile->failed = true;
         return 0;
+    }
+    /* 107A8 still dispatches an invisible bat. An interior anchor
+     * reaches the empty row loop instead of the left clipping exit. */
+    if (!o.scale && slot >= 6 && slot <= 8 && !o.sx && !o.sy &&
+        (profile->banks->retained_bats & (1u << (slot - 6)))) {
+        return mode == KI_CASTLE_SHADE ? 220 : 163;
     }
     unsigned cost;
     if (mode == KI_CASTLE_SHADE) {

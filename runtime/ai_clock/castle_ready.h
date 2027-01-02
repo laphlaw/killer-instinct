@@ -162,6 +162,9 @@ static inline bool ki_portrait_overlay(const uint8_t *ui, size_t bytes, unsigned
     unsigned lead = 347 + (frame == 41) + 4 * (frame <= 4) + 10652 * (frame == 2);
     KiCastleDisplay display = {.target = due >= lead ? due - lead + 1 : 0};
     unsigned draw = castle_regular(&display, &logo, raw + offset, limit - offset);
+    if (!display.lag && due >= lead && due < lead + draw) {
+        display.lag = altar_sprite_delay(raw + offset, limit - offset, false, due - lead);
+    }
     if (display.lag) {
         *boundary = due + display.lag - 29;
     }
@@ -174,6 +177,7 @@ static inline bool ki_portrait_overlay(const uint8_t *ui, size_t bytes, unsigned
 typedef struct {
     unsigned flip, parity;
     bool freeplay;
+    unsigned prior_backdrop, prompt;
 } KiSelectionPages;
 
 typedef struct {
@@ -247,11 +251,18 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
     }
     unsigned tick = first == 1 ? 30 + (passes - 362) : 18 + 2 * (passes - 386);
     if (first < 0) {
-        if (!ki_cold_backdrop(&backdrop, ui, ui_bytes, passes, screen.freeplay) ||
-            c.cylinder != KI_TITLE_LAST_SECTOR / 560) {
+        if (!ki_cold_backdrop(&backdrop, ui, ui_bytes, passes + screen.prior_backdrop, screen.freeplay) ||
+            c.cylinder != (screen.prior_backdrop ? 0 : KI_TITLE_LAST_SECTOR / 560)) {
             return false;
         }
-        if (pages) {
+        if (screen.prior_backdrop) {
+            /* The retry clock already serviced the whole first bout.
+             * The cold epoch quotient no longer determines its tick. */
+            if (screen.freeplay || c.tick >= 60 || screen.prompt >= 32) {
+                return false;
+            }
+            tick = c.tick;
+        } else if (pages) {
             /* Verify the live title clock against the independent
              * cold Count epoch before accepting the two clip reads. */
             KiCastleSelection cold = c;
@@ -378,7 +389,7 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
             }
             c.now += length;
         }
-        row.portrait = c.now + 6 + ((passes + 1) % 79 == 0);
+        row.portrait = c.now + 6 + ((passes + 1 + screen.prompt) % 79 == 0);
         unsigned overlay, boundary;
         if (!ki_portrait_overlay(ui, ui_bytes, i, &overlay, castle_start_due(&c) - row.portrait,
                                  &boundary)) {
@@ -413,7 +424,7 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
             if (castle_start_due(&c) <= c.now) {
                 return false;
             }
-            *result = (KiCastlePortrait){.video = row.video, .prompt = (passes + 1) % 79};
+            *result = (KiCastlePortrait){.video = row.video, .prompt = (passes + 1 + screen.prompt) % 79};
             memcpy(result->samples, row.samples, sizeof result->samples);
         } else {
             c.now = row.wait;
@@ -938,18 +949,39 @@ static inline bool ki_castle_ready_finish(const KiCastleReady *ready, const KiCa
     }
     KiCastleClock cost = {0};
     unsigned camera = castle_camera_cost(&cost, after->simulation.camera_x_q8);
-    unsigned world = castle_ready_world(after, camera);
+    /* 00DF0..00E10 takes one extra move when the midpoint step
+     * saturates. Tick zero sets the previous winner offset inside the
+     * trial, before the first camera update. */
+    int delta = after->simulation.target_x_q8 - before->simulation.camera_x_q8;
+    bool capped = t ? (delta < -8192 || delta >= 8200)
+                    : after->simulation.camera_x_q8 != after->simulation.target_x_q8;
+    unsigned world = castle_ready_world(after, camera) + capped;
     uint32_t duration;
     if (cost.failed ||
         !ki_castle_display_time(banks, &cost.work, before, after, world, &duration)) {
         return false;
     }
     uint64_t gate = ready->actors + duration;
+    uint64_t end = ready->actors + world;
     if (!ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, ready->actors, gate,
                                         phase->flip, phase->timer, 64)) {
-        return false;
+        /* A second service may approach the video edge. Bound the
+         * first service in the map decoder before predicting the wait. */
+        const unsigned period = 2 * 0xcb735u;
+        uint64_t due = phase->timer.latest + period;
+        if (due >= end || due < end - camera - 11) {
+            return false;
+        }
+        KiCpuAiTimerWindow mid = {phase->timer.earliest + period + 30, due + 64,
+                                  (phase->timer.tick + 1) % 60};
+        castle_work_timer(&mid, phase->timer, banks, after, end - camera - 11, end,
+                          cost.work.display, &cost.work);
+        if (mid.latest >= due + 64 ||
+            !ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, ready->actors, gate,
+                                            phase->flip, phase->timer, mid.latest - due)) {
+            return false;
+        }
     }
-    uint64_t end = ready->actors + world;
     if (next->service_in_work) {
         const unsigned period = 2 * 0xcb735u;
         KiCpuAiTimerWindow mid = {phase->timer.earliest + period + 30,
