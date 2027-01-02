@@ -4,14 +4,14 @@
 #include "runtime/ai_clock/selection_clock.h"
 #include "runtime/ai_clock/selection_title_ui.h"
 
-/* A paid cold start has a deterministic Count epoch. Observe the session
- * before it consumes menu edges. Free play keeps its independent ladder. */
+/* An explicit cabinet cold start has a deterministic Count epoch. Observe the session
+ * before it consumes menu edges. The native menu keeps its own ladder. */
 typedef struct {
     KiTitleInputs inputs;
     KiArcadeAiFrame phase;
     KiCastleSelection selection;
     uint32_t seed;
-    unsigned prompt, credits;
+    unsigned prompt, credits, skip, opponent, stage;
     bool ended, pending, active, fast;
 } CabinetClock;
 
@@ -31,17 +31,20 @@ static bool cabinetPredict(CabinetClock *clock, unsigned confirm) {
     KiCastlePortrait prediction;
     KiSelectionPages pages;
     unsigned passes;
-    bool ok = banner && ui && movie && bannerBytes > 0 && uiBytes > 0 && movieBytes > 0 &&
-              ki_selection_title_pages(&pages, &selection, clock->inputs, banner, bannerBytes, ui,
-                                       uiBytes, NULL) &&
-              ki_selection_load_pages(pages, &selection, clock->inputs.start, confirm, ui,
-                                      uiBytes, &passes, NULL) &&
-              ki_movie_portrait_work(&work, movie, movieBytes) &&
-              ki_castle_movie_history(&pages, &prediction, &selection, passes, &work, movie,
-                                      movieBytes, ui, uiBytes, -1, history) &&
-              ki_direct_select(selection, ki_cold_count_epoch(), KI1_STAGE_CASTLE_INTERIOR,
-                               ki_character_original(KI_CHARACTER_SABREWULF) - 1,
-                               &clock->phase, &clock->seed) && clock->seed;
+    clock->opponent = clock->skip ? KI_CHARACTER_THUNDER : KI_CHARACTER_SABREWULF;
+    clock->stage = clock->skip ? KI1_STAGE_CANYON : KI1_STAGE_CASTLE_INTERIOR;
+    bool ok =
+        banner && ui && movie && bannerBytes > 0 && uiBytes > 0 && movieBytes > 0 &&
+        ki_selection_title_start(clock->skip, &pages, &selection, clock->inputs, banner,
+                                 bannerBytes, ui, uiBytes, NULL) &&
+        ki_selection_load_pages(pages, &selection, clock->inputs.start, confirm, ui, uiBytes,
+                                &passes, NULL) &&
+        ki_movie_pair_work(&work, movie, movieBytes, clock->opponent) &&
+        ki_castle_movie_history(&pages, &prediction, &selection, passes, &work, movie, movieBytes,
+                                ui, uiBytes, -1, history) &&
+        ki_direct_select(selection, ki_cold_count_epoch(), clock->stage,
+                         ki_character_original(clock->opponent) - 1, &clock->phase, &clock->seed) &&
+        clock->seed;
     free(movie);
     free(ui);
     free(banner);
@@ -61,9 +64,9 @@ static bool cabinetContinue(CabinetClock *clock, const KiSession *s, const unsig
     if (s->phase == KI_SESSION_CONFIRM || (!held[0] && !held[1])) {
         return true;
     }
-    if (clock->fast || s->phase != KI_SESSION_VERSUS_MOVIE || !s->portrait_long ||
-        s->portrait_skip || s->portrait_press || s->portrait_starts ||
-        held[0] != 0x72 || held[1] != 0x72) {
+    if (clock->skip || clock->fast || s->phase != KI_SESSION_VERSUS_MOVIE || !s->portrait_long ||
+        s->portrait_skip || s->portrait_press || s->portrait_starts || held[0] != 0x72 ||
+        held[1] != 0x72) {
         return false;
     }
     unsigned remaining;
@@ -77,7 +80,8 @@ static bool cabinetContinue(CabinetClock *clock, const KiSession *s, const unsig
     c.now += 2 * 4 + 5;
     if (!ki_direct_select(c, ki_cold_count_epoch(), KI1_STAGE_CASTLE_INTERIOR,
                           ki_character_original(KI_CHARACTER_SABREWULF) - 1, &clock->phase,
-                          &clock->seed) || !clock->seed) {
+                          &clock->seed) ||
+        !clock->seed) {
         return false;
     }
     /* The E568 rate selection executes E57C and E580 after the last
@@ -92,14 +96,14 @@ static void cabinetObserve(KiSession *s, const unsigned held[2], const unsigned 
     if (c->ended) {
         return;
     }
-    if (!s->cabinet || s->cabinet_freeplay || s->bout || s->continuing || s->input_player ||
-        s->mode != KI_SESSION_ARCADE || held[1] || s->ticks > 2000 ||
-        (s->coin_edges & 2) || (s->start_edges & 2)) {
+    if (!s->cabinet || s->cabinet_freeplay != ki_desktop.options.cabinetFree || s->bout ||
+        s->continuing || s->input_player || s->mode != KI_SESSION_ARCADE || held[1] ||
+        s->ticks > 2000 || (s->coin_edges & 2) || (s->start_edges & 2)) {
         c->ended = true;
         return;
     }
     if (!c->inputs.start) {
-        if (held[0] || (s->coin_edges && c->credits == 2)) {
+        if (held[0] || (s->coin_edges && (s->cabinet_freeplay || c->credits == 2))) {
             c->ended = true;
             return;
         }
@@ -107,7 +111,12 @@ static void cabinetObserve(KiSession *s, const unsigned held[2], const unsigned 
             c->inputs.coin[c->credits++] = s->ticks;
         }
         if (s->start_edges) {
-            if (c->credits != 2 || s->phase != KI_SESSION_TITLE) {
+            if (s->cabinet_freeplay && !c->skip && ki_session_attract(s)) {
+                c->skip = s->ticks;
+                return;
+            }
+            if ((s->cabinet_freeplay ? !c->skip : c->credits != 2) ||
+                s->phase != KI_SESSION_TITLE) {
                 c->ended = true;
                 return;
             }
@@ -124,8 +133,10 @@ static void cabinetObserve(KiSession *s, const unsigned held[2], const unsigned 
         c->ended = true;
         if (cabinetPredict(c, s->ticks)) {
             /* 2AAB0 seeds the eight ordinary shuffle draws. */
-            s->rng = (uint32_t)((ki_fresh_boot_sample() - ki_cold_count_epoch()) >> 1) |
-                     0xaaaaaaaau;
+            s->rng =
+                (uint32_t)((ki_fresh_boot_sample() + s->cabinet_freeplay - ki_cold_count_epoch()) >>
+                           1) |
+                0xaaaaaaaau;
             c->pending = true;
         }
     }
@@ -139,13 +150,15 @@ static bool cabinetStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *inp
             return false;
         }
         cabinetBanks.initial_prompt = cabinetClock.prompt;
+        cabinetBanks.freeplay = cabinetClock.skip != 0;
         cabinetBanks.motion = ki_stage_motion_maps(cabinetBout.stage, &cabinetBanks.motion_count);
         cabinetBanks.motion_stage = cabinetBout.stage;
     }
     KiCpuAiTimerWindow prior = cabinetBout.time.phase.timer;
     uint64_t frame = cabinetBout.time.phase.frame;
     if (!ki_bout_clock_step(&cabinetBout, &cabinetScratch, driver, game, input, &cabinetBanks,
-                              NULL, NULL, sound ? sound : castleSound, sound ? NULL : driver)) {
+                            ki_stage_layered_asset(cabinetBout.stage), NULL,
+                            sound ? sound : castleSound, sound ? NULL : driver)) {
         return false;
     }
     KiCastleExit loss;

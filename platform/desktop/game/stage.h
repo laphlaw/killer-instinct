@@ -3,6 +3,7 @@
 #include "core/game/game.h"
 #include "core/audio/sound.h"
 #include "core/stages.h"
+#include "runtime/layered_stage.h"
 void ki_stage_sound_sink(KiSoundSink, void *);
 void ki_stage_init(void);
 int ki_stage_is_ki2(void);
@@ -33,6 +34,8 @@ const char *ki_stage_label_at(unsigned stage);
 int ki_stage_index(const char *key);
 int ki_stage_index_original(unsigned original);
 unsigned ki_stage_original(void);
+/* Borrow only while this KI1 layered stage remains selected. */
+const KiLayeredAsset *ki_stage_layered_asset(unsigned original);
 /* Borrow the current flat-stage displacement maps until the next selection. */
 const uint8_t *ki_stage_motion_maps(unsigned original, unsigned *count);
 

@@ -832,6 +832,14 @@ unsigned ki_stage_original(void) {
     return original_ids[selected];
 }
 
+const KiLayeredAsset *ki_stage_layered_asset(unsigned original) {
+    if (!bank || !ki_stage_is_layered() || ki_stage_is_ki2() ||
+        original != ki_stage_original() || original != layered_initial.original_stage) {
+        return NULL;
+    }
+    return &layered_asset;
+}
+
 const uint8_t *ki_stage_motion_maps(unsigned original, unsigned *count) {
     if (!bank || ki_stage_is_ki2() || original != ki_stage_original() ||
         !stages[selected].maps || motion_count != stages[selected].maps ||

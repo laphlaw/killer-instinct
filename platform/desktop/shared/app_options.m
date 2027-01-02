@@ -81,7 +81,7 @@ static int validate_options(KiAppOptions *options) {
         fprintf(stderr, "--arcade-difficulty requires Arcade or attract mode\n");
         return 2;
     }
-    if (options->cabinetPrice && !options->cabinet) {
+    if ((options->cabinetPrice || options->cabinetFree) && !options->cabinet) {
         fprintf(stderr, "--cabinet-price requires --cabinet\n");
         return 2;
     }
@@ -321,11 +321,12 @@ static int parseNumberOption(KiAppOptions *options, const char *name, const char
     } else if (!strcmp(name, "--ticks")) {
         options->limit = (unsigned)strtoul(value, NULL, 10);
     } else if (!strcmp(name, "--cabinet-price")) {
-        if (strcmp(value, "1") && strcmp(value, "2")) {
-            fprintf(stderr, "--cabinet-price requires 1 or 2 credits\n");
+        if (strcmp(value, "0") && strcmp(value, "1") && strcmp(value, "2")) {
+            fprintf(stderr, "--cabinet-price requires 0 (free play), 1 or 2 credits\n");
             return 2;
         }
         options->cabinetPrice = (unsigned)(value[0] - '0');
+        options->cabinetFree = options->cabinetPrice == 0;
     } else if (!strcmp(name, "--arcade-difficulty")) {
         if (value[0] < '0' || value[0] >= '0' + KI_ARCADE_DIFFICULTY_COUNT || value[1]) {
             fprintf(stderr, "--arcade-difficulty requires 0..4 (Medium is 2)\n");
@@ -440,7 +441,7 @@ static void printUsage(const char *program) {
             "canyon|stage9|stage8|stage7|stage6|ki2-0|ki2-1|ki2-3|ki2-4|ki2-5|ki2-6|ki2-7|ki2-"
             "8|ki2-9|ki2-10|ki2-11|ki2-12|ki2-15] [--stage-check] [--save-state FILE] "
             "[--load-state FILE] [--checkpoint DIR] [--state-trace CSV] [--core-state-trace CSV] "
-            "[--cabinet [--cabinet-price 1|2]] [--arcade-difficulty 0..4] [--render-every "
+            "[--cabinet [--cabinet-price 0|1|2]] [--arcade-difficulty 0..4] [--render-every "
             "N] [--cpu-mask 0..3 (lab "
             "only)] [--idle-choices FILE] [--projectile-trace CSV] [--particle-trace CSV] "
             "[--particle-random FILE]\n",

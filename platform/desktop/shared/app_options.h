@@ -22,7 +22,7 @@ typedef struct {
     unsigned selectedCharacters[2], labCpuMask, limit, renderEvery, stage;
     bool labCpuMaskSet, demo, headless, windowTest, sessionEnabled, opponentStages;
     bool stageCheck, mute, arcadeRequested, versusRequested, labRequested, endingPreview;
-    bool attractRequested, cabinet;
+    bool attractRequested, cabinet, cabinetFree;
     unsigned cabinetPrice;
     FILE *aiTrace;
     KiAppPath aiTracePath;

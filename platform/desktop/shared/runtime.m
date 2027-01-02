@@ -560,8 +560,8 @@ static void beginArcadeFight(void) {
                           ki_desktop.session.speed_ports == (cabinetClock.fast ? 3 : 0) &&
                           !ki_desktop.session.breaker_ports &&
                           ki_desktop.session.characters[0] == KI_CHARACTER_COMBO &&
-                          ki_desktop.session.characters[1] == KI_CHARACTER_SABREWULF &&
-                          ki_desktop.game.simulation.stage == KI1_STAGE_CASTLE_INTERIOR;
+                          ki_desktop.session.characters[1] == cabinetClock.opponent &&
+                          ki_desktop.game.simulation.stage == cabinetClock.stage;
     cabinetClock.pending = false;
     if (cabinetClock.active) {
         ki_desktop.arcadeCpu.rng_state = cabinetClock.seed;
@@ -1039,8 +1039,10 @@ static void initDesktopSession(unsigned p1, unsigned p2) {
 #endif
     ki_desktop.session.eyedol_victory_available =
         ki_movies_has_victory(&victoryMovies, KI_CHARACTER_EYEDOL);
-    if (!ki_desktop.options.replay && !ki_desktop.options.headless &&
-        !ki_desktop.options.windowTest && !ki_desktop.options.cabinetPrice) {
+    if (ki_desktop.options.cabinetFree) {
+        ki_desktop.session.cabinet_freeplay = true;
+    } else if (!ki_desktop.options.replay && !ki_desktop.options.headless &&
+               !ki_desktop.options.windowTest && !ki_desktop.options.cabinetPrice) {
         ki_desktop.session.cabinet_freeplay = true;
         uint32_t seed = ki_desktop_random_seed();
         if (seed) {
