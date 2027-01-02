@@ -135,6 +135,8 @@ bool ki_session_can_join(const KiSession *, unsigned human_port, unsigned starts
 void ki_session_join(KiSession *, unsigned human_port, const unsigned held[2]);
 /* Zero remaining means the player samples both ports on this tick. */
 unsigned ki_session_portrait_tick(const KiSession *);
+unsigned ki_session_portrait_logo(const KiSession *);
+bool ki_session_portrait_logo_start(const KiSession *);
 unsigned ki_session_portrait_frame(const KiSession *, unsigned *remaining);
 /* Inputs are ordinary ten-bit player controls; pressed contains fresh edges.
  * confirm/back are host menu actions. Output is indexed by the fight sides.

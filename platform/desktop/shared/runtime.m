@@ -1752,6 +1752,11 @@ static void sessionNameSounds(const SessionStep *step) {
 static void sessionPhaseSounds(const SessionStep *step) {
     KiSessionPhase old = step->old;
     KiSoundEvent cue = {.tick = ki_desktop.session.ticks, .direct = 1};
+    if (ki_session_portrait_logo_start(&ki_desktop.session)) {
+        cue.source = 0x88025098;
+        cue.value = 231;
+        ki_audio_event(NULL, &cue);
+    }
     if (ki_desktop.session.phase == old &&
         (old == KI_SESSION_VERSUS_CONTINUE ||
          (ki_desktop.session.cabinet && old == KI_SESSION_CONTINUE))) {
@@ -1776,7 +1781,8 @@ static void sessionPhaseSounds(const SessionStep *step) {
             if (step->breakingTitle && (titleAfterCredits || step->oldPhaseTicks >= 58)) {
                 cue.source = 0;
             }
-        } else if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE) {
+        } else if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE &&
+                   !ki_desktop.session.portrait_long) {
             cue.source = 0x88025098;
             cue.value = 231;
         } else if (ki_desktop.session.phase == KI_SESSION_MATCH_LOAD) {
@@ -2496,7 +2502,8 @@ static bool drawSessionMovie(uint16_t *p) {
             tick = ki_session_portrait_tick(&ki_desktop.session);
         }
         assert(ki_movies_draw(&movies, fighters, tick, p));
-        ki_selection_versus_overlay(&ki_desktop.selection, p, tick, side);
+        ki_selection_versus_overlay(&ki_desktop.selection, p,
+                                    ki_session_portrait_logo(&ki_desktop.session), side);
     } else {
         return false;
     }

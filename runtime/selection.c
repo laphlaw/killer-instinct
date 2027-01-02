@@ -645,13 +645,11 @@ void ki_selection_ladder_draw(KiSelection *s, uint16_t *p, const unsigned oppone
     ki_selection_ladder_draw_frame(s, p, opponents, bout, scroll, 0);
 }
 
-static void versus_overlay(KiSelection *s, uint16_t *p, unsigned movie_tick, unsigned human_side,
+static void versus_overlay(KiSelection *s, uint16_t *p, unsigned logo_frame, unsigned human_side,
                            int rgba) {
-    unsigned frame = 2 * (movie_tick / 2 + 1);
-    if (frame > 41) {
-        frame = 41;
+    if (logo_frame) {
+        selection_widget_scale(s, p, 0x48, logo_frame, 160, 208, 4096, rgba);
     }
-    selection_widget_scale(s, p, 0x48, frame, 160, 208, 4096, rgba);
     for (unsigned side = 0; side < 2; ++side) {
         unsigned raw = raw_actor[s->characters[side ^ human_side]];
         selection_text(s, p, (const char *)s->metadata + 364 + raw * 16, side ? 240 : 80, 164, 2, 0,
@@ -659,14 +657,14 @@ static void versus_overlay(KiSelection *s, uint16_t *p, unsigned movie_tick, uns
     }
 }
 
-void ki_selection_versus_overlay(KiSelection *s, uint16_t *p, unsigned movie_tick,
+void ki_selection_versus_overlay(KiSelection *s, uint16_t *p, unsigned logo_frame,
                                  unsigned human_side) {
-    versus_overlay(s, p, movie_tick, human_side, 0);
+    versus_overlay(s, p, logo_frame, human_side, 0);
 }
 
-void ki_selection_versus_overlay_rgba(KiSelection *s, uint16_t *p, unsigned movie_tick,
+void ki_selection_versus_overlay_rgba(KiSelection *s, uint16_t *p, unsigned logo_frame,
                                       unsigned human_side) {
-    versus_overlay(s, p, movie_tick, human_side, 1);
+    versus_overlay(s, p, logo_frame, human_side, 1);
 }
 
 void ki_selection_side_overlay(KiSelection *s, uint16_t *p, unsigned player_count,

@@ -1683,6 +1683,9 @@ bool ki_n64_frontend_step(KiN64Frontend *f, KiGame *g, const unsigned held[2],
         advance =
             ki_session_step_arcade_clock(&f->session, g, held, pressed, confirm, back, output);
     }
+    if (ki_session_portrait_logo_start(&f->session)) {
+        cue(f->session.ticks, 0x88025098, 231, 0, 0);
+    }
     frontend_arcade_entry(f, old);
     frontend_title_break(f, old, pressed);
     if (f->practice_selecting && f->session.phase != KI_SESSION_SELECT &&
@@ -1910,7 +1913,9 @@ static void draw_versus_screen(KiN64Frontend *f, uint16_t *pixels, FrontendFrame
     KiSession *s = &f->session;
     KiSelection *v = &f->selection;
     if (f->versus_cue_pending) {
-        cue(s->ticks, 0x88025098, 231, 0, 0);
+        if (!s->portrait_long) {
+            cue(s->ticks, 0x88025098, 231, 0, 0);
+        }
         f->versus_cue_pending = false;
         f->versus_started = get_ticks();
         debugf("UI_AV_START pair=0 tick=%u wait_us=%u\n", s->ticks,
@@ -1919,7 +1924,8 @@ static void draw_versus_screen(KiN64Frontend *f, uint16_t *pixels, FrontendFrame
     }
     unsigned tick = ki_session_portrait_tick(s);
     ki_n64_cart64_versus_display(f->frames, f->media_characters, tick, pixels);
-    ki_selection_versus_overlay_rgba(v, pixels, tick, ki_session_fight_side(s, 0));
+    ki_selection_versus_overlay_rgba(v, pixels, ki_session_portrait_logo(s),
+                                     ki_session_fight_side(s, 0));
     data_cache_hit_writeback(pixels, 320 * 240 * sizeof *pixels);
     frame->display_ready = true;
     if (f->versus_last_frame != tick / 2) {
@@ -2125,7 +2131,7 @@ void ki_n64_frontend_draw(KiN64Frontend *f, surface_t *fb, bool hash) {
         unsigned tick = 2 * (a > b ? a : b);
         unsigned side = ki_session_fight_side(s, 0);
         ki_n64_cart64_versus_display(f->frames, f->media_characters, tick, pixels);
-        ki_selection_versus_overlay_rgba(v, pixels, tick, side);
+        ki_selection_versus_overlay_rgba(v, pixels, ki_session_portrait_logo(s), side);
         data_cache_hit_writeback(pixels, 320 * 240 * sizeof *pixels);
         frame.display_ready = true;
     } else if (s->phase == KI_SESSION_SELECT || s->phase == KI_SESSION_CONFIRM) {

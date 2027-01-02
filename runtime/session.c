@@ -636,6 +636,24 @@ unsigned ki_session_portrait_tick(const KiSession *session) {
                                   : session->phase_ticks;
 }
 
+unsigned ki_session_portrait_logo(const KiSession *s) {
+    if (s->phase == KI_SESSION_MATCH_LOAD) {
+        return 41;
+    }
+    unsigned pair = ki_session_portrait_tick(s) / 2;
+    if (s->portrait_long) {
+        return ki_portrait_logo(pair);
+    }
+    return pair >= 20 ? 41 : 2 * (pair + 1);
+}
+
+/* The logo and the one-shot command at 25098 share a countdown.
+ * A skip latched on the preceding poll exits before the next draw. */
+bool ki_session_portrait_logo_start(const KiSession *s) {
+    return s->phase == KI_SESSION_VERSUS_MOVIE && s->portrait_long && !s->portrait_skip &&
+           s->phase_ticks == 8;
+}
+
 static void portrait_inputs(KiSession *session, const unsigned held[2], unsigned starts) {
     for (unsigned p = 0; p < 2; ++p) {
         if ((starts & (1u << p)) && held[p] == INPUT_DOWN) {

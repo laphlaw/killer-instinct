@@ -117,6 +117,9 @@ static void opening_portraits(void) {
                 assert(s.phase == KI_SESSION_VERSUS_MOVIE);
                 unsigned picture = timed && t >= 88 ? 44 + (t - 88) / 3 : t / 2;
                 assert(ki_session_portrait_tick(&s) / 2 == picture);
+                unsigned logo = timed ? (picture < 4 ? 0 : (picture - 3) * 2) : 2 * (picture + 1);
+                assert(ki_session_portrait_logo(&s) == (logo < 41 ? logo : 41));
+                assert(ki_session_portrait_logo_start(&s) == (timed && t == 8));
                 if (timed) {
                     /* The first two presses miss the option read by one tick.
                      * Then each player confirms at a different poll. */

@@ -92,9 +92,9 @@ void ki_selection_ladder_draw(KiSelection *, uint16_t *, const unsigned opponent
                               unsigned bout, int scroll);
 /* Original25034 emblem and243f0 names; native cadence/full-bright names until
  * original fade/load ownership is recovered. Movie pixels are drawn first. */
-void ki_selection_versus_overlay(KiSelection *, uint16_t *, unsigned movie_tick,
+void ki_selection_versus_overlay(KiSelection *, uint16_t *, unsigned logo_frame,
                                  unsigned human_side);
-void ki_selection_versus_overlay_rgba(KiSelection *, uint16_t *, unsigned movie_tick,
+void ki_selection_versus_overlay_rgba(KiSelection *, uint16_t *, unsigned logo_frame,
                                       unsigned human_side);
 
 /* Source247c4/242d8 table40d9a, left/right announcement routing. */
