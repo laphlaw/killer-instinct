@@ -768,6 +768,14 @@ static bool step_neutral(KiArcadeAi *s, KiGame *g, const uint8_t *bank, const Ki
                 !ki_cpu_ai_native_castle_setup(g)) {
                 return stop(s, "occupied_castle_setup", 0x8800e7a8u, 0);
             }
+            /* D2B0..D2F4 offsets the opening camera toward the last
+             * winner before the ordinary midpoint tracking starts. */
+            if (s->previous_result && g->simulation.stage == KI1_STAGE_CASTLE_INTERIOR) {
+                int32_t x = (g->simulation.fighters[0].x_q8 + g->simulation.fighters[1].x_q8) >> 1;
+                x += s->previous_result == 2 ? 0xb000 : -0xb000;
+                g->simulation.camera_x_q8 = x > 0 ? x : 0;
+            }
+            s->previous_result = 0;
             for (unsigned p = 0; p < 2; ++p) {
                 if (!g->combat.players[p].active) {
                     g->animation[p].script_active = 0;

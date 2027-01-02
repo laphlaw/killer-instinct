@@ -608,6 +608,7 @@ static void beginArcadeFight(void) {
 static void finishArcadeFight(void) {
     uint8_t progression = (uint8_t)ki_desktop.session.bout;
     unsigned sourceResult = ki_session_result_a1(&ki_desktop.session, &ki_desktop.game.combat);
+    ki_desktop.arcadeCpu.previous_result = sourceResult;
     KiCpuAiDifficultyResult result = ki_cpu_ai_difficulty_adjust_slots(
         &ki_desktop.game.cpu_ai_globals.difficulty, progression, ki_desktop.game.combat.cpu_mask,
         sourceResult);

@@ -57,6 +57,7 @@ typedef struct {
     uint8_t arcade_palette[2]; /* Actual post-selection native palette owners. */
     bool attract_profile;      /* Additive two-CPU demo. */
     bool arcade_human_on_right;
+    uint8_t previous_result; /* 0340..0350 carries 6204 to DC29 for the next camera. */
     KiCpuAiEngineResult slot_decision[2];
     uint8_t slot_before_BF[2], slot_queued_BF[2], slot_after_BF[2];
     unsigned called_slots;

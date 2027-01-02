@@ -71,9 +71,10 @@ static void begin_timeout_result(void) {
 
 /* The arcade adjusts its difficulty after every bout against the CPU. */
 static void adjust_cpu_difficulty(void) {
+    original_cpu.previous_result = ki_session_result_a1(&frontend.session, &game.combat);
     KiCpuAiDifficultyResult adjusted = ki_cpu_ai_difficulty_adjust_slots(
         &game.cpu_ai_globals.difficulty, (uint8_t)frontend.session.bout, game.combat.cpu_mask,
-        ki_session_result_a1(&frontend.session, &game.combat));
+        original_cpu.previous_result);
     assertf(adjusted.status == KI_CPU_AI_DIFFICULTY_RESET_REQUIRED,
             "Original CPU result adjustment failed");
     cpu_difficulty = game.cpu_ai_globals.difficulty;
