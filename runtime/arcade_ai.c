@@ -1675,6 +1675,21 @@ static bool background_edge(const KiArcadeAiModel *model, const KiArcadeAiFrame 
     }
     uint64_t due = first + period;
     uint64_t base = gate + 13;
+    /* A second service during polling resumes 261 cycles after
+     * its Count sample. Require two complete polls before the video
+     * edge. A later return could observe the edge in the handler. */
+    if (due > gate + 320 && due < edge) {
+        uint64_t phase = gate + 18;
+        uint64_t sample = phase + ((due + 30 - phase + 5) / 6) * 6;
+        if (sample + 261 + 12 >= edge) {
+            return false;
+        }
+        base += 291;
+        uint64_t ready = base + ((edge - base) / 6 + 1) * 6;
+        trial->next = (KiCpuAiFrameAdvance){gate, gate, ready + 10,
+                                             {sample, sample, timer.tick + 2}, frame->flip ^ 1u};
+        return true;
+    }
     uint64_t ready = base + ((edge - base) / 6 + 1) * 6;
     /* The last six-cycle Cause poll and the two instructions at
      * 0142C..01430 are charged together before 007E8. A deadline
