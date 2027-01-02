@@ -941,7 +941,7 @@ static unsigned castle_scan_delay(unsigned offset) {
 /* The accounting total includes 16 cycles after 1238. Accept only
  * a fully bounded interval inside one unmasked projection pass. */
 static KiClockService castle_projection_sample(const KiClockCost *cost, const KiClockWork *work) {
-    if (!cost->timer || cost->prior_sound || work->order_cycles < 348 ||
+    if (!cost->timer || work->order_cycles < 348 ||
         work->last_projected < 2 || work->last_projected >= 32 ||
         cost->elapsed < 960u + work->order_cycles) {
         return (KiClockService){0};
@@ -950,6 +950,22 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
     uint64_t lo = cost->timer->earliest + period;
     uint64_t hi = cost->timer->latest + period;
     uint64_t end = cost->base + cost->elapsed - 16;
+    if (cost->prior_sound && lo < cost->prior_sound + 10249) {
+        return (KiClockService){0};
+    }
+    if (cost->prior_sound) {
+        /* 0F70..0F7C has two pairs of address and load instructions.
+         * Back up from 1024 over both divides. The full Castle path
+         * runs the two FPU setup instructions after 0FF8. */
+        unsigned actors = 2 + (work->order_cycles - 348) / 21;
+        unsigned back = 944 + work->order_cycles + 251 + 56 * actors + 297 + 1197 +
+                        32 * 8 + actors * 15 + 5 + 107;
+        if (actors <= 32 && cost->elapsed >= back + 20 && lo + back + 2 >= end &&
+            hi + back < end) {
+            return clock_service(cost->base, end - back + 29, end - back + 29);
+        }
+        return (KiClockService){0};
+    }
     /* The final moving effect falls through to 1220. Each unused
      * slot after that store takes the nine-cycle 1168..1228 path. */
     uint64_t store = end - 2 - 9 * (31 - work->last_projected);
@@ -959,6 +975,16 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
     /* The second camera transform reaches 1A034 before final ordering.
      * 1A018..1A030 ends at the store of the transformed X component. */
     uint64_t camera = end - 944 - work->order_cycles;
+    /* The second transform visits 32 empty entries. Each depth
+     * rejection at 1A13C takes the short 29-cycle path. The three
+     * loads and first arithmetic group still end at 1A138. */
+    if (lo >= camera + 44 && hi < camera + 44 + 32 * 29) {
+        unsigned phase = (lo - camera - 44) % 29;
+        if (phase >= 3 && phase < 21 && hi - lo < 21 - phase) {
+            uint64_t sample = lo + 21 - phase + 29;
+            return clock_service(cost->base, sample, sample);
+        }
+    }
     if (lo + 7 >= camera && hi < camera) {
         return clock_service(cost->base, camera + 29, camera + 29);
     }
