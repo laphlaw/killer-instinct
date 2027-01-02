@@ -241,11 +241,13 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
             c->elapsed += 20548;
             break;
         case 49:
-            if (op->bar) {
-                c->failed = true;
-                return;
+        case 50:
+            /* 77A0..77E8. Danger bypasses +8F. Outside danger,
+             * the second bar bypasses the life test and redirect. */
+            c->elapsed += 20 + 2 * (op->extra == 2) + 3 * !op->extra;
+            if (op->extra || !op->bar) {
+                c->elapsed += 3 + 2 * !op->life;
             }
-            c->elapsed += 26 + 2 * !op->life;
             break;
         case 57:
             c->elapsed += 25 + 6 * !!op->x;

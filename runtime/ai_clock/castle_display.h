@@ -1289,13 +1289,14 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
         /* 16C4..16D0 substitutes frame one when a later emitter
          * reuses an earlier slot after its update has passed. */
         if (type == 17 && !frame) {
-            if (group != 1) {
+            if (group != 1 && group != 51) {
                 profile->failed = true;
                 return;
             }
             frame = 1;
-            /* Combined extra lookup and draw cost measured for group 1. */
-            first += 20;
+            /* Combined extra lookup and draw work for the two
+             * uninitialized poses, measured through 1308. */
+            first += group == 1 ? 20 : 4;
         }
         KiCastleSprite o = {.x = e->x,
                             .sx = e->sx,
@@ -1449,7 +1450,7 @@ static unsigned castle_label_work(KiCastleDisplay *profile, const KiComboGlyph *
 
 /* B66C through B7B4. The timer is already decremented on entry here. */
 static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsigned hits) {
-    if ((hits != 3 && hits != 4) || timer >= 160) {
+    if (hits < 3 || hits > 5 || timer >= 160) {
         profile->failed = true;
         return 0;
     }
@@ -1525,7 +1526,7 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
     }
     /* Before full scale the common bar setup is even. At full
      * scale the shared odd cycle survives the two half-width sums. */
-    unsigned life = t >= 32;
+    unsigned life = (t >= 32) + !!(a->music_flags & 4);
     for (unsigned i = 0; i < 2; i++) {
         const KiHudPlayer *p = &g->hud.players[i];
         life += castle_bars(profile, t, p->display_q8) / 2 + 100 * p->flash_tip + 2 * p->second_bar;

@@ -110,11 +110,20 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     if (v->life_q8 <= 0x2000) {
         warning = 7;
         if (!(r->announcer.music_flags & (1u << p))) {
-            if (v->second_bar) {
-                profile->failed = true;
-                return;
-            }
             warning = r->announcer.suppression ? 27 : 10282;
+            if (v->second_bar) {
+                /* 29C0 selects the second notice and 29E0 tests the
+                 * shared stage cue. Only a suppressed notice guarantees
+                 * the stage command runs without paired device polling. */
+                warning += 5;
+                if (!(r->announcer.music_flags & 4)) {
+                    if (!r->announcer.suppression) {
+                        profile->failed = true;
+                        return;
+                    }
+                    warning = 10294;
+                }
+            }
         }
     }
     if (c->glow_phase && c->glow_phase != 0xc0) {
@@ -164,7 +173,7 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             }
             unsigned hits = r->commands[1].hits;
             if (hits >= 3) {
-                if (hits > 4) {
+                if (hits > 5) {
                     profile->failed = true;
                     return;
                 }
@@ -797,6 +806,10 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
         case 45:
             extra = !!r->announcer.suppression;
             break;
+        case 49:
+        case 50:
+            extra = r->announcer.ultra_mode ? 2 : !!r->vitals[p].danger;
+            break;
         case 58:
             extra = x == 0xbb ? r->commands[p].charge_count : r->commands[p].render_flags;
             break;
@@ -1016,7 +1029,10 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
         const KiEffect *e = &g->effects.actors[i];
         /* The spread source itself is excluded by the type table. */
         if (e->type && e->type != 16) {
-            if (castle && !e->scale) {
+            /* A late emitter can reuse a slot that already ran. The
+             * first projection of its new frame follows this hook. */
+            bool newborn = e->type == 17 && !e->frame && (e->group == 1 || e->group == 51);
+            if (castle && !e->scale && !newborn) {
                 profile->failed = true;
                 return;
             }
