@@ -228,15 +228,17 @@ static void actor_landing_jump(KiCombatRuntime *runtime, KiSimulation *simulatio
     if (!guard->ticks) {
         guard->source = guard->kind = guard->held_source = 0;
     }
-    /* 0330c–033c4 tests held Up against actor50 before advancing the landing
-     * VM. Once the landing script restores bit 6, the next jump replaces it. */
-    if (state->active && state->flags == 4 && !state->reaction && !guard->active &&
-        (fighter->animation == KI_ANIM_LANDING || fighter->guard_interrupt) && input->up &&
+    /* 0330c–033c4 tests held Up before guard selection or VM advance.
+     * Both a guard and a landing can expose bit 6 while still active. */
+    bool landing = state->flags == 4 &&
+                   (fighter->animation == KI_ANIM_LANDING || fighter->guard_interrupt);
+    if (state->active && !state->reaction && (landing || guard->active) && input->up &&
         (fighter->action_mask & 64) && !revived && !fighter->forced_control &&
         !runtime->vitals[player].defeated && runtime->vitals[player].life_q8 &&
         (uint8_t)runtime->round_ticks < 33 && !runtime->jump_gate[player] &&
         !fighter->ground_drop_q8 &&
         fighter->elevation_q8 == ki_simulation_ground(simulation, player)) {
+        guard->active = 0;
         state->active = 0;
         state->script = 0;
         state->timer_q8 = 0;
@@ -358,7 +360,7 @@ static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatR
      * A standing special can also cross zero without actor2E bit1. */
     bool held_crouch = fighter->character != KI_CHARACTER_EYEDOL &&
                        (state->active || fighter->animation == KI_ANIM_LANDING) &&
-                       !state->reaction && !guard->active && !fighter->forced_control &&
+                       !state->reaction && !fighter->forced_control &&
                        !runtime->vitals[player].defeated && (fighter->action_mask & 128) &&
                        input->down &&
                        !((runtime->input.pressed[player] & fighter->action_mask & 63) ||
@@ -391,7 +393,8 @@ static bool actor_select_controls(KiCombatActorContext *actor_context, KiCombatR
         }
     }
     /* 037bc–03848: held Down selects action11 when mask80 opens,
-     * including a live landing VM. Attack/release/pending selection takes priority. */
+     * including a live landing or standing guard. A newly selected guard
+     * bypasses this step. Attack/release/pending selection takes priority. */
     if (held_crouch && !fighter->shadow_height_q8) {
         fighter->reaction_landing = fighter->guard_interrupt = false;
         if (!select_action(runtime, hooks, simulation, player, 11, 1)) {
@@ -869,6 +872,8 @@ static void actor_crouch_entry(KiCombatActorContext *actor_context, KiSimulation
                 actor_context->hooks->order(actor_context->hooks->context, player, 1);
             }
             motion_descriptor(actor_context, player, &action_defs[fighter->character][11]);
+            /* 06544 clears the mask and its accumulated edges on fresh entry. */
+            runtime->cancels[player].mask = runtime->cancels[player].pressed = 0;
             const KiCombatWorkHooks *work = combat_work(actor_context->hooks);
             if (work && work->action) {
                 KiActionWork event = {.player = player, .action = 11, .free_crouch = true};

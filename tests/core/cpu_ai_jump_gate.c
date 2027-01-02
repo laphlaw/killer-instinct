@@ -288,6 +288,50 @@ static void frozen(const uint8_t *bank) {
     assert(raw.results[0].source_address == 0x88002a70u && !memcmp(&g, &before, sizeof g));
 }
 
+/* A standing guard on the bolt route opens both bits before the next
+ * selection. An existing guard must not suppress an allowed jump or crouch. */
+static void guard_motion(unsigned p) {
+    KiGame g;
+    for (unsigned jump = 0; jump < 2; ++jump) {
+        for (unsigned allow = 0; allow < 2; ++allow) {
+            initialize(&g, p);
+            KiCombatRuntime *r = &g.combat;
+            KiFighter *f = &g.simulation.fighters[p];
+            KiCombatActorContext actor = {.runtime = r};
+            r->guards[p].active = 1;
+            r->players[p].flags = 12;
+            r->vitals[p].life_q8 = 0x7800;
+            r->round_ticks = 0;
+            f->action_mask = allow ? 255 : (jump ? 191 : 127);
+            f->push_notice = 2;
+            KiInput input = {.up = jump, .down = !jump};
+            if (jump) {
+                actor_landing_jump(r, &g.simulation, p, &input, false);
+                assert(!!r->players[p].active == !allow);
+                assert(!!f->combat_lock == !allow && !!f->motion_controls == allow);
+            } else {
+                assert(actor_select_controls(&actor, r, NULL, &g.simulation, p, &input, false));
+                assert(f->push_notice == (allow ? 0u : 2u));
+                assert((r->players[p].action == 11) == allow);
+            }
+            assert(!!r->guards[p].active == !allow);
+        }
+    }
+    initialize(&g, p);
+    KiCombatActorContext actor = {.runtime = &g.combat};
+    g.combat.players[p].active = 0;
+    g.simulation.fighters[p].animation = KI_ANIM_CROUCH;
+    KiCancelState *cancel = &g.combat.cancels[p];
+    cancel->mask = 0x1234;
+    cancel->pressed = 128;
+    actor_crouch_entry(&actor, &g.simulation, p);
+    assert(!cancel->mask && !cancel->pressed);
+    actor.prior_animation[p] = KI_ANIM_CROUCH;
+    cancel->pressed = 512;
+    actor_crouch_entry(&actor, &g.simulation, p);
+    assert(cancel->pressed == 512);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     corpus(argv[1]);
@@ -300,6 +344,7 @@ int main(int argc, char **argv) {
     assert(bank && fread(bank, 1, (size_t)n, file) == (size_t)n);
     fclose(file);
     for (unsigned p = 0; p < 2; ++p) {
+        guard_motion(p);
         prefix(p);
         direct(p);
         actual(bank, p, 0);
