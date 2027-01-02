@@ -66,10 +66,15 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
         return 0;
     }
     data += 4;
-    /* 2291C resolves the four-byte big-endian offset. 229EC starts
-     * each row. A deadline during entry before 228FC is unsupported. */
-    KiGlyphClock c = {.elapsed = 66, .due = due};
-    static const uint8_t header[] = {5, 1, 4, 1, 3, 3, 3, 4, 2, 7, 2, 6, 10};
+    /* Save through 22830, select the normal shadow and baseline,
+     * then resolve the big-endian glyph offset at 2291C. */
+    KiGlyphClock c = {.due = due};
+    glyph_group(&c, 3);
+    for (unsigned i = 0; i < 28; ++i) {
+        glyph_group(&c, 1);
+    }
+    static const uint8_t header[] = {2, 3, 2, 2, 5, 2, 6, 6, 2, 2, 3,
+                                     5, 1, 4, 1, 3, 3, 3, 4, 2, 7, 2, 6, 10};
     for (unsigned i = 0; i < sizeof header; i++) {
         glyph_group(&c, header[i]);
     }
@@ -120,7 +125,7 @@ static inline unsigned ki_selection_glyph(const uint8_t *ram, size_t size, unsig
         glyph_group(&c, 1);
     }
     glyph_group(&c, 2);
-    if (boundary && due >= 66) {
+    if (boundary) {
         *boundary = c.end;
     }
     return c.elapsed;

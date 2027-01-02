@@ -1,0 +1,136 @@
+#pragma once
+#include "castle_ready.h"
+#include "selection_carousel.h"
+#include "selection_fighters.h"
+#include "selection_status.h"
+#include "selection_transition.h"
+
+typedef struct {
+    KiBackdropClock backdrop;
+    KiSelectionFighters actors;
+    unsigned pass, confirm;
+} KiSelectionClock;
+
+static inline bool ki_selection_work(KiCastleSelection *s, unsigned cost, unsigned end) {
+    uint64_t due = castle_start_due(s);
+    if (!cost || due < s->now || (due < s->now + cost) != (end != 0) ||
+        (end && (end > cost || s->now + end <= due))) {
+        return false;
+    }
+    if (end) {
+        s->now += castle_start_service(s, s->now + end + 29);
+    }
+    s->now += cost;
+    return true;
+}
+
+/* Begin at the VIDEO edge in 2B180. Leave the machine at the 2B178
+ * wait before either the next selection pass or the portrait loads. */
+static inline bool ki_selection_pass(KiSelectionClock *clock, KiCastleSelection *s,
+                                     const uint8_t *ram, size_t bytes, const uint8_t *ui,
+                                     size_t size) {
+    unsigned pass = ++clock->pass;
+    unsigned age = pass > clock->confirm ? pass - clock->confirm : 0;
+    unsigned end, cost;
+    if (pass > 1500 || clock->confirm <= 100 || clock->confirm > 1500) {
+        return false;
+    }
+    /* 2B180 flips the buffer and advances the 51-pass counter. */
+    s->now += 93 + ((pass + 9) % 51 == 50);
+    s->now += age ? 178 + 2 * (age == 1) : 146 + 3 * (pass <= 30);
+    cost = ki_backdrop_step(&clock->backdrop, pass, castle_start_due(s) - s->now, &end);
+    if (!ki_selection_work(s, cost, end)) {
+        return false;
+    }
+    cost = ki_selection_ladder(age, castle_start_due(s) - s->now, &end);
+    if (!ki_selection_work(s, cost, end)) {
+        return false;
+    }
+    cost = ki_selection_fighters(&clock->actors, ram, bytes, ui, size, pass, age,
+                                 castle_start_due(s) - s->now, &end);
+    if (!ki_selection_work(s, cost, end)) {
+        return false;
+    }
+    s->now += 9 + (pass % 79 == 0);
+    cost = ki_selection_carousel(pass, pass >= clock->confirm ? age + 1 : 0,
+                                  castle_start_due(s) - s->now, &end);
+    if (!ki_selection_work(s, cost, end)) {
+        return false;
+    }
+    cost = ki_selection_status(ram, bytes, pass, clock->confirm, castle_start_due(s) - s->now, &end);
+    if (!ki_selection_work(s, cost, end)) {
+        return false;
+    }
+    if (pass <= 100) {
+        s->now += 22;
+        cost = ki_selection_transition(ram, bytes, KI_TRANSITION_SELECT, pass - 1,
+                                        castle_start_due(s) - s->now, &end);
+        if (!ki_selection_work(s, cost, end)) {
+            return false;
+        }
+    } else {
+        s->now += 20;
+    }
+    cost = ki_selection_tail(pass, clock->confirm, castle_start_due(s) - s->now, &end);
+    return ki_selection_work(s, cost, end);
+}
+
+static inline bool ki_selection_wait(KiCastleSelection *s) {
+    const unsigned period = 1695456;
+    uint64_t edge = s->now + period - s->now % period;
+    uint64_t due = castle_start_due(s);
+    if (due < s->now) {
+        return false;
+    }
+    if (due < edge) {
+        uint64_t end = due + 6 - (due - s->now) % 6;
+        s->now += castle_start_service(s, end + 29);
+        if (end + 302 >= edge) {
+            return false;
+        }
+    }
+    s->now = edge + 6 - (edge - s->now) % 6;
+    return castle_start_due(s) > s->now;
+}
+
+/* Direct stationary selection from the first video after Start. Input
+ * callbacks and the incoming machine state are independent of the trace. */
+static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start, unsigned confirm,
+                                           const uint8_t *ram, size_t bytes, const uint8_t *ui,
+                                           size_t size, unsigned *passes,
+                                           void (*observe)(const char *, uint64_t)) {
+    if (!s || !passes || !start || confirm <= start || confirm - start >= 1500 ||
+        s->timer >= s->now || s->now > UINT64_MAX - UINT64_C(5000000000)) {
+        return false;
+    }
+    KiSelectionClock c = {.confirm = confirm - start + 1};
+    if (!ki_backdrop_start(&c.backdrop, ui, size)) {
+        return false;
+    }
+    KiCastleSelection next = *s;
+    do {
+        uint64_t previous = next.timer;
+        if (c.pass && !ki_selection_wait(&next)) {
+            return false;
+        }
+        if (observe) {
+            if (previous != next.timer) {
+                observe("TIMER", next.timer);
+            }
+            observe("VIDEO", next.now);
+        }
+        previous = next.timer;
+        if (!ki_selection_pass(&c, &next, ram, bytes, ui, size)) {
+            return false;
+        }
+        if (observe) {
+            if (previous != next.timer) {
+                observe("TIMER", next.timer);
+            }
+            observe("TAIL", next.now);
+        }
+    } while (c.actors.hold < 31);
+    *passes = c.pass;
+    *s = next;
+    return true;
+}
