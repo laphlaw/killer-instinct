@@ -79,6 +79,21 @@ static unsigned clock_retry(KiClockCost *c, unsigned first, unsigned second) {
     return clock_poll_retry(c, c->base + first, c->base + second, 599);
 }
 
+/* 3E54 masks Compare through 3F58. Only a deadline strictly
+ * inside the masked interval qualifies for an exact service on return. */
+static void clock_sound_service(KiClockCost *c, unsigned offset) {
+    if (!c->timer || c->samples.serviced_sound || c->samples.serviced_contact) {
+        return;
+    }
+    uint64_t start = c->base + offset;
+    uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+    uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+    if (lo > start + 320 && hi < start + 10000) {
+        c->samples.serviced_sound = offset;
+        c->elapsed += 291 + 11 * (c->timer->tick == 58);
+    }
+}
+
 static unsigned clock_idle_extra(unsigned character) {
     switch (character) {
     case KI_CHARACTER_CINDER:
@@ -241,6 +256,12 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
             }
             sounds[count++] = c->elapsed + 57 + side;
             c->elapsed += 10311 + side;
+            /* 7684 and 76BC share the masked transfer at 3E54.
+             * A pending Compare runs on return, before the second
+             * selector draw and its device poll. */
+            if (count == 1 && !c->prior_sound) {
+                clock_sound_service(c, sounds[0]);
+            }
             break;
         }
         case 45:
@@ -762,15 +783,7 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
     /* 3E54 masks interrupts until 3F58. If the entire deadline
      * window lies inside the first command, the handler runs before
      * A67C and shifts both the next draw and the second device poll. */
-    if (c->timer) {
-        uint64_t start = c->base + first;
-        uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
-        uint64_t hi = c->timer->latest + 2 * 0xcb735u;
-        if (lo > start + 320 && hi < start + 10000) {
-            c->samples.serviced_sound = first;
-            c->elapsed += 291 + 11 * (c->timer->tick == 58);
-        }
-    }
+    clock_sound_service(c, first);
     bool found;
     unsigned lookup = clock_character_selector(c, h.attacker_character, h.attacker, &found);
     if (found) {
@@ -781,15 +794,7 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
         /* A69C masks Compare separately from A674. If the entire
          * deadline window is inside this second transfer, the
          * service follows the last damage draw and precedes A6A4. */
-        if (c->timer && !c->samples.serviced_sound && !c->samples.serviced_contact) {
-            uint64_t start = c->base + second;
-            uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
-            uint64_t hi = c->timer->latest + 2 * 0xcb735u;
-            if (lo > start + 320 && hi < start + 10000) {
-                c->samples.serviced_sound = second;
-                c->elapsed += 291 + 11 * (c->timer->tick == 58);
-            }
-        }
+        clock_sound_service(c, second);
     } else {
         if (!h.projectile) {
             c->failed = true;
