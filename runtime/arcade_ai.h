@@ -238,6 +238,9 @@ typedef struct {
     /* Optional already observed actor prefix. A zero result retains
      * the tentative draw. The full pass must still verify every offset. */
     unsigned (*predict)(void *, const KiCpuAiClock *, unsigned);
+    /* Optional proof of a single Compare sample in the background pass.
+     * Zero means that the deadline could not be resolved exactly. */
+    uint64_t (*background_sample)(void *, const KiGame *, uint64_t, KiCpuAiTimerWindow);
 } KiArcadeAiModel;
 
 /* Caller-owned, separate from the live game. Results valid on success only.

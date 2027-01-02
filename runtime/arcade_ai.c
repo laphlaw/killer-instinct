@@ -1639,6 +1639,47 @@ bool ki_arcade_ai_fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t
     return fit_update(s, g, bank, in, frame, entry, opening, model, trial, false, NULL);
 }
 
+/* The usual frame predictor deliberately rejects any service within
+ * 320 cycles of the video edge. A silent, single-pass background service
+ * can prove a more specific ordering when the next Compare is exact.
+ * Keep the full margin after the last draw and before the gate. */
+static bool background_edge(const KiArcadeAiModel *model, const KiArcadeAiFrame *frame,
+                            KiArcadeAiTrial *trial, uint64_t last) {
+    const unsigned video = 1695456, period = 2 * 0xcb735u;
+    KiCpuAiTimerWindow timer = frame->timer;
+    if (!model->background_sample || trial->sound_count || frame->epoch > timer.earliest ||
+        timer.earliest != timer.latest || timer.latest > frame->frame || timer.tick >= 57 ||
+        frame->frame > last || last > trial->gate || trial->gate > UINT64_MAX - 4 * video ||
+        trial->gate - frame->frame >= video || timer.earliest + period <= last + 320 ||
+        timer.latest + period + 320 >= trial->gate) {
+        return false;
+    }
+    uint64_t gate = trial->gate + 291;
+    uint64_t edge = frame->frame + video - frame->frame % video;
+    if (gate + 320 >= edge ||
+        ki_cpu_ai_extra_pass((gate - frame->epoch) >> 1, (frame->frame - frame->epoch) >> 1)) {
+        return false;
+    }
+    uint64_t first = model->background_sample(model->context, &trial->game,
+                                               trial->engine.return_cycles, timer);
+    if (first < timer.earliest + period + 30 || first > timer.latest + period + 64) {
+        return false;
+    }
+    uint64_t due = first + period;
+    uint64_t base = gate + 13;
+    uint64_t ready = base + ((edge - base) / 6 + 1) * 6;
+    /* The last six-cycle Cause poll and the two instructions at
+     * 0142C..01430 are charged together before 007E8. A deadline
+     * during this group resumes at 007E8 with the handler paid once. */
+    if (due < ready || due >= ready + 8) {
+        return false;
+    }
+    uint64_t sample = ready + 8 + 29;
+    trial->next = (KiCpuAiFrameAdvance){gate, gate, ready + 10 + 291,
+                                         {sample, sample, timer.tick + 2}, frame->flip ^ 1u};
+    return true;
+}
+
 static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,
                        const KiTickInput *in, KiArcadeAiFrame *frame, unsigned entry_offset,
                        const KiArcadeAiModel *model, KiArcadeAiTrial *trial, bool flat) {
@@ -1711,7 +1752,8 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
                                   .timer = {next.timer_sample, next.timer_sample, next.timer_tick}};
     } else if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
                                         trial->engine.return_cycles + last, trial->gate,
-                                        frame->flip, frame->timer, model->max_delay)) {
+                                        frame->flip, frame->timer, model->max_delay) &&
+               !(castle && background_edge(model, frame, trial, trial->engine.return_cycles + last))) {
         /* A deadline just after the final RNG read cannot move that
          * read. Prove forward order independently for silent flat work.
          * Keep both 320-cycle margins around the whole service (CPU

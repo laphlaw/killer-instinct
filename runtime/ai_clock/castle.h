@@ -128,6 +128,8 @@ static bool castle_finish(void *context, const KiGame *before, const KiGame *aft
            planar_particle_time(p->banks, after, projection, duration);
 }
 
+static uint64_t castle_background_sample(void *, const KiGame *, uint64_t, KiCpuAiTimerWindow);
+
 static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBanks *banks,
                                     const KiGame *game, KiArcadeAiModel *model, unsigned *entry) {
     if (!provider || !banks || !game || !model || !entry || !clock_active_pair(game)) {
@@ -153,6 +155,7 @@ static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBa
         .measure = castle_measure,
         .finish = castle_finish,
         .max_delay = 64,
+        .background_sample = castle_background_sample,
         .predict = banks->observation && game->simulation.stage == KI1_STAGE_CASTLE_INTERIOR
                        ? castle_predict
                        : NULL,
@@ -734,6 +737,20 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
     }
 }
 
+static uint64_t castle_background_sample(void *context, const KiGame *game, uint64_t base,
+                                         KiCpuAiTimerWindow prior) {
+    const KiCastleProvider *p = context;
+    const KiClockWork *w = &p->clock.work;
+    uint64_t end = base + p->render, scene = end - w->background + 2;
+    uint64_t due = prior.earliest + 2 * 0xcb735u;
+    if (due < scene || due + 64 >= end || prior.earliest != prior.latest) {
+        return 0;
+    }
+    KiCpuAiTimerWindow sample = {due + 30, due + 64, (prior.tick + 1) % 60};
+    castle_work_timer(&sample, prior, p->banks, game, scene, end, w->display + w->hud, w);
+    return sample.earliest == sample.latest ? sample.earliest : 0;
+}
+
 /* 1358 clears each row in three stores followed by the branch.
  * Only the first add and the branch leave a second cycle pending.
  * Use the gate without the handler itself when measuring backwards. */
@@ -771,6 +788,11 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         const unsigned period = 2 * 0xcb735u;
         const KiClockWork *work = &p->clock.work;
         bool twice = timer->tick == (prior.tick + 2) % 60;
+        /* A post-poll interrupt already supplied the exact 26754
+         * sample. It cannot be rounded to an earlier wait poll. */
+        if (twice && trial->next.frame % 1695456u >= 291) {
+            return;
+        }
         if (twice && p->work_sample.first && !trial->samples.serviced_sound) {
             uint64_t base = trial->engine.return_cycles;
             KiCpuAiTimerWindow first = {base + p->work_sample.first, base + p->work_sample.last,
