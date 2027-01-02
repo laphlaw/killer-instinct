@@ -587,7 +587,7 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
                                         raw, glow);
             } else {
                 unsigned size = sizeof ki_castle_runs;
-                const uint8_t *data = bat || fixed ? ki_castle_runs
+                const uint8_t *data = bat || fixed ? b->castle_runs
                                           : castle_effect_data(&d, e->type, e->group, &size);
                 if (!data) {
                     return 0;

@@ -41,6 +41,8 @@ typedef struct {
     /* The selected flat-stage cache owns 1,200 displacement bytes per map. */
     const uint8_t *motion;
     unsigned motion_count, motion_stage;
+    /* Bat and fixed scenery runs are required only in Castle Interior. */
+    const uint8_t *castle_runs;
     KiClockBodyCache *body_cache;
     /* Optional from begin through measure only. No bank reads until finish. */
     KiClockCost *observation;
@@ -1648,7 +1650,12 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             }
             first += i == 5 ? 86 : 83 - 2 * (frame == 1);
             second += 256;
-            unsigned offset = i == 5 ? castle_word(ki_castle_runs + 4) : 0;
+            const uint8_t *runs = profile->banks->castle_runs;
+            if (!runs) {
+                profile->failed = true;
+                return;
+            }
+            unsigned offset = i == 5 ? castle_word(runs + 4) : 0;
             if (offset >= sizeof ki_castle_runs || (i == 5 && (frame != 1 || e->scale != 4096))) {
                 profile->failed = true;
                 return;
@@ -1656,7 +1663,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             o.stationary = i == 5;
             o.headers_only = true;
             second +=
-                castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, ki_castle_runs + offset,
+                castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, runs + offset,
                                     sizeof ki_castle_runs - offset, frame, false);
             continue;
         }

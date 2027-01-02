@@ -184,6 +184,7 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
             castle_banks.layers = &cache.layers;
 #endif
         } else {
+            castle_banks.castle_runs = ki_castle_runs;
             cache.bodies = (KiClockBodyCache){0};
             castle_banks.body_cache = &cache.bodies;
             const KiStage *flat = &stage->flat;

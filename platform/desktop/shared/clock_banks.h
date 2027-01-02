@@ -46,7 +46,8 @@ static bool loadClockBanks(KiCastleBanks *banks) {
                                  .glow = castleStream("/fighter-effects.bin", &glow, "KIFE"),
                                  .effects = castleBank("/hit-effects.bin"),
                                  .hud = castleBank("/hud.bin"),
-                                 .combo = castleBank("/combo.bin")};
+                                 .combo = castleBank("/combo.bin"),
+                                 .castle_runs = ki_castle_runs};
     }
     return banks->stream.read && banks->glow.read && banks->effects.data &&
            banks->hud.data && banks->combo.data;
