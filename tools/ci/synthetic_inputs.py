@@ -148,6 +148,7 @@ static const KiEndingSceneInfo ki_ending_scenes[1] = {{0}};
 static const KiEndingSceneInfo ki_boss_scenes[6] = {{0}};
 """,
     "ki2_stage_pack.h": stage_catalog,
+    "portrait_timing.h": "#define KI_PORTRAIT_TIMING_AVAILABLE 0",
     "records_ui_data.h": """
 #include <stdint.h>
 static const uint8_t ki_record_grid[28] = {0};

@@ -2,6 +2,8 @@
 SDL_HOST := $(ROOT)/platform/desktop/shared/sdl
 CPPFLAGS += -DKI_SDL_HOST -DKI_PRESENTATION_ROW_CLIP=1 $(DESKTOP_INCLUDES)
 include $(ROOT)/warnings.mk
+include $(ROOT)/tools/assets/portrait_timing.mk
+$(OBJ)/session.o: $(PORTRAIT_TIMING)
 CFLAGS += -std=gnu11 -O2 -g -ffp-contract=off -frounding-math $(KI_C_WARNINGS)
 CXXFLAGS += -std=c++17 -O2 -g -ffp-contract=off $(KI_CXX_WARNINGS)
 # The vendored DCS decoder keeps the warnings it was written for.

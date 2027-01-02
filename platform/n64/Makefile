@@ -83,6 +83,7 @@ $(ROOT)/assets/generated/selection/ending-frames.bin: $(ROOT)/platform/n64/tools
 	python3 $(ROOT)/platform/n64/tools/build_movie_cache.py --kind ending --window-kib 32 --output $@ --work $(ROOT)/build/n64-ending-cache-builder-window32
 $(ROOT)/assets/generated/selection/ending-metadata.bin: $(ROOT)/platform/n64/tools/prepare_ending_metadata.py $(ROOT)/assets/generated/selection/ending-movies.bin
 	python3 $(ROOT)/platform/n64/tools/prepare_ending_metadata.py
+$(BUILD_DIR)/menu_session.o: $(PORTRAIT_TIMING)
 $(BUILD_DIR)/menu_movie.o: $(ROOT)/runtime/movie.c $(ROOT)/build/generated/victory_audio_data.h
 	$(N64_CC) $(N64_CFLAGS) -DKI_MOVIE_FAST_IDCT=1 -MMD -MP -c "$<" -o "$@"
 $(BUILD_DIR)/menu_%.o: $(ROOT)/runtime/%.c

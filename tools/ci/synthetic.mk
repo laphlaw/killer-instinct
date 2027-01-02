@@ -8,7 +8,7 @@
 # make -o.
 SYNTHETIC := $(CURDIR)/build/synthetic
 SYNTHETIC_QUOTE := -iquote "$(SYNTHETIC)/include"
-SYNTHETIC_PRIVATE := $(ARCADE_GENERATED_HEADERS) $(ARCADE_CORE_HEADERS) $(ARCADE_COMPACT_CINEMATICS) \
+SYNTHETIC_PRIVATE := $(PORTRAIT_HEADER) $(ARCADE_GENERATED_HEADERS) $(ARCADE_CORE_HEADERS) $(ARCADE_COMPACT_CINEMATICS) \
     $(CURDIR)/platform/n64/src/audio/audio_ifft_plan.inc
 SYNTHETIC_N64_PRIVATE := $(SYNTHETIC_PRIVATE) arcade_join_prompt.h cartridge_cinematics.h \
     gym_audio_blocks.h chicago_rooftop_ultra64_data.h
@@ -25,12 +25,12 @@ synthetic-headers:
 
 # Link the Linux program.
 synthetic-linux: synthetic-headers
-	$(MAKE) -f platform/desktop/linux/Makefile OUT="$(SYNTHETIC)/linux" \
+	$(MAKE) -f platform/desktop/linux/Makefile -o "$(PORTRAIT_HEADER)" OUT="$(SYNTHETIC)/linux" \
 	    CC='gcc $(SYNTHETIC_QUOTE)' CXX='g++ $(SYNTHETIC_QUOTE)'
 
 # Link the Windows program, without packaging the resources beside it.
 synthetic-windows: synthetic-headers
-	$(MAKE) -f platform/desktop/windows/Makefile OUT="$(SYNTHETIC)/windows" \
+	$(MAKE) -f platform/desktop/windows/Makefile -o "$(PORTRAIT_HEADER)" OUT="$(SYNTHETIC)/windows" \
 	    CC='$$(CROSS)gcc $(SYNTHETIC_QUOTE)' CXX='$$(CROSS)g++ $(SYNTHETIC_QUOTE)' \
 	    "$(SYNTHETIC)/windows/Killer-Instinct/Killer Instinct.exe"
 

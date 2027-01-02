@@ -16,6 +16,8 @@ include $(ROOT)/core/sources.mk
 ifeq ($(origin DESKTOP_RESOURCES),undefined)
 include $(ROOT)/platform/desktop/shared/assets.mk
 assets: desktop-assets
+else
+include $(ROOT)/tools/assets/portrait_timing.mk
 endif
 CC := xcrun clang
 include $(ROOT)/warnings.mk
@@ -95,6 +97,7 @@ $(OUT)/game.o $(OUT)/effects.o $(OUT)/hit_effects.o $(OUT)/combat.o $(OUT)/stage
 $(OUT)/movie.o: $(ROOT)/build/generated/victory_audio_data.h
 $(OUT)/session.o $(OUT)/ending.o $(OUT)/runtime.o: $(ROOT)/build/generated/ending_data.h
 $(OUT)/session.o $(OUT)/runtime.o $(OUT)/attract.o: $(ROOT)/build/generated/attract_data.h
+$(OUT)/session.o: $(PORTRAIT_TIMING)
 $(OUT)/records_ui.o $(OUT)/session.o: $(ROOT)/build/generated/records_ui_data.h
 $(OUT)/attract.o: $(ROOT)/build/generated/attract_overlay_data.h
 $(OUT)/stage.o: $(ROOT)/build/generated/ki2_stage_pack.h

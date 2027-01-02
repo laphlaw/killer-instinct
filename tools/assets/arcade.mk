@@ -64,4 +64,5 @@ ARCADE_COMPACT_CINEMATICS := \
     $(ARCADE_SOURCE)/platform/n64/src/policy/common/core/generated/fighter_cinematics.h
 include $(ARCADE_SOURCE)/tools/assets/core_tables.mk
 include $(ARCADE_SOURCE)/tools/assets/generated_tables.mk
+include $(ARCADE_SOURCE)/tools/assets/portrait_timing.mk
 endif

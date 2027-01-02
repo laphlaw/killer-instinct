@@ -6,6 +6,7 @@ DESKTOP_PLATFORM ?= desktop-assets
 DESKTOP_ASSETS_DIR := $(ROOT)/build/desktop
 DESKTOP_RESOURCES ?= $(DESKTOP_ASSETS_DIR)/Resources
 include $(ROOT)/platform/desktop/game/content.mk
+PORTRAIT_BUILD_BANKS := 1
 include $(ROOT)/tools/assets/arcade.mk
 
 CACHED_STAGES := glacius castle gym temple statue factory lava catwalk ruins skull street
@@ -31,7 +32,7 @@ PROJECTED_STAGES := stage6 stage7 stage8 stage9
 PROJECTED_CACHES := $(foreach stage,$(PROJECTED_STAGES),$(addprefix $(ROOT)/assets/generated/$(stage)/,cache.bin fall.bin))
 desktop-assets: $(KI2_CATALOG) $(SELECTION_ASSETS) $(PROJECTED_CACHES) $(STAGE_CACHES) $(LAYERED_CACHES)
 desktop-assets: $(addprefix $(ROOT)/build/generated/,audio_data.h attract_data.h ending_data.h victory_audio_data.h)
-desktop-assets: $(ARCADE_CORE_HEADERS) $(MENU_FONT)
+desktop-assets: $(ARCADE_CORE_HEADERS) $(MENU_FONT) $(PORTRAIT_TIMING)
 desktop-assets: $(addprefix $(ROOT)/assets/generated/,audio/u10-l1 combo.bin hit-effects.bin stage7/palette.bin)
 	@set -eu; \
 	staged=$$(mktemp -d "$(DESKTOP_ASSETS_DIR)/resources.XXXXXX"); \

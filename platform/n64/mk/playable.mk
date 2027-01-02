@@ -259,7 +259,7 @@ DCSDecoder.o: $(DCS)/DCSDecoder.cpp
 rsp_stage_decode.S: $(N64)/src/arenas/flat/rsp_stage_decode_grouped.S
 	@cp $< $@
 menu_selection.o: $(ROOT)/runtime/selection.c
-menu_session.o: $(ROOT)/runtime/session.c
+menu_session.o: $(ROOT)/runtime/session.c $(PORTRAIT_TIMING)
 menu_records.o: $(ROOT)/runtime/records.c
 menu_records_ui.o: $(ROOT)/runtime/records_ui.c
 player_menu.o: $(N64)/src/frontend/options/player_menu.c
