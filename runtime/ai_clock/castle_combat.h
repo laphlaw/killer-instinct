@@ -865,6 +865,9 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
         switch (code) {
         case 0:
             extra = !!r->commands[p].received_metadata;
+            if (r->finishing.result_ticks) {
+                extra |= r->finishing.owner == p + 16 ? 4 : 2;
+            }
             break;
         case 8:
             extra = ki_combat_threat_in_range(&g->simulation, 1 - p, (uint32_t)f->x_q8,

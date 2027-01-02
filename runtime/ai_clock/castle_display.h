@@ -1024,6 +1024,7 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
     for (int row = 0; row < rows && row < avail; row++) {
         c += 22;
         size_t j;
+        bool repeated = false;
         for (;;) {
             if (end + 1 >= bytes - 5) {
                 return c - 3 * unit + 10 * ((4095 - phase) / (s >> 1));
@@ -1038,10 +1039,17 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                 unsigned step = profile->target - (c - 23);
                 profile->lag = 30 + (step <= 2 ? 2 : 8) - step;
             }
+            /* A repeated source row reaches 11418 via the two
+             * instructions at 1139C after the phase branch. */
+            if (!unit && !world && repeated && profile->target > c - 22 &&
+                profile->target <= c - 20) {
+                profile->lag = 30 + c - 20 - profile->target;
+            }
             phase += s >> 1;
             if (phase > 4095) {
                 break;
             }
+            repeated = true;
             c += 10;
         }
         phase -= 4096;
@@ -1116,6 +1124,23 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                 if (!fighter && !m && !clip && profile->target > cursor - 20 &&
                     profile->target <= cursor - 14) {
                     profile->lag = 30 + cursor - 14 - profile->target;
+                }
+                if (fighter && !m) {
+                    unsigned due = profile->target;
+                    unsigned tail = cursor + run - 25;
+                    /* 1159C..115B0 blends the leading pixel. The
+                     * final store at 11618 precedes the row test. */
+                    if (due > cursor - 23 && due <= cursor - 17) {
+                        profile->lag = 30 + cursor - 17 - due;
+                    }
+                    if (due > tail - 6 && due <= tail) {
+                        profile->lag = 30 + tail - due;
+                    }
+                    /* The row change at 113CC updates the shear
+                     * before the next vertical bounds test. */
+                    if (j == end && row + 1 < rows && due > tail + 7 && due <= tail + 14) {
+                        profile->lag = 30 + tail + 14 - due;
+                    }
                 }
                 if (fighter && m && !clip && n > 8) {
                     unsigned due = profile->target;

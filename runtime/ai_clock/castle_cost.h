@@ -122,7 +122,14 @@ static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter 
         }
         switch (code) {
         case 0:
-            if (last && !idle && (op->flags & 16) && op->extra) {
+            /* 66B8 checks the victim only while the result timer runs.
+             * A match jumps to 67E0 before the metadata or idle paths. */
+            if (last && !idle && (op->extra & 4)) {
+                c->elapsed += 25;
+                break;
+            }
+            c->elapsed += 5 * !!(op->extra & 2);
+            if (last && !idle && (op->flags & 16) && (op->extra & 1)) {
                 c->elapsed += 26;
                 break;
             }
