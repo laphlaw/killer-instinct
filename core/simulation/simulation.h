@@ -117,6 +117,12 @@ typedef struct KiFighter {
                           projected stages. */
 } KiFighter;
 
+/* 5A80..5A98 compares the sign of the packed +68 difference to the
+ * opponent's facing. An exact tie is on the nonnegative side. */
+static inline bool ki_push_radius_applies(int32_t x, int32_t other_x, int facing) {
+    return (((uint32_t)x - (uint32_t)other_x) >> 31) == (unsigned)(facing < 0);
+}
+
 typedef struct {
     KiPlanarWorld planar_world; /* Limits from imported content; zero for KI1. */
     KiFighter fighters[2];      /* By player, whatever the character. */

@@ -322,7 +322,8 @@ static void finalize_actor(KiSimulation *simulation, unsigned i, unsigned flags,
                                                                25, 27, 37, 26, 31};
     int other_radius =
         other->crouching ? crouch_radius[other->character] : stand_radius[other->character];
-    if (other->push_radius_override && (fighter->screen_x - other->screen_x) * other->facing >= 0) {
+    if (other->push_radius_override &&
+        ki_push_radius_applies(fighter->screen_x_q16, other->screen_x_q16, other->facing)) {
         other_radius = other->push_radius_override < 0 ? -other->push_radius_override
                                                        : other->push_radius_override;
     }

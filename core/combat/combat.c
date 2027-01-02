@@ -583,10 +583,12 @@ bool ki_combat_simulate_state_raw_actors(KiCombatRuntime *runtime, const KiComba
             runtime->players[player].error = 0x880088dc;
         }
     }
-    /* The first-bar retreat applies once P2 is free to walk. Keep any jump
-     * or landing already in progress. */
+    /* With live working input, 02978 has already selected P2's retreat
+     * after P1 published 6229. A second step here would also reset the
+     * walking phase after projection. Keep the legacy input path. */
     const KiFighter *p2 = &simulation->fighters[1];
-    if (!simulation->freeze_actors && (!hooks || !hooks->working_gates || runtime->round_6229) &&
+    if (!simulation->freeze_actors &&
+        (!hooks || !hooks->working_gates || (!hooks->working_input14 && runtime->round_6229)) &&
         runtime->round_ticks == 111 && runtime->round_loser == 0 && !runtime->players[1].active &&
         !p2->airborne && p2->animation != KI_ANIM_LANDING) {
         ki_simulation_round_retreat(simulation, 1);

@@ -339,6 +339,11 @@ int main(void) {
     breaker_delay_lifetime();
     round_transition_preserves_jump();
     downed_priority_checkpoint();
+    for (int facing = -1; facing <= 1; facing += 2) {
+        assert(ki_push_radius_applies(0x1000000 + facing, 0x1000000, facing));
+        assert(!ki_push_radius_applies(0x1000000 - facing, 0x1000000, facing));
+        assert(ki_push_radius_applies(0x1000000, 0x1000000, facing) == (facing > 0));
+    }
     clock_and_checkpoint();
     hud_score_display();
     camera_snap_matches_fight_framing();

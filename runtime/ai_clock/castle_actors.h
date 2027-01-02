@@ -6,7 +6,8 @@
  * fighter has already moved when slot 1 runs. Positions use arcade Q8. */
 typedef struct {
     int32_t x, y, height;
-    int speed;
+    int speed, override_radius, facing;
+    int32_t screen_x;
     unsigned base_group, flags, notice, life, protection, boundary;
     unsigned radius;
 } KiClockBody;
@@ -66,7 +67,20 @@ static unsigned castle_separation_work(unsigned slot, int axis, int depth, int d
             }
         }
     }
-    work += 9 + crouch + 3 + 9 + 2 * low + 5;
+    work += 9 + crouch + 3 + 5;
+    /* 5A74..5AD8 selects either the signed E5 override or the ordinary
+     * stance table. A negative override needs a jump and its delay slot. */
+    if (other.override_radius) {
+        work += 7;
+        if (ki_push_radius_applies(f.screen_x, other.screen_x, other.facing)) {
+            work += 2 + 2 * (other.override_radius < 0);
+            other.radius = abs(other.override_radius);
+        } else {
+            work += 9 + 2 * low;
+        }
+    } else {
+        work += 9 + 2 * low;
+    }
     if (f.speed >= 6) {
         shift -= 1 + (f.speed >= 9) + (f.speed >= 12);
         work += 5 + 3 * (f.speed >= 9) + (f.speed >= 12) + (shift < 8);
@@ -185,11 +199,14 @@ static KiClockBody castle_native_movement_body(KiCastleClock *profile, const KiF
         profile->failed = true;
         return (KiClockBody){0};
     }
-    if (f->push_radius_override) {
+    if (f->push_radius_override < -128 || f->push_radius_override > 127) {
         profile->failed = true;
         return (KiClockBody){0};
     }
     return (KiClockBody){.x = f->x_q8,
+                         .screen_x = f->screen_x_q16,
+                         .facing = f->facing,
+                         .override_radius = f->push_radius_override,
                          .y = f->elevation_q8,
                          .height = f->shadow_height_q8,
                          .speed = (int8_t)((f->velocity_x_q8 * f->facing) >> 8),

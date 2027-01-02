@@ -54,6 +54,15 @@ static unsigned castle_input_cost(KiCastleClock *profile, const KiWorkingInputSe
         return 63;
     case 0x88002970:
         return 69;
+    case 0x8800297c:
+    case 0x88002984:
+        /* The round winner backs away at 2978. Direction skips 2990.
+         * Boss death reaches the same branch through 28FC. */
+        if (!profile->game->combat.boss_death_ticks) {
+            return 71 + (s->decision_address == 0x88002984);
+        }
+        profile->failed = true;
+        return 0;
     default:
         profile->failed = true;
         return 0;
