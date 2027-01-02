@@ -197,12 +197,20 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
     if (!index && offset >= 18 && offset < 23) {
         return 30 + 22 - offset;
     }
+    /* 10B4C checks the row limit and resumes at 10B6C. */
+    if (!index && offset >= 119 && offset < 128) {
+        return 30 + 127 - offset;
+    }
     if (!index && offset >= 90 && offset < 99) {
         return 30 + 98 - offset;
     }
     /* 1091C reads the width. B898 resumes after the zero glyph. */
     if (!index && offset >= 50 && offset < 59) {
         return 30 + 58 - offset;
+    }
+    /* B87C follows the address load for the next zero. */
+    if (!index && offset >= 862 && offset < 869 && back > 5410 + 888) {
+        return 30 + 868 - offset;
     }
     if (!index && offset >= 800 && offset < 802) {
         return 30 + 801 - offset;
@@ -275,6 +283,10 @@ static unsigned castle_digit_delay(const KiGame *g, const KiCastleBanks *banks, 
         if (r[2] + 19u <= rows) {
             return 0;
         }
+        /* The final 123D4 branch reaches the return at 10D0C. */
+        if (due + 5 >= length && due + 2 < length) {
+            return 30 + length - 3 - due;
+        }
         /* The digit shares the width load with full-scale sprites. */
         if (due >= 50 && due < 60) {
             return 30 + 59 - due;
@@ -320,6 +332,10 @@ static unsigned castle_digit_delay(const KiGame *g, const KiCastleBanks *banks, 
                 }
                 j += pixels + 3;
                 pos += 10 + pixels * 12;
+            }
+            /* 12488 branches to 123D4 at the end of a nonempty row. */
+            if (*r != 1 && due + 7 >= pos && due + 5 < pos) {
+                return 30 + pos - 6 - due;
             }
             r += *r;
         }
@@ -511,6 +527,10 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
             continue;
         }
         unsigned offset = span - back;
+        /* The priority walk enters 1A84 from the previous slot. */
+        if (span > 24 && offset >= 8 && offset < 12) {
+            return 30 + 11 - offset;
+        }
         if (span == 24 && offset >= 6) {
             /* 1AE4 loads the saved priority cursor. 1AF4 loops to
              * 1A84, then the non-fighter branch leads to 1AA4. */
@@ -589,6 +609,10 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
             if (!d.failed && len == span - overhead && bat && o.scale == 4096 &&
                 d.target == 117) {
                 return 30; /* 10B08 after the ordinary bat setup. */
+            }
+            /* 107A8..107D8 ends at the first register save. */
+            if (!d.failed && len == span - overhead && !glow && d.target <= 13) {
+                return 30 + 13 - d.target;
             }
             if (!d.failed && len == span - overhead && !glow && d.target == 15) {
                 return 30; /* 107E4 immediately after the second register save. */

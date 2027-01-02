@@ -37,6 +37,7 @@ typedef struct {
     unsigned admit, before_land, after_land, match, action, action_draw, motion, tail, movement,
         frozen;
     bool landed, landing_recorded, short_landing;
+    uint8_t face; /* Movement tail starting at 21C0. */
     unsigned air_flags, idle, ambient, ambient_draws;
     bool frost_branch;
     KiClockPrior prior;

@@ -457,6 +457,12 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
             /* The return epilogue is counted up front. Skip the
              * nonuniform entry instructions when clipped. */
             unsigned from = c - 5;
+            /* Trimming a run on the left disables its leading blend.
+             * The setup branch rejoins at 10E18. */
+            if (clip && !m && x < 0 && e > 0 && e < 320 && profile->target > from + 11 &&
+                profile->target <= from + 15) {
+                profile->lag = 30 + from + 15 - profile->target;
+            }
             /* 11050..1105C branches to the blend setup after both
              * clipping tests succeed without trimming the span. */
             if (clip && m && x > 0 && e < 320 && profile->target > from + 8 &&
@@ -888,6 +894,11 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
                 c += 8;
             }
         }
+        /* 12074..12084 reaches the shrinking row test at 12088. */
+        if (!grow && !o->mirror && row && left > 0 && right <= 320 &&
+            profile->target > c - 17 && profile->target <= c - 12) {
+            profile->lag = 30 + c - 12 - profile->target;
+        }
         /* On a fresh expanding row, 11AC4 loads the row size.
          * The following comparison and delay slot lead to 11ADC. */
         if (grow && row && !repeated && profile->target > c - 19 &&
@@ -945,6 +956,11 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
                 if (x >= 320) {
                     c += 19 + 2 * o->mirror;
                 } else {
+                    /* 11E38..11E48 falls through to 11E4C when
+                     * the visible run crosses the right edge. */
+                    if (!o->mirror && profile->target > c + 25 && profile->target <= c + 30) {
+                        profile->lag = 30 + c + 30 - profile->target;
+                    }
                     int pixels = 320 - x, consumed = (pixels * 4096 - start_phase + s - 1) / s;
                     if (consumed <= 0 || consumed > n) {
                         profile->failed = true;
@@ -1189,6 +1205,16 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             repeated = true;
             c += 10;
         }
+        /* The last repeated row advances through 11438 to 1143C.
+         * A visible trail then reaches the gap dispatcher at 11460. */
+        if (!fighter && !world && !m && !clip && !unit && repeated && j < end &&
+            profile->target > c - 11 && profile->target <= c - 2) {
+            profile->lag = 30 + c - 2 - profile->target;
+        }
+        if (fighter && !world && !m && !clip && unit && repeated &&
+            profile->target > c - 21 && profile->target <= c - 14) {
+            profile->lag = 30 + c - 14 - profile->target;
+        }
         phase -= 4096;
         if (row < skip) {
             /* 11448 still advances the shadow row and its shear,
@@ -1267,6 +1293,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                 if (!fighter && !m && !clip && profile->target > cursor - 20 &&
                     profile->target <= cursor - 14) {
                     profile->lag = 30 + cursor - 14 - profile->target;
+                }
+                /* In a clipped shadow the last aligned block ends
+                 * with the five instructions before 115F0. */
+                if (!fighter && !world && !m && clip && first && n > 8 &&
+                    profile->target > cursor + run - 38 && profile->target <= cursor + run - 33) {
+                    profile->lag = 30 + cursor + run - 33 - profile->target;
                 }
                 if (fighter && !m) {
                     unsigned due = profile->target;

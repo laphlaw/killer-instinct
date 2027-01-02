@@ -608,6 +608,19 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
             }
             c->elapsed += w->trail;
         }
+        if (!prefix && !extra && c->timer && !c->prior_sound && f->face &&
+            c->timer->earliest == c->timer->latest) {
+            /* 6229 set skips five instructions before the camera
+             * load at 20EC. 21C0 follows the separation call. */
+            uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+            uint64_t start = c->base + c->elapsed, face = start + f->movement - f->face;
+            if (due >= start + 17 && due < start + 21) {
+                c->work_sample = clock_service(c->base, start + 50, start + 50);
+            }
+            if (due >= face - 3 && due < face) {
+                c->work_sample = clock_service(c->base, face + 29, face + 29);
+            }
+        }
         c->elapsed += f->movement + 5;
     }
 }
@@ -689,11 +702,23 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
          * Both this and the priority reload at 6338 take one cycle. */
         uint64_t first = c->base + c->elapsed, due = c->timer->earliest + 2 * 0xcb735u;
         unsigned skip = w->orbit_skip[slot - 6];
+        /* Before the removal the ordinary nine-cycle 6338 copy
+         * repeats. Skip back over the extra four cycles at removal. */
+        if (skip > 1 && w->scan[slot]) {
+            uint64_t stop = first + skip - 4;
+            uint64_t start = stop - 9 * w->scan[slot];
+            if (due >= start && due < stop) {
+                unsigned phase = (due - start) % 9;
+                unsigned lag = 30 + (!phase ? 0 : phase < 6 ? 5 - phase : 8 - phase);
+                c->work_sample = clock_service(c->base, due + lag, due + lag);
+            }
+        }
         if (due == first + 61 || (skip > 1 && due == first + skip)) {
             c->work_sample = clock_service(c->base, due + 30, due + 30);
         }
     }
-    if (w->scan[slot] && c->timer && !c->prior_sound) {
+    bool far_orbit = slot >= 6 && slot <= 8 && w->orbit_skip[slot - 6] > 1;
+    if (!far_orbit && w->scan[slot] && c->timer && !c->prior_sound) {
         /* 4434..4474 selects position 28. After dispatch and
          * 6314 setup, 6338 loads the byte, 634C branches to
          * the 6358 store loop, then 6360 advances the cursor. */
@@ -1134,6 +1159,17 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
      * 1A1C4 returns 253 cycles before the second transform. The last
      * untaken branch shares two instructions with that epilogue. */
     unsigned count = 2 + (work->order_cycles - 348) / 21;
+    /* A dense moving suffix copies one depth per 30 cycles.
+     * The last 11C8 load starts 15 cycles before 1220. Following
+     * empty slots each take nine, including the 1168 byte load. */
+    if (lo == hi && work->last_projected >= 6 && count == work->last_projected + 1u &&
+        lo + 16 <= store && store - lo <= 16 + 30u * (work->last_projected - 6) &&
+        (store - lo - 16) % 30 == 0) {
+        return clock_service(cost->base, lo + 30, lo + 30);
+    }
+    if (lo == hi && lo > store && lo < end && (end - lo) % 9 == 5) {
+        return clock_service(cost->base, lo + 30, lo + 30);
+    }
     if (count <= 32 && camera >= 251 + 56 * count) {
         uint64_t start = camera - 251 - 56 * count;
         /* 10F0 reaches the first transform loop 297 cycles later.

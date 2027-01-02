@@ -250,6 +250,9 @@ static void castle_movement(void *context, const KiSimulation *s, unsigned p, un
                                     r->base_group[q], r->players[q].flags);
     KiClockMovement w = castle_movement_work(profile, s, p, r->round_6229, self, other);
     profile->movement[p] = w;
+    if (s->stage == KI1_STAGE_CASTLE_INTERIOR && r->round_6229) {
+        profile->work.fighters[p].face = w.face;
+    }
     profile->work.fighters[p].movement = w.clip + w.world + w.separate + w.face;
     if (p) {
         if (profile->next != (unsigned)(s->fighters[p].character == KI_CHARACTER_SABREWULF)) {
@@ -521,6 +524,7 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
             elapsed - before >= 331 && vy > -768 && vy < 768) {
             profile->work.orbit_skip[i - 6] = 1;
             if (!close && removed < 29) {
+                profile->work.scan[i] = removed;
                 profile->work.orbit_skip[i - 6] = 126 + rise + 9 * removed + 4;
             }
         }
