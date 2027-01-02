@@ -111,11 +111,12 @@ static inline unsigned altar_tile(unsigned target, unsigned phase, bool odd) {
  * deadline lies outside the qualified portion of the decoder. */
 static inline unsigned planar_decode_delay(unsigned view, unsigned offset, unsigned stage,
                                            const uint8_t *tiles) {
-    if (!tiles || view > 792 || offset > 500000) {
+    if (!tiles || view > 792 || offset > 500000 ||
+        stage >= sizeof ki_planar_motion / sizeof *ki_planar_motion || !ki_planar_motion[stage]) {
         return 0;
     }
     unsigned phase = view & 7, frame = view >> 3;
-    bool key = ki_planar_motion[stage].keys[frame];
+    bool key = ki_planar_motion[stage]->keys[frame];
     unsigned pos = 169 + 3 * (stage >= 10) + !phase + 32;
     if (offset + 1 <= pos) {
         return 0;

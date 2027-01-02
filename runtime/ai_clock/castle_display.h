@@ -168,7 +168,7 @@ typedef struct {
     unsigned slot, frame;
     int x, sx, sy, height, scale;
     unsigned stretch;
-    bool mirror, stationary;
+    bool mirror, stationary, headers_only;
 } KiCastleSprite;
 
 static size_t castle_next_row(KiCastleDisplay *profile, const uint8_t *r, size_t bytes,
@@ -293,7 +293,7 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
             }
             int f = r[j], n = r[j + 2];
             x += r[j + 1];
-            j += 3 + n;
+            j += 3 + (o->headers_only ? 0 : n);
             if (n <= 0 || j > end) {
                 profile->failed = true;
                 return 0;
@@ -609,7 +609,7 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
             f = start_phase + n * s;
             int count = f >> 12;
             f &= 4095;
-            j += 3 + n;
+            j += 3 + (o->headers_only ? 0 : n);
             if (!n || j > end) {
                 profile->failed = true;
                 return 0;
@@ -1066,6 +1066,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
                 return;
             }
             o.stationary = i == 5;
+            o.headers_only = true;
             second +=
                 castle_display_call(profile, i, KI_CASTLE_BODY, o, sy, ki_castle_runs + offset,
                                     sizeof ki_castle_runs - offset, frame, false);

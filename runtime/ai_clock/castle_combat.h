@@ -527,18 +527,18 @@ static inline void castle_observe_trail(KiCastleClock *profile, const KiSimulati
 
 static unsigned planar_camera_cost(KiCastleClock *profile, unsigned stage, int32_t camera) {
     if (camera < 0 || stage >= sizeof ki_planar_motion / sizeof *ki_planar_motion ||
-        !ki_planar_motion[stage].divisor) {
+        !ki_planar_motion[stage] || !ki_planar_motion[stage]->divisor) {
         profile->failed = true;
         return 0;
     }
-    unsigned view = (unsigned)camera / ki_planar_motion[stage].divisor;
+    unsigned view = (unsigned)camera / ki_planar_motion[stage]->divisor;
     if (view > 792) {
         view = 792;
     }
     unsigned phase = view & 7, frame = view >> 3;
-    unsigned odd = phase ? ki_planar_motion[stage].odd[frame * 7 + phase - 1] : 0;
+    unsigned odd = phase ? ki_planar_motion[stage]->odd[frame * 7 + phase - 1] : 0;
     /* CE4C checks the second group of flat stages before CD9C. */
-    return 3 * (stage >= 10) + (ki_planar_motion[stage].keys[frame] ? 83494 : 221314) + !phase +
+    return 3 * (stage >= 10) + (ki_planar_motion[stage]->keys[frame] ? 83494 : 221314) + !phase +
            1200 * phase + 112 * odd;
 }
 

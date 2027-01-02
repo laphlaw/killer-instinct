@@ -28,24 +28,30 @@ def groups(bank, offset):
 
 
 def scenery(bank):
-    # Preserve row offsets and run headers for the normal clipping walker.
+    # The clock counts runs and clips spans. It never samples a color.
     frames = bank[2]
-    data = bytearray(len(bank))
-    data[: 8 + frames * 4] = bank[: 8 + frames * 4]
+    data = bytearray(bank[: 8 + frames * 4])
     for frame in range(frames):
-        base = struct.unpack_from("<I", bank, 8 + frame * 4)[0]
+        entry = 8 + frame * 4
+        base = struct.unpack_from("<I", bank, entry)[0]
+        struct.pack_into("<I", data, entry, len(data))
         rows = struct.unpack_from("<H", bank, base + 6)[0]
-        data[base : base + 8] = bank[base : base + 8]
+        data.extend(bank[base : base + 8])
         pos = base + 8
         for _ in range(rows):
             end = pos + bank[pos]
-            data[pos] = bank[pos]
+            row = len(data)
+            data.append(0)
             pos += 1
             while pos < end:
-                data[pos : pos + 3] = bank[pos : pos + 3]
+                if pos + 3 > end or end > len(bank) or not bank[pos + 2]:
+                    raise ValueError("Invalid Castle scenery run")
+                data.extend(bank[pos : pos + 3])
                 pos += 3 + bank[pos + 2]
-            if pos != end or end > len(bank):
+            if pos != end:
                 raise ValueError("Invalid Castle scenery row")
+            data[row] = len(data) - row
+    struct.pack_into("<I", data, 4, len(data))
     return data
 
 
@@ -158,20 +164,24 @@ def extract(ram_path, disk_path):
         lines.append("{" + ",".join(map(str, profile)) + "},")
     lines.extend(["};", "#define ki_castle_transfers (ki_selection_profiles[0] + 2)"])
     lines.extend([
-        "static const struct {",
+        "typedef struct {",
         "    uint16_t divisor, odd[99 * 7];",
         "    uint8_t keys[100];",
-        "} ki_planar_motion[16] = {",
+        "} KiPlanarMotion;",
+        "static const KiPlanarMotion ki_motion_data[] = {",
     ])
     for index, divisor, keys, odd in maps:
-        lines.append(f"[{index}] = {{ {divisor}, {{")
+        lines.append(f"{{ {divisor}, {{")
         for i in range(0, len(odd), 24):
             lines.append(",".join(map(str, odd[i : i + 24])) + ",")
         lines.extend(["}, {", ",".join(map(str, keys)), "} },"])
     lines.extend([
         "};",
-        "#define ki_castle_keys (ki_planar_motion[1].keys)",
-        "#define ki_castle_odd (ki_planar_motion[1].odd)",
+        "static const KiPlanarMotion *const ki_planar_motion[16] = {",
+        *(f"[{stage}] = &ki_motion_data[{i}]," for i, (stage, *_) in enumerate(maps)),
+        "};",
+        "#define ki_castle_keys (ki_planar_motion[1]->keys)",
+        "#define ki_castle_odd (ki_planar_motion[1]->odd)",
     ])
     for name, bits, values in (
         ("stages", 8, ram[0xE528:0xE554]),

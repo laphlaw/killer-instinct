@@ -27,7 +27,7 @@ static inline bool altar_refine(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow *w
     if (hi + 320 >= gate) {
         return true;
     }
-    unsigned divisor = ki_planar_motion[KI1_STAGE_ALTAR].divisor;
+    unsigned divisor = ki_planar_motion[KI1_STAGE_ALTAR]->divisor;
     if (!divisor || g->simulation.camera_x_q8 < 0 || display.scene > display.render ||
         display.render > display.end || display.end > gate) {
         return false;
