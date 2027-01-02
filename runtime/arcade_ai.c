@@ -1505,8 +1505,7 @@ void ki_arcade_ai_copy_flat(KiGame *dst, const KiGame *src) {
                    "Only the four inactive projected scenes may be skipped");
     const size_t first = offsetof(KiGame, projected_scene);
     const size_t after = offsetof(KiGame, projected_flash);
-    ki_clock_copy(dst, src, first);
-    memcpy((uint8_t *)dst + after, (const uint8_t *)src + after, sizeof *src - after);
+    ki_clock_copy(dst, src, first, after, sizeof *src);
 }
 
 static bool fit_update(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank,

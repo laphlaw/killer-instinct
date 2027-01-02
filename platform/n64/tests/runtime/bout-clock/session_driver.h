@@ -25,7 +25,12 @@ static const uint8_t *castle_bank_span(void *context, size_t offset, size_t byte
 }
 
 static void castle_copy_check(void) {
-    enum { n = offsetof(KiGame, projected_scene), span = (n + 63) & ~15 };
+    enum {
+        n = offsetof(KiGame, projected_scene),
+        after = n + 1024 + (offsetof(KiGame, projected_flash) - n) % 16,
+        bytes = after + sizeof(KiGame) - offsetof(KiGame, projected_flash),
+        span = (bytes + 63) & ~15
+    };
 
     uint8_t *base = ki_n64_fighter_clock_acquire(span * 2);
     if (!base) {
@@ -38,14 +43,21 @@ static void castle_copy_check(void) {
         uint8_t *src = base + 16 + (8 - offset);
         uint8_t *dst = base + span + 16 + offset;
         memset(base + span, 0x5a, span);
-        if (!ki_n64_copy_state(dst, src, n) || memcmp(dst, src, n) != 0 || dst[-1] != 0x5a ||
-            dst[n] != 0x5a || ki_n64_copy_state(dst, src + 1, n) ||
-            ki_n64_copy_state(src + 8, src, n)) {
+        if (!ki_n64_copy_state(dst, src, n, after, bytes) || memcmp(dst, src, n) != 0 ||
+            memcmp(dst + after, src + after, bytes - after) != 0 || dst[-1] != 0x5a ||
+            dst[bytes] != 0x5a || ki_n64_copy_state(dst, src + 1, n, after, bytes) ||
+            ki_n64_copy_state(src + 8, src, n, after, bytes)) {
             ki_n64_fatal("Clock copy mismatch");
+        }
+        for (unsigned i = n; i < after; ++i) {
+            if (dst[i] != 0x5a) {
+                ki_n64_fatal("Clock copy touched inactive scene");
+            }
         }
     }
     ki_n64_fighter_clock_release();
-    debugf("CASTLE_COPY bytes=%u aligned=2 rejected=4\n", (unsigned)n);
+    debugf("CASTLE_COPY bytes=%u aligned=2 rejected=4 gap=%u\n", (unsigned)(n + bytes - after),
+           (unsigned)(after - n));
 }
 
 static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded) {
