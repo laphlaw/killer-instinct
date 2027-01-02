@@ -173,6 +173,7 @@ static inline bool ki_portrait_overlay(const uint8_t *ui, size_t bytes, unsigned
  * separate alternating screen page for the backdrop decoder. */
 typedef struct {
     unsigned flip, parity;
+    bool freeplay;
 } KiSelectionPages;
 
 typedef struct {
@@ -185,8 +186,8 @@ typedef struct {
  * pixels, with seven more instructions per color run and five per row.
  * The alternate framebuffer takes three extra setup instructions. */
 static inline bool ki_cold_backdrop(KiBackdropClock *clock, const uint8_t *ui, size_t bytes,
-                                    unsigned passes) {
-    if (!ki_backdrop_start(clock, ui, bytes)) {
+                                    unsigned passes, bool freeplay) {
+    if (!ki_backdrop_cold(clock, ui, bytes, freeplay)) {
         return false;
     }
     for (unsigned pass = 1; pass <= passes; ++pass) {
@@ -198,16 +199,16 @@ static inline bool ki_cold_backdrop(KiBackdropClock *clock, const uint8_t *ui, s
 /* 29EF4 returns to the fading name. 224E0 resets the glyph fade
  * before the text draw. Interrupts can occur throughout the label. */
 static inline unsigned ki_portrait_name_boundary(const uint8_t *ui, size_t bytes, unsigned length,
-                                                 unsigned offset, unsigned side) {
-    unsigned label = side ? 38316 : 23171;
+                                                 unsigned offset, unsigned side, bool freeplay) {
+    unsigned label = side ? (freeplay ? 31461 : 38316) : 23171;
     if (!ui || bytes < 18720 + 0xc4 || length < label) {
         return 0;
     }
     KiSelectionFonts fonts = {ui + 18720, bytes - 18720};
     /* 224E0 to 2B1FC spans 23114 cycles on the left. The right
-     * label spans 38261 through 2B204, before the prompt counter. */
-    unsigned work = length - label + (side ? 55 + 297 : 57 + 201);
-    for (const char *p = side ? "SABREWULF" : "COMBO"; *p; ++p) {
+     * name setup is 24 cycles shorter for each omitted letter. */
+    unsigned work = length - label + (side ? 55 + (freeplay ? 249 : 297) : 57 + 201);
+    for (const char *p = side ? (freeplay ? "THUNDER" : "SABREWULF") : "COMBO"; *p; ++p) {
         if (offset < work) {
             return 0;
         }
@@ -239,10 +240,14 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
     if (pages && (!result || first != -1 || pages->flip >= 51 || pages->parity > 1)) {
         return false;
     }
-    KiSelectionPages screen = pages ? *pages : (KiSelectionPages){10, 0};
+    KiSelectionPages screen = pages ? *pages : (KiSelectionPages){.flip = 10};
+    unsigned opponent = screen.freeplay ? KI_CHARACTER_THUNDER : KI_CHARACTER_SABREWULF;
+    if (work->opponent != opponent) {
+        return false;
+    }
     unsigned tick = first == 1 ? 30 + (passes - 362) : 18 + 2 * (passes - 386);
     if (first < 0) {
-        if (!ki_cold_backdrop(&backdrop, ui, ui_bytes, passes) ||
+        if (!ki_cold_backdrop(&backdrop, ui, ui_bytes, passes, screen.freeplay) ||
             c.cylinder != KI_TITLE_LAST_SECTOR / 560) {
             return false;
         }
@@ -250,7 +255,8 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
             /* Verify the live title clock against the independent
              * cold Count epoch before accepting the two clip reads. */
             KiCastleSelection cold = c;
-            if (!ki_cold_portrait_state(&cold, ki_fresh_boot_sample(), KI_CHARACTER_SABREWULF)) {
+            if (!ki_cold_portrait_state(&cold, ki_fresh_boot_sample() + screen.freeplay,
+                                        opponent)) {
                 return false;
             }
             tick = cold.tick;
@@ -283,7 +289,7 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
         row.video = edge + 6 - (edge - c.now) % 6;
         c.now = row.video + (row.flip == 50);
         if (i <= 0) {
-            c.now += 271;
+            c.now += 271 + 8 * screen.freeplay;
             if (castle_start_due(&c) < c.now) {
                 return false;
             }
@@ -300,14 +306,14 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
             }
             c.now += cost + 25079;
         } else {
-            c.now += 283 + ladder;
+            c.now += 283 + 8 * screen.freeplay + ladder;
         }
         if (i < 0) {
             /* 2419C reaches 2D940 for each clip. The intervening
              * stream initialization includes 31504 quantization and
-             * the name draw. Costs here are for Combo and Sabrewulf. */
+             * the name draw. Costs here are for Combo and the opening CPU opponent. */
             const uint32_t *left = ki_portrait_transfers[KI_CHARACTER_COMBO];
-            const uint32_t *right = ki_portrait_transfers[KI_CHARACTER_SABREWULF];
+            const uint32_t *right = ki_portrait_transfers[opponent];
             c.now += 62;
             uint64_t previous = c.timer;
             if (castle_start_due(&c) <= c.now || !castle_start_read(&c, left[0], left[1]) ||
@@ -325,7 +331,7 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
             if (pages && c.timer != previous) {
                 row.samples[row.count++] = c.timer;
             }
-            row.portrait = c.now + 44619 + 6;
+            row.portrait = c.now + (screen.freeplay ? 37764 : 44619) + 6;
             row.wait = row.portrait + 1618;
             if (!row.count || c.timer != row.samples[row.count - 1] ||
                 castle_start_due(&c) <= row.wait) {
@@ -360,7 +366,8 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
                 unsigned offset = due - c.now;
                 unsigned end = ki_movie_portrait_boundary(work, bank, bytes, side, i, offset);
                 if (!end && ((pages && i < 46) || (side && i == 45))) {
-                    end = ki_portrait_name_boundary(ui, ui_bytes, length, offset, side);
+                    end = ki_portrait_name_boundary(ui, ui_bytes, length, offset, side,
+                                                    screen.freeplay);
                 }
                 if (!end) {
                     return false;
@@ -401,7 +408,8 @@ static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCast
             if (row.count != 3 || overlay != 17255) {
                 return false;
             }
-            c.now = row.wait + 13 + 10357 + 28 + 38 + 13;
+            /* 2B9BC stores a flag only for slot six (Sabrewulf). */
+            c.now = row.wait + 13 + 10357 + 27 + (opponent == KI_CHARACTER_SABREWULF) + 38 + 13;
             if (castle_start_due(&c) <= c.now) {
                 return false;
             }
@@ -432,7 +440,8 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
 static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned passes,
                                       const KiPortraitWork *work, const uint8_t *bank, size_t bytes,
                                       const KiCastleMoviePass *proof, KiCastlePortrait *result) {
-    if (!selection || !work || !result || (passes != 407 && passes != 408)) {
+    if (!selection || !work || work->opponent != KI_CHARACTER_SABREWULF || !result ||
+        (passes != 407 && passes != 408)) {
         return false;
     }
     KiCastleSelection c = *selection;

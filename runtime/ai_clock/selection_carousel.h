@@ -39,7 +39,16 @@ static inline unsigned ki_carousel_cursor(unsigned start, unsigned height, unsig
             }
         }
     }
-    return first + 97 * outline + 197 * (height - 14 - outline) + 7;
+    unsigned solid = first + 97 * outline;
+    unsigned end = solid + 197 * (height - 14 - outline);
+    /* 10D70 jumps to the first solid span via the delay slot. */
+    if (due >= solid && due < end) {
+        unsigned x = (due - solid) % 197;
+        if (x == 17 || x == 18) {
+            *boundary = due - x + 19;
+        }
+    }
+    return end + 7;
 }
 
 /* 2B22C..2B240. First Arcade selection, stationary P1 and inactive P2.

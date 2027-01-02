@@ -44,7 +44,7 @@ static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSel
         return false;
     }
     /* 2B180 flips the buffer and advances the 51-pass counter. */
-    s->now += 93 + ((pass - 1 + clock->pages.flip) % 51 == 50);
+    s->now += 93 + 8 * clock->pages.freeplay + ((pass - 1 + clock->pages.flip) % 51 == 50);
     s->now += age ? 178 + 2 * (age == 1) : 146 + 3 * (pass <= 30);
     cost = ki_backdrop_step(&clock->backdrop, pass + clock->pages.parity,
                             castle_start_due(s) - s->now, &end);
@@ -55,8 +55,8 @@ static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSel
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
-    cost = ki_selection_bank_fighters(&clock->actors, source->fonts, ui, size, pass, age,
-                                      castle_start_due(s) - s->now, &end);
+    cost = ki_selection_bank_fighters(&clock->actors, clock->pages.freeplay, source->fonts, ui,
+                                      size, pass, age, castle_start_due(s) - s->now, &end);
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
@@ -124,7 +124,7 @@ static inline bool ki_selection_source_until_load(KiCastleSelection *s, unsigned
         return false;
     }
     KiSelectionClock c = {.confirm = confirm - start + 1, .pages = pages};
-    if (!ki_backdrop_start(&c.backdrop, ui, size)) {
+    if (!ki_backdrop_cold(&c.backdrop, ui, size, pages.freeplay)) {
         return false;
     }
     KiCastleSelection next = *s;
@@ -161,8 +161,8 @@ static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start,
                                            void (*observe)(const char *, uint64_t)) {
     KiSelectionSource source = {
         .fonts = ki_selection_ram_fonts(ram, bytes), .ram = ram, .bytes = bytes};
-    return ki_selection_source_until_load(s, start, confirm, &source, (KiSelectionPages){10, 0}, ui,
-                                          size, passes, observe);
+    return ki_selection_source_until_load(
+        s, start, confirm, &source, (KiSelectionPages){.flip = 10}, ui, size, passes, observe);
 }
 
 /* Borrow the KISU font and sprite bank. Only the eight pieces need
@@ -184,6 +184,6 @@ static inline bool ki_selection_until_load_ui(KiCastleSelection *s, unsigned sta
                                               unsigned confirm, const uint8_t *ui, size_t size,
                                               unsigned *passes,
                                               void (*observe)(const char *, uint64_t)) {
-    return ki_selection_load_pages((KiSelectionPages){10, 0}, s, start, confirm, ui, size, passes,
-                                   observe);
+    return ki_selection_load_pages((KiSelectionPages){.flip = 10}, s, start, confirm, ui, size,
+                                   passes, observe);
 }

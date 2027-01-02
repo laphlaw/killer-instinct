@@ -33,9 +33,9 @@ static inline unsigned ki_selection_string(const uint8_t *ram, size_t bytes, con
     return ki_selection_bank_string(ki_selection_ram_fonts(ram, bytes), s, work, due, boundary);
 }
 
-/* 2B1EC..2B204, P1 Combo and CPU Sabrewulf. The second portrait
+/* 2B1EC..2B204, P1 Combo and the shuffled first CPU opponent. The second portrait
  * starts one step into its animation. Age one is the first ladder pass. */
-static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state,
+static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state, bool freeplay,
                                                   KiSelectionFonts fonts, const uint8_t *ui,
                                                   size_t size, unsigned pass, unsigned age,
                                                   unsigned due, unsigned *boundary) {
@@ -56,8 +56,8 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state,
                 if (names) {
                     return work + 15;
                 }
-                work =
-                    ki_selection_bank_string(fonts, "INSERT COIN", work + 32 + 342, due, boundary);
+                work = ki_selection_bank_string(fonts, freeplay ? "FREE PLAY" : "INSERT COIN",
+                                                work + (freeplay ? 317 : 374), due, boundary);
                 return work ? work + 44 : 0;
             }
         }
@@ -66,7 +66,7 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state,
             state->frame[side] = (state->frame[side] + 1) % 80;
         }
         unsigned frame = state->frame[side];
-        unsigned group = castle_word(ui + 0x5c + 8 * (side ? 6 : 0)) - 0x885a0000u;
+        unsigned group = castle_word(ui + 0x5c + 8 * (side ? (freeplay ? 2 : 6) : 0)) - 0x885a0000u;
         if (group > size - 88) {
             return 0;
         }
@@ -84,8 +84,8 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state,
             }
         }
         work += setup + (frame == 0) - 4 * frozen;
-        /* Palette copy at 02018 before the scrolling opponent draw. */
-        if (side && age <= 154 && due >= work - 250 && due < work - 58) {
+        /* Palette copy at 02018 before the scrolling fighter draw. */
+        if (age && age <= 154 && due >= work - 250 && due < work - 58) {
             unsigned p = (due - (work - 250)) % 6;
             *boundary = due - p + (p == 0 ? 1 : p < 3 ? 3 : 6);
         }
@@ -106,8 +106,9 @@ static inline unsigned ki_selection_bank_fighters(KiSelectionFighters *state,
         work += cost + 2 * (cost == 106);
         if (!age || (names && x <= 260)) {
             work += age ? 57 : 51;
-            work = ki_selection_bank_string(fonts, side ? "SABREWULF" : "COMBO",
-                                            work + (side ? 297 : 201), due, boundary);
+            work = ki_selection_bank_string(
+                fonts, side ? (freeplay ? "THUNDER" : "SABREWULF") : "COMBO",
+                work + (side ? (freeplay ? 249 : 297) : 201), due, boundary);
             if (!work) {
                 return 0;
             }
@@ -129,6 +130,6 @@ static inline unsigned ki_selection_fighters(KiSelectionFighters *state, const u
                                              size_t bytes, const uint8_t *ui, size_t size,
                                              unsigned pass, unsigned age, unsigned due,
                                              unsigned *boundary) {
-    return ki_selection_bank_fighters(state, ki_selection_ram_fonts(ram, bytes), ui, size, pass,
-                                      age, due, boundary);
+    return ki_selection_bank_fighters(state, false, ki_selection_ram_fonts(ram, bytes), ui, size,
+                                      pass, age, due, boundary);
 }

@@ -314,10 +314,11 @@ unsigned ki_movie_title_work(const uint8_t *clip, size_t bytes, const uint8_t *b
     return clock.elapsed + 23;
 }
 
-/* The opening plays Combo on the left and Sabrewulf on the right. */
-static int portrait_decoder(KiMovie *m, const uint8_t *bank, size_t bytes, unsigned side) {
+/* Both cold cabinet openings play Combo on the left. */
+static int portrait_decoder(KiMovie *m, const uint8_t *bank, size_t bytes, unsigned side,
+                            unsigned opponent) {
     KiMovieClipInfo clip;
-    unsigned ch = side ? KI_CHARACTER_SABREWULF : KI_CHARACTER_COMBO;
+    unsigned ch = side ? opponent : KI_CHARACTER_COMBO;
     return bank && ki_movies_clip_info(bank, bytes, bytes, 0, ch, &clip) &&
            ki_movie_init(m, bank + clip.offset, clip.bytes, bank + 164, bank + 292) &&
            m->frames == KI_PORTRAIT_FRAMES;
@@ -359,12 +360,17 @@ int ki_movie_clip_work(unsigned *out, const uint8_t *bank, size_t bytes, unsigne
 }
 
 int ki_movie_portrait_work(KiPortraitWork *out, const uint8_t *bank, size_t bytes) {
-    if (!out) {
+    return ki_movie_pair_work(out, bank, bytes, KI_CHARACTER_SABREWULF);
+}
+
+int ki_movie_pair_work(KiPortraitWork *out, const uint8_t *bank, size_t bytes, unsigned opponent) {
+    if (!out || (opponent != KI_CHARACTER_SABREWULF && opponent != KI_CHARACTER_THUNDER)) {
         return 0;
     }
+    out->opponent = opponent;
     for (unsigned side = 0; side < 2; ++side) {
         KiMovie m;
-        if (!portrait_decoder(&m, bank, bytes, side)) {
+        if (!portrait_decoder(&m, bank, bytes, side, opponent)) {
             return 0;
         }
         size_t start = m.bit;
@@ -376,7 +382,9 @@ int ki_movie_portrait_work(KiPortraitWork *out, const uint8_t *bank, size_t byte
             }
             /* 29E04 marks the exhausted clip with a two-cycle store. */
             (side ? out->right : out->left)[i] =
-                clock.elapsed + (side ? 38316 : 23171) + 2 * (i + 1 == m.frames);
+                clock.elapsed +
+                (side ? (opponent == KI_CHARACTER_THUNDER ? 31461 : 38316) : 23171) +
+                2 * (i + 1 == m.frames);
         }
     }
     return 1;
@@ -389,7 +397,7 @@ unsigned ki_movie_portrait_boundary(const KiPortraitWork *work, const uint8_t *b
                                     unsigned side, unsigned frame, unsigned due) {
     KiMovie m;
     if (!work || side > 1 || frame >= KI_PORTRAIT_FRAMES ||
-        !portrait_decoder(&m, bank, bytes, side)) {
+        !portrait_decoder(&m, bank, bytes, side, work->opponent)) {
         return 0;
     }
     MovieClock clock = {.start = m.bit, .due = due};

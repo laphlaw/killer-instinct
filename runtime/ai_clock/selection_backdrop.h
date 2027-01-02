@@ -10,9 +10,10 @@ typedef struct {
     KiSelectionBackdrop animation;
 } KiBackdropClock;
 
-static inline bool ki_backdrop_start(KiBackdropClock *clock, const uint8_t *ui, size_t bytes) {
-    if (!ui || bytes < 18720 + 0xec || memcmp(ui, "KISU", 4) ||
-        castle_word(ui + 8) != bytes || castle_word(ui + 20) != 18720) {
+static inline bool ki_backdrop_cold(KiBackdropClock *clock, const uint8_t *ui, size_t bytes,
+                                    bool freeplay) {
+    if (!ui || bytes < 18720 + 0xec || memcmp(ui, "KISU", 4) || castle_word(ui + 8) != bytes ||
+        castle_word(ui + 20) != 18720) {
         return false;
     }
     ui += 18720;
@@ -39,10 +40,14 @@ static inline bool ki_backdrop_start(KiBackdropClock *clock, const uint8_t *ui, 
         clock->count[i] = runs;
     }
     KiSession session = {0};
-    uint32_t count = (uint32_t)((ki_fresh_boot_sample() - ki_cold_count_epoch()) >> 1);
+    uint32_t count = (uint32_t)((ki_fresh_boot_sample() + freeplay - ki_cold_count_epoch()) >> 1);
     ki_session_ladder_init(&session, count | 0xaaaaaaaau);
     clock->animation = (KiSelectionBackdrop){.rng = session.rng};
     return true;
+}
+
+static inline bool ki_backdrop_start(KiBackdropClock *clock, const uint8_t *ui, size_t bytes) {
+    return ki_backdrop_cold(clock, ui, bytes, false);
 }
 
 /* A taken C624 ends the repeat branch. On fallthrough the next

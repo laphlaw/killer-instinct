@@ -57,6 +57,7 @@ static inline unsigned ki_portrait_logo(unsigned pair) {
 }
 
 typedef struct {
+    unsigned opponent;
     unsigned left[KI_PORTRAIT_FRAMES], right[KI_PORTRAIT_FRAMES];
     size_t bit[2][KI_PORTRAIT_FRAMES];
 } KiPortraitWork;
@@ -67,6 +68,7 @@ unsigned ki_movie_portrait_boundary(const KiPortraitWork *, const uint8_t *bank,
                                     unsigned side, unsigned frame, unsigned due);
 int ki_movie_clip_work(unsigned *out, const uint8_t *bank, size_t bytes, unsigned character,
                        unsigned side);
+int ki_movie_pair_work(KiPortraitWork *, const uint8_t *bank, size_t bytes, unsigned opponent);
 int ki_movie_portrait_work(KiPortraitWork *, const uint8_t *bank, size_t bytes);
 #endif
 

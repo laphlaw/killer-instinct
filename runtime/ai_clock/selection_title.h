@@ -248,7 +248,7 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
         if (start) {
             /* The credit loop alternates page pointers from its own
              * first draw. F60E also includes the preceding idle flips. */
-            t->pages = (KiSelectionPages){(flip + i + 1) % 51, i & 1};
+            t->pages = (KiSelectionPages){(flip + i + 1) % 51, i & 1, t->freeplay};
             return s->now / KI_TITLE_VIDEO == t->inputs.start;
         }
     }
