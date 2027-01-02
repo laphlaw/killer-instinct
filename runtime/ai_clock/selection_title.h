@@ -4,13 +4,24 @@
 #include "selection_transition.h"
 
 #ifdef KI_CASTLE_CLOCK
-/* Cold v1.5d cabinet, coin pulses at callbacks 600 and 630, Start
- * at 700. Constants between modeled routines are calibrated setup,
+/* Cold v1.5d cabinet. Constants between modeled routines are calibrated setup,
  * sound and return costs for this path. No captured timing inputs. */
 enum { KI_TITLE_VIDEO = 1695456, KI_TITLE_RAM = 0x800000 };
 
+/* One-frame pulses on the two-credit arcade path. These describe
+ * virtual cabinet callbacks only. They never change native credit policy. */
+typedef struct {
+    unsigned coin[2], start;
+} KiTitleInputs;
+
 typedef struct {
     KiCastleSelection state;
+    KiTitleInputs inputs;
+    KiSelectionFonts fonts;
+    const KiTitleShape *shape;
+    const uint8_t *banner;
+    size_t banner_bytes;
+    unsigned banner_cost;
     unsigned pulse, age, credits;
     const uint8_t *ram;
     void (*observe)(const char *, uint64_t);
@@ -33,8 +44,8 @@ static inline unsigned title_service(KiTitleClock *t, uint64_t end) {
     unsigned cost = castle_start_service(&t->state, stamp);
     title_report(t, "TIMER", stamp);
     unsigned frame = stamp / KI_TITLE_VIDEO;
-    if (frame >= 600) {
-        unsigned pulse = frame >= 630 ? 2 : 1;
+    if (frame >= t->inputs.coin[0]) {
+        unsigned pulse = frame >= t->inputs.coin[1] ? 2 : 1;
         if (pulse != t->pulse) {
             t->pulse = pulse;
             t->age = 0;
@@ -102,25 +113,45 @@ static inline bool title_work(KiTitleClock *t, unsigned cost, unsigned end) {
 }
 
 static inline bool title_still(KiTitleClock *t, unsigned image) {
-    const uint8_t *table = t->ram + 0x5a00d4 + 4 * image;
-    unsigned off = castle_word(table) - 0x88000000u, limit = castle_word(table + 4) - 0x88000000u;
-    if (off >= limit || limit > KI_TITLE_RAM || limit - off < 4 ||
-        castle_word(t->ram + off) != (240u << 16 | 320)) {
-        return false;
-    }
-    const uint8_t *runs = t->ram + off + 4;
-    unsigned pos = off + 4, pixels = 0;
-    while (pixels < 320 * 240) {
-        if (limit - pos < 3) {
+    const uint8_t *data = t->banner;
+    size_t bytes = t->banner_bytes;
+    if (!data || image != 5) {
+        if (!t->ram) {
             return false;
         }
-        pixels += 1 + t->ram[pos];
-        pos += 3;
+        const uint8_t *table = t->ram + 0x5a00d4 + 4 * image;
+        unsigned off = castle_word(table) - 0x88000000u,
+                 limit = castle_word(table + 4) - 0x88000000u;
+        if (off >= limit || limit > KI_TITLE_RAM) {
+            return false;
+        }
+        data = t->ram + off;
+        bytes = limit - off;
     }
-    if (pixels != 320 * 240 || limit - pos > 3) {
+    if (bytes < 4 || castle_word(data) != (240u << 16 | 320)) {
         return false;
     }
-    unsigned cost = 5 * 320 * 240 + 7 * ((pos - off - 4) / 3) + 5 * 240;
+    const uint8_t *runs = data + 4;
+    /* The banner is immutable throughout this replay. Validate its
+     * runs once, then walk them only for services during the draw. */
+    unsigned cost = image == 5 ? t->banner_cost : 0;
+    if (!cost) {
+        unsigned pos = 4, pixels = 0;
+        while (pixels < 320 * 240) {
+            if (bytes - pos < 3) {
+                return false;
+            }
+            pixels += 1 + data[pos];
+            pos += 3;
+        }
+        if (pixels != 320 * 240 || bytes - pos > 3) {
+            return false;
+        }
+        cost = 5 * 320 * 240 + 7 * ((pos - 4) / 3) + 5 * 240;
+        if (image == 5) {
+            t->banner_cost = cost;
+        }
+    }
     uint64_t due = castle_start_due(&t->state) - t->state.now;
     return title_work(t, cost, due < cost ? ki_backdrop_boundary(runs, (unsigned)due, 0) : 0);
 }
@@ -135,8 +166,8 @@ static inline bool title_label(KiTitleClock *t, unsigned setup, const char *text
         }
         unsigned glyph = *text == '/' ? 37 : *text <= '9' ? *text - '0' : *text - 'A' + 10;
         unsigned end;
-        unsigned cost = ki_selection_glyph(t->ram, KI_TITLE_RAM, 2, glyph, 0,
-                                           castle_start_due(s) - s->now, &end);
+        unsigned cost =
+            ki_selection_bank_glyph(t->fonts, 2, glyph, 0, castle_start_due(s) - s->now, &end);
         if (!title_work(t, cost, end)) {
             return false;
         }
@@ -150,11 +181,12 @@ static inline bool title_label(KiTitleClock *t, unsigned setup, const char *text
 static inline bool title_credits(KiTitleClock *t, unsigned flip) {
     KiCastleSelection *s = &t->state;
     unsigned displayed = 0;
-    for (unsigned i = 0; i < 100; i++) {
+    /* 2AFA4 initializes the paid-title timeout to 600 passes. */
+    for (unsigned i = 0; i < 600; i++) {
         unsigned frame = s->now / KI_TITLE_VIDEO + 1;
-        bool start = frame == 700;
-        if (!t->credits || t->credits > 2 || frame > 700 ||
-            (start && (t->credits != 2 || i < 55))) {
+        bool start = frame == t->inputs.start;
+        if (!t->credits || t->credits > 2 || frame > t->inputs.start ||
+            (start && (t->credits != 2 || t->age < 20 || i <= 55))) {
             return false;
         }
         /* Screen page alternates and the flip counter wraps at 51. */
@@ -185,8 +217,9 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
             s->now += 48;
             title_report(t, "ANIM", s->now);
             unsigned end;
-            unsigned cost = ki_selection_transition(t->ram, KI_TITLE_RAM, KI_TRANSITION_TITLE, i,
-                                                    castle_start_due(s) - s->now, &end);
+            unsigned cost = ki_selection_transition_work(t->ram, KI_TITLE_RAM, NULL, t->shape,
+                                                         KI_TRANSITION_TITLE, i,
+                                                         castle_start_due(s) - s->now, &end);
             if (!title_work(t, cost, end)) {
                 return false;
             }
@@ -202,7 +235,7 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
             return false;
         }
         if (start) {
-            return s->now / KI_TITLE_VIDEO == 700;
+            return s->now / KI_TITLE_VIDEO == t->inputs.start;
         }
     }
     return false;
@@ -322,26 +355,57 @@ static inline bool title_idle(KiTitleClock *t) {
     return title_video(t) && title_credits(t, passes);
 }
 
-/* Predict the first selection video exit from private selection RAM,
- * the 50-sector title clip and the selection movie directory. */
-static inline bool ki_selection_title(KiCastleSelection *out, const uint8_t *ram, size_t ram_bytes,
-                                      const uint8_t *clip, size_t clip_bytes, const uint8_t *bank,
-                                      size_t bank_bytes, void (*observe)(const char *, uint64_t)) {
-    if (!out || !ram || ram_bytes != KI_TITLE_RAM || !clip || clip_bytes != 50 * 512 || !bank ||
+/* The first Compare is armed 341 cycles before the ladder sample
+ * with half a million Count ticks. Represent it as a periodic due. */
+static inline bool ki_title_prepare(KiTitleClock *t, const uint8_t *ram, size_t ram_bytes,
+                                    const uint8_t *clip, size_t clip_bytes, const uint8_t *bank,
+                                    size_t bank_bytes, void (*observe)(const char *, uint64_t)) {
+    if (!t || !ram || ram_bytes != KI_TITLE_RAM || !clip || clip_bytes != 50 * 512 || !bank ||
         bank_bytes < KI_MOVIE_DIRECTORY_BYTES) {
         return false;
     }
     uint64_t boot = ki_fresh_boot_sample();
-    /* First Compare is armed 341 cycles before the ladder sample
-     * with half a million Count ticks. Represent it as a periodic due. */
-    KiTitleClock t = {
+    *t = (KiTitleClock){
         .state = {.now = boot + 20583, .timer = boot - 341 + 1000000 - 2 * 0xcb735, .tick = 59},
+        .inputs = {{UINT32_MAX, UINT32_MAX}, UINT32_MAX},
         .ram = ram,
+        .fonts = ki_selection_ram_fonts(ram, ram_bytes),
         .observe = observe};
-    if (!title_first_image(&t, clip, clip_bytes, bank, bank_bytes) || !title_idle(&t)) {
+    return title_first_image(t, clip, clip_bytes, bank, bank_bytes);
+}
+
+static inline bool ki_title_finish(KiCastleSelection *out, KiTitleClock *t, KiTitleInputs inputs) {
+    /* The shift registers must finish the first coin before the next
+     * pulse. Earlier attract inputs and overlapping pulses are separate paths. */
+    if (!out || !t || inputs.coin[0] <= t->state.now / KI_TITLE_VIDEO + 1 ||
+        inputs.coin[1] <= inputs.coin[0] || inputs.coin[1] - inputs.coin[0] < 20 ||
+        inputs.start <= inputs.coin[1]) {
         return false;
     }
-    *out = t.state;
+    t->inputs = inputs;
+    if (!title_idle(t)) {
+        return false;
+    }
+    *out = t->state;
     return true;
+}
+
+static inline bool ki_selection_title_inputs(KiCastleSelection *out, KiTitleInputs inputs,
+                                             const uint8_t *ram, size_t ram_bytes,
+                                             const uint8_t *clip, size_t clip_bytes,
+                                             const uint8_t *bank, size_t bank_bytes,
+                                             void (*observe)(const char *, uint64_t)) {
+    KiTitleClock t;
+    return out &&
+           ki_title_prepare(&t, ram, ram_bytes, clip, clip_bytes, bank, bank_bytes, observe) &&
+           ki_title_finish(out, &t, inputs);
+}
+
+/* Original fixed-control diagnostic. */
+static inline bool ki_selection_title(KiCastleSelection *out, const uint8_t *ram, size_t ram_bytes,
+                                      const uint8_t *clip, size_t clip_bytes, const uint8_t *bank,
+                                      size_t bank_bytes, void (*observe)(const char *, uint64_t)) {
+    return ki_selection_title_inputs(out, (KiTitleInputs){{600, 630}, 700}, ram, ram_bytes, clip,
+                                     clip_bytes, bank, bank_bytes, observe);
 }
 #endif

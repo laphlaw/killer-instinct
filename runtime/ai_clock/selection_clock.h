@@ -71,7 +71,7 @@ static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSel
     }
     if (pass <= 100) {
         s->now += 22;
-        cost = ki_selection_transition_work(source->ram, source->bytes, source->pieces,
+        cost = ki_selection_transition_work(source->ram, source->bytes, source->pieces, NULL,
                                             KI_TRANSITION_SELECT, pass - 1,
                                             castle_start_due(s) - s->now, &end);
         if (!ki_selection_work(s, cost, end)) {

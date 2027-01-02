@@ -55,11 +55,17 @@ static inline bool transition_project(KiShadedVertex *p, int x, int y, int z, co
     return true;
 }
 
+typedef struct {
+    int16_t xyz[9][3];
+    uint8_t faces[14][4];
+} KiTitleShape;
+
 /* Return elapsed cycles from 21048 through return, excluding service.
  * Pass is zero based. A zero result means the supplied scene or pass is
  * unsupported. A zero boundary means no supported group covers due. */
 static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t size,
-                                                    const int8_t (*pieces)[14], unsigned mode,
+                                                    const int8_t (*pieces)[14],
+                                                    const KiTitleShape *shape, unsigned mode,
                                                     unsigned pass, unsigned due,
                                                     unsigned *boundary) {
     bool title = mode == KI_TRANSITION_TITLE;
@@ -67,8 +73,8 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
         *boundary = 0;
     }
     if ((!title && mode != KI_TRANSITION_SELECT) || pass >= (title ? 55u : 100u) ||
-        (pieces && title) ||
-        (!pieces && (!ram || size < 0x3bf84 || transition_word(ram + 0x3b920) != 8))) {
+        (pieces && title) || (shape && !title) ||
+        (!pieces && !shape && (!ram || size < 0x3bf84 || transition_word(ram + 0x3b920) != 8))) {
         return 0;
     }
     unsigned cost = title ? 43 : 30;
@@ -85,7 +91,7 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
             for (unsigned i = 0; i < 6; i++) {
                 velocity[i] = pieces[j][2 + i];
             }
-        } else {
+        } else if (!shape) {
             unsigned offset =
                 title ? 0x3b6c4 : transition_word(ram + 0x3b924 + 4 * j) - 0x88000000u;
             if (!title && offset != 0x3b944 + j * 176) {
@@ -133,6 +139,10 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
                 x = pieces[j][8 + 2 * i];
                 y = pieces[j][9 + 2 * i];
                 z = 0;
+            } else if (shape) {
+                x = shape->xyz[i][0];
+                y = shape->xyz[i][1];
+                z = shape->xyz[i][2];
             } else {
                 const uint8_t *v = ram + src + 12 * i;
                 x = transition_word(v);
@@ -145,7 +155,12 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
         }
         for (unsigned i = 0; i < faces; i++) {
             unsigned ia = 0, ib = i ? 2 : 1, ic = i ? 1 : 2, kind = ROOF_TEXTURE;
-            if (!pieces) {
+            if (shape) {
+                ia = shape->faces[i][0];
+                ib = shape->faces[i][1];
+                ic = shape->faces[i][2];
+                kind = shape->faces[i][3];
+            } else if (!pieces) {
                 const uint8_t *q = ram + face;
                 ia = transition_word(q);
                 ib = transition_word(q + 4);
@@ -179,5 +194,5 @@ static inline unsigned ki_selection_transition_work(const uint8_t *ram, size_t s
 
 static inline unsigned ki_selection_transition(const uint8_t *ram, size_t size, unsigned mode,
                                                unsigned pass, unsigned due, unsigned *boundary) {
-    return ki_selection_transition_work(ram, size, NULL, mode, pass, due, boundary);
+    return ki_selection_transition_work(ram, size, NULL, NULL, mode, pass, due, boundary);
 }

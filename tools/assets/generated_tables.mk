@@ -60,3 +60,15 @@ cpu-ai-clock-assets: $(ARCADE_SOURCE)/build/generated/cpu_ai_clock_data.h
 $(ARCADE_SOURCE)/build/generated/cpu_ai_clock_data.h: $(ARCADE_TOOLS)/extract_cpu_ai_clock.py $(ARCADE_TOOLS)/build_selection_movies.py \
     $(ARCADE_TOOLS)/arcade_ram.py $(ARCADE_MAIN_RAM) $(wildcard $(ARCADE_DISK))
 	python3 "$<" --ram "$(ARCADE_MAIN_RAM)" --disk "$(ARCADE_DISK)" --output "$@"
+
+# Optional host-only reduction of the cold title's input-independent work.
+# Keep this separate from the credit policy and normal gameplay builds.
+.PHONY: cpu-ai-title-assets
+cpu-ai-title-assets: $(ARCADE_SOURCE)/build/generated/cpu_ai_title_data.h
+$(ARCADE_SOURCE)/build/generated/cpu_ai_title_data.h: $(ARCADE_TOOLS)/build_title_clock.c \
+    $(ARCADE_SOURCE)/build/generated/cpu_ai_clock_data.h $(ARCADE_SOURCE)/build/generated/audio_data.h \
+    $(ARCADE_SOURCE)/runtime/movie.c $(ARCADE_SOURCE)/runtime/movie.h \
+    $(wildcard $(ARCADE_SOURCE)/runtime/ai_clock/*.h) $(ARCADE_SELECTION_RAM) $(wildcard $(ARCADE_DISK))
+	cc -std=c11 -O2 -ffp-contract=off -I"$(ARCADE_SOURCE)" -I"$(ARCADE_SOURCE)/core" \
+	    -DKI_FRAME_EXPORT -DKI_CASTLE_CLOCK "$<" "$(ARCADE_SOURCE)/runtime/movie.c" -lm -o "$@.host"
+	"$@.host" "$(ARCADE_SELECTION_RAM)" "$(ARCADE_DISK)" > "$@.tmp" && mv "$@.tmp" "$@"
