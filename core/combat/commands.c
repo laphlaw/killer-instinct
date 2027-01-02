@@ -154,7 +154,9 @@ static unsigned predicate_cycles(const KiCommandContext *c, unsigned op, unsigne
                 }
             }
         }
-        return n + 5 + c->player + 4 + 3 * !!(o->flags & 16) + 6;
+        /* 60A8..60B4 reads the opposite flags in the delay slot.
+         * Only P2 needs the second load at 60B8. */
+        return n + 4 + c->player + 4 + 3 * !!(o->flags & 16) + 6;
     }
     case 0xe3:
     case 0xe6: {
