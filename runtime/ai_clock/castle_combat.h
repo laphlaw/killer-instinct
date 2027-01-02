@@ -683,6 +683,10 @@ static void castle_record_draw(void *ctx, uint32_t draw) {
         w->burst.offsets[j] += w->burst.delay;
         if (j % w->burst.stride == w->burst.stride - 3 && (draw & 1)) {
             w->burst.delay += 2;
+            if (w->slot[w->burst.slot] > UINT16_MAX - 2) {
+                profile->failed = true;
+                return;
+            }
             w->slot[w->burst.slot] += 2;
         }
     }

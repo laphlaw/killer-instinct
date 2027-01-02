@@ -72,7 +72,10 @@ typedef struct {
     unsigned player, trail, allocation;
     /* Display follows the completed actor measurement. */
     union {
-        unsigned slot[32];
+        struct {
+            uint16_t slot[32];
+            uint8_t scan[32]; /* Unchanged entries before the first priority edit. */
+        };
         unsigned color_work[32];
     };
     unsigned spread;

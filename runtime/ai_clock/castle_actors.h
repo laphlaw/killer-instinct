@@ -706,6 +706,15 @@ static unsigned castle_slot_work(KiCastleClock *profile, const KiSimulation *s, 
     }
     int32_t source = e->victim < 2 ? g->effects.previous_fighter_x[e->victim] : prior[e->victim];
     unsigned order = 331 * (g->effects.order[front ? 0 : 27] != i);
+    /* 4470 passes the old priority array to 6314. Before either
+     * the removal or insertion, 6338 copies each entry unchanged. */
+    if (order && !front && s->stage == KI1_STAGE_CASTLE_INTERIOR) {
+        unsigned prefix = 0;
+        while (prefix < 27 && g->effects.order[prefix] != i) {
+            ++prefix;
+        }
+        profile->work.scan[i] = prefix;
+    }
     /* 4510 drops offscreen actors before gravity or the VM. */
     if ((e->sy >> 16) >= 291) {
         return 262 + order - front + (e->sx < source);
@@ -776,8 +785,12 @@ static void castle_effect(void *context, const KiSimulation *s, unsigned i, cons
     if (profile->game->effects.actors[i].type == 16) {
         profile->work.spread |= 1u << i;
     }
-    profile->work.slot[i] =
-        castle_slot_work(profile, s, i, bank, prior, spread, profile->intervals);
+    unsigned cycles = castle_slot_work(profile, s, i, bank, prior, spread, profile->intervals);
+    if (cycles > UINT16_MAX) {
+        profile->failed = true;
+        return;
+    }
+    profile->work.slot[i] = cycles;
 }
 
 static inline KiActorWorkHooks ki_castle_actor_hooks(KiCastleClock *profile) {

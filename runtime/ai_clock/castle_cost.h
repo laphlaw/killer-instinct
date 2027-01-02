@@ -575,6 +575,19 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
         c->failed = true;
         return;
     }
+    if (w->scan[slot] && c->timer && !c->prior_sound) {
+        /* 4434..4474 selects position 28. After dispatch and
+         * 6314 setup, 6338 loads the byte, 634C branches to
+         * the 6358 store loop, then 6360 advances the cursor. */
+        uint64_t first = c->base + c->elapsed + 36;
+        uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+        if (hi >= first && hi < first + 9 * w->scan[slot]) {
+            unsigned phase = (hi - first) % 9;
+            unsigned lag = 30 + (!phase ? 0 : phase < 6 ? 5 - phase : 8 - phase);
+            uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+            c->work_sample = clock_service(c->base, lo + 30, hi + lag);
+        }
+    }
     /* 21DC reports the start of the final slot increment. */
     c->elapsed += w->slot[slot];
     if (slot == 31) {
@@ -975,7 +988,9 @@ static inline bool castle_measure_samples(const KiGame *game, const KiCpuAiClock
     if (cost->failed || cost->elapsed >= 1695456u) {
         return false;
     }
-    cost->work_sample = castle_projection_sample(cost, work);
+    if (!cost->work_sample.first) {
+        cost->work_sample = castle_projection_sample(cost, work);
+    }
     clock_contact(cost, &work->contact);
     if (cost->failed || cost->elapsed + work->background >= 1695456u) {
         return false;
