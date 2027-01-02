@@ -5,7 +5,7 @@ OUT := $(ROOT)/build/macos
 ifeq ($(KI_CASTLE_CLOCK),1)
 OUT := $(ROOT)/build/macos-castle-clock
 $(OUT)/movie.o $(OUT)/runtime.o: CFLAGS += -DKI_CASTLE_CLOCK -I$(ROOT)/core
-$(OUT)/runtime.o: $(ROOT)/build/generated/cpu_ai_clock_data.h $(ROOT)/build/generated/audio_data.h
+$(OUT)/runtime.o: $(addprefix $(ROOT)/build/generated/,cpu_ai_clock_data.h cpu_ai_title_data.h audio_data.h)
 endif
 APP := $(OUT)/Killer-Instinct.app
 include $(ROOT)/version.mk

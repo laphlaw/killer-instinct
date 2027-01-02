@@ -1,7 +1,7 @@
 #pragma once
 #include "runtime/ai_clock/bout.h"
 #include "runtime/ai_clock/selection_clock.h"
-#include "runtime/ai_clock/selection_title.h"
+#include "runtime/ai_clock/selection_title_ui.h"
 #include <inttypes.h>
 #include <limits.h>
 
@@ -58,31 +58,26 @@ static KiClockBank castleStream(const char *path, int *handle, const char *magic
     return (KiClockBank){.size = bytes, .read = castleReadFrame, .context = handle};
 }
 
-/* Private diagnostic inputs are original media, never timer values.
- * Only the verified fresh cabinet pulses and stationary P1 route apply. */
-static bool castleReadMedia(const char *key, long offset, void *dst, size_t bytes) {
-    const char *name = getenv(key);
-    FILE *f = name ? fopen(name, "rb") : NULL;
-    if (!f) {
-        return false;
+static void castleTitleEvent(const char *kind, uint64_t stamp) {
+    if (!strcmp(kind, "TIMER")) {
+        fprintf(stderr, "CASTLE_TITLE_TIMER %" PRIx64 "\n", stamp);
     }
-    bool ok = !fseek(f, offset, SEEK_SET) && fread(dst, 1, bytes, f) == bytes;
-    return !fclose(f) && ok;
 }
 
-static bool castleColdSelection(KiCastleSelection *s, const uint8_t *movies, size_t bytes,
-                                unsigned confirm, unsigned *passes) {
-    uint8_t *ram = malloc(KI_TITLE_RAM);
-    uint8_t clip[50 * 512];
-    int size = 0;
-    void *ui = ki_asset_load("/selection-ui.bin", &size);
-    bool valid = ram && ui && size > 0 &&
-                 castleReadMedia("KI_CASTLE_SELECTION_RAM", 0, ram, KI_TITLE_RAM) &&
-                 castleReadMedia("KI_CASTLE_DISK", 0x3d718L * 512, clip, sizeof clip) &&
-                 ki_selection_title(s, ram, KI_TITLE_RAM, clip, sizeof clip, movies, bytes, NULL) &&
-                 ki_selection_until_load_ui(s, 700, confirm, ui, size, passes, NULL);
+/* The fixed pulses describe this diagnostic cabinet only. The pre-input
+ * state and shape were reduced at build time. The regular game assets
+ * supply the banner and fonts used after the decoder returns. */
+static bool castleColdSelection(KiCastleSelection *s, unsigned confirm, unsigned *passes) {
+    const KiTitleInputs inputs = {{600, 630}, 700};
+    int bannerBytes = 0, uiBytes = 0;
+    void *banner = ki_asset_load("/cabinet-title.bin", &bannerBytes);
+    void *ui = ki_asset_load("/selection-ui.bin", &uiBytes);
+    bool valid = bannerBytes > 0 && uiBytes > 0 &&
+                 ki_selection_title_ui(s, inputs, banner, bannerBytes, ui, uiBytes,
+                                       castleTitleEvent) &&
+                 ki_selection_until_load_ui(s, inputs.start, confirm, ui, uiBytes, passes, NULL);
+    free(banner);
     free(ui);
-    free(ram);
     return valid;
 }
 
@@ -155,7 +150,7 @@ static void castleSession(void) {
             epoch = ki_cold_count_epoch();
             boot = ki_fresh_boot_sample();
             invalid = sscanf(portrait + 5, "%u%c", &confirm, &extra) != 1 ||
-                      !castleColdSelection(&selection, bank, size, confirm, &passes);
+                      !castleColdSelection(&selection, confirm, &passes);
             if (!invalid) {
                 load = true;
                 fprintf(stderr, "CASTLE_BOOT %" PRIx64 " %" PRIx64 " %x %x %x\n",
