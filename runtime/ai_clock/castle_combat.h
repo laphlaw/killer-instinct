@@ -139,6 +139,28 @@ static unsigned castle_victory_read(KiCastleClock *profile, unsigned p) {
     return 19 + 2 * (v->remaining < v->rate) + disk + v->first * (2586 + 14);
 }
 
+/* 03004 through the score return. At 03028 a small combo earns
+ * the per-hit bonus. 03080 skips the record check on a shorter combo.
+ * Updating P1's amount also jumps past the P2 path at 030B0. */
+static inline unsigned castle_combo_score_cost(const KiCombatRuntime *r, unsigned attacker) {
+    const KiActorCommands *command = &r->commands[attacker];
+    unsigned hits = command->hits;
+    if (hits < 3 || hits > 9) {
+        return 0;
+    }
+    unsigned amount = r->vitals[attacker].score - command->combo_score_base;
+    bool award = (int32_t)amount < 15000;
+    amount += award ? hits * 1000 : 0;
+    unsigned cost = 24 + 14 * award;
+    if (hits >= command->best_combo) {
+        cost += 10;
+        if (amount > r->announcer.best_combo_amount[attacker]) {
+            cost += attacker ? 1 : 2;
+        }
+    }
+    return cost;
+}
+
 static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
                                  const KiCombatRuntime *r, unsigned p,
                                  const KiWorkingInputSelection *selection, unsigned clock) {
@@ -237,11 +259,14 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
             }
             unsigned hits = r->commands[1].hits;
             if (hits >= 3) {
-                if (hits > 5) {
+                /* 2EE8 calls 2F74 before clearing the count. A shorter
+                 * chain skips the record update inside 3004. */
+                unsigned score = castle_combo_score_cost(r, 1);
+                if (!score) {
                     profile->failed = true;
                     return;
                 }
-                combo = 118 + (timer >= 300);
+                combo = 69 + score + (timer >= 300) - 4 * !v->life_q8;
             } else {
                 combo = empty ? 26 : 30 + 3 * (timer >= 340);
             }
@@ -874,6 +899,20 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
                 extra |= r->finishing.owner == p + 16 ? 4 : 2;
             }
             break;
+        case 23: {
+            /* 07128 ends the other fighter's combo before clearing
+             * its count. 03004 adds a score bonus and updates records. */
+            unsigned attacker = 1 - p;
+            if (r->commands[attacker].hits >= 3) {
+                unsigned score = castle_combo_score_cost(r, attacker);
+                if (p || !score) {
+                    profile->failed = true;
+                    return;
+                }
+                extra = 35 + (r->vitals[p].danger_ticks >= 300) + score;
+            }
+            break;
+        }
         case 8:
             extra = ki_combat_threat_in_range(&g->simulation, 1 - p, (uint32_t)f->x_q8,
                                               (uint32_t)f->depth_q8 + 68608u, x);
@@ -1394,6 +1433,7 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
     h->underflow = e->damage > e->previous_life;
     h->hits = e->hit_count;
     h->knockdown = e->knockdown;
+    h->stunned = !g->combat.danger_lock && g->combat.commands[e->victim].stun >= 101;
     h->launch = e->reaction == 18;
     if (g->combat.danger_lock && (!h->launch || !h->knockdown || h->hits != 1 || h->projectile)) {
         profile->failed = true;

@@ -1633,7 +1633,8 @@ static unsigned castle_label_work(KiCastleDisplay *profile, const KiComboGlyph *
 /* B66C through B7B4. The timer is already decremented on entry here. */
 static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsigned hits,
                                   unsigned due) {
-    if (hits < 3 || hits > 5 || timer >= 160) {
+    /* The ordinary rating table and single digit cover 3..9. */
+    if (hits < 3 || hits > 9 || timer >= 160) {
         profile->failed = true;
         return 0;
     }
