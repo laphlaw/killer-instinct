@@ -181,6 +181,13 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
     } else {
         return 0;
     }
+    /* 1091C reads the width. B898 resumes after the zero glyph. */
+    if (!index && offset >= 50 && offset < 59) {
+        return 30 + 58 - offset;
+    }
+    if (!index && offset >= 800 && offset < 802) {
+        return 30 + 801 - offset;
+    }
     unsigned pos = ki_hud_offsets[index];
     return altar_sprite_delay(banks->hud.data + pos, KI_HUD_BYTES - pos, false, offset);
 }
@@ -225,6 +232,52 @@ static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
     return 0;
 }
 
+/* C2B0 draws the two clock digits from the same validated HUD bank.
+ * Work backwards from the end so byte borrows do not shift the origin. */
+static unsigned castle_digit_delay(const KiGame *g, const KiCastleBanks *banks, unsigned t,
+                                   unsigned back) {
+    KiCastleDisplay d = {.banks = banks};
+    for (unsigned shift = 8; shift <= 16; shift += 8) {
+        unsigned digit = (g->match_clock >> shift) & 255;
+        unsigned length = castle_clock_glyph(&d, t, digit);
+        if (d.failed || back < 1310) {
+            return 0;
+        }
+        if (back > length + 1310) {
+            back -= length + 53;
+            continue;
+        }
+        unsigned due = length + 1310 - back;
+        const uint8_t *r = banks->hud.data + ki_hud_offsets[12 + digit];
+        unsigned rows = r[6];
+        if (r[2] + 19u <= rows || r[2] + 19 > 100) {
+            return 0;
+        }
+        /* 10B6C follows the upper limit test. */
+        if (due >= 120 && due < 130) {
+            return 30 + 129 - due;
+        }
+        unsigned pos = 159;
+        r += 8;
+        for (unsigned y = 0; y < rows; ++y) {
+            pos += 18;
+            for (unsigned j = 1; j < *r;) {
+                unsigned pixels = r[j + 2];
+                /* 12458..12484 advances in groups of 1, 1, 2, 5, 3. */
+                if (due >= pos + 3 && due < pos + 3 + pixels * 12) {
+                    unsigned k = (due - pos - 3) % 12;
+                    return 30 + (k < 2 ? 0 : k < 4 ? 3 - k : k < 9 ? 8 - k : 11 - k);
+                }
+                j += pixels + 3;
+                pos += 10 + pixels * 12;
+            }
+            r += *r;
+        }
+        break;
+    }
+    return 0;
+}
+
 static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
                                  const KiClockWork *w, unsigned offset) {
     if (offset < w->intro) {
@@ -244,7 +297,44 @@ static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
                    : 0;
     }
     unsigned t = g->simulation.tick - 1;
+    if (t >= 34 && !g->combat.danger_lock && offset >= w->scores + 11000) {
+        unsigned delay = castle_digit_delay(g, banks, t, w->hud - w->intro - offset);
+        if (delay) {
+            return delay;
+        }
+    }
     return t < 32 ? 0 : castle_bar_delay(g, t, offset - w->scores);
+}
+
+/* Shadows are submitted before the colour priority walk. The
+ * measured span already includes pose and height dependent setup. */
+static unsigned castle_shadow_delay(const KiGame *g, const KiCastleBanks *b, const KiClockWork *w,
+                                    unsigned offset, unsigned i) {
+    const KiFighterGroup *group;
+    unsigned frame;
+    KiCastleSprite o;
+    if (i < 2) {
+        const KiFighter *f = &g->simulation.fighters[i];
+        KiFighterVisual v = ki_game_visual(g, i);
+        group = ki_fighter_body_group(f->character, v.group);
+        frame = v.frame;
+        o = (KiCastleSprite){.x = f->x_q8, .sx = f->screen_x_q16, .sy = f->screen_y_q16,
+                             .height = f->shadow_height_q8, .scale = f->projection_scale,
+                             .mirror = f->facing < 0};
+    } else {
+        const KiEffect *e = &g->effects.actors[6];
+        group = ki_fighter_body_group(KI_CHARACTER_SABREWULF, 150);
+        frame = e->frame;
+        o = (KiCastleSprite){.x = e->x, .sx = e->sx, .sy = e->sy, .height = e->shadow_height,
+                             .scale = e->scale, .mirror = e->facing < 0};
+    }
+    if (!group) {
+        return 0;
+    }
+    KiCastleDisplay d = {.banks = b, .target = offset - w->shade[i].start + 1};
+    KiClockSpriteFrame raw = castle_fighter_frame(&d, group, false, frame);
+    unsigned length = castle_frame_cost(&d, i, KI_CASTLE_SHADE, o, 4096, raw, false);
+    return !d.failed && length == w->shade[i].length ? d.lag : 0;
 }
 
 /* 1A84 reads the priority array backwards. Walk from 1308 to the
@@ -263,6 +353,15 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
     }
     if (end - due < 1863) {
         return 0;
+    }
+    if (end - due <= w->display) {
+        unsigned offset = w->display - (end - due);
+        for (unsigned i = 0; i < 3; ++i) {
+            if (w->shade[i].length && offset >= w->shade[i].start &&
+                offset - w->shade[i].start < w->shade[i].length) {
+                return castle_shadow_delay(g, b, w, offset, i);
+            }
+        }
     }
     uint64_t back = end - due - 1863;
     for (unsigned k = 0; k < 32; ++k) {
@@ -440,7 +539,8 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         if (!twice && timer->tick == (prior.tick + 1) % 60 &&
             prior.earliest + period + 1400 > gate && prior.latest + period + 48 < gate) {
             /* 1358..136C clears a scanline in six instructions. */
-            timer->latest = prior.latest + period + 31;
+            unsigned phase = (gate - prior.latest - period) % 6;
+            timer->latest = prior.latest + period + 30 + (phase != 0);
         }
         /* An unmasked first service entirely before the background
          * pass uses the shorter actor instruction groups. */

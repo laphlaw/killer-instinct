@@ -426,6 +426,12 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
             /* The return epilogue is counted up front. Skip the
              * nonuniform entry instructions when clipped. */
             unsigned from = c - 5;
+            /* 11050..1105C branches to the blend setup after both
+             * clipping tests succeed without trimming the span. */
+            if (clip && x > 0 && e < 320 && profile->target > from + 8 &&
+                profile->target <= from + 12) {
+                profile->lag = 30 + from + 12 - profile->target;
+            }
             c += ki_sprite_run_cost(n, a, b, j < end);
             if (!profile->lag && profile->target > from + 15 * clip && profile->target <= c - 5) {
                 profile->lag = castle_full_run_delay(&from, profile->target, n, a, b, j < end);
@@ -871,8 +877,12 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
                 break;
             }
             unsigned from = c - 5;
-            if (profile->target > from && !profile->lag && !o->mirror &&
-                left >= 0 && right <= 320 && s < 8192) {
+            /* An expanding run that passes the right clip test
+             * joins the same inner loop after 19 extra instructions. */
+            bool tested = right > 320 && grow;
+            from += 19 * tested;
+            if (profile->target > from + 14 * tested && !profile->lag && !o->mirror &&
+                left >= 0 && (right <= 320 || grow) && s < 8192) {
                 profile->lag = castle_run_delay(profile->target - from, grow, start_phase, s, n,
                                                  flags >> 1 & 3, flags >> 4 & 3, j != end);
             }
@@ -992,6 +1002,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             if (profile->failed) {
                 return 0;
             }
+            /* 11418 reads the row size and branches on the source
+             * phase before advancing to the first visible span. */
+            if (fighter && profile->target > c - 23 && profile->target <= c - 15) {
+                unsigned step = profile->target - (c - 23);
+                profile->lag = 30 + (step <= 2 ? 2 : 8) - step;
+            }
             phase += s >> 1;
             if (phase > 4095) {
                 break;
@@ -1059,7 +1075,23 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                 profile->failed = true;
                 return 0;
             }
-            c += castle_span_work(profile, x, n, m);
+            unsigned run = castle_span_work(profile, x, n, m);
+            if (profile->target && !profile->failed) {
+                /* The cost above includes the branch to the next span.
+                 * 1159C performs the leading blend. Long fighter runs
+                 * then repeat a load and a five-instruction group. */
+                unsigned cursor = c - 2 * (j < end);
+                if (!fighter && !m && !clip && profile->target > cursor - 20 &&
+                    profile->target <= cursor - 14) {
+                    profile->lag = 30 + cursor - 14 - profile->target;
+                }
+                if (fighter && n > 8 && profile->target > cursor - 8 &&
+                    profile->target <= cursor - 8 + run - 28) {
+                    unsigned k = (profile->target - (cursor - 8) - 1) % 6;
+                    profile->lag = 30 + (k ? 5 - k : 0);
+                }
+            }
+            c += run;
             x += dir * n;
         }
     }
@@ -1193,6 +1225,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
     unsigned first = 18, second = 4473;
     unsigned base;
     unsigned *color = profile->work->color_work;
+    profile->work->shade[2].length = 0;
     if (layered) {
         /* Both rope sprite calls are charged separately. */
         second += 480 + (g->simulation.fighters[0].projection_scale <
@@ -1221,6 +1254,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
         /* 1920 checks height in two-pixel units, 1930 caps the shear adjustment. */
         first += 156 + 3 * (o.height >= 8192) + (o.height >= 47104) - 2 * (v.frame == 1) -
                  (v.frame == b->frames);
+        profile->work->shade[i].start = first;
         KiCastleSprite shade = o;
         if (layered || roof) {
             /* 1938 keeps the height adjustment only on stage five. Full scale
@@ -1274,6 +1308,7 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             second += 89 - 2 * (v.frame == 1) +
                       castle_frame_cost(profile, i, KI_CASTLE_GLOW, o, 4096, raw, true);
         }
+        profile->work->shade[i].length = first - profile->work->shade[i].start;
         color[i] = second - base + 28;
     }
     /* 1A84..1AF8 spends 24 cycles even on empty effect slots.
@@ -1354,8 +1389,13 @@ static void planar_display_work(KiCastleDisplay *profile, const KiGame *g) {
             }
             const KiFighterGroup *b = ki_fighter_body_group(KI_CHARACTER_SABREWULF, group);
             KiClockSpriteFrame raw = castle_fighter_frame(profile, b, false, frame);
-            first += 152 - 2 * (frame == 1) - (frame == b->frames) +
-                     castle_frame_cost(profile, i, KI_CASTLE_SHADE, o, sy, raw, false);
+            first += 152 - 2 * (frame == 1) - (frame == b->frames);
+            unsigned shade = castle_frame_cost(profile, i, KI_CASTLE_SHADE, o, sy, raw, false);
+            if (i == 6 && group == 150) {
+                profile->work->shade[2].start = first;
+                profile->work->shade[2].length = shade;
+            }
+            first += shade;
             second += 268;
             if (group == 85) {
                 b = ki_fighter_glow_group(KI_CHARACTER_SABREWULF, group);
