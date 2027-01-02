@@ -1671,7 +1671,21 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
     } else if (!ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
                                         trial->engine.return_cycles + last, trial->gate,
                                         frame->flip, frame->timer, model->max_delay)) {
-        return false;
+        /* A deadline just after the final RNG read cannot move that
+         * read. Prove forward order independently for silent flat work.
+         * Keep both 320-cycle margins around the whole service (CPU
+         * return to gate), and exclude masked writes and edge ambiguity. */
+        KiCpuAiFrameWindow work;
+        uint64_t end = trial->engine.return_cycles + last;
+        if (!flat || !last || trial->sound_count || end < frame->timer.earliest ||
+            end - frame->timer.earliest >= 2 * 0xcb735u - KI_AI_CONTACT_LATENCY ||
+            !ki_cpu_ai_frame_window_bounded(&work, frame->epoch, frame->frame,
+                                            trial->engine.return_cycles, trial->gate, frame->flip,
+                                            frame->timer, model->max_delay) ||
+            !work.service_in_work) {
+            return false;
+        }
+        trial->next = (KiCpuAiFrameAdvance){work.gate, work.gate, work.frame, work.timer, work.flip};
     }
     frame->projection = projection;
     frame->frame = trial->next.frame;

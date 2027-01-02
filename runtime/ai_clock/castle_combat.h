@@ -428,7 +428,12 @@ static unsigned castle_fighter_motion_cost(KiCastleClock *profile, const KiFight
     }
     if (direction) {
 
+        /* 3AC4 adds the period on zero as well as underflow. At
+         * exactly zero 3AD4 then subtracts it again. */
         bool back = direction != f->facing;
+        if (back && !f->walk_phase_q8) {
+            cost += 2;
+        }
         return cost + 74 + 2 * p - 17 * crouch + back * (1 + (f->facing > 0)) +
                (back ? f->walk_phase_q8 >= period - 260 : f->walk_phase_q8 < 260);
     }
@@ -763,6 +768,8 @@ static void castle_record_opcode(void *ctx, unsigned p, uint32_t address, unsign
             }
             break;
         case 25:
+            /* 722C clears both walk phase and push notice before 3A04. */
+            profile->prior_notice[p] = 0;
             profile->pending_reaction = r->vitals[p].danger_ticks >= 300;
             break;
         case 60: {
