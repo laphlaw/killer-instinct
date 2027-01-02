@@ -964,6 +964,7 @@ static void apply_hit(KiCombatRuntime *runtime, const KiCombatHooks *hooks,
                               .projectile = projectile != NULL,
                               .knockdown = hit.knockdown_reaction,
                               .blocked = hit.blocked,
+                              .fall = fall_response,
                               .high = hit.high,
                               .absorbed = hit.absorbed,
                               .exhausted = hit.exhausted_air_hit};

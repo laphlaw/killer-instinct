@@ -1403,7 +1403,31 @@ static void castle_record_impact(void *ctx, const KiImpactWork *e) {
     KiCastleClock *profile = ctx;
     const KiGame *g = profile->game;
     const uint8_t *visual = e->visual;
-    if (e->blocked || e->high || e->absorbed || e->exhausted) {
+    if (e->blocked) {
+        KiClockImpact *h = &profile->work.contact.impact;
+        /* 095CC and 09834 both branch on the existing reaction timer.
+         * Qualify only the first protected melee contact during finish. */
+        if (!h->finish || e->fall || h->previous || h->retain || e->projectile || e->high ||
+            e->absorbed || e->exhausted || e->hit_count != 1 || e->reaction != 255 ||
+            e->knockdown || e->previous_life || e->damage || !g->combat.reaction_ticks[e->victim] ||
+            g->combat.commands[e->victim].absorb_enabled || visual[2] || visual[8] ||
+            visual[18] != 20 || visual[27] || e->physical->facing >= 0 ||
+            !(g->combat.input.held[e->attacker] & 256) ||
+            (g->combat.players[e->attacker].flags & 48) == 48 ||
+            g->simulation.fighters[e->victim].velocity_y_q8 >= 0xf01 ||
+            g->simulation.fighters[e->victim].character != KI_CHARACTER_COMBO ||
+            e->physical->character != KI_CHARACTER_SABREWULF ||
+            ki_simulation_world_axes(&g->simulation)) {
+            profile->failed = true;
+            return;
+        }
+        h->protected_hit = true;
+        h->hits = e->hit_count;
+        h->attacker = visual[18];
+        h->attacker_character = e->physical->character;
+        return;
+    }
+    if (e->high || e->absorbed || e->exhausted) {
         profile->failed = true;
         return;
     }

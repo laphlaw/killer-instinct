@@ -779,6 +779,25 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
             c->elapsed += 291 + 11 * (c->timer->tick == 58);
         }
     }
+    if (h.protected_hit) {
+        /* 095CC..09668 builds the guard. 09744 still samples Count,
+         * 09834 jumps directly to 09F34 and A538 skips the flash. */
+        clock_draw(c, 3 + 3 + 63 + 6, true);
+        c->elapsed += 3 + 3 + 76 + 33 + 72 + 7 + 18;
+        clock_draw(c, 0, false);
+        /* A674 returns immediately for selector zero. Only A69C
+         * issues a command. A6B0 then bypasses score processing. */
+        c->elapsed += 12 + 12 + 22 +
+                      clock_character_selector(c, h.attacker_character, h.attacker, NULL);
+        clock_draw(c, 0, false);
+        unsigned sound = c->elapsed + 58;
+        if (c->prior_sound && c->base + sound - c->prior_sound <= 10249 + 12000) {
+            sound += clock_poll_retry(c, c->prior_sound, c->base + sound, 12000);
+        }
+        c->elapsed = sound + 10249 + 2 + 200;
+        clock_sound_service(c, sound);
+        return;
+    }
     clock_draw(c, 16, true);
     c->elapsed += 3 + 7 + 76 + 36 - 4 * h.previous + h.hold_count;
     c->elapsed += 48 + 4 * h.skip + 8 * h.clear - 2 * h.retain;

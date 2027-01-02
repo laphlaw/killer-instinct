@@ -46,7 +46,7 @@ typedef struct {
 
 typedef struct {
     unsigned projectile, previous, fall, skip, clear, retain, scale_cost, finish, underflow, hits;
-    bool knockdown, launch, stunned;
+    bool knockdown, launch, stunned, protected_hit;
     unsigned negative, forward, spread, occupied, shake, victim, attacker, bonus;
     unsigned victim_character, attacker_character, recoil, lift;
     bool flash, turning, hold_count, projectile_status;

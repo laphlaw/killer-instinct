@@ -13,7 +13,7 @@ typedef struct {
     unsigned victim, attacker, hit_count, reaction, damage, previous_life;
     const KiFighter *physical;
     const uint8_t *response, *visual, *descriptor;
-    bool projectile, knockdown, blocked, high, absorbed, exhausted;
+    bool projectile, knockdown, blocked, high, absorbed, exhausted, fall;
 } KiImpactWork;
 
 typedef struct KiCombatWorkHooks {

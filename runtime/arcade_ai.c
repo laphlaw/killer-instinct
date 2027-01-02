@@ -1481,7 +1481,10 @@ static uint64_t predict_sample(void *context, const KiCpuAiClock *engine, bool d
                                unsigned victim, unsigned range) {
     FramePass *pass = context;
     KiArcadeAiSamples *plan = &pass->trial->samples;
-    if (pass->cursor == KI_AI_FRAME_SAMPLES || (damage && (victim >= 2 || !range))) {
+    /* 09744 still reads Count in the branch delay slot when the
+     * synthesized guard response skips the divide at zero range. */
+    (void)range;
+    if (pass->cursor == KI_AI_FRAME_SAMPLES || (damage && victim >= 2)) {
         pass->overflow = true;
         return 0;
     }
