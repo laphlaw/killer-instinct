@@ -1113,7 +1113,7 @@ static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
     KiCastleClock *profile = ctx;
     const KiGame *g = profile->game;
     const KiCombatRuntime *r = &g->combat;
-    if (v || r->vitals[0].second_bar || r->vitals[1].second_bar) {
+    if (v || r->vitals[a].second_bar || r->vitals[v].danger) {
         profile->failed = true;
         return;
     }
@@ -1121,7 +1121,18 @@ static void castle_record_before_hit(void *ctx, unsigned a, unsigned v) {
     h->turning = !!g->simulation.stage_turn_ticks;
     h->previous = !!r->commands[v].previous_reaction;
     h->retain = !!(r->players[v].command_gate & 64);
-    h->ahead = r->vitals[v].life_q8 >= r->vitals[a].life_q8;
+    /* 9A80..9AE8 compares total health with a 0x8000 first-bar
+     * allowance. Only the second bar scales a deficit. */
+    bool second = r->vitals[v].second_bar;
+    int delta = ((int)r->vitals[v].life_q8 - (int)r->vitals[a].life_q8 - 32768 * second) >> 8;
+    h->scale_cost = 23 - 4 * second;
+    if (second || delta >= 0) {
+        h->scale_cost += 7 + (delta <= -48 || delta >= 64);
+    }
+    /* 9B70 tests the low-life threshold before adding stun. */
+    if (second && !r->commands[v].finish && !r->commands[v].stun_cooldown) {
+        h->scale_cost += 4 + (r->vitals[v].life_q8 < 0x3000);
+    }
     h->finish = !!r->commands[v].finish;
     for (unsigned i = 2; i < 32; ++i) {
         if (g->effects.actors[i].type) {

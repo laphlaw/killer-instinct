@@ -627,7 +627,7 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
     clock_draw(c, 16, true);
     c->elapsed += 3 + 7 + 76 + 36 - 4 * h.previous + h.hold_count;
     c->elapsed += 48 + 4 * h.skip + 8 * h.clear - 2 * h.retain;
-    c->elapsed += 14 + 41 + 18 + 23 + 7 * h.ahead + 20 + (h.finish ? 13 : 27) + 9 + 12;
+    c->elapsed += 14 + 41 + 18 + h.scale_cost + 20 + (h.finish ? 13 : 27) + 9 + 12;
     if (!h.projectile && h.attacker_character == KI_CHARACTER_EYEDOL) {
         c->elapsed += 3;
     }
