@@ -158,9 +158,18 @@ unsigned ki_session_fight_side(const KiSession *, unsigned slot);
 unsigned ki_session_cpu_mask(const KiSession *session);
 const char *ki_session_phase_name(KiSessionPhase phase);
 
-/* Session winners are in player order. 70A8 publishes the physical side
- * with one-based numbering. A simultaneous KO remains the native draw model. */
-static inline unsigned ki_session_result_a1(const KiSession *session) {
+/* 07074–070A8 maps the recorded physical loser to the one-based winner.
+ * 06EB8 preserves the first claim even if both defeat scripts finish. The
+ * session can still show a draw. Only timeout mode 2 publishes zero. */
+static inline unsigned ki_session_result_a1(const KiSession *session,
+                                            const KiCombatRuntime *combat) {
+    if (combat->result_mode == KI_RESULT_TIMEOUT_DRAW) {
+        return 0;
+    }
+    if (combat->finishing.result_owner) {
+        return 2u - (combat->finishing.result_owner & 1u);
+    }
+    /* A delayed finisher may still be waiting for its owner byte. */
     return session->winner < 2 ? ki_session_fight_side(session, session->winner) + 1 : 0;
 }
 

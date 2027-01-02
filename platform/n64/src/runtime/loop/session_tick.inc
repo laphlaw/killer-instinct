@@ -73,7 +73,7 @@ static void begin_timeout_result(void) {
 static void adjust_cpu_difficulty(void) {
     KiCpuAiDifficultyResult adjusted = ki_cpu_ai_difficulty_adjust_slots(
         &game.cpu_ai_globals.difficulty, (uint8_t)frontend.session.bout, game.combat.cpu_mask,
-        ki_session_result_a1(&frontend.session));
+        ki_session_result_a1(&frontend.session, &game.combat));
     assertf(adjusted.status == KI_CPU_AI_DIFFICULTY_RESET_REQUIRED,
             "Original CPU result adjustment failed");
     cpu_difficulty = game.cpu_ai_globals.difficulty;

@@ -242,6 +242,12 @@ static void normal_external_arcade(void) {
     defeat(0);
     game.combat.vitals[1].defeated = 1;
     assert(!normal_external_step(false, false) && session.winner == 2);
+    /* CPU feedback follows the first result owner even on a session draw. */
+    assert(ki_session_result_a1(&session, &game.combat) == 2);
+    game.combat.finishing.result_owner = 9;
+    assert(ki_session_result_a1(&session, &game.combat) == 1);
+    game.combat.result_mode = KI_RESULT_TIMEOUT_DRAW;
+    assert(ki_session_result_a1(&session, &game.combat) == 0);
     /* Media-only attract preserves original wake filtering, selection, palettes,
      * records cycle and external ownership; never starts customCPU actors. */
     for (unsigned with_records = 0; with_records < 2; ++with_records) {

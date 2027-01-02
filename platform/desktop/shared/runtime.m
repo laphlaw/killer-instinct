@@ -606,7 +606,7 @@ static void beginArcadeFight(void) {
 
 static void finishArcadeFight(void) {
     uint8_t progression = (uint8_t)ki_desktop.session.bout;
-    unsigned sourceResult = ki_session_result_a1(&ki_desktop.session);
+    unsigned sourceResult = ki_session_result_a1(&ki_desktop.session, &ki_desktop.game.combat);
     KiCpuAiDifficultyResult result = ki_cpu_ai_difficulty_adjust_slots(
         &ki_desktop.game.cpu_ai_globals.difficulty, progression, ki_desktop.game.combat.cpu_mask,
         sourceResult);
@@ -619,7 +619,9 @@ static void finishArcadeFight(void) {
             "ARCADE_AI ARCADE_RESULT progression=%u "
             "winner=%u source_A1=%u adjustment=%02x mapping=%s applied_once=FIGHT_TO_RESULT\n",
             progression, ki_desktop.session.winner, sourceResult, arcadeDifficulty.adjustment,
-            ki_desktop.session.winner < 2 ? "WINNER_MEANING" : "NATIVE_SIMULTANEOUS_KO_MODEL");
+            ki_desktop.session.winner < 2 ? "WINNER_MEANING"
+            : sourceResult                ? "FIRST_RESULT_OWNER"
+                                          : "DRAW");
     fflush(ki_desktop.options.aiTrace);
 }
 
