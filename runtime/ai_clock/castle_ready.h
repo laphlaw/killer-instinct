@@ -59,7 +59,7 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 
 #ifdef KI_CASTLE_CLOCK
 #include "boot.h"
-#include "runtime/selection.h"
+#include "selection_backdrop.h"
 
 static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count);
 
@@ -173,42 +173,16 @@ typedef struct {
  * The alternate framebuffer takes three extra setup instructions. */
 static inline bool ki_cold_backdrop(const uint8_t *ui, size_t bytes, unsigned passes,
                                     unsigned lead[2]) {
-    if (!ui || bytes < 18720 + 0xdc || memcmp(ui, "KISU", 4) ||
-        castle_word(ui + 8) != bytes || castle_word(ui + 20) != 18720) {
+    KiBackdropClock clock;
+    if (!ki_backdrop_start(&clock, ui, bytes)) {
         return false;
     }
-    ui += 18720;
-    bytes -= 18720;
-    unsigned pos = castle_word(ui + 0xd4) - 0x885a0000u;
-    unsigned end = castle_word(ui + 0xd8) - 0x885a0000u;
-    if (end > bytes || pos >= end || end - pos < 4 || castle_word(ui + pos) != (240u << 16 | 320)) {
-        return false;
+    for (unsigned pass = 1; pass <= passes; ++pass) {
+        ki_selection_backdrop_step(&clock.animation);
     }
-    unsigned pixels = 0, runs = 0;
-    for (pos += 4; pixels < 320 * 240; pos += 3) {
-        if (end - pos < 3) {
-            return false;
-        }
-        pixels += ui[pos] + 1;
-        ++runs;
-    }
-    if (pixels != 320 * 240 || end - pos > 3) {
-        return false;
-    }
-    KiSession session = {0};
-    uint32_t count = (uint32_t)((ki_fresh_boot_sample() - ki_cold_count_epoch()) >> 1);
-    ki_session_ladder_init(&session, count | 0xaaaaaaaau);
-    KiSelectionBackdrop b = {.rng = session.rng};
-    for (unsigned pass = 1; pass <= passes + 2; ++pass) {
-        ki_selection_backdrop_step(&b);
-        if (pass > passes) {
-            if (b.phase || b.frame || b.countdown <= 0) {
-                return false;
-            }
-            unsigned background = 57 + 5 * pixels + 7 * runs + 5 * 240;
-            lead[pass - passes - 1] = 25350 + background + 3 * !(pass & 1) +
-                                      31 * !(b.countdown & 3);
-        }
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned unused;
+        lead[i] = 25350 + ki_backdrop_step(&clock, passes + i + 1, UINT32_MAX, &unused);
     }
     return true;
 }
