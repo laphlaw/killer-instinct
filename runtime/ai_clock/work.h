@@ -80,7 +80,7 @@ typedef struct {
     unsigned intro, scores;
     uint16_t order_cycles, last_projected;
     struct {
-        unsigned start, length;
-    } shade[3];
+        uint16_t start, length;
+    } shade[6]; /* The two fighters and effect slots 6..9. */
     KiClockContact contact;
 } KiClockWork;

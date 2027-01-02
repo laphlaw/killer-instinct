@@ -13,7 +13,7 @@ typedef struct {
     KiActorWorkHooks actors;
     const KiCastleBanks *banks;
     unsigned render;
-    uint64_t work_sample;
+    KiClockService work_sample;
     const KiCpuAiTimerWindow *timer;
 } KiCastleProvider;
 
@@ -336,7 +336,7 @@ static unsigned castle_shadow_delay(const KiGame *g, const KiCastleBanks *b, con
                              .height = f->shadow_height_q8, .scale = f->projection_scale,
                              .mirror = f->facing < 0};
     } else {
-        const KiEffect *e = &g->effects.actors[6];
+        const KiEffect *e = &g->effects.actors[i + 4];
         group = ki_fighter_body_group(KI_CHARACTER_SABREWULF, 150);
         frame = e->frame;
         o = (KiCastleSprite){.x = e->x, .sx = e->sx, .sy = e->sy, .height = e->shadow_height,
@@ -385,7 +385,7 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
             }
             offset -= 249640 + fold;
         }
-        for (unsigned i = 0; i < 3; ++i) {
+        for (unsigned i = 0; i < 6; ++i) {
             if (w->shade[i].length && offset >= w->shade[i].start &&
                 offset - w->shade[i].start < w->shade[i].length) {
                 return castle_shadow_delay(g, b, w, offset, i);
@@ -402,6 +402,21 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
         if (back > span) {
             back -= span;
             continue;
+        }
+        unsigned offset = span - back;
+        if (span == 24 && offset >= 6) {
+            /* 1AE4 loads the saved priority cursor. 1AF4 loops to
+             * 1A84, then the non-fighter branch leads to 1AA4. */
+            unsigned next = offset < 8 ? 8 : offset < 12 ? 12 : offset < 13 ? 13 :
+                            offset < 16 ? 16 : offset < 19 ? 19 : 24;
+            return 30 + next - offset - 1;
+        }
+        /* 2018..202C copies the active slot in 32 doublewords,
+         * with separate load, store and taken branch groups. */
+        unsigned start = slot < 2 ? 57 : 53;
+        if (span > start + 192 && offset >= start && offset < start + 31 * 6) {
+            unsigned phase = (offset - start) % 6;
+            return 30 + (phase == 0 ? 0 : phase < 3 ? 2 - phase : 5 - phase);
         }
         if (slot >= 2) {
             const KiEffect *e = &g->effects.actors[slot];
@@ -562,9 +577,10 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         const unsigned period = 2 * 0xcb735u;
         const KiClockWork *work = &p->clock.work;
         bool twice = timer->tick == (prior.tick + 2) % 60;
-        if (twice && p->work_sample && !trial->samples.serviced_sound) {
-            KiCpuAiTimerWindow first = {p->work_sample, p->work_sample,
-                                          (prior.tick + 1) % 60};
+        if (twice && p->work_sample.first && !trial->samples.serviced_sound) {
+            uint64_t base = trial->engine.return_cycles;
+            KiCpuAiTimerWindow first = {base + p->work_sample.first, base + p->work_sample.last,
+                                         (prior.tick + 1) % 60};
             castle_wait_timer(timer, first, trial->next.gate_before);
             trial->next.timer = *timer;
             return;
