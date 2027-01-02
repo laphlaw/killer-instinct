@@ -1657,7 +1657,7 @@ static inline bool ki_castle_display_time(const KiCastleBanks *banks, KiClockWor
         /* 181C..1844 folds the pre-decrement pulse, then 153C walks
          * the entire screen in groups of four pixels. D040 stores
          * the decremented byte between the nameplates and timer. */
-        work->display += 41 + 19200 * 13 + (((pulse + 1) & 63) >= 32);
+        work->display += 9 + 29 + 2 + 19200 * 13 + (((pulse + 1) & 63) >= 32);
         work->hud += 3;
     }
     uint64_t total =

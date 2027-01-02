@@ -55,7 +55,7 @@ typedef struct {
 typedef struct {
     unsigned owner, life;
     int orient, facing, defender_facing;
-    bool allowed, unequal;
+    bool allowed, unequal, protected_target;
     uint8_t reject, priority;
     int polygons[16];
     unsigned vertices;

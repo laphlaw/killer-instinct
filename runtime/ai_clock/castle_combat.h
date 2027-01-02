@@ -592,14 +592,16 @@ static unsigned planar_camera_cost(KiCastleClock *profile, unsigned stage, int32
         return 0;
     }
     unsigned view = (unsigned)camera / ki_planar_motion[stage]->divisor;
-    if (view > 792) {
+    /* 30B10 copies the terminal map position only on overshoot. */
+    unsigned clamp = view > 792;
+    if (clamp) {
         view = 792;
     }
     unsigned phase = view & 7, frame = view >> 3;
     unsigned odd = phase ? ki_planar_motion[stage]->odd[frame * 7 + phase - 1] : 0;
     /* CE4C checks the second group of flat stages before CD9C. */
-    return 3 * (stage >= 10) + (ki_planar_motion[stage]->keys[frame] ? 83494 : 221314) + !phase +
-           1200 * phase + 112 * odd;
+    unsigned decode = ki_planar_motion[stage]->keys[frame] ? 83494 : 221314;
+    return clamp + 3 * (stage >= 10) + decode + !phase + 1200 * phase + 112 * odd;
 }
 
 static inline unsigned castle_camera_cost(KiCastleClock *profile, int32_t camera) {
@@ -645,11 +647,14 @@ static void castle_record_draw(void *ctx, uint32_t draw) {
     }
     if (profile->pending_stun) {
         profile->pending_stun = false;
-        /* On the default switch the zero low bits take 72B8..72F0. */
+        /* With the default switch and no boss, zero low bits visit
+         * 72B8..72F0. A set +E4 takes the two-instruction jump
+         * at 72F4 in place of the single load at 72FC. */
         if (!(draw & 7)) {
-            profile->work.fighters[0].admit += 15;
+            unsigned extra = 15 + !!profile->game->combat.vitals[0].half_damage;
+            profile->work.fighters[0].admit += extra;
             if (profile->jump_test[0]) {
-                profile->jump_test[0] += 15;
+                profile->jump_test[0] += extra;
             }
         }
     }
@@ -1133,7 +1138,7 @@ static void castle_record_world(void *ctx, const KiSimulation *s, const KiCombat
 static void castle_record_attack(void *ctx, unsigned i, const KiAttack *hit) {
     KiCastleClock *profile = ctx;
     const KiGame *g = profile->game;
-    if (i || hit->credit != 1 || g->combat.commands[0].invulnerability) {
+    if (i || hit->credit != 1) {
         profile->failed = true;
         return;
     }
@@ -1141,6 +1146,7 @@ static void castle_record_attack(void *ctx, unsigned i, const KiAttack *hit) {
         profile->failed = true;
         return;
     }
+    profile->work.contact.protected_target = !!g->combat.commands[0].invulnerability;
     profile->work.contact.owner = hit->owner;
     profile->work.contact.life = hit->life;
 }

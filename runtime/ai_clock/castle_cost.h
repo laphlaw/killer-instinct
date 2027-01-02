@@ -741,12 +741,22 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
 }
 
 static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
-    if (!hit->life) {
+    if (!hit->life || hit->protected_target) {
         if (hit->vertices || hit->impact.hits) {
             c->failed = true;
             return;
         }
+        /* 8CE4..8D18 still ages a live slot. Protection at 8D30
+         * bypasses expiry and geometry. The credited fighter exits
+         * at 8D1C or 8D24 according to ownership. */
         c->elapsed += 205;
+        if (hit->life) {
+            if (!hit->owner || hit->owner > 6) {
+                c->failed = true;
+                return;
+            }
+            c->elapsed += 14 - (hit->life == 240) + 7 + 3 + (hit->owner == 1 ? 2 : 4) + 3;
+        }
         return;
     }
     if (!hit->owner || hit->owner > 6) {

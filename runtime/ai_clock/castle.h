@@ -377,13 +377,13 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
              * one group. 182C adds a cycle on the falling half. */
             unsigned fold = ((pulse + 1) & 63) >= 32;
             if (offset > 64 && offset < 13 * 19200) {
-                unsigned phase = (offset + 30 - 9 - fold) % 13;
+                unsigned phase = (offset + 30 - 8 - fold) % 13;
                 return phase <= 1 ? 30 : 43 - phase;
             }
-            if (offset < 249641 + fold) {
+            if (offset < 249640 + fold) {
                 return 0;
             }
-            offset -= 249641 + fold;
+            offset -= 249640 + fold;
         }
         for (unsigned i = 0; i < 3; ++i) {
             if (w->shade[i].length && offset >= w->shade[i].start &&
@@ -513,7 +513,7 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
         }
         return;
     }
-    if (hi < scene || lo >= end || !banks->motion) {
+    if (lo >= end || !banks->motion) {
         return;
     }
     unsigned stage = KI1_STAGE_CASTLE_INTERIOR;
@@ -522,6 +522,10 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
      * Apply that same clamp before selecting decoder instructions. */
     if (view > 792) {
         view = 792;
+        ++scene; /* 30B10 delays the remaining decoder by one cycle. */
+    }
+    if (hi < scene) {
+        return;
     }
     unsigned lower = lo < scene ? 0 : planar_decode_delay(view, lo - scene, stage, banks->motion);
     unsigned upper = hi >= end ? 0 : planar_decode_delay(view, hi - scene, stage, banks->motion);

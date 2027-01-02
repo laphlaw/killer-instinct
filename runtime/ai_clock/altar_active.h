@@ -35,6 +35,7 @@ static inline bool altar_refine(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow *w
     unsigned view = (unsigned)g->simulation.camera_x_q8 / divisor;
     if (view > 792) {
         view = 792;
+        ++display.scene; /* Account for the extra move at 30B10. */
     }
     unsigned lower = 0, upper = 0;
     if (lo >= display.scene && hi < display.render) {
