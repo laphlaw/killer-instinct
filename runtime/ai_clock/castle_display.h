@@ -1,5 +1,6 @@
 #pragma once
 #include "castle_actors.h"
+#include "sprite_run.h"
 #include "core/render/fighter_frame_bounds.h"
 #include "core/generated/hud_data.h"
 #include "core/render/fighter_groups.h"
@@ -30,10 +31,6 @@ typedef struct {
     KiClockWork *work;
     bool failed, reflected;
 } KiCastleDisplay;
-
-static unsigned castle_edge(unsigned weight, unsigned setup) {
-    return weight ? setup + (weight == 2 ? 5 : 7) : 0;
-}
 
 /* Horizontally unclipped regular sprites. Full scale unrolls 32 pixels at a time
  * (10DC4 and 11094). The shrinking READY glyph uses 12044/120A4.
@@ -332,8 +329,7 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
                 profile->failed = true;
                 return 0;
             }
-            c += 26 + 3 * n + 6 * ((n - 1) / 32) + (n % 32 ? (n > 32 ? 2 : 3) : 0) +
-                 castle_edge(a, 8) + castle_edge(b, 5) + 2 * (j < end);
+            c += ki_sprite_run_cost(n, a, b, j < end);
             x = e;
         }
     }

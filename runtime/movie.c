@@ -334,6 +334,29 @@ static int portrait_frame(KiMovie *m, unsigned side, MovieClock *clock) {
            m->height == 240;
 }
 
+/* Host asset reduction uses the same tile walk as the live clock.
+ * The fixed costs for the fighter's label are supplied separately. */
+int ki_movie_clip_work(unsigned *out, const uint8_t *bank, size_t bytes, unsigned character,
+                       unsigned side) {
+    KiMovieClipInfo clip;
+    KiMovie m;
+    if (!out || !bank || side > 1 ||
+        !ki_movies_clip_info(bank, bytes, bytes, 0, character, &clip) ||
+        !ki_movie_init(&m, bank + clip.offset, clip.bytes, bank + 164, bank + 292) ||
+        m.frames != ki_movie_versus_frames(character) || m.frames > KI_PORTRAIT_FRAMES) {
+        return 0;
+    }
+    size_t start = m.bit;
+    for (unsigned i = 0; i < m.frames; ++i) {
+        MovieClock clock = {.start = start};
+        if (!portrait_frame(&m, side, &clock)) {
+            return 0;
+        }
+        out[i] = clock.elapsed + 2 * (i + 1 == m.frames);
+    }
+    return 1;
+}
+
 int ki_movie_portrait_work(KiPortraitWork *out, const uint8_t *bank, size_t bytes) {
     if (!out) {
         return 0;

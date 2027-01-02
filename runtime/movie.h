@@ -65,6 +65,8 @@ unsigned ki_movie_title_work(const uint8_t *clip, size_t bytes, const uint8_t *b
                              size_t bank_bytes, unsigned due, unsigned *boundary);
 unsigned ki_movie_portrait_boundary(const KiPortraitWork *, const uint8_t *bank, size_t bytes,
                                     unsigned side, unsigned frame, unsigned due);
+int ki_movie_clip_work(unsigned *out, const uint8_t *bank, size_t bytes, unsigned character,
+                       unsigned side);
 int ki_movie_portrait_work(KiPortraitWork *, const uint8_t *bank, size_t bytes);
 #endif
 
