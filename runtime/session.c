@@ -603,6 +603,14 @@ static void step_ladder(KiSession *session, bool skip) {
         session->ladder_scroll -= 4;
     } else if (--session->ladder_hold == 0) {
         enter_phase(session, KI_SESSION_VERSUS_MOVIE);
+        /* In the verified opening the last three paired decodes cross a
+         * second video edge. Sample options after each decode, including
+         * the one preceding a skip. Other clip pairs have different costs. */
+        if (session->mode == KI_SESSION_ARCADE && !session->bout && !session->input_player &&
+            session->characters[0] == KI_CHARACTER_COMBO &&
+            session->characters[1] == KI_CHARACTER_SABREWULF) {
+            session->portrait_long = UINT64_C(7) << (KI_PORTRAIT_FRAMES - 3);
+        }
     }
 }
 
@@ -618,6 +626,14 @@ unsigned ki_session_portrait_frame(const KiSession *s, unsigned *remaining) {
     }
     *remaining = 0;
     return KI_PORTRAIT_FRAMES - 1;
+}
+
+/* Media and overlays use a two-tick frame index. Keep their caches on
+ * the same decoded picture as the option sampler on extended intervals. */
+unsigned ki_session_portrait_tick(const KiSession *session) {
+    unsigned remaining;
+    return session->portrait_long ? 2 * ki_session_portrait_frame(session, &remaining)
+                                  : session->phase_ticks;
 }
 
 static void portrait_inputs(KiSession *session, const unsigned held[2], unsigned starts) {

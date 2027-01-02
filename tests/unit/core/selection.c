@@ -100,7 +100,39 @@ static void speed_selection(void) {
     assert(!s.speed_ports);
 }
 
+static void opening_portraits(void) {
+    KiSession s;
+    for (unsigned opponent = 0; opponent < KI_CHARACTER_COUNT; ++opponent) {
+        for (unsigned owner = 0; owner < 2; ++owner) {
+            ki_session_init(&s, KI_CHARACTER_COMBO, opponent);
+            s.phase = KI_SESSION_LADDER;
+            s.ladder_hold = 1;
+            s.input_player = owner;
+            tick(&s, 0, 0, 0);
+            assert(s.phase == KI_SESSION_VERSUS_MOVIE);
+            bool timed = opponent == KI_CHARACTER_SABREWULF && !owner;
+            assert(!!s.portrait_long == timed);
+            unsigned duration = timed ? 97 : 94;
+            for (unsigned t = 0; t < duration; t++) {
+                assert(s.phase == KI_SESSION_VERSUS_MOVIE);
+                unsigned picture = timed && t >= 88 ? 44 + (t - 88) / 3 : t / 2;
+                assert(ki_session_portrait_tick(&s) / 2 == picture);
+                if (timed) {
+                    /* The first two presses miss the option read by one tick.
+                     * Then each player confirms at a different poll. */
+                    tick(&s, t == 89 || t == 93 ? 0x72 : 0, t == 92 || t == 96 ? 0x72 : 0, 0);
+                    assert(s.speed_ports == ((t >= 93) | ((t >= 96) << 1)));
+                } else {
+                    tick(&s, 0, 0, 0);
+                }
+            }
+            assert(s.phase == KI_SESSION_MATCH_LOAD);
+        }
+    }
+}
+
 int main(void) {
+    opening_portraits();
     speed_selection();
     start_at_idle_timeout();
     for (unsigned owner = 0; owner < 2; ++owner) {

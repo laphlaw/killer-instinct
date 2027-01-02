@@ -54,8 +54,9 @@ static OpeningPicture opening_picture(const KiN64Frontend *f) {
         return (OpeningPicture){
             .cycle = f->session.characters[side],
             .scene = f->session.characters[side ^ 1],
-            .picture =
-                f->session.phase == KI_SESSION_MATCH_LOAD ? UINT32_MAX : f->session.phase_ticks / 2,
+            .picture = f->session.phase == KI_SESSION_MATCH_LOAD
+                           ? UINT32_MAX
+                           : ki_session_portrait_tick(&f->session) / 2,
             .active = true,
             .versus = true,
         };

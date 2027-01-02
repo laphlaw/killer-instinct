@@ -1917,11 +1917,12 @@ static void draw_versus_screen(KiN64Frontend *f, uint16_t *pixels, FrontendFrame
                TIMER_MICROS(get_ticks() - f->versus_requested));
         ki_n64_audio_report(0, s->ticks);
     }
-    ki_n64_cart64_versus_display(f->frames, f->media_characters, s->phase_ticks, pixels);
-    ki_selection_versus_overlay_rgba(v, pixels, s->phase_ticks, ki_session_fight_side(s, 0));
+    unsigned tick = ki_session_portrait_tick(s);
+    ki_n64_cart64_versus_display(f->frames, f->media_characters, tick, pixels);
+    ki_selection_versus_overlay_rgba(v, pixels, tick, ki_session_fight_side(s, 0));
     data_cache_hit_writeback(pixels, 320 * 240 * sizeof *pixels);
     frame->display_ready = true;
-    if (f->versus_last_frame != s->phase_ticks / 2) {
+    if (f->versus_last_frame != tick / 2) {
         uint64_t now = get_ticks();
         if (f->versus_presented) {
             unsigned us = TIMER_MICROS(now - f->versus_presented);
@@ -1930,7 +1931,7 @@ static void draw_versus_screen(KiN64Frontend *f, uint16_t *pixels, FrontendFrame
             }
         }
         f->versus_presented = now;
-        f->versus_last_frame = s->phase_ticks / 2;
+        f->versus_last_frame = tick / 2;
         ++f->versus_frames;
     }
 }

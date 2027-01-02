@@ -1462,7 +1462,10 @@ static void sessionPhaseChanges(SessionStep *step) {
         castleClock.portrait_long && !ki_desktop.session.bout &&
         ki_desktop.session.characters[0] == KI_CHARACTER_COMBO &&
         ki_desktop.session.characters[1] == KI_CHARACTER_SABREWULF) {
-        ki_desktop.session.portrait_long = castleClock.portrait_long;
+        if (ki_desktop.session.portrait_long != castleClock.portrait_long) {
+            fprintf(stderr, "Opening portrait cadence disagrees with decoder work\n");
+            exit(2);
+        }
     }
     if (old == KI_SESSION_VERSUS_MOVIE && ki_desktop.session.portrait_long) {
         fprintf(stderr, "CASTLE_OPTIONS %u %u %u %u\n", step->oldPhaseTicks,
@@ -2489,10 +2492,8 @@ static bool drawSessionMovie(uint16_t *p) {
                      b = ki_movie_versus_frames(fighters[1]);
             tick = 2 * (a > b ? a : b);
         }
-        if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE &&
-            ki_desktop.session.portrait_long) {
-            unsigned remaining;
-            tick = 2 * ki_session_portrait_frame(&ki_desktop.session, &remaining);
+        if (ki_desktop.session.phase == KI_SESSION_VERSUS_MOVIE) {
+            tick = ki_session_portrait_tick(&ki_desktop.session);
         }
         assert(ki_movies_draw(&movies, fighters, tick, p));
         ki_selection_versus_overlay(&ki_desktop.selection, p, tick, side);
