@@ -204,13 +204,15 @@ static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
             start += 5 + 3 * !!(t & 4);
         }
         unsigned n = (h->display_q8 + 128) >> 8;
-        if (!n || n > 120 || h->flash_tip || h->danger_tip || offset < start) {
+        if (n > 120 || h->flash_tip || (n ? h->danger_tip : h->life_q8) || offset < start) {
             return 0;
         }
         static const unsigned suffix[] = {0, 10, 17, 24};
         unsigned fill = 34 * (n / 4) + suffix[n % 4];
         unsigned gap = 120 - n;
-        unsigned row = 22 + fill + (gap ? 1 + 7 * gap : 0);
+        /* At zero life B48C goes directly to B5C8 on every
+         * row, skipping six instructions and the danger tip. */
+        unsigned row = 22 + fill + (gap ? 1 + 7 * gap : 0) - 6 * !n;
         if (offset < start + 7 * row - 12) {
             unsigned x = (offset - start) % row;
             if (x < fill) {
@@ -221,8 +223,9 @@ static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
                 unsigned last = k < 10 ? 9 : k < 17 ? 16 : k < 24 ? 23 : k < 31 ? 30 : 33;
                 return 30 + last - k;
             }
-            if (x >= fill + 11 && x < fill + 11 + 7 * gap) {
-                unsigned k = (x - fill - 11) % 7;
+            unsigned gap_start = n ? fill + 11 : 5;
+            if (x >= gap_start && x < gap_start + 7 * gap) {
+                unsigned k = (x - gap_start) % 7;
                 return 30 + (!k ? 0 : k < 4 ? 3 - k : 6 - k);
             }
             return 0;
