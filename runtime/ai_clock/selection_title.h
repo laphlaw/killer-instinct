@@ -3,7 +3,7 @@
 #include "selection_glyph.h"
 #include "selection_transition.h"
 
-#ifdef KI_CASTLE_CLOCK
+#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
 /* Cold v1.5d cabinet. Constants between modeled routines are calibrated setup,
  * sound and return costs for this path. No captured timing inputs. */
 enum { KI_TITLE_VIDEO = 1695456, KI_TITLE_RAM = 0x800000 };

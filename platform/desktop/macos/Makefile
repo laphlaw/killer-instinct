@@ -4,9 +4,12 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../..)
 OUT := $(ROOT)/build/macos
 ifeq ($(KI_CASTLE_CLOCK),1)
 OUT := $(ROOT)/build/macos-castle-clock
-$(OUT)/movie.o $(OUT)/runtime.o: CFLAGS += -DKI_CASTLE_CLOCK -I$(ROOT)/core
-$(OUT)/runtime.o: $(addprefix $(ROOT)/build/generated/,cpu_ai_clock_data.h cpu_ai_title_data.h audio_data.h)
+CLOCK_FLAGS := -DKI_CASTLE_CLOCK
+else
+CLOCK_FLAGS := -DKI_CABINET_CLOCK
 endif
+$(OUT)/movie.o $(OUT)/runtime.o: CFLAGS += $(CLOCK_FLAGS) -I$(ROOT)/core
+$(OUT)/runtime.o: $(addprefix $(ROOT)/build/generated/,cpu_ai_clock_data.h cpu_ai_title_data.h audio_data.h)
 APP := $(OUT)/Killer-Instinct.app
 include $(ROOT)/version.mk
 RELEASE_APP := $(OUT)/Killer-Instinct-v$(KI_VERSION).app

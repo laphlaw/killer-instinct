@@ -39,6 +39,8 @@
 #include "core/ai/cpu_ai_data.h"
 #ifdef KI_CASTLE_CLOCK
 #include "castle_clock.h"
+#elif defined(KI_CABINET_CLOCK)
+#include "cabinet_clock.h"
 #endif
 
 #define sim (ki_desktop.game.simulation)
@@ -553,6 +555,19 @@ static void beginArcadeFight(void) {
     }
 
     loadHud74();
+#ifdef KI_CABINET_CLOCK
+    cabinetClock.active = cabinetClock.pending && !ki_desktop.session.bout &&
+                          !ki_desktop.session.speed_ports && !ki_desktop.session.breaker_ports &&
+                          ki_desktop.session.characters[0] == KI_CHARACTER_COMBO &&
+                          ki_desktop.session.characters[1] == KI_CHARACTER_SABREWULF &&
+                          ki_desktop.game.simulation.stage == KI1_STAGE_CASTLE_INTERIOR;
+    cabinetClock.pending = false;
+    if (cabinetClock.active) {
+        ki_desktop.arcadeCpu.rng_state = cabinetClock.seed;
+        fprintf(ki_desktop.options.aiTrace, "ARCADE_AI CLOCK source=CABINET seed=%08x\n",
+                cabinetClock.seed);
+    }
+#endif
     KiArcadeAiBout bout = {.human_character = ki_desktop.session.characters[0],
                            .cpu_character = ki_desktop.session.characters[1],
                            .stage = ki_desktop.game.simulation.stage,
@@ -1015,6 +1030,8 @@ static void initDesktopSession(unsigned p1, unsigned p2) {
     ki_session_init(&ki_desktop.session, p1, p2);
 #ifdef KI_CASTLE_CLOCK
     castleSession();
+#elif defined(KI_CABINET_CLOCK)
+    cabinetClock = (CabinetClock){0};
 #endif
     ki_desktop.session.eyedol_victory_available =
         ki_movies_has_victory(&victoryMovies, KI_CHARACTER_EYEDOL);
@@ -1450,6 +1467,13 @@ static bool sessionAdvance(unsigned effective[2]) {
         ki_session_cabinet_input(&ki_desktop.session, 0, 1);
         ki_desktop.startRequested = false;
     }
+#ifdef KI_CABINET_CLOCK
+    if (cabinetClock.pending && (ki_desktop.session.coin_edges || ki_desktop.session.start_edges ||
+        (ki_desktop.session.phase != KI_SESSION_CONFIRM && (sessionHeld[0] || sessionHeld[1])))) {
+        cabinetClock.pending = false;
+    }
+    cabinetObserve(&ki_desktop.session, sessionHeld, sessionPressed);
+#endif
     return ki_session_step_arcade_clock(&ki_desktop.session, &ki_desktop.game, sessionHeld,
                                         sessionPressed, ki_desktop.startRequested,
                                         ki_desktop.backRequested, effective);
@@ -1970,6 +1994,17 @@ static bool stepRecordedCore(const unsigned effective[2], bool cpuFightTick) {
             record.held[cpu ^ 1] = record.pressed[cpu ^ 1] = 0;
         }
         bool stepped;
+#ifdef KI_CABINET_CLOCK
+        if (cabinetClock.active && (driver != &ki_desktop.arcadeCpu ||
+            !cabinetStep(driver, &ki_desktop.game, &record,
+                         ki_desktop.audioEnabled ? combatAudio : NULL))) {
+            cabinetClock.active = false;
+            fprintf(driver->trace, "ARCADE_AI CLOCK source=PROVISIONAL tick=%u\n", record.tick);
+        }
+        if (cabinetClock.active) {
+            stepped = true;
+        } else
+#endif
 #ifdef KI_CASTLE_CLOCK
         if (castleClock.active) {
             stepped = castleStep(driver, &ki_desktop.game, &record, cpuFightTick, readHud74,

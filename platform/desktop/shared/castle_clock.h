@@ -23,40 +23,7 @@ static struct {
     bool active, reload;
 } castleClock;
 
-static KiClockBank castleBank(const char *path) {
-    int size = 0;
-    const uint8_t *data = ki_asset_load(path, &size);
-    if (!data || size <= 0) {
-        fprintf(stderr, "Missing Castle clock bank %s\n", path);
-        exit(2);
-    }
-    return (KiClockBank){.data = data, .size = (size_t)size};
-}
-
-/* Body and glow are consumed serially, including after a restore. Seek
- * independently of the renderer and never retain a borrowed frame. */
-static const uint8_t *castleReadFrame(void *context, size_t offset, size_t bytes) {
-    static uint8_t frame[12 * 1024];
-    int handle = *(const int *)context;
-    if (bytes > sizeof frame || offset > INT_MAX || ki_asset_seek(handle, (int)offset, SEEK_SET) ||
-        ki_asset_read(frame, 1, (int)bytes, handle) != (int)bytes) {
-        return NULL;
-    }
-    return frame;
-}
-
-static KiClockBank castleStream(const char *path, int *handle, const char *magic) {
-    *handle = ki_asset_open(path);
-    uint8_t header[16];
-    if (*handle < 0 || ki_asset_read(header, 1, sizeof header, *handle) != sizeof header ||
-        memcmp(header, magic, 4)) {
-        fprintf(stderr, "Invalid clock stream %s\n", path);
-        exit(2);
-    }
-    size_t bytes =
-        (size_t)header[12] << 24 | (size_t)header[13] << 16 | (size_t)header[14] << 8 | header[15];
-    return (KiClockBank){.size = bytes, .read = castleReadFrame, .context = handle};
-}
+#include "clock_banks.h"
 
 static void castleTitleEvent(const char *kind, uint64_t stamp) {
     if (!strcmp(kind, "TIMER")) {
@@ -240,14 +207,8 @@ static void castleSession(void) {
     }
     /* 2AAB0 reads Count before the eight 2594C draws. */
     ki_desktop.session.rng = count | 0xaaaaaaaau;
-    if (!castleClock.banks.stream.read) {
-        static int body, glow;
-        castleClock.banks =
-            (KiCastleBanks){.stream = castleStream("/fighter-stream.bin", &body, "KIFB"),
-                            .glow = castleStream("/fighter-effects.bin", &glow, "KIFE"),
-                            .effects = castleBank("/hit-effects.bin"),
-                            .hud = castleBank("/hud.bin"),
-                            .combo = castleBank("/combo.bin")};
+    if (!loadClockBanks(&castleClock.banks)) {
+        exit(2);
     }
     if (prompt &&
         (pair || (strcmp(prompt, "13") && strcmp(prompt, "14") && strcmp(prompt, "17")))) {
@@ -349,13 +310,6 @@ static bool rooftopReload(KiArcadeAi *driver, KiGame *game, KiPaletteRead64 read
     return ok;
 }
 
-/* The headless session records requests without opening an audio device. */
-static void castleSound(void *context, const KiSoundEvent *event) {
-    const KiArcadeAi *driver = context;
-    fprintf(driver->trace, "CASTLE_SOUND %u %x %u %u %u %u %u\n", event->tick, event->source,
-            event->value, event->character, event->side, event->direct, event->suppression);
-}
-
 static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *record, bool fight,
                        KiPaletteRead64 reader, KiSoundSink sound, void *context) {
     unsigned t = record->tick;
@@ -402,21 +356,6 @@ static bool castleStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *reco
                 timer.latest, timer.tick, clock->phase.flip, driver->rng_state);
         return true;
     }
-    KiArcadeAiTrial *trial = &castleClock.scratch.flat.update;
-    if (!fight) {
-        fprintf(driver->trace, "CASTLE_READY %u %" PRIx64 " %" PRIx64 " %x\n", t, frame,
-                castleClock.scratch.flat.ready_gate, driver->rng_state);
-    } else {
-        if (castleClock.stage == KI1_STAGE_CASTLE_INTERIOR) {
-            fprintf(driver->trace, "CASTLE_TIMER %u %" PRIx64 " %" PRIx64 " %x\n", t,
-                    castleClock.live.time.phase.timer.earliest,
-                    castleClock.live.time.phase.timer.latest,
-                    castleClock.live.time.phase.timer.tick);
-        }
-        fprintf(driver->trace,
-                "CASTLE_ACTIVE %u %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 " %" PRIx64 " %x\n",
-                t, frame, trial->engine.entry_cycles, trial->engine.return_cycles,
-                trial->next.gate_before, trial->next.gate_after, driver->rng_state);
-    }
+    traceFlatClock(driver, live, &castleClock.scratch, t, frame);
     return true;
 }

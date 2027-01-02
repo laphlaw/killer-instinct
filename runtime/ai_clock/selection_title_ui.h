@@ -1,7 +1,7 @@
 #pragma once
 #include "selection_title.h"
 
-#ifdef KI_CASTLE_CLOCK
+#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
 #include "build/generated/cpu_ai_title_data.h"
 
 /* Resume after the first decode. The two borrowed assets need only

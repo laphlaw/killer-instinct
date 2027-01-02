@@ -70,7 +70,7 @@ int ki_movie_init(KiMovie *m, const uint8_t *p, size_t bytes, const uint8_t *q, 
 
 /* The optional clock follows 3228C while decoding. Normal playback
  * always passes NULL, including the frame exporter. */
-#ifdef KI_CASTLE_CLOCK
+#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
 #include "ai_clock/movie.h"
 #define MOVIE_CLOCK(expr)                                                                          \
     do {                                                                                           \
@@ -286,7 +286,7 @@ static int frame_canvas(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigne
 
 #undef MOVIE_CLOCK
 
-#ifdef KI_CASTLE_CLOCK
+#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
 #include "core/simulation/simulation.h"
 
 /* 31250 decodes a single full-screen title frame. Include its

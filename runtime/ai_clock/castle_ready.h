@@ -57,7 +57,7 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
     return true;
 }
 
-#ifdef KI_CASTLE_CLOCK
+#if defined(KI_CASTLE_CLOCK) || defined(KI_CABINET_CLOCK)
 #include "boot.h"
 #include "selection_backdrop.h"
 #include "selection_ladder.h"
