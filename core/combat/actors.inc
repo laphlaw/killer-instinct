@@ -1060,7 +1060,7 @@ static void actor_landing_exit(KiCombatActorContext *actor_context, KiSimulation
 }
 
 static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimulation *simulation,
-                                     unsigned player) {
+                                     unsigned player, bool *crouch_phase) {
     KiCombatRuntime *runtime = actor_context->runtime;
     const KiCombatHooks *hooks = actor_context->hooks;
     const KiInput *input = actor_context->input;
@@ -1088,8 +1088,7 @@ static bool actor_deferred_selection(KiCombatActorContext *actor_context, KiSimu
         }
         fighter->animation = KI_ANIM_CROUCH;
         fighter->motion_controls = false;
-        /* The crouch VM returns through actor_after_action, which
-         * already advances the directional phase at 039E8. */
+        *crouch_phase = free_landing || actor_context->prior_animation[player] == KI_ANIM_LANDING;
     }
     if (actor_context->landing_input & (1u << player)) {
         /* The free landing has started; stop the old air script before
@@ -1166,11 +1165,18 @@ static bool actor_action_phase(KiCombatActorContext *actor_context, KiSimulation
             cinder_accelerate(fighter, &runtime->players[player], input[player].direction);
         return false;
     }
-    if (!actor_deferred_selection(actor_context, simulation, player)) {
+    bool crouch_phase = false;
+    if (!actor_deferred_selection(actor_context, simulation, player, &crouch_phase)) {
         return false;
     }
     *was_active = runtime->players[player].active;
     advance_fighter_script(runtime, hooks, simulation, player, &input[player]);
+    /* 039E8 advances the directional phase once after a landing crouch.
+     * A short pose can already have exited at 067E4. actor_after_action
+     * handles that case along with all other completed actions. */
+    if (crouch_phase && runtime->players[player].active) {
+        ki_simulation_crouch_input(fighter, input[player].direction);
+    }
     if (hooks && ki_combat_ai_hints_checked(hooks->ai_hints) && runtime->players[player].error) {
         return false;
     }
