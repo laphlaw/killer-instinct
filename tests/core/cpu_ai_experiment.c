@@ -1702,10 +1702,11 @@ static void airborne_hit_velocity(void) {
                    .victim_fighter = v,
                    .response = row,
                    .high = true};
+        g.combat.players[p].flags = 4;
         for (int facing = -1; facing <= 1; facing += 2) {
             for (int speed = -32768; speed <= 32767; ++speed) {
                 *a = (KiFighter){.facing = facing, .elevation_q8 = 256,
-                                 .velocity_x_q8 = speed * facing};
+                                 .shadow_height_q8 = 256, .velocity_x_q8 = speed * facing};
                 *v = (KiFighter){0};
                 hit_impact_motion(&h, 0, 0);
                 int expected = speed < 0 ? speed : speed / 4;

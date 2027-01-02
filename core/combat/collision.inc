@@ -644,6 +644,12 @@ KI_ALWAYS_INLINE void hit_present(KiHit *h) {
     }
 }
 
+/* 09f34..09f60 bypasses the table's vertical motion even if
+ * 09fe0 later falls back to the table's horizontal recoil. */
+static inline bool hit_air_launch(const KiHit *h) {
+    return h->high && h->response[21] == 20 && (int8_t)h->response[6] < 5;
+}
+
 /* 0990c–09940 follows06598, rather than belonging to generic reaction
  * setup. Absorption retains the presentation; a guard retains only mode9.
  * Ordinary hits and invisible guards cancel95 and97 immediately. */
@@ -666,7 +672,7 @@ KI_ALWAYS_INLINE void hit_victim_state(KiHit *h) {
         shield->absorb_overflow = 0;
         runtime->players[victim].script = 0x88050cec; /* 098dc–09908. */
     }
-    if ((int8_t)h->response[6]) {
+    if ((int8_t)h->response[6] && !hit_air_launch(h)) {
         victim_fighter->velocity_y_q8 = (int8_t)h->response[6] * 256;
         victim_fighter->gravity = h->response[7] * 2;
         if (h->hit_type == EYEDOL_ULTRA_LAUNCH_HIT && !h->projectile && !h->blocked &&
@@ -764,20 +770,16 @@ KI_ALWAYS_INLINE void hit_impact_motion(KiHit *h, int prior_impact_impulse, int 
         victim_fighter->impact_decay_q8 = 16;
         victim_fighter->velocity_y_q8 = 1792;
         victim_fighter->gravity = 128;
-    } else if (h->high && response[21] == 20 && (int8_t)response[6] < 5) {
+    } else if (hit_air_launch(h)) {
         /* 09f98..09fc4 checks the physical actor. Type18 shots take
          * 0a0b0 even above ground. Eyedol always takes 0a060. */
-        bool boss = !projectile && attacker_fighter->character == KI_CHARACTER_EYEDOL;
-        victim_fighter->impact_impulse_q8 = boss ? prior_impact_impulse : 0;
-        if (boss) {
+        victim_fighter->impact_impulse_q8 = prior_impact_impulse;
+        if (!projectile && attacker_fighter->character == KI_CHARACTER_EYEDOL) {
             victim_fighter->impact_speed_q8 = 1536;
             victim_fighter->impact_decay_q8 = 2;
             victim_fighter->velocity_y_q8 = 1280;
             victim_fighter->gravity = 144;
-        } else if (projectile ||
-                   (h->simulation->stage == KI1_STAGE_CANYON
-                        ? attacker_fighter->shadow_height_q8 == 0
-                        : attacker_fighter->elevation_q8 == attacker_fighter->ground_q8)) {
+        } else if (projectile || !attacker_fighter->shadow_height_q8) {
             victim_fighter->impact_speed_q8 = 1024;
             victim_fighter->impact_decay_q8 = 8;
             victim_fighter->velocity_y_q8 = 1280;
@@ -787,26 +789,29 @@ KI_ALWAYS_INLINE void hit_impact_motion(KiHit *h, int prior_impact_impulse, int 
             victim_fighter->impact_decay_q8 = 2;
             victim_fighter->velocity_y_q8 = 1536;
             victim_fighter->gravity = 96;
-        } else if (attacker_fighter->velocity_x_q8 * attacker_fighter->facing < 0) {
-            victim_fighter->impact_speed_q8 = 768;
-            victim_fighter->impact_decay_q8 = 8;
-            victim_fighter->velocity_y_q8 = 896;
-            victim_fighter->gravity = 120;
+        } else if (!(runtime->players[attacker].flags & 4)) {
+            /* 09fe0 -> 0a0d0 is the only path here that writes +7e. */
+            victim_fighter->impact_impulse_q8 = (response[4] >> 4) * 256;
         } else {
+            /* 09ff8 runs before the signed horizontal check at 0a024. */
             attacker_fighter->velocity_y_q8 = (768 + attacker_fighter->velocity_y_q8) >> 1;
-            /* 09f54 skips the response06 store; 09ffc averages the
-             * incoming airborne velocity, not the response default. */
-            victim_fighter->velocity_y_q8 = (1280 + prior_velocity_y) >> 1;
-            if (victim_fighter->velocity_y_q8 < 320) {
-                victim_fighter->velocity_y_q8 = 320;
-            }
-            int vx = attacker_fighter->velocity_x_q8 * attacker_fighter->facing;
-            victim_fighter->impact_speed_q8 = (vx >> 1) + 576 + (vx == 0 ? 384 : 0);
-            /* 0A044 quarters the nonnegative actor +28 before facing
-             * converts it back to world motion. */
-            attacker_fighter->velocity_x_q8 = (vx >> 2) * attacker_fighter->facing;
             victim_fighter->impact_decay_q8 = 8;
-            victim_fighter->gravity = 128;
+            int vx = attacker_fighter->velocity_x_q8 * attacker_fighter->facing;
+            if (vx < 0) {
+                victim_fighter->impact_speed_q8 = 768;
+                victim_fighter->velocity_y_q8 = 896;
+                victim_fighter->gravity = 120;
+            } else {
+                victim_fighter->velocity_y_q8 = (1280 + prior_velocity_y) >> 1;
+                if (victim_fighter->velocity_y_q8 < 320) {
+                    victim_fighter->velocity_y_q8 = 320;
+                }
+                victim_fighter->impact_speed_q8 = (vx >> 1) + 576 + (vx == 0 ? 384 : 0);
+                /* 0a044 quarters the nonnegative actor +28 before facing
+                 * converts it back to world motion. */
+                attacker_fighter->velocity_x_q8 = (vx >> 2) * attacker_fighter->facing;
+                victim_fighter->gravity = 128;
+            }
         }
     }
     /* 0a0f4–0a13c: when this attacker was hit earlier in the same pool

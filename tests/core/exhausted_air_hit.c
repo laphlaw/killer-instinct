@@ -97,6 +97,54 @@ int main(void) {
             }
         }
     }
+    /* 09fac uses +98 even when Y disagrees. Without actor flag 4,
+     * 09fe0 uses response recoil and keeps both vertical velocities. */
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        for (unsigned high = 0; high < 2; ++high) {
+            for (unsigned active = 0; active < 2; ++active) {
+                for (int speed = -256; speed <= 256; speed += 256) {
+                    for (unsigned hit = 0; hit < 2; ++hit) {
+                        KiGame g;
+                        assert(ki_game_reset_characters(
+                            &g, slot ? KI_CHARACTER_SPINAL : KI_CHARACTER_RIPTOR,
+                            slot ? KI_CHARACTER_RIPTOR : KI_CHARACTER_SPINAL));
+                        KiFighter *a = &g.simulation.fighters[slot];
+                        KiFighter *b = &g.simulation.fighters[1 - slot];
+                        a->shadow_height_q8 = high ? 4096 : 0;
+                        a->elevation_q8 = high ? 0 : 4096;
+                        a->velocity_x_q8 = speed * a->facing;
+                        a->velocity_y_q8 = 1536;
+                        b->elevation_q8 = b->shadow_height_q8 = 8192;
+                        b->velocity_y_q8 = 1068;
+                        b->gravity = 90;
+                        b->impact_impulse_q8 = 777;
+                        g.combat.players[slot].flags = active ? 4 : 0;
+                        g.combat.vitals[1 - slot].life_q8 = 30720;
+                        apply_hit(&g.combat, NULL, &g.simulation, slot, hit, NULL);
+                        assert(g.combat.players[1 - slot].reaction == 21);
+                        assert(a->velocity_y_q8 == (high && active ? 1152 : 1536));
+                        assert(b->impact_impulse_q8 == (high && !active ? 0 : 777));
+                        if (!high) {
+                            assert(b->velocity_y_q8 == 1280 && b->gravity == 112);
+                            assert(b->impact_speed_q8 == 1024 && b->impact_decay_q8 == 8);
+                        } else if (!active) {
+                            assert(b->velocity_y_q8 == 1068 && b->gravity == 90);
+                            assert(b->impact_speed_q8 == (hit ? 1280 : 1024));
+                            assert(b->impact_decay_q8 == 255);
+                        } else if (speed < 0) {
+                            assert(b->velocity_y_q8 == 896 && b->gravity == 120);
+                            assert(b->impact_speed_q8 == 768 && b->impact_decay_q8 == 8);
+                        } else {
+                            assert(b->velocity_y_q8 == 1174 && b->gravity == 128);
+                            assert(b->impact_speed_q8 == (speed ? 704 : 960));
+                            assert(b->impact_decay_q8 == 8);
+                        }
+                        ++cases;
+                    }
+                }
+            }
+        }
+    }
     printf("EXHAUSTED_AIR_HIT cases=%u both_seats=1 both_bars=1 ground/full_life_controls=1 "
            "retained_impulse=1 strong_launch=1 eyedol=1 projectiles=4\n",
            cases);
