@@ -848,8 +848,16 @@ static inline bool ki_castle_ready_finish(const KiCastleReady *ready, const KiCa
         return false;
     }
     uint64_t gate = ready->actors + duration;
-    return ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, ready->actors, gate,
-                                          phase->flip, phase->timer, 64);
+    if (!ki_cpu_ai_frame_window_bounded(next, phase->epoch, phase->frame, ready->actors, gate,
+                                        phase->flip, phase->timer, 64)) {
+        return false;
+    }
+    uint64_t end = ready->actors + world;
+    if (next->service_in_work && !next->service_in_wait) {
+        castle_work_timer(&next->timer, phase->timer, banks, after, end - camera - 11, end,
+                          cost.work.display + (t == 31 ? 0 : cost.work.hud));
+    }
+    return true;
 }
 
 /* Run on a disposable trial, like ki_arcade_ai_step_clocked. A rejected

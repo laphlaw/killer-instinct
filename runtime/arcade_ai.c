@@ -1602,7 +1602,21 @@ static bool plan_frame(const KiArcadeAi *s, const KiGame *g, const uint8_t *bank
         return false;
     }
     trial->gate = trial->engine.return_cycles + duration;
-    if (trial->samples.serviced_sound) {
+    if (trial->samples.serviced_contact) {
+        unsigned i = trial->samples.serviced_contact - 1;
+        unsigned service = 291 + 11 * (frame->timer.tick == 58);
+        if (!i || i >= trial->samples.count || !trial->samples.damage[i] ||
+            trial->samples.serviced_sound || trial->samples.offsets[i] < service ||
+            frame->timer.latest + 2 * 0xcb735u + KI_AI_CONTACT_FOREGROUND >=
+                trial->engine.return_cycles + trial->samples.offsets[i] - service ||
+            !ki_cpu_ai_frame_advance(&trial->next, frame->epoch, frame->frame,
+                                     trial->engine.return_cycles + trial->samples.offsets[i - 1],
+                                     trial->gate, frame->flip, frame->timer, KI_AI_CONTACT_LATENCY) ||
+            trial->next.gate_before != trial->gate + service ||
+            trial->next.gate_after != trial->gate + service) {
+            return false;
+        }
+    } else if (trial->samples.serviced_sound) {
         /* A masked command can consume the sole work interrupt.
          * Recheck the whole window before trusting its return phase. */
         if (duration >= 1695456u || trial->samples.serviced_sound >= duration) {

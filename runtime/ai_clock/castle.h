@@ -87,27 +87,46 @@ static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCas
            clock_pair_model(provider, banks, game, model, entry);
 }
 
-/* Inside the planar decoder, service occurs at the first instruction
- * group boundary after Compare. This rounding is monotone, so both
- * ends of the incoming window suffice. Keep the full generic window
- * at transitions, including a possible second service in the wait. */
-static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTimerWindow *timer,
-                                          KiCpuAiTimerWindow prior, KiArcadeAiTrial *trial) {
-    uint64_t end = trial->engine.return_cycles + p->render;
-    uint64_t scene = end - p->clock.work.background + 2;
+/* A decoder deadline rounds monotonically to the next instruction
+ * group. For the unmasked Castle sprite and HUD pass, use the empirical
+ * 30..42 envelope (13 cycles including the multiply and delay slot in
+ * the full-scale run at 110A0). Keep the generic window at transitions
+ * and double services. READY excludes the masked voice interval. */
+static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow prior,
+                                     const KiCastleBanks *banks, const KiGame *game,
+                                     uint64_t scene, uint64_t end, unsigned display) {
     uint64_t lo = prior.earliest + 2 * 0xcb735u, hi = prior.latest + 2 * 0xcb735u;
-    if (lo < scene || hi >= end || timer->tick != (prior.tick + 1) % 60 ||
-        trial->next.gate_before != trial->next.gate_after) {
+    if (timer->tick != (prior.tick + 1) % 60 || timer->earliest != lo + 30 ||
+        timer->latest != hi + 64) {
+        return;
+    }
+    if (lo > end + 320 && hi + 320 < end + display) {
+        timer->latest = hi + 42;
+        return;
+    }
+    if (hi < scene || lo >= end || !banks->motion) {
         return;
     }
     unsigned stage = KI1_STAGE_CASTLE_INTERIOR;
-    unsigned view = trial->game.simulation.camera_x_q8 / ki_planar_motion[stage]->divisor;
-    unsigned lower = planar_decode_delay(view, lo - scene, stage, p->banks->motion);
-    unsigned upper = planar_decode_delay(view, hi - scene, stage, p->banks->motion);
-    if (lower && upper && lo + lower >= timer->earliest && hi + upper <= timer->latest &&
+    unsigned view = game->simulation.camera_x_q8 / ki_planar_motion[stage]->divisor;
+    unsigned lower = lo < scene ? 0 : planar_decode_delay(view, lo - scene, stage, banks->motion);
+    unsigned upper = hi >= end ? 0 : planar_decode_delay(view, hi - scene, stage, banks->motion);
+    lower = lower ? lower : 30;
+    upper = upper ? upper : 64;
+    if (lo + lower >= timer->earliest && hi + upper <= timer->latest &&
         lo + lower <= hi + upper) {
         timer->earliest = lo + lower;
         timer->latest = hi + upper;
+    }
+}
+
+static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTimerWindow *timer,
+                                          KiCpuAiTimerWindow prior, KiArcadeAiTrial *trial) {
+    if (trial->next.gate_before == trial->next.gate_after) {
+        uint64_t end = trial->engine.return_cycles + p->render;
+        castle_work_timer(timer, prior, p->banks, &trial->game,
+                          end - p->clock.work.background + 2, end,
+                          p->clock.work.display + p->clock.work.hud);
         trial->next.timer = *timer;
     }
 }

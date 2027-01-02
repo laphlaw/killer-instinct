@@ -611,6 +611,18 @@ static void clock_impact(KiClockCost *c, KiClockImpact h) {
         return;
     }
     c->elapsed += 43 + h.fall;
+    /* Polygon intersection contains long pairs of signed divides. If
+     * Compare is certain to precede the damage draw, include the service
+     * in every subsequent sample and in both sound device phases. */
+    if (c->timer && !c->prior_sound && c->samples.count) {
+        uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+        uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+        uint64_t last = c->base + c->samples.offsets[c->samples.count - 1];
+        if (lo > last + 320 && hi + KI_AI_CONTACT_FOREGROUND < c->base + c->elapsed + 16) {
+            c->samples.serviced_contact = c->samples.count + 1;
+            c->elapsed += 291 + 11 * (c->timer->tick == 58);
+        }
+    }
     clock_draw(c, 16, true);
     c->elapsed += 3 + 7 + 76 + 36 - 4 * h.previous + h.hold_count;
     c->elapsed += 48 + 4 * h.skip + 8 * h.clear - 2 * h.retain;
@@ -777,6 +789,9 @@ static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiCloc
     clock_contact(&cost, &work->contact);
     if (cost.failed || cost.elapsed + work->background >= 1695456u) {
         return false;
+    }
+    if (cost.samples.serviced_contact) {
+        cost.elapsed -= 291 + 11 * (timer->tick == 58);
     }
     *render = cost.elapsed + work->background;
     *samples = cost.samples;

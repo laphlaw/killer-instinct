@@ -203,6 +203,9 @@ bool ki_arcade_ai_step_clocked(KiArcadeAi *, KiGame *, const uint8_t *bank, cons
 /* Single-pass active fights. All offsets start at the CPU return. The
  * observer may be called repeatedly and must reset its private scratch
  * in begin. Only the settled pass publishes state, trace and sound. */
+/* Work latency includes the 30 cycles through the handler Count read.
+ * Only the foreground part can move the interrupted instruction past a draw. */
+enum { KI_AI_CONTACT_LATENCY = 128, KI_AI_CONTACT_FOREGROUND = KI_AI_CONTACT_LATENCY - 30 };
 /* A projectile can fill the particle pool, taking up to four reads per
  * allocation in addition to the ordinary actor and contact draws. */
 enum { KI_AI_FRAME_SAMPLES = 32 + 4 * KI_PARTICLES, KI_AI_FRAME_SOUNDS = 64 };
@@ -212,6 +215,9 @@ typedef struct {
     /* Offset from the CPU return to a masked command that serviced
      * Compare before a later draw. Its cost is already in the offsets. */
     uint32_t serviced_sound;
+    /* One-based damage sample following an unmasked contact interrupt.
+     * The draw offsets include service, the foreground duration excludes it. */
+    unsigned serviced_contact;
     uint32_t offsets[KI_AI_FRAME_SAMPLES];
     bool damage[KI_AI_FRAME_SAMPLES];
 } KiArcadeAiSamples;
