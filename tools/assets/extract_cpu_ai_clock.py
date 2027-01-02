@@ -55,6 +55,29 @@ def scenery(bank):
     return data
 
 
+def prompt_runs(ram, frame):
+    """236A8 selects a full-scale glyph. Keep lengths and row breaks only."""
+    root = struct.unpack_from("<I", ram, 0x9017C)[0] - 0x88000000
+    base = root + struct.unpack_from("<I", ram, root + 8 + 4 * frame)[0]
+    rows = struct.unpack_from("<H", ram, base + 6)[0]
+    pos = base + 8
+    data = bytearray()
+    for _ in range(rows):
+        end = pos + ram[pos]
+        pos += 1
+        if pos >= end or end > len(ram):
+            raise ValueError("Expected nonempty prompt row")
+        while pos < end:
+            if pos + 3 > end or ram[pos] & 0x36 or not 0 < ram[pos + 2] < 128:
+                raise ValueError("Expected prompt span without edge blends")
+            n = ram[pos + 2]
+            pos += 3 + n
+            data.append(n | (128 if pos == end else 0))
+        if pos != end:
+            raise ValueError("Invalid prompt span")
+    return data
+
+
 def motion(bundle):
     maps = 4 + struct.unpack_from("<I", bundle, 4)[0]
     count = struct.unpack_from(">I", bundle, maps + 8)[0]
@@ -221,6 +244,8 @@ def extract(ram_path, disk_path):
         ("stages", 8, ram[0xE528:0xE554]),
         ("temple_rows", 8, rows),
         ("runs", 8, runs),
+        ("coin", 8, prompt_runs(ram, 24)),
+        ("start", 8, prompt_runs(ram, 23)),
     ):
         lines.append(f"static const uint{bits}_t ki_castle_{name}[] = {{")
         for i in range(0, len(values), 24):

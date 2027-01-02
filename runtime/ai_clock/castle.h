@@ -278,6 +278,43 @@ static unsigned castle_digit_delay(const KiGame *g, const KiCastleBanks *banks, 
     return 0;
 }
 
+/* 236C8 calls 25AC8 for the flashing prompt. The full-scale
+ * sprite contains opaque runs only, with bit 7 marking row ends. */
+static unsigned castle_prompt_delay(bool freeplay, unsigned prompt, unsigned offset) {
+    unsigned copy = 79 + prompt;
+    if (offset >= copy && offset < copy + 31 * 6) {
+        unsigned phase = (offset - copy) % 6;
+        return 30 + (phase == 0 ? 0 : phase < 3 ? 2 - phase : 5 - phase);
+    }
+    /* B66C reads the first, inactive slot. Its branch is followed
+     * by the five instructions at B7B4 that advance to slot two. */
+    if (offset >= copy + 196 && offset < copy + 204) {
+        unsigned phase = offset - copy - 196;
+        return 30 + (phase == 0 ? 0 : phase < 3 ? 2 - phase : 7 - phase);
+    }
+    unsigned pos = 329 + 11 * freeplay + 155;
+    if (prompt < 3430 || offset < pos) {
+        return 0;
+    }
+    const uint8_t *span = freeplay ? ki_castle_start : ki_castle_coin;
+    unsigned count = freeplay ? sizeof ki_castle_start : sizeof ki_castle_coin;
+    bool row = true;
+    for (unsigned i = 0; i < count; ++i) {
+        if (row) {
+            pos += 19;
+            if (offset < pos) {
+                return 0;
+            }
+        }
+        row = span[i] & 128;
+        unsigned delay = castle_full_run_delay(&pos, offset + 1, span[i] & 127, 0, 0, !row);
+        if (delay) {
+            return delay;
+        }
+    }
+    return 0;
+}
+
 static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
                                  const KiClockWork *w, unsigned offset) {
     if (offset < w->intro) {
@@ -294,6 +331,12 @@ static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
     if (offset < w->scores) {
         unsigned back = w->scores - offset;
         unsigned prompt = castle_prompt_work(banks, g->simulation.tick);
+        if (back > 10709) {
+            unsigned delay = castle_prompt_delay(banks->freeplay, prompt, offset);
+            if (delay) {
+                return delay;
+            }
+        }
         if (back <= 10709 || w->scores == 11096 + prompt) {
             return castle_label_delay(banks, back);
         }
