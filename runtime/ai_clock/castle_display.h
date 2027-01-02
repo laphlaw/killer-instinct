@@ -1494,7 +1494,8 @@ static unsigned castle_label_work(KiCastleDisplay *profile, const KiComboGlyph *
 }
 
 /* B66C through B7B4. The timer is already decremented on entry here. */
-static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsigned hits) {
+static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsigned hits,
+                                  unsigned due) {
     if (hits < 3 || hits > 5 || timer >= 160) {
         profile->failed = true;
         return 0;
@@ -1526,6 +1527,11 @@ static unsigned castle_combo_work(KiCastleDisplay *profile, unsigned timer, unsi
     if (id < KI_COMBO_FLYING_COUNT) {
         const KiComboGlyph *b = &ki_combo_flying[id];
         KiCastleSprite o = {.sx = 240 << 16, .sy = (int)y << 8, .scale = scale};
+        /* BC54 dispatches the flying layer after rating and digits.
+         * c includes the fixed return path, accounted for by the caller. */
+        if (due > c) {
+            profile->target = due - c;
+        }
         c += castle_add_cost(profile, &o, profile->banks->combo.data + b->offset, b->bytes, scale);
     } else {
         if (id != 16) {
@@ -1567,7 +1573,7 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
         return;
     }
     if (a->timer[1] || last_timer) {
-        scores += castle_combo_work(profile, a->timer[1], a->count[1]);
+        scores += castle_combo_work(profile, a->timer[1], a->count[1], 0);
     }
     /* Before full scale the common bar setup is even. At full
      * scale the shared odd cycle survives the two half-width sums. */

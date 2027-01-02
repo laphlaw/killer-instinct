@@ -292,9 +292,23 @@ static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
     }
     offset -= w->intro;
     if (offset < w->scores) {
-        return w->scores == 14526 || w->scores == 11096
-                   ? castle_label_delay(banks, w->scores - offset)
-                   : 0;
+        unsigned back = w->scores - offset;
+        if (back <= 10709 || w->scores == 14526 || w->scores == 11096) {
+            return castle_label_delay(banks, back);
+        }
+        /* B66C visits both slots after the optional prompt. Subtract
+         * the BC5C return and score tail to locate the 107A8 call.
+         * The run decoder uses one-based positions. */
+        unsigned prompt = 3430 * (((banks->initial_prompt + g->simulation.tick) & 31) >= 13);
+        const KiAnnouncerState *a = &g->combat.announcer;
+        if (a->timer[1] > 48 && offset >= prompt + 268 && back > 10813) {
+            KiCastleDisplay d = {.banks = banks};
+            unsigned span = castle_combo_work(&d, a->timer[1], a->count[1], offset + 1 - prompt - 268);
+            if (!d.failed && w->scores == 11096 + prompt + span) {
+                return d.lag;
+            }
+        }
+        return 0;
     }
     unsigned t = g->simulation.tick - 1;
     if (t >= 34 && !g->combat.danger_lock && offset >= w->scores + 11000) {
@@ -487,7 +501,12 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
         /* Retain the shorter empirical bound only in the HUD tail,
          * outside the unrolled health bars and score sprites. */
         bool tail = hi >= end + work->display + work->intro + work->scores + 14800;
-        upper = upper ? upper : tail ? 36 : 42;
+        /* Clipped additive glyphs can take 43 cycles to 11900.
+         * Keep a wider bound for unresolved combo instruction groups. */
+        bool combo = game->combat.announcer.timer[1] > 48 &&
+                     hi >= end + work->display + work->intro &&
+                     hi < end + work->display + work->intro + work->scores;
+        upper = upper ? upper : tail ? 36 : combo ? 47 : 42;
         if (lo + lower <= hi + upper && hi + upper <= timer->latest) {
             timer->earliest = lo + lower;
             timer->latest = hi + upper;
@@ -566,5 +585,26 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
             castle_wait_timer(timer, mid, trial->next.gate_before);
         }
         trial->next.timer = *timer;
+    } else {
+        /* Both gate orders already give the same next video edge.
+         * A single deadline after 1358 can only encounter the clear,
+         * the gate test, or the six-cycle poll. Beyond 1408 the last
+         * possible sample is the next polling boundary plus 30. */
+        uint64_t gate = trial->next.gate_before;
+        uint64_t first = prior.earliest + 2 * 0xcb735u;
+        uint64_t last = prior.latest + 2 * 0xcb735u;
+        if (timer->tick == (prior.tick + 1) % 60 && first + 1400 > gate) {
+            uint64_t upper = timer->latest;
+            if (last + 48 < gate) {
+                upper = last + 31;
+            } else if (last > gate + 48) {
+                uint64_t phase = gate + 18;
+                upper = phase + 6 * ((last + 30 - phase + 5) / 6);
+            }
+            if (upper >= timer->earliest && upper < timer->latest) {
+                timer->latest = upper;
+                trial->next.timer = *timer;
+            }
+        }
     }
 }
