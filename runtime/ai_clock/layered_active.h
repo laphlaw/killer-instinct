@@ -23,7 +23,7 @@ static bool layered_finish(void *context, const KiGame *before, const KiGame *af
         previous[i] = before->canyon_scene.geometry.actor[i].value[KI_CG_COUNTDOWN];
     }
     KiLayeredReadyWork w;
-    if (!layer_ready_work(&w, after, p->asset, previous)) {
+    if (!layer_indexed_work(p->base.banks->layers, &w, after, p->asset, previous)) {
         return false;
     }
     p->base.render += w.background + w.deck + 2 + w.ropes;

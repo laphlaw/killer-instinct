@@ -18,9 +18,71 @@ static inline const uint8_t *layer_clock_data(const KiLayeredAsset *a, unsigned 
     return offset <= a->bytes && bytes <= a->bytes - offset ? a->bundle + offset : NULL;
 }
 
+/* A read-only index of the mounted scenery. It owns no game or camera
+ * state. Rebuild when remounting a bank, including at the same address.
+ * Original RLE counts are required when an indexed sky replaces the runs. */
+typedef struct KiLayerClockCache {
+    const uint8_t *bundle;
+    const uint16_t *sky;
+    uint16_t objects[4][81];
+    uint16_t blend[641];
+} KiLayerClockCache;
+
+static inline bool ki_layer_clock_index(KiLayerClockCache *index, const KiLayeredAsset *a,
+                                        const uint16_t *sky, unsigned frames) {
+    if (!index || !a || !a->bundle || a->bytes < 64 ||
+        (sky && (a->fields[9] <= 0 || frames != (unsigned)a->fields[9]))) {
+        return false;
+    }
+    int stride = a->fields[0], h = a->fields[6];
+    int step = h < 0 ? -stride : stride;
+    int rows = h < 0 ? -h : h;
+    if (stride < 640 || stride > 1280 || stride % 4 || !rows || rows > 60) {
+        return false;
+    }
+    int64_t start = (int64_t)castle_word(a->bundle + 4) - 0x88600000 + a->fields[4] * stride;
+    int64_t end = start + (rows - 1) * step;
+    if (start < 0 || end < 0 || (uint64_t)start + stride > a->bytes ||
+        (uint64_t)end + stride > a->bytes) {
+        return false;
+    }
+    index->blend[0] = 0;
+    for (int col = 0; col < stride / 2; ++col) {
+        int row = 0;
+        for (; row < rows; ++row) {
+            const uint8_t *p = a->bundle + (start + col * 2 + row * step);
+            if (p[0] || p[1]) {
+                break;
+            }
+        }
+        /* Remove the common 5*rows base so the full prefix fits 16 bits. */
+        index->blend[col + 1] = index->blend[col] + row + (row == rows ? 7 : 15);
+    }
+    for (unsigned variant = 0; variant < 4; ++variant) {
+        const uint8_t *p = layer_clock_data(a, 48 + variant * 4, 8 + 51 * 640);
+        if (!p) {
+            return false;
+        }
+        uint16_t *prefix = index->objects[variant];
+        prefix[0] = 0;
+        for (unsigned col = 0; col < 80; ++col) {
+            unsigned count = 0;
+            for (unsigned row = 0; row < 51; ++row) {
+                const uint8_t *q = p + 8 + row * 640 + col * 8;
+                count += !!(castle_word(q) | castle_word(q + 4));
+            }
+            prefix[col + 1] = prefix[col] + count;
+        }
+    }
+    index->bundle = a->bundle;
+    index->sky = sky;
+    return true;
+}
+
 /* C7A8 scans toward the interior from each edge column until the first
  * opaque pixel. The subsequent blend loop has a different empty path. */
-static inline bool layer_clock_blend(const KiLayeredAsset *a, int x, unsigned *cost) {
+static inline bool layer_clock_blend(const KiLayerClockCache *cache, const KiLayeredAsset *a, int x,
+                                     unsigned *cost) {
     int stride = a->fields[0], h = a->fields[6];
     if (a->bytes < 8 || stride < 640 || !h) {
         return false;
@@ -35,6 +97,11 @@ static inline bool layer_clock_blend(const KiLayeredAsset *a, int x, unsigned *c
         return false;
     }
     unsigned cycles = 24 + 2 * (h < 0);
+    int first = stride / 4 - x;
+    if (cache && first >= 0 && first <= stride / 2 - 320) {
+        *cost = cycles + 320 * 5 * rows + cache->blend[first + 320] - cache->blend[first];
+        return true;
+    }
     for (int col = 0; col < 320; ++col) {
         int row = 0;
         for (; row < rows; ++row) {
@@ -51,25 +118,32 @@ static inline bool layer_clock_blend(const KiLayeredAsset *a, int x, unsigned *c
 
 /* C92C consumes a three-byte run only on color changes. The inner loop
  * runs once per pixel plus a final trip for each scanline. */
-static inline bool layer_clock_sky(const KiLayeredAsset *a, const KiLayeredView *v,
-                                   unsigned *cost) {
+static inline bool layer_clock_sky(const KiLayerClockCache *cache, const KiLayeredAsset *a,
+                                   const KiLayeredView *v, unsigned *cost) {
     unsigned height = a->fields[8];
     if ((height != 80 && height != 60) || v->sky_frame < 0 || v->sky_frame >= a->fields[9]) {
         return false;
     }
-    const uint8_t *p = layer_clock_data(a, 64 + v->sky_frame * 4, 4);
-    if (!p || castle_word(p) != (height << 16 | 320)) {
-        return false;
-    }
     unsigned runs = 0;
-    p += 4;
-    for (unsigned emitted = 0; emitted < height * 320;) {
-        if (a->bundle + a->bytes - p < 3) {
+    if (cache && cache->sky) {
+        runs = cache->sky[v->sky_frame];
+        if (runs < height * 320 / 256 || runs > height * 320) {
             return false;
         }
-        emitted += p[0] + 1;
-        p += 3;
-        ++runs;
+    } else {
+        const uint8_t *p = layer_clock_data(a, 64 + v->sky_frame * 4, 4);
+        if (!p || castle_word(p) != (height << 16 | 320)) {
+            return false;
+        }
+        p += 4;
+        for (unsigned emitted = 0; emitted < height * 320;) {
+            if (a->bundle + a->bytes - p < 3) {
+                return false;
+            }
+            emitted += p[0] + 1;
+            p += 3;
+            ++runs;
+        }
     }
     *cost = (a->fields[13] ? 8120 : 48) + 5 * 321 * height + 7 * runs + 7 * !v->sky_phase +
             (!v->sky_phase && !v->sky_frame);
@@ -78,8 +152,8 @@ static inline bool layer_clock_sky(const KiLayeredAsset *a, const KiLayeredView 
 
 /* 16648 selects the alignment variant before advancing X. After
  * clipping, 167EC skips ten instructions for an empty group of four. */
-static inline bool layer_clock_objects(const KiLayeredAsset *a, const KiLayeredObject *objects,
-                                       unsigned *cost) {
+static inline bool layer_clock_objects(const KiLayerClockCache *cache, const KiLayeredAsset *a,
+                                       const KiLayeredObject *objects, unsigned *cost) {
     unsigned cycles = 418;
     for (unsigned i = 0; i < 4; ++i) {
         const KiLayeredObject *o = &objects[i];
@@ -96,6 +170,11 @@ static inline bool layer_clock_objects(const KiLayeredAsset *a, const KiLayeredO
         unsigned last = x > 0 ? (320 - x) / 4 : 80;
         cycles +=
             6 * (x < 0) + 2 * (x > 0) + (o->x + o->velocity < -120 || o->x + o->velocity >= 440);
+        if (cache) {
+            const uint16_t *prefix = cache->objects[o->x & 3];
+            cycles += 51 * (5 + 7 * (last - first)) + 10 * (prefix[last] - prefix[first]);
+            continue;
+        }
         p += 8;
         for (unsigned row = 0; row < 51; ++row, p += 640) {
             cycles += 5 + 7 * (last - first);
@@ -123,8 +202,9 @@ static inline unsigned layer_clock_sprite(KiCastleDisplay *d, const KiLayeredAss
                                frame + 1, glow);
 }
 
-static inline bool layer_ready_work(KiLayeredReadyWork *out, const KiGame *g,
-                                    const KiLayeredAsset *a, const int previous[4]) {
+static inline bool layer_indexed_work(const KiLayerClockCache *cache, KiLayeredReadyWork *out,
+                                      const KiGame *g, const KiLayeredAsset *a,
+                                      const int previous[4]) {
     bool canyon = g->simulation.stage == KI1_STAGE_CANYON;
     const KiLayeredScene *scene = &g->layered_scene;
     if ((!canyon && g->simulation.stage != KI1_STAGE_COLISEUM) || !a || !a->bundle ||
@@ -134,9 +214,10 @@ static inline bool layer_ready_work(KiLayeredReadyWork *out, const KiGame *g,
     }
     KiCastleDisplay d = {0};
     KiLayeredReadyWork w = {0};
-    if (!layer_clock_blend(a, scene->view.origin_x, &w.blend) ||
-        !layer_clock_sky(a, &scene->view, &w.sky) ||
-        !layer_clock_objects(a, scene->draw_objects, &w.objects)) {
+    if ((cache && cache->bundle != a->bundle) ||
+        !layer_clock_blend(cache, a, scene->view.origin_x, &w.blend) ||
+        !layer_clock_sky(cache, a, &scene->view, &w.sky) ||
+        !layer_clock_objects(cache, a, scene->draw_objects, &w.objects)) {
         return false;
     }
     w.deck = 4032;
@@ -272,6 +353,11 @@ static inline bool layer_ready_work(KiLayeredReadyWork *out, const KiGame *g,
     return true;
 }
 
+static inline bool layer_ready_work(KiLayeredReadyWork *out, const KiGame *g,
+                                    const KiLayeredAsset *a, const int previous[4]) {
+    return layer_indexed_work(NULL, out, g, a, previous);
+}
+
 static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const KiTickInput *input,
                                           const KiCastleBanks *banks, const KiLayeredAsset *asset,
                                           const KiArcadeAiFrame *phase, KiPlanarReady *plan,
@@ -294,7 +380,7 @@ static inline bool ki_layered_ready_trial(KiArcadeAi *ai, KiGame *game, const Ki
         }
     }
     KiLayeredReadyWork w;
-    if (!layer_ready_work(&w, game, asset, previous)) {
+    if (!layer_indexed_work(banks->layers, &w, game, asset, previous)) {
         return false;
     }
     bool canyon = game->simulation.stage == KI1_STAGE_CANYON;

@@ -48,6 +48,8 @@ typedef struct {
      * painter. NULL requests the stream path, including oversized groups. */
     const uint8_t *(*body_frame)(unsigned player, unsigned character, unsigned group,
                                  unsigned frame, unsigned *bytes);
+    /* Immutable for a single mounted layered scene. */
+    const struct KiLayerClockCache *layers;
 } KiCastleBanks;
 
 typedef struct {

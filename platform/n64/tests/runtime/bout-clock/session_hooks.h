@@ -1,6 +1,12 @@
 #pragma once
 #include "runtime/ai_clock/bout.h"
 #include "platform/n64/src/diagnostics/session/session_hooks.h"
+/* A private Canyon control may supply its captured 04C4 phase. */
+#ifdef KI_CANYON_SELECTION
+enum { BOUT_TICKS = 175, BOUT_CANYON = 1 };
+#else
+enum { BOUT_TICKS = 818, BOUT_CANYON = 0 };
+#endif
 #undef KI_SESSION_ARCADE_OPENING
 #define KI_SESSION_ARCADE_OPENING 0
 static void castle_start(KiN64ArenaRenderer *, bool *, bool clocked, bool trace);
@@ -12,7 +18,7 @@ static bool castle_update(KiTickInput *, bool trace);
 #undef KI_SESSION_TICK_INPUT
 #define KI_SESSION_TICK_INPUT(record, stop)                                                        \
     {                                                                                              \
-        if ((record)->tick >= 818) {                                                               \
+        if ((record)->tick >= BOUT_TICKS) {                                                        \
             stop;                                                                                  \
         }                                                                                          \
         castle_input(record);                                                                      \

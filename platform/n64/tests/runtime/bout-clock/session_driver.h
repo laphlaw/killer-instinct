@@ -9,6 +9,7 @@ _Static_assert(sizeof(KiBoutScratch) <= KI_N64_CLOCK_SCRATCH_BYTES, "clock lease
 
 static KiBoutClock castle_live;
 static KiCastleBanks castle_banks;
+static const KiLayeredAsset *bout_layers;
 
 /* The shared provider never retains a frame across reads. Reuse the
  * renderer's current bank and share its decompressed page cache. */
@@ -98,9 +99,9 @@ static void castle_pose_check(void) {
 }
 
 static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clocked, bool trace) {
-    arena = manual_arena = KI1_STAGE_CASTLE_INTERIOR;
+    arena = manual_arena = BOUT_CANYON ? KI1_STAGE_CANYON : KI1_STAGE_CASTLE_INTERIOR;
     characters[0] = KI_CHARACTER_COMBO;
-    characters[1] = KI_CHARACTER_SABREWULF;
+    characters[1] = BOUT_CANYON ? KI_CHARACTER_THUNDER : KI_CHARACTER_SABREWULF;
     ki_n64_frontend_stop(&frontend);
     if (*stage_loaded) {
         ki_n64_arena_close(stage);
@@ -126,10 +127,16 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
 
     /* Same external direct-selection phase as the Castle desktop control.
      * No CPU decisions, frame times or RNG outputs are supplied. */
+#ifdef KI_CANYON_SELECTION
+    KiCastleSelection initial = KI_CANYON_SELECTION;
+    const unsigned epoch = KI_CANYON_EPOCH, prompt = KI_CANYON_PROMPT;
+#else
     KiCastleSelection initial = {0x757268c0, 0x756be104, 10, 343};
+    const unsigned epoch = 0x22a9, prompt = 17;
+#endif
     KiArcadeAiFrame phase;
     uint32_t seed;
-    if (!ki_direct_select(initial, 0x22a9, arena, ki_character_original(characters[1]) - 1, &phase,
+    if (!ki_direct_select(initial, epoch, arena, ki_character_original(characters[1]) - 1, &phase,
                           &seed)) {
         ki_n64_fatal("Cannot derive Castle opening");
     }
@@ -137,12 +144,6 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
     cpu_difficulty = (KiCpuAiDifficultyState){0};
     begin_original_cpu(false, 0);
     if (clocked) {
-        const KiStage *flat = &stage->flat;
-        const uint32_t *head = (const uint32_t *)flat->cache;
-        if (!head || flat->cache_bytes < 48 || head[10] > (unsigned)flat->cache_bytes ||
-            head[11] != 99 || head[11] > ((unsigned)flat->cache_bytes - head[10]) / 1200) {
-            ki_n64_fatal("Missing Castle motion");
-        }
         int bytes = 0;
         const uint8_t *hud = ki_n64_asset_load("/hud.bin", &bytes);
         castle_window = (KiN64ClockWindow){.data = malloc(KI_N64_CLOCK_WINDOW_BYTES)};
@@ -163,10 +164,29 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
                             .effects = {.data = ki_hit_effects_bank(), .size = KI_FX_BYTES},
                             .combo = {.data = ki_n64_hud_combo_bank(), .size = KI_COMBO_BYTES},
                             .hud = {.data = hud, .size = bytes},
-                            .initial_prompt = 17,
-                            .motion = flat->cache + head[10],
-                            .motion_count = head[11],
-                            .motion_stage = arena};
+                            .initial_prompt = prompt,
+                            .freeplay = BOUT_CANYON};
+        if (BOUT_CANYON) {
+            bout_layers = &stage->coliseum.asset;
+#ifdef KI_CANYON_SELECTION
+            static const uint16_t runs[] = KI_CANYON_CLOCK_RUNS;
+            static KiLayerClockCache cache;
+            if (!ki_layer_clock_index(&cache, bout_layers, runs, sizeof runs / sizeof runs[0])) {
+                ki_n64_fatal("Cannot index Canyon scenery");
+            }
+            castle_banks.layers = &cache;
+#endif
+        } else {
+            const KiStage *flat = &stage->flat;
+            const uint32_t *head = (const uint32_t *)flat->cache;
+            if (!head || flat->cache_bytes < 48 || head[10] > (unsigned)flat->cache_bytes ||
+                head[11] != 99 || head[11] > ((unsigned)flat->cache_bytes - head[10]) / 1200) {
+                ki_n64_fatal("Missing Castle motion");
+            }
+            castle_banks.motion = flat->cache + head[10];
+            castle_banks.motion_count = head[11];
+            castle_banks.motion_stage = arena;
+        }
         if (!castle_window.data || !hud || bytes != KI_HUD_BYTES ||
             !ki_bout_clock_start(&castle_live, &game, &phase, NULL)) {
             ki_n64_fatal("Cannot start Castle clock");
@@ -183,8 +203,9 @@ static void castle_start(KiN64ArenaRenderer *stage, bool *stage_loaded, bool clo
 
 static void castle_input(KiTickInput *record) {
     unsigned t = record->tick;
-    *record =
-        (KiTickInput){.tick = t, .held = {t >= 19 && t < 99 ? 2 : 0}, .pressed = {t == 19 ? 2 : 0}};
+    *record = (KiTickInput){.tick = t,
+                            .held = {!BOUT_CANYON && t >= 19 && t < 99 ? 2 : 0},
+                            .pressed = {!BOUT_CANYON && t == 19 ? 2 : 0}};
 }
 
 static bool castle_update(KiTickInput *record, bool trace) {
@@ -197,7 +218,7 @@ static bool castle_update(KiTickInput *record, bool trace) {
     uint64_t start = trace ? get_ticks() : 0;
     castle_banks.observation = ki_n64_clock_temporary(&castle_window, sizeof(KiClockCost));
     bool ok = ki_bout_clock_step(&castle_live, scratch, &original_cpu, &game, record, &castle_banks,
-                                 NULL, NULL, cpu_audio_event, NULL);
+                                 bout_layers, NULL, cpu_audio_event, NULL);
     if (!trace) {
         ki_n64_fighter_clock_release();
         return ok;
@@ -222,7 +243,7 @@ static bool castle_update(KiTickInput *record, bool trace) {
         debugf("BOUT_STOP %u\n", t);
     }
     ki_n64_fighter_clock_release();
-    if (ok && (t == 79 || t == 817)) {
+    if (ok && (t == 79 || t == BOUT_TICKS - 1)) {
         heap_stats_t heap;
         sys_get_heap_stats(&heap);
         debugf("CASTLE_COST end=%u heap_free=%d step_us=%u reads=%u read_us=%u attempts=%u\n", t,
