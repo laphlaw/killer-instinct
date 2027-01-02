@@ -48,13 +48,23 @@ static inline bool ki_castle_exit(KiCastleExit *out, const KiGame *game, const K
 /* Starting at 2D940, follow the two directory reads, title image,
  * palette and records sectors. The outgoing video poll returns at
  * 1264C, eleven cycles before the first 278EC records pass. */
-static inline bool ki_castle_records(KiCastleSelection *state, uint64_t reads[5]) {
+static inline bool ki_castle_records_bank(KiCastleSelection *state, uint64_t reads[5],
+                                          bool after_records_write) {
     KiCastleSelection c = *state;
-    static const unsigned sectors[] = {5, 11, 0x1adb0, 0xa50, 7};
+    unsigned base = after_records_write ? 12 : 5;
+    const unsigned sectors[] = {base, base + 6, 0x1adb0, 0xa50, base + 2};
     static const unsigned sizes[] = {1, 1, 0x119e, 10, 4};
     /* Final transfer to 27874, records setup to 23008, page
      * initialization to 12614, then the first 12638 poll. */
-    static const unsigned gaps[] = {679, 10822, 398, 867, 13945 + 54 + 230442 + 10};
+    unsigned gaps[] = {679, 10822, 398, 867, 13945 + 54 + 230442 + 10};
+    if (after_records_write) {
+        /* Between the dirty reads of sectors 0 and 6, finish 2EBB8
+         * and check spans 1, 2..5, 6 in place of 2E7E8..2E804.
+         * Then 2E7C8 hits the cache twice. Skipping slot zero for
+         * the second lookup costs another 40 cycles at 2D068. */
+        gaps[0] += 4 + 3 * (4 + 15 + 25 + 4) + 3 * 13 - 7;
+        gaps[1] += 4 + 4 + 2 + 8 + 91 + 7 + 91 + 40;
+    }
     for (unsigned i = 0; i < 5; ++i) {
         if (reads) {
             reads[i] = c.now;
@@ -69,4 +79,8 @@ static inline bool ki_castle_records(KiCastleSelection *state, uint64_t reads[5]
     }
     *state = c;
     return true;
+}
+
+static inline bool ki_castle_records(KiCastleSelection *state, uint64_t reads[5]) {
+    return ki_castle_records_bank(state, reads, false);
 }

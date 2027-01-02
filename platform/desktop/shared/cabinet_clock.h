@@ -286,7 +286,15 @@ static bool cabinetStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *inp
         fprintf(driver->trace, "CASTLE_EXIT %x %" PRIx64 " %" PRIx64 " %x\n", input->tick,
                 loss.result, loss.disk, loss.cylinder);
         cabinetClock.records = (KiCastleSelection){0};
-        if (!cabinetClock.retryStart && prior.earliest == prior.latest) {
+        KiCastleSelection records = {loss.disk, prior.latest, prior.tick, loss.cylinder};
+        if (prior.earliest == prior.latest && cabinetClock.retryStart) {
+            /* Verify the second records boundary without reusing
+             * the first retry's menu inputs for another Continue. */
+            if (ki_castle_records_bank(&records, NULL, true)) {
+                fprintf(driver->trace, "CASTLE_RETRY_RECORDS %" PRIx64 " %" PRIx64 " %x\n",
+                        records.now, records.timer, records.tick);
+            }
+        } else if (prior.earliest == prior.latest) {
             /* A rejected projection leaves the former screen anchor
              * in the actor slot. Only its clipping class affects a
              * zero-scale submission. Require all three to be interior. */
@@ -300,7 +308,6 @@ static bool cabinetStep(KiArcadeAi *driver, KiGame *game, const KiTickInput *inp
             }
             cabinetClock.retryRng = driver->rng_state;
             cabinetClock.retryPrompt = (cabinetClock.prompt + input->tick) & 31;
-            KiCastleSelection records = {loss.disk, prior.latest, prior.tick, loss.cylinder};
             if (ki_castle_records(&records, NULL)) {
                 cabinetClock.records = records;
                 fprintf(driver->trace, "CASTLE_RECORDS %" PRIx64 " %" PRIx64 " %x\n",
