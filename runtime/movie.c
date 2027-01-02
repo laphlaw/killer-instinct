@@ -289,6 +289,30 @@ static int frame_canvas(KiMovie *m, uint16_t *p, unsigned x, unsigned y, unsigne
 #ifdef KI_CASTLE_CLOCK
 #include "core/simulation/simulation.h"
 
+/* 31250 decodes a single full-screen title frame. Include its
+ * header and return, with group boundaries from the tile decoder. */
+unsigned ki_movie_title_work(const uint8_t *clip, size_t bytes, const uint8_t *bank,
+                             size_t bank_bytes, unsigned due, unsigned *boundary) {
+    KiMovie m;
+    if (!boundary) {
+        return 0;
+    }
+    *boundary = 0;
+    if (!bank || bank_bytes < KI_MOVIE_DIRECTORY_BYTES || memcmp(bank, "KIMV", 4) ||
+        bytes != 50 * 512 || !ki_movie_init(&m, clip, bytes, bank + 164, bank + 292) ||
+        m.frames != 1) {
+        return 0;
+    }
+    uint16_t scratch[320 * 240];
+    MovieClock clock = {.start = m.bit, .elapsed = 69, .pending = 5, .due = due};
+    if (frame_canvas(&m, scratch, 0, 0, 0, 240, NULL, &clock) != 1 || m.width != 320 ||
+        m.height != 240) {
+        return 0;
+    }
+    *boundary = clock.end;
+    return clock.elapsed + 23;
+}
+
 /* The opening plays Combo on the left and Sabrewulf on the right. */
 static int portrait_decoder(KiMovie *m, const uint8_t *bank, size_t bytes, unsigned side) {
     KiMovieClipInfo clip;
