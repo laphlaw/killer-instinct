@@ -116,6 +116,9 @@ static void prepare_frame(unsigned player, const KiFighter *fighter, bool sky_pl
         ki_fighters_prepare_us += elapsed;
         return;
     }
+    /* A deferred or ineligible Coliseum pose can bypass the usual wait
+     * in body_prepare. Finish any previous reader before caching colors. */
+    ki_n64_retire_staged_body(player);
     for (int row = 0; row < f->height; ++row) {
         const uint8_t *end = p + *p;
         ++p;

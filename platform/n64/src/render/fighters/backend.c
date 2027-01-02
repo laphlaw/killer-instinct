@@ -59,7 +59,6 @@ uint32_t ki_n64_fighter_glow_overlay(void) {
     return body_overlay;
 }
 
-static _Alignas(16) uint8_t raw_stage[1][24576 + 272];
 static bool pending[2];
 static bool borrowed_body_raw[2];
 
@@ -82,6 +81,12 @@ void ki_n64_coliseum_retire_body_borrows(void) {
 
 void ki_n64_retire_borrowed_body(unsigned player) {
     if (borrowed_body_raw[player]) {
+        complete(player);
+    }
+}
+
+void ki_n64_retire_staged_body(unsigned player) {
+    if (!borrowed_body_raw[player]) {
         complete(player);
     }
 }
@@ -258,23 +263,21 @@ static void submit_body(unsigned player, const uint8_t *raw, unsigned bytes, uns
         }
     }
     const bool direct = permit_borrow && ki_n64_coliseum_body_may_borrow(player, raw, bytes);
-    if (!direct && !borrowed_body_raw[1 - player]) {
-        complete(1 - player);
-    }
     const uint8_t *input = raw;
     if (!direct) {
-        memcpy(raw_stage[0], raw, bytes);
-        memset(raw_stage[0] + bytes, 0, 272);
-        input = raw_stage[0];
+        uint8_t *stage = ki_n64_body_staging(player);
+        memcpy(stage, raw, bytes);
+        memset(stage + bytes, 0, KI_BODY_STAGE_PAD);
+        input = stage;
     }
-    data_cache_hit_writeback(input, bytes + (direct ? 0 : 272));
+    data_cache_hit_writeback(input, bytes + (direct ? 0 : KI_BODY_STAGE_PAD));
     const unsigned dma_bytes = (t->pitch * t->height + 15) & ~15u;
     assertf(t->pitch && !(t->pitch & 7) && t->pitch <= 336 && t->height &&
                 dma_bytes <= sizeof t->pixels,
             "Body indices DMA bounds");
     data_cache_hit_writeback_invalidate(t->pixels, dma_bytes);
     if (res_half[player]) {
-        rspq_write(res_overlay, 0, PhysicalAddr(raw_stage[0] + 8),
+        rspq_write(res_overlay, 0, PhysicalAddr(input + 8),
                    PhysicalAddr(t->pixels + (t->height - 1) * t->pitch),
                    (full_pitch << 16) | height, (((width + 1) / 2) << 16) | t->pitch);
     } else {
@@ -327,7 +330,8 @@ bool ki_platform_fighter_body_prepare(unsigned player, const KiFighterBodySource
     const unsigned texture_limit =
         res_stage == KI1_STAGE_COLISEUM ? KI_N64_BODY_PIXELS : KI_N64_BODY_STANDARD_PIXELS;
     /* A CI8 source row must also fit the RSP staging row. */
-    if (!allowed || bytes > 24576 || !height || !pitch || pitch > texture_limit / height ||
+    if (!allowed || bytes > KI_BODY_STAGE_BYTES || !height || !pitch ||
+        pitch > texture_limit / height ||
         (res_stage == KI1_STAGE_COLISEUM && pitch > 336)) {
         t->ready = false;
         return false;

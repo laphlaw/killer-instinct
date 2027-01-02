@@ -31,10 +31,19 @@ typedef struct {
     /* Selected bytes depend on the copied palette; default bytes do not. */
     bool colors_valid, selected_colors;
     SpriteRun runs[KI_BODY_RUN_CAPACITY];
-    uint16_t colors[KI_BODY_COLOR_CAPACITY];
+    /* A backend frame uses the texture or draws directly from raw. Only
+     * the software painter builds cached colors, after retiring staged DMA. */
+    union {
+        uint16_t colors[KI_BODY_COLOR_CAPACITY];
+        _Alignas(16) uint8_t staging[KI_BODY_STAGE_BYTES + KI_BODY_STAGE_PAD];
+    };
 } FrameCache;
 
 static FrameCache frames[2];
+
+uint8_t *ki_n64_body_staging(unsigned player) {
+    return frames[player].staging;
+}
 
 void ki_n64_coliseum_retire_body_borrows(void) __attribute__((weak));
 void ki_n64_retire_borrowed_body(unsigned player) __attribute__((weak));
