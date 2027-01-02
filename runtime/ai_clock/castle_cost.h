@@ -80,7 +80,7 @@ static unsigned clock_idle_extra(unsigned character) {
     }
 }
 
-static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+static void clock_combat_known(KiClockCost *c, unsigned p, const KiClockFighter *f, bool idle) {
     static const unsigned char fixed[85] = {
         [1] = 17,  [4] = 59,  [6] = 16,  [7] = 16,  [10] = 19, [12] = 17, [14] = 16,
         [17] = 40, [18] = 17, [22] = 44, [23] = 29, [33] = 15, [34] = 14, [37] = 16,
@@ -110,11 +110,11 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
         }
         switch (code) {
         case 0:
-            if (last && !f->idle && (op->flags & 16) && op->extra) {
+            if (last && !idle && (op->flags & 16) && op->extra) {
                 c->elapsed += 26;
                 break;
             }
-            if (!f->idle || !last) {
+            if (!idle || !last) {
                 c->failed = true;
                 return;
             }
@@ -274,6 +274,10 @@ static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
     if (count == 2) {
         c->elapsed += clock_poll_retry(c, c->base + sounds[0], c->base + sounds[1], 1190);
     }
+}
+
+static void clock_combat(KiClockCost *c, unsigned p, const KiClockFighter *f) {
+    clock_combat_known(c, p, f, f->idle != 0);
 }
 
 static void clock_idle_sample(KiClockCost *c, const KiClockFighter *f, unsigned idle) {
@@ -485,7 +489,7 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
         }
         bool trail = p && f->character == KI_CHARACTER_SABREWULF;
         bool current = prefix && w->player == p;
-        if (!f->admit || (!f->movement && !current) || (!f->tail && !(current && idle))) {
+        if (!f->admit || (!f->movement && !current) || (!f->tail && !current)) {
             c->failed = true;
             return;
         }
@@ -495,6 +499,12 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
         }
         clock_before_queue(c, p, f);
         clock_dispatch(c, f);
+        if (current && f->n && !f->tail) {
+            /* Opcodes are observed before their draws. Treat a terminal
+             * opcode as an idle entry until the complete pass checks it. */
+            clock_combat_known(c, p, f, true);
+            return;
+        }
         if (current && idle) {
             clock_idle_sample(c, f, idle);
             return;
@@ -520,6 +530,12 @@ static void clock_fighters(KiClockCost *c, const KiClockWork *w, bool extra) {
     clock_fighter_pass(c, w, extra, false, 0);
 }
 
+static void clock_spread_draws(KiClockCost *c) {
+    for (unsigned j = 0; j < 3; j++) {
+        clock_draw(c, 19 + 22 * j, false);
+    }
+}
+
 static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slot) {
     if (slot == w->burst.slot) {
         if (w->burst.count != w->burst.cursor) {
@@ -531,9 +547,7 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
         }
     }
     if (w->spread & (1u << slot)) {
-        for (unsigned j = 0; j < 3; j++) {
-            clock_draw(c, 19 + 22 * j, false);
-        }
+        clock_spread_draws(c);
     }
     if (!w->slot[slot]) {
         c->failed = true;

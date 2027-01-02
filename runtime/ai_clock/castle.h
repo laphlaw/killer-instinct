@@ -43,7 +43,7 @@ static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame
 /* At an idle draw the animation has selected the entry path, but the
  * observer receives its result only after the draw returns. Ask the
  * same pure selector on the trial. Sabrewulf's later trail draw occurs
- * after both tails, before movement. The full walk checks both costs. */
+ * after both tails, before movement. The full walk checks all draws. */
 static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsigned index) {
     KiCastleProvider *p = context;
     const KiClockWork *w = &p->clock.work;
@@ -52,12 +52,12 @@ static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsign
     }
     unsigned actor = w->player;
     const KiClockFighter *f = &w->fighters[actor];
-    if (!f->admit || f->frozen || f->movement) {
+    if (!f->admit || f->frozen) {
         return 0;
     }
     unsigned idle = 0;
-    if (!f->tail) {
-        if (f->script.active || f->script.animation >= KI_ANIM_CROUCH || f->n || f->idle) {
+    if (!f->tail && !f->n) {
+        if (f->script.active || f->script.animation >= KI_ANIM_CROUCH || f->idle) {
             return 0;
         }
         const KiGame *game = p->clock.game;
@@ -66,7 +66,7 @@ static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsign
         if (!idle) {
             return 0;
         }
-    } else if (!actor || f->character != KI_CHARACTER_SABREWULF) {
+    } else if (f->tail && (!actor || f->character != KI_CHARACTER_SABREWULF)) {
         return 0;
     }
     KiClockCost *cost = p->banks->observation;
@@ -74,6 +74,26 @@ static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsign
     cost->failed = false;
     cost->base = engine->return_cycles;
     cost->timer = p->timer;
+    if (f->movement) {
+        /* The type 16 effect takes three draws before its slot is
+         * reported. Replay completed slots up to that pending actor. */
+        unsigned slot = 2;
+        while (slot < 32 && w->slot[slot]) {
+            slot++;
+        }
+        if (slot == 32 || p->clock.game->effects.actors[slot].type != 16) {
+            return 0;
+        }
+        clock_fighters(cost, w, false);
+        for (unsigned i = 2; i < slot; i++) {
+            clock_effect_slot(cost, w, i);
+        }
+        if (index < cost->samples.count) {
+            return 0;
+        }
+        clock_spread_draws(cost);
+        return !cost->failed && index < cost->samples.count ? cost->samples.offsets[index] : 0;
+    }
     clock_fighter_pass(cost, w, false, true, idle);
     return !cost->failed && cost->samples.count == index + 1 ? cost->samples.offsets[index] : 0;
 }
