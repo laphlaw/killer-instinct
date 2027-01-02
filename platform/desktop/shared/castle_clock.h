@@ -119,7 +119,7 @@ static void castleSession(void) {
         uint64_t boot;
         unsigned passes;
         KiCastlePortrait prediction;
-        bool invalid = arg || pair || prompt;
+        bool invalid = arg || pair || prompt, load = false;
         if (!invalid && !strncmp(portrait, "start,", 6)) {
             unsigned start, confirm, pairs;
             epoch = ki_cold_count_epoch();
@@ -131,6 +131,10 @@ static void castleSession(void) {
                       !ki_cold_prompt_passes(selection.now, start, confirm, pairs,
                                              castleClock.portrait_long, &passes);
             if (!invalid) {
+                load = pairs == 0;
+                if (load) {
+                    selection.cylinder = KI_TITLE_LAST_SECTOR / 560;
+                }
                 fprintf(stderr, "CASTLE_START %" PRIx64 " %" PRIx64 " %x %x %x\n", boot,
                         epoch, selection.tick, selection.cylinder, passes);
             }
@@ -148,9 +152,9 @@ static void castleSession(void) {
                              &selection.cylinder, &passes, &extra) != 7;
         }
         invalid = invalid || boot < epoch || boot >= selection.timer;
-        if (!invalid && (passes == 362 || passes == 363 || passes == 386 || passes == 387)) {
-            unsigned first = passes < 386 ? 1 : 25;
-            KiCastleMoviePass history[45];
+        if (!invalid && (load || passes == 362 || passes == 363 || passes == 386 || passes == 387)) {
+            int first = load ? -1 : passes < 386 ? 1 : 25;
+            KiCastleMoviePass history[47];
             int ui_size = 0;
             void *ui = ki_asset_load("/selection-ui.bin", &ui_size);
             invalid = !ui || ui_size <= 0 ||
@@ -158,7 +162,7 @@ static void castleSession(void) {
                                             (size_t)ui_size, first, history);
             free(ui);
             if (!invalid) {
-                for (unsigned i = 0; i < 46 - first; ++i) {
+                for (int i = 0; i < 46 - first; ++i) {
                     const KiCastleMoviePass *r = &history[i];
                     fprintf(stderr, "CASTLE_MOVIE_PASS %x %" PRIx64 " %" PRIx64 " %" PRIx64,
                             r->flip, r->video, r->portrait, r->wait);

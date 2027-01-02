@@ -135,6 +135,9 @@ def extract(ram_path, disk_path):
 
         # The final portrait load leaves the disk head at the end of
         # the right clip. Index transfers by native character.
+        title, length, one, zero = struct.unpack_from("<4I", ram, 0x3DA20)
+        if (one, zero) != (1, 0) or not length or title + length > disk_path.stat().st_size // 512:
+            raise ValueError("Invalid title transfer")
         portraits = []
         for actor in NATIVE_CURSOR:
             lba, count, one, zero = struct.unpack_from("<4I", ram, 0x3D540 + (13 + actor) * 16)
@@ -155,6 +158,7 @@ def extract(ram_path, disk_path):
             profiles.append((stage_id, opponent, *stage, *props, *first, *fighter(opponent)))
 
     lines = ["/* Private generated timing inputs. */", "#pragma once", "#include <stdint.h>"]
+    lines.append(f"#define KI_TITLE_LAST_SECTOR {title + length - 1}u")
     lines.append("static const uint32_t ki_portrait_transfers[][2] = {")
     for lba, count in portraits:
         lines.append(f"{{{lba},{count}}},")

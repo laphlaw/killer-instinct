@@ -59,6 +59,9 @@ static inline bool ki_castle_movie_schedule(const KiPortraitWork *work, uint64_t
 
 #ifdef KI_CASTLE_CLOCK
 #include "boot.h"
+#include "runtime/selection.h"
+
+static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count);
 
 /* Limit this reconstruction to the cold opening. The first Compare
  * service is between a half and two thirds of a period after the boot
@@ -89,7 +92,7 @@ static inline bool ki_cold_portrait_state(KiCastleSelection *selection, uint64_t
  * The 30-pass hold counts the first pass where both are frozen. */
 static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned confirm,
                                          unsigned pairs, uint64_t long_frames, unsigned *passes) {
-    if (!passes || !start || confirm <= start || (pairs != 1 && pairs != 25 && pairs != 46)) {
+    if (!passes || !start || confirm <= start || (pairs && pairs != 1 && pairs != 25 && pairs != 46)) {
         return false;
     }
     uint64_t pass = (uint64_t)confirm - start + 1;
@@ -112,8 +115,8 @@ static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned
     /* One latch pass and one clip load precede the paired decodes.
      * The load adds a video edge, cancelling the callback index offset.
      * Each paired decode spends one or two extra edges. */
-    pass += 2 + pairs;
-    uint64_t video = start + pass + pairs;
+    pass += 1 + (pairs != 0) + pairs;
+    uint64_t video = start + pass + pairs - !pairs;
     for (unsigned i = 0; i < pairs; ++i) {
         video += (long_frames >> i) & 1;
     }
@@ -164,22 +167,78 @@ typedef struct {
     unsigned count, flip;
 } KiCastleMoviePass;
 
+/* 2B1DC calls 2BEE4 until both movie streams become active. Replay
+ * the same selection generator as the backdrop. C598 walks 320x240
+ * pixels, with seven more instructions per color run and five per row.
+ * The alternate framebuffer takes three extra setup instructions. */
+static inline bool ki_cold_backdrop(const uint8_t *ui, size_t bytes, unsigned passes,
+                                    unsigned lead[2]) {
+    if (!ui || bytes < 18720 + 0xdc || memcmp(ui, "KISU", 4) ||
+        castle_word(ui + 8) != bytes || castle_word(ui + 20) != 18720) {
+        return false;
+    }
+    ui += 18720;
+    bytes -= 18720;
+    unsigned pos = castle_word(ui + 0xd4) - 0x885a0000u;
+    unsigned end = castle_word(ui + 0xd8) - 0x885a0000u;
+    if (end > bytes || pos >= end || end - pos < 4 || castle_word(ui + pos) != (240u << 16 | 320)) {
+        return false;
+    }
+    unsigned pixels = 0, runs = 0;
+    for (pos += 4; pixels < 320 * 240; pos += 3) {
+        if (end - pos < 3) {
+            return false;
+        }
+        pixels += ui[pos] + 1;
+        ++runs;
+    }
+    if (pixels != 320 * 240 || end - pos > 3) {
+        return false;
+    }
+    KiSession session = {0};
+    uint32_t count = (uint32_t)((ki_fresh_boot_sample() - ki_cold_count_epoch()) >> 1);
+    ki_session_ladder_init(&session, count | 0xaaaaaaaau);
+    KiSelectionBackdrop b = {.rng = session.rng};
+    for (unsigned pass = 1; pass <= passes + 2; ++pass) {
+        ki_selection_backdrop_step(&b);
+        if (pass > passes) {
+            if (b.phase || b.frame || b.countdown <= 0) {
+                return false;
+            }
+            unsigned background = 57 + 5 * pixels + 7 * runs + 5 * 240;
+            lead[pass - passes - 1] = 25350 + background + 3 * !(pass & 1) +
+                                      31 * !(b.countdown & 3);
+        }
+    }
+    return true;
+}
+
 static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned passes,
                                         const KiPortraitWork *work, const uint8_t *bank,
                                         size_t bytes, const uint8_t *ui, size_t ui_bytes,
-                                        unsigned first, KiCastleMoviePass *history) {
-    if (!selection || !work || !history || (first != 1 && first != 25) ||
-        (passes != 361 + first && passes != 362 + first)) {
+                                        int first, KiCastleMoviePass *history) {
+    if (!selection || !work || !history || (first != -1 && first != 1 && first != 25) ||
+        (passes != (unsigned)(361 + first) && passes != (unsigned)(362 + first))) {
         return false;
     }
     KiCastleSelection c = *selection;
     const unsigned period = 1695456;
+    unsigned lead[2] = {0};
     unsigned tick = first == 1 ? 30 + (passes - 362) : 18 + 2 * (passes - 386);
-    if (c.now > UINT64_MAX - 100 * period || c.timer >= c.now || c.cylinder >= 419 ||
+    if (first < 0) {
+        if (!ki_cold_backdrop(ui, ui_bytes, passes, lead) ||
+            c.cylinder != KI_TITLE_LAST_SECTOR / 560) {
+            return false;
+        }
+        tick = 25 + (passes - 360);
+    } else if (c.cylinder >= 419) {
+        return false;
+    }
+    if (c.now > UINT64_MAX - 100 * period || c.timer >= c.now ||
         c.tick != tick || castle_start_due(&c) <= c.now) {
         return false;
     }
-    for (unsigned i = first; i < 46; ++i, ++passes) {
+    for (int i = first; i < 46; ++i, ++passes) {
         KiCastleMoviePass row = {.flip = (passes + 10) % 51};
         uint64_t edge = c.now + period - c.now % period;
         /* 12638 polls in six-cycle steps. An interrupt takes time
@@ -194,7 +253,33 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             }
         }
         row.video = edge + 6 - (edge - c.now) % 6;
-        c.now = row.video + 25362 + (row.flip == 50);
+        c.now = row.video + (i <= 0 ? lead[i + 1] : 25362) + (row.flip == 50);
+        if (i < 0) {
+            /* 2419C reaches 2D940 for each clip. The intervening
+             * stream initialization includes 31504 quantization and
+             * the name draw. Costs here are for Combo and Sabrewulf. */
+            const uint32_t *left = ki_portrait_transfers[KI_CHARACTER_COMBO];
+            const uint32_t *right = ki_portrait_transfers[KI_CHARACTER_SABREWULF];
+            c.now += 62;
+            uint64_t previous = c.timer;
+            if (castle_start_due(&c) <= c.now || !castle_start_read(&c, left[0], left[1]) ||
+                c.timer == previous) {
+                return false;
+            }
+            row.samples[row.count++] = c.timer;
+            c.now += 29536;
+            if (castle_start_due(&c) <= c.now || !castle_start_read(&c, right[0], right[1])) {
+                return false;
+            }
+            row.portrait = c.now + 44619 + 6;
+            row.wait = row.portrait + 1618;
+            if (c.timer != row.samples[row.count - 1] || castle_start_due(&c) <= row.wait) {
+                return false;
+            }
+            c.now = row.wait;
+            history[0] = row;
+            continue;
+        }
         if (castle_start_due(&c) < c.now) {
             /* 2A970 loop entry follows BNEZ and its delay slot.
              * LDR, LDL and the first SDR end the next three groups. */
