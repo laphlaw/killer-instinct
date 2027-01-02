@@ -81,6 +81,47 @@ static inline bool ki_cold_portrait_state(KiCastleSelection *selection, uint64_t
     return true;
 }
 
+/* Cold one-player selection with no carousel movement. The opponent
+ * joins on the pass after confirmation. Both portraits keep animating
+ * during the ladder scroll, then freeze individually at frame 10.
+ * The 30-pass hold counts the first pass where both are frozen. */
+static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned confirm,
+                                         unsigned pairs, uint64_t long_frames, unsigned *passes) {
+    if (!passes || !start || confirm <= start || (pairs != 25 && pairs != 46)) {
+        return false;
+    }
+    uint64_t pass = (uint64_t)confirm - start + 1;
+    unsigned left = pass % 80, right = 1;
+    unsigned scroll = KI_SESSION_LADDER_BOUTS * 56, hold = 30;
+    while (hold) {
+        ++pass;
+        if (scroll || left != 10) {
+            left = (left + 1) % 80;
+        }
+        if (scroll || right != 10) {
+            right = (right + 1) % 80;
+        }
+        if (scroll) {
+            scroll -= 4;
+        } else if (left == 10 && right == 10) {
+            --hold;
+        }
+    }
+    /* One latch pass and one clip load precede the paired decodes.
+     * The load adds a video edge, cancelling the callback index offset.
+     * Each paired decode spends one or two extra edges. */
+    pass += 2 + pairs;
+    uint64_t video = start + pass + pairs;
+    for (unsigned i = 0; i < pairs; ++i) {
+        video += (long_frames >> i) & 1;
+    }
+    if (wait / 1695456u != video || pass > UINT32_MAX) {
+        return false;
+    }
+    *passes = (unsigned)pass;
+    return true;
+}
+
 /* The steady prompt follows the moving text. Start at 2B178 before
  * decode 26. The two supported selection histories differ by one
  * pass. F60E starts ten increments ahead of the prompt pass count.

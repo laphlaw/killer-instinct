@@ -120,7 +120,19 @@ static void castleSession(void) {
         unsigned passes;
         KiCastlePortrait prediction;
         bool invalid = arg || pair || prompt;
-        if (!invalid && !strncmp(portrait, "cold,", 5)) {
+        if (!invalid && !strncmp(portrait, "start,", 6)) {
+            unsigned start, confirm, pairs;
+            invalid = sscanf(portrait + 6, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%" SCNx64
+                             ",%u,%u,%u%c", &boot, &epoch, &selection.timer, &selection.now,
+                             &start, &confirm, &pairs, &extra) != 7 ||
+                      !ki_cold_portrait_state(&selection, boot, cpu) ||
+                      !ki_cold_prompt_passes(selection.now, start, confirm, pairs,
+                                             castleClock.portrait_long, &passes);
+            if (!invalid) {
+                fprintf(stderr, "CASTLE_START %x %x %x\n", selection.tick, selection.cylinder,
+                        passes);
+            }
+        } else if (!invalid && !strncmp(portrait, "cold,", 5)) {
             invalid =
                 sscanf(portrait + 5, "%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%" SCNx64 ",%u%c", &boot,
                        &epoch, &selection.timer, &selection.now, &passes, &extra) != 5 ||
