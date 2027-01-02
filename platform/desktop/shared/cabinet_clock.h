@@ -28,16 +28,16 @@ static bool cabinetPredict(CabinetClock *clock, unsigned confirm) {
     KiPortraitWork work;
     KiCastleMoviePass history[47];
     KiCastlePortrait prediction;
+    KiSelectionPages pages;
     unsigned passes;
     bool ok = banner && ui && movie && bannerBytes > 0 && uiBytes > 0 && movieBytes > 0 &&
-              ki_selection_title_ui(&selection, clock->inputs, banner, bannerBytes, ui, uiBytes, NULL) &&
-              ki_selection_until_load_ui(&selection, clock->inputs.start, confirm, ui, uiBytes,
-                                          &passes, NULL) &&
+              ki_selection_title_pages(&pages, &selection, clock->inputs, banner, bannerBytes, ui,
+                                       uiBytes, NULL) &&
+              ki_selection_load_pages(pages, &selection, clock->inputs.start, confirm, ui,
+                                      uiBytes, &passes, NULL) &&
               ki_movie_portrait_work(&work, movie, movieBytes) &&
-              ki_castle_movie_tail(&selection, passes, &work, movie, movieBytes, ui, uiBytes,
-                                   -1, history) &&
-              ki_castle_portrait(&selection, passes + 47, &work, movie, movieBytes, &history[46],
-                                 &prediction) &&
+              ki_castle_movie_history(&pages, &prediction, &selection, passes, &work, movie,
+                                      movieBytes, ui, uiBytes, -1, history) &&
               ki_direct_select(selection, ki_cold_count_epoch(), KI1_STAGE_CASTLE_INTERIOR,
                                ki_character_original(KI_CHARACTER_SABREWULF) - 1,
                                &clock->phase, &clock->seed) && clock->seed;

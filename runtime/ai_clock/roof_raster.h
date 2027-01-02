@@ -124,9 +124,12 @@ static inline unsigned roof_triangle_work(unsigned kind, KiShadedVertex a, KiSha
         }
         bool zero = b.x == (top ? a.x : c.x);
         cost += kind == ROOF_TEXTURE ? 293 - 80 * zero : kind == ROOF_SHADE ? 211 - 40 * zero : 136;
+        /* Flat-top textures enter BC28 via B684, two cycles later
+         * relative to the full draw than the B594 flat-bottom walk. */
+        unsigned origin = cost - 43 + 2 * (kind == ROOF_TEXTURE && top);
         return cost + roof_rows(kind, a.y, c.y, roof_x(a.x), roof_x(top ? b.x : a.x),
                                 roof_slope(a, c), top ? roof_slope(b, c) : roof_slope(a, b), false,
-                                cost - 43, clock);
+                                origin, clock);
     }
     int32_t dx = roof_slope(a, c), dz = roof_slope(a, b);
     int upper = b.y - a.y;

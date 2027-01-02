@@ -10,7 +10,9 @@ static inline void ki_carousel_blend(unsigned first, unsigned lines, unsigned du
     unsigned x = (due - first) % 158;
     if (!x) {
         *boundary = due + 1;
-    } else if (x >= 155) {
+    } else if (x >= 152) {
+        /* The eleventh 25314 branch falls through after SDL. Its
+         * pointer advance and delay slot retire with the row branch. */
         *boundary = due - x + 158;
     } else {
         unsigned p = (x - 1) % 14;

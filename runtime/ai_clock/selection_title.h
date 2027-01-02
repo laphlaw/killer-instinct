@@ -17,6 +17,7 @@ typedef struct {
 typedef struct {
     KiCastleSelection state;
     KiTitleInputs inputs;
+    KiSelectionPages pages;
     KiSelectionFonts fonts;
     const KiTitleShape *shape;
     const uint8_t *banner;
@@ -235,6 +236,9 @@ static inline bool title_credits(KiTitleClock *t, unsigned flip) {
             return false;
         }
         if (start) {
+            /* The credit loop alternates page pointers from its own
+             * first draw. F60E also includes the preceding idle flips. */
+            t->pages = (KiSelectionPages){(flip + i + 1) % 51, i & 1};
             return s->now / KI_TITLE_VIDEO == t->inputs.start;
         }
     }

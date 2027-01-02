@@ -9,6 +9,7 @@ typedef struct {
     KiBackdropClock backdrop;
     KiSelectionFighters actors;
     unsigned pass, confirm;
+    KiSelectionPages pages;
 } KiSelectionClock;
 
 static inline bool ki_selection_work(KiCastleSelection *s, unsigned cost, unsigned end) {
@@ -43,9 +44,10 @@ static inline bool ki_selection_source_pass(KiSelectionClock *clock, KiCastleSel
         return false;
     }
     /* 2B180 flips the buffer and advances the 51-pass counter. */
-    s->now += 93 + ((pass + 9) % 51 == 50);
+    s->now += 93 + ((pass - 1 + clock->pages.flip) % 51 == 50);
     s->now += age ? 178 + 2 * (age == 1) : 146 + 3 * (pass <= 30);
-    cost = ki_backdrop_step(&clock->backdrop, pass, castle_start_due(s) - s->now, &end);
+    cost = ki_backdrop_step(&clock->backdrop, pass + clock->pages.parity,
+                            castle_start_due(s) - s->now, &end);
     if (!ki_selection_work(s, cost, end)) {
         return false;
     }
@@ -114,13 +116,14 @@ static inline bool ki_selection_wait(KiCastleSelection *s) {
  * callbacks and the incoming machine state are independent of the trace. */
 static inline bool ki_selection_source_until_load(KiCastleSelection *s, unsigned start,
                                                   unsigned confirm, const KiSelectionSource *source,
-                                                  const uint8_t *ui, size_t size, unsigned *passes,
+                                                  KiSelectionPages pages, const uint8_t *ui,
+                                                  size_t size, unsigned *passes,
                                                   void (*observe)(const char *, uint64_t)) {
     if (!s || !passes || !start || confirm <= start || confirm - start >= 1500 ||
         s->timer >= s->now || s->now > UINT64_MAX - UINT64_C(5000000000)) {
         return false;
     }
-    KiSelectionClock c = {.confirm = confirm - start + 1};
+    KiSelectionClock c = {.confirm = confirm - start + 1, .pages = pages};
     if (!ki_backdrop_start(&c.backdrop, ui, size)) {
         return false;
     }
@@ -158,18 +161,29 @@ static inline bool ki_selection_until_load(KiCastleSelection *s, unsigned start,
                                            void (*observe)(const char *, uint64_t)) {
     KiSelectionSource source = {
         .fonts = ki_selection_ram_fonts(ram, bytes), .ram = ram, .bytes = bytes};
-    return ki_selection_source_until_load(s, start, confirm, &source, ui, size, passes, observe);
+    return ki_selection_source_until_load(s, start, confirm, &source, (KiSelectionPages){10, 0}, ui,
+                                          size, passes, observe);
 }
 
 /* Borrow the KISU font and sprite bank. Only the eight pieces need
  * geometry outside this bank. No selection RAM image is required. */
-static inline bool ki_selection_until_load_ui(KiCastleSelection *s, unsigned start,
-                                              unsigned confirm, const uint8_t *ui, size_t size,
-                                              unsigned *passes,
-                                              void (*observe)(const char *, uint64_t)) {
+static inline bool ki_selection_load_pages(KiSelectionPages pages, KiCastleSelection *s,
+                                           unsigned start, unsigned confirm, const uint8_t *ui,
+                                           size_t size, unsigned *passes,
+                                           void (*observe)(const char *, uint64_t)) {
     if (!ui || size < 18720 + 0xec) {
         return false;
     }
     KiSelectionSource source = {.fonts = {ui + 18720, size - 18720}, .pieces = ki_selection_pieces};
-    return ki_selection_source_until_load(s, start, confirm, &source, ui, size, passes, observe);
+    return ki_selection_source_until_load(s, start, confirm, &source, pages, ui, size, passes,
+                                          observe);
+}
+
+/* Detached selection controls use the original Start-700 screen state. */
+static inline bool ki_selection_until_load_ui(KiCastleSelection *s, unsigned start,
+                                              unsigned confirm, const uint8_t *ui, size_t size,
+                                              unsigned *passes,
+                                              void (*observe)(const char *, uint64_t)) {
+    return ki_selection_load_pages((KiSelectionPages){10, 0}, s, start, confirm, ui, size, passes,
+                                   observe);
 }

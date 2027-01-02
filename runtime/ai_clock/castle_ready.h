@@ -94,7 +94,8 @@ static inline bool ki_cold_portrait_state(KiCastleSelection *selection, uint64_t
  * The 30-pass hold counts the first pass where both are frozen. */
 static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned confirm,
                                          unsigned pairs, uint64_t long_frames, unsigned *passes) {
-    if (!passes || !start || confirm <= start || (pairs && pairs != 1 && pairs != 25 && pairs != 46)) {
+    if (!passes || !start || confirm <= start ||
+        (pairs && pairs != 1 && pairs != 25 && pairs != 46)) {
         return false;
     }
     uint64_t pass = (uint64_t)confirm - start + 1;
@@ -133,14 +134,15 @@ static inline bool ki_cold_prompt_passes(uint64_t wait, unsigned start, unsigned
  * first visible frame also publishes sound 231 and loads its palette.
  * Use the selection bank's actual RLE runs for the moving frames. */
 static inline bool ki_portrait_overlay(const uint8_t *ui, size_t bytes, unsigned pair,
-                                       unsigned *cycles) {
+                                       unsigned *cycles, unsigned due, unsigned *boundary) {
+    *boundary = 0;
     unsigned frame = ki_portrait_logo(pair);
     if (!frame) {
         *cycles = 1713;
         return true;
     }
-    if (!ui || bytes < 18720 + 80 || memcmp(ui, "KISU", 4) ||
-        castle_word(ui + 8) != bytes || castle_word(ui + 20) != 18720) {
+    if (!ui || bytes < 18720 + 80 || memcmp(ui, "KISU", 4) || castle_word(ui + 8) != bytes ||
+        castle_word(ui + 20) != 18720) {
         return false;
     }
     ui += 18720;
@@ -156,14 +158,23 @@ static inline bool ki_portrait_overlay(const uint8_t *ui, size_t bytes, unsigned
         return false;
     }
     KiCastleSprite logo = {.sx = 160 << 16, .sy = 208 << 16, .scale = 4096, .stretch = 4096};
-    KiCastleDisplay display = {0};
+    /* 2B228 through 25BA4. 107A8 uses a one-based target. */
+    unsigned lead = 347 + (frame == 41) + 4 * (frame <= 4) + 10652 * (frame == 2);
+    KiCastleDisplay display = {.target = due >= lead ? due - lead + 1 : 0};
     unsigned draw = castle_regular(&display, &logo, raw + offset, limit - offset);
-    *cycles = draw + 1834 + (frame == 41) + 4 * (frame <= 4) + 10652 * (frame == 2);
+    if (display.lag) {
+        *boundary = due + display.lag - 29;
+    }
+    *cycles = lead + draw + 1487;
     return !display.failed;
 }
 
-/* First-bout F60E starts ten increments ahead of the prompt pass
- * count. 2C928 clears it every 51 flips. */
+/* 2C928 wraps F60E every 51 flips. The title also hands off a
+ * separate alternating screen page for the backdrop decoder. */
+typedef struct {
+    unsigned flip, parity;
+} KiSelectionPages;
+
 typedef struct {
     uint64_t video, portrait, wait, samples[4];
     unsigned count, flip;
@@ -173,18 +184,13 @@ typedef struct {
  * the same selection generator as the backdrop. C598 walks 320x240
  * pixels, with seven more instructions per color run and five per row.
  * The alternate framebuffer takes three extra setup instructions. */
-static inline bool ki_cold_backdrop(const uint8_t *ui, size_t bytes, unsigned passes,
-                                    unsigned lead[2]) {
-    KiBackdropClock clock;
-    if (!ki_backdrop_start(&clock, ui, bytes)) {
+static inline bool ki_cold_backdrop(KiBackdropClock *clock, const uint8_t *ui, size_t bytes,
+                                    unsigned passes) {
+    if (!ki_backdrop_start(clock, ui, bytes)) {
         return false;
     }
     for (unsigned pass = 1; pass <= passes; ++pass) {
-        ki_selection_backdrop_step(&clock.animation);
-    }
-    for (unsigned i = 0; i < 2; ++i) {
-        unsigned unused;
-        lead[i] = 25350 + ki_backdrop_step(&clock, passes + i + 1, UINT32_MAX, &unused);
+        ki_selection_backdrop_step(&clock->animation);
     }
     return true;
 }
@@ -192,13 +198,16 @@ static inline bool ki_cold_backdrop(const uint8_t *ui, size_t bytes, unsigned pa
 /* 29EF4 returns to the fading name. 224E0 resets the glyph fade
  * before the text draw. Interrupts can occur throughout the label. */
 static inline unsigned ki_portrait_name_boundary(const uint8_t *ui, size_t bytes, unsigned length,
-                                                 unsigned offset) {
-    if (!ui || bytes < 18720 + 0xc4 || length < 38316) {
+                                                 unsigned offset, unsigned side) {
+    unsigned label = side ? 38316 : 23171;
+    if (!ui || bytes < 18720 + 0xc4 || length < label) {
         return 0;
     }
     KiSelectionFonts fonts = {ui + 18720, bytes - 18720};
-    unsigned work = length - 38316 + 27 + 28 + 297;
-    for (const char *p = "SABREWULF"; *p; ++p) {
+    /* 224E0 to 2B1FC spans 23114 cycles on the left. The right
+     * label spans 38261 through 2B204, before the prompt counter. */
+    unsigned work = length - label + (side ? 55 + 297 : 57 + 201);
+    for (const char *p = side ? "SABREWULF" : "COMBO"; *p; ++p) {
         if (offset < work) {
             return 0;
         }
@@ -215,35 +224,50 @@ static inline unsigned ki_portrait_name_boundary(const uint8_t *ui, size_t bytes
     return 0;
 }
 
-static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned passes,
-                                        const KiPortraitWork *work, const uint8_t *bank,
-                                        size_t bytes, const uint8_t *ui, size_t ui_bytes,
-                                        int first, KiCastleMoviePass *history) {
+static inline bool ki_castle_movie_history(const KiSelectionPages *pages, KiCastlePortrait *result,
+                                           KiCastleSelection *selection, unsigned passes,
+                                           const KiPortraitWork *work, const uint8_t *bank,
+                                           size_t bytes, const uint8_t *ui, size_t ui_bytes,
+                                           int first, KiCastleMoviePass *history) {
     if (!selection || !work || !history || (first != -1 && first != 1 && first != 25) ||
         (passes != (unsigned)(361 + first) && passes != (unsigned)(362 + first))) {
         return false;
     }
     KiCastleSelection c = *selection;
     const unsigned period = 1695456;
-    unsigned lead[2] = {0};
+    KiBackdropClock backdrop;
+    if (pages && (!result || first != -1 || pages->flip >= 51 || pages->parity > 1)) {
+        return false;
+    }
+    KiSelectionPages screen = pages ? *pages : (KiSelectionPages){10, 0};
     unsigned tick = first == 1 ? 30 + (passes - 362) : 18 + 2 * (passes - 386);
     if (first < 0) {
-        if (!ki_cold_backdrop(ui, ui_bytes, passes, lead) ||
+        if (!ki_cold_backdrop(&backdrop, ui, ui_bytes, passes) ||
             c.cylinder != KI_TITLE_LAST_SECTOR / 560) {
             return false;
         }
-        tick = 25 + (passes - 360);
+        if (pages) {
+            /* Verify the live title clock against the independent
+             * cold Count epoch before accepting the two clip reads. */
+            KiCastleSelection cold = c;
+            if (!ki_cold_portrait_state(&cold, ki_fresh_boot_sample(), KI_CHARACTER_SABREWULF)) {
+                return false;
+            }
+            tick = cold.tick;
+        } else {
+            tick = 25 + (passes - 360);
+        }
     } else if (c.cylinder >= 419) {
         return false;
     }
-    if (c.now > UINT64_MAX - 100 * period || c.timer >= c.now ||
-        c.tick != tick || castle_start_due(&c) <= c.now) {
+    if (c.now > UINT64_MAX - 100 * period || c.timer >= c.now || c.tick != tick ||
+        castle_start_due(&c) <= c.now) {
         return false;
     }
     unsigned unused;
     unsigned ladder = ki_selection_ladder(155, UINT32_MAX, &unused);
-    for (int i = first; i < 46; ++i, ++passes) {
-        KiCastleMoviePass row = {.flip = (passes + 10) % 51};
+    for (int i = first; i < 46 + !!pages; ++i, ++passes) {
+        KiCastleMoviePass row = {.flip = (passes + screen.flip) % 51};
         uint64_t edge = c.now + period - c.now % period;
         /* 12638 polls in six-cycle steps. An interrupt takes time
          * away from the wait without moving the video edge. */
@@ -257,7 +281,27 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             }
         }
         row.video = edge + 6 - (edge - c.now) % 6;
-        c.now = row.video + (i <= 0 ? lead[i + 1] : 283 + ladder) + (row.flip == 50);
+        c.now = row.video + (row.flip == 50);
+        if (i <= 0) {
+            c.now += 271;
+            if (castle_start_due(&c) < c.now) {
+                return false;
+            }
+            unsigned boundary;
+            unsigned cost = ki_backdrop_step(&backdrop, passes + 1 + screen.parity,
+                                             castle_start_due(&c) - c.now, &boundary);
+            if (boundary && !pages) {
+                return false;
+            }
+            if (boundary) {
+                uint64_t sample = c.now + boundary + 29;
+                row.samples[row.count++] = sample;
+                c.now += castle_start_service(&c, sample);
+            }
+            c.now += cost + 25079;
+        } else {
+            c.now += 283 + ladder;
+        }
         if (i < 0) {
             /* 2419C reaches 2D940 for each clip. The intervening
              * stream initialization includes 31504 quantization and
@@ -267,17 +311,24 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             c.now += 62;
             uint64_t previous = c.timer;
             if (castle_start_due(&c) <= c.now || !castle_start_read(&c, left[0], left[1]) ||
-                c.timer == previous) {
+                (!pages && c.timer == previous)) {
                 return false;
             }
-            row.samples[row.count++] = c.timer;
+            if (c.timer != previous) {
+                row.samples[row.count++] = c.timer;
+            }
+            previous = c.timer;
             c.now += 29536;
             if (castle_start_due(&c) <= c.now || !castle_start_read(&c, right[0], right[1])) {
                 return false;
             }
+            if (pages && c.timer != previous) {
+                row.samples[row.count++] = c.timer;
+            }
             row.portrait = c.now + 44619 + 6;
             row.wait = row.portrait + 1618;
-            if (c.timer != row.samples[row.count - 1] || castle_start_due(&c) <= row.wait) {
+            if (!row.count || c.timer != row.samples[row.count - 1] ||
+                castle_start_due(&c) <= row.wait) {
                 return false;
             }
             c.now = row.wait;
@@ -287,7 +338,7 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
         if (castle_start_due(&c) < c.now) {
             uint64_t start = c.now - ladder;
             uint64_t due = castle_start_due(&c);
-            if (due < start) {
+            if (!i || i == 46 || due < start) {
                 return false;
             }
             unsigned boundary;
@@ -308,8 +359,8 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
                 }
                 unsigned offset = due - c.now;
                 unsigned end = ki_movie_portrait_boundary(work, bank, bytes, side, i, offset);
-                if (!end && side && i == 45) {
-                    end = ki_portrait_name_boundary(ui, ui_bytes, length, offset);
+                if (!end && ((pages && i < 46) || (side && i == 45))) {
+                    end = ki_portrait_name_boundary(ui, ui_bytes, length, offset, side);
                 }
                 if (!end) {
                     return false;
@@ -321,27 +372,57 @@ static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned p
             c.now += length;
         }
         row.portrait = c.now + 6 + ((passes + 1) % 79 == 0);
-        unsigned overlay;
-        if (!ki_portrait_overlay(ui, ui_bytes, i, &overlay)) {
+        unsigned overlay, boundary;
+        if (!ki_portrait_overlay(ui, ui_bytes, i, &overlay, castle_start_due(&c) - row.portrait,
+                                 &boundary)) {
             return false;
         }
-        row.wait = row.portrait + overlay;
+        /* The last pair exits at 2B3BC without the eleven-cycle loop back. */
+        row.wait = row.portrait + overlay - 11 * (i == 46);
         if (castle_start_due(&c) <= row.wait) {
             /* The unblended lead takes the branch to 10E18 on the
              * settled logo. Reject deadlines outside that group. */
             uint64_t end = row.portrait + 7804;
-            if (ki_portrait_logo(i) != 41 || row.count >= 4 ||
-                castle_start_due(&c) < end - 4 || castle_start_due(&c) >= end) {
+            if (i == 46 || row.count >= 4) {
+                return false;
+            }
+            if (pages && boundary) {
+                end = row.portrait + boundary;
+            } else if (ki_portrait_logo(i) != 41 || castle_start_due(&c) < end - 4 ||
+                       castle_start_due(&c) >= end) {
                 return false;
             }
             row.samples[row.count++] = end + 29;
             row.wait += castle_start_service(&c, end + 29);
         }
-        c.now = row.wait;
-        history[i - first] = row;
+        if (i == 46) {
+            /* The live path includes every earlier pass. The final
+             * three services can straddle the video edge. */
+            if (row.count != 3 || overlay != 17255) {
+                return false;
+            }
+            c.now = row.wait + 13 + 10357 + 28 + 38 + 13;
+            if (castle_start_due(&c) <= c.now) {
+                return false;
+            }
+            *result = (KiCastlePortrait){.video = row.video, .prompt = (passes + 1) % 79};
+            memcpy(result->samples, row.samples, sizeof result->samples);
+        } else {
+            c.now = row.wait;
+            history[i - first] = row;
+        }
     }
     *selection = c;
     return true;
+}
+
+/* Detached portrait replays retain their narrower phase checks. */
+static inline bool ki_castle_movie_tail(KiCastleSelection *selection, unsigned passes,
+                                        const KiPortraitWork *work, const uint8_t *bank,
+                                        size_t bytes, const uint8_t *ui, size_t ui_bytes, int first,
+                                        KiCastleMoviePass *history) {
+    return ki_castle_movie_history(NULL, NULL, selection, passes, work, bank, bytes, ui, ui_bytes,
+                                   first, history);
 }
 
 /* Cold single-player Combo selection, after the penultimate portrait draw.
@@ -382,7 +463,8 @@ static inline bool ki_castle_portrait(KiCastleSelection *selection, unsigned pas
             return false;
         }
     } else if (boundary != prior - 38316 + 27 + 7831 &&
-               ki_movie_portrait_boundary(work, bank, bytes, 1, last - 1, boundary - 1) != boundary) {
+               ki_movie_portrait_boundary(work, bank, bytes, 1, last - 1, boundary - 1) !=
+                   boundary) {
         return false;
     }
     /* 12624 and 12638 poll Cause in six-cycle steps. No timer can
@@ -494,12 +576,10 @@ static bool castle_start_read(KiCastleSelection *c, unsigned lba, unsigned count
                     /* Due on the 2D978 branch. Service waits through
                      * its delay slot and overlaps the next sector. */
                     phase++;
-                } else if (offset == 2) {
+                } else if (offset == 2 || offset == 6 || offset == 8) {
                     /* 2DBDC returns through the device load in its
                      * delay slot. Resume at 2D96C after eight cycles. */
                     phase = 8 + 29;
-                } else if (offset == 8) {
-                    phase--;
                 } else {
                     if (offset < 10 || offset > 1293) {
                         return false;
@@ -845,8 +925,7 @@ static inline bool ki_castle_ready_finish(const KiCastleReady *ready, const KiCa
     if (next->service_in_work) {
         const unsigned period = 2 * 0xcb735u;
         KiCpuAiTimerWindow mid = {phase->timer.earliest + period + 30,
-                                  phase->timer.latest + period + 64,
-                                  (phase->timer.tick + 1) % 60};
+                                  phase->timer.latest + period + 64, (phase->timer.tick + 1) % 60};
         castle_work_timer(next->service_in_wait ? &mid : &next->timer, phase->timer, banks, after,
                           end - camera - 11, end, cost.work.display + (t == 31 ? 0 : cost.work.hud),
                           &cost.work);
