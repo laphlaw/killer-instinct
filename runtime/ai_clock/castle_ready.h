@@ -853,9 +853,17 @@ static inline bool ki_castle_ready_finish(const KiCastleReady *ready, const KiCa
         return false;
     }
     uint64_t end = ready->actors + world;
-    if (next->service_in_work && !next->service_in_wait) {
-        castle_work_timer(&next->timer, phase->timer, banks, after, end - camera - 11, end,
-                          cost.work.display + (t == 31 ? 0 : cost.work.hud), &cost.work);
+    if (next->service_in_work) {
+        const unsigned period = 2 * 0xcb735u;
+        KiCpuAiTimerWindow mid = {phase->timer.earliest + period + 30,
+                                  phase->timer.latest + period + 64,
+                                  (phase->timer.tick + 1) % 60};
+        castle_work_timer(next->service_in_wait ? &mid : &next->timer, phase->timer, banks, after,
+                          end - camera - 11, end, cost.work.display + (t == 31 ? 0 : cost.work.hud),
+                          &cost.work);
+        if (next->service_in_wait) {
+            castle_wait_timer(&next->timer, mid, next->gate);
+        }
     }
     return true;
 }

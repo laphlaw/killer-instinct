@@ -1551,6 +1551,8 @@ static void castle_hud_pass(KiCastleDisplay *profile, const KiGame *g, unsigned 
     unsigned timer = 387 + 3 * (t < 34) + borrow +
                      castle_clock_glyph(profile, t, clock >> 16) +
                      castle_clock_glyph(profile, t, (clock >> 8) & 255);
+    profile->work->intro = intro;
+    profile->work->scores = scores;
     profile->work->hud = intro + scores + life + 10 + timer + 1293;
 }
 

@@ -77,5 +77,6 @@ typedef struct {
     };
     unsigned spread;
     unsigned particles, turn, world, background, display, hud;
+    unsigned intro, scores;
     KiClockContact contact;
 } KiClockWork;

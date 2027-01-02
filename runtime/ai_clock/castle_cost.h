@@ -9,7 +9,7 @@
 /* Castle Interior single-player profile. All times are relative to
  * the current CPU return except the phase of paired sound commands. */
 typedef struct {
-    uint64_t base, elapsed, prior_sound;
+    uint64_t base, elapsed, prior_sound, divide_sample;
     const KiCpuAiTimerWindow *timer;
     KiArcadeAiSamples samples;
     bool failed;
@@ -758,6 +758,18 @@ static void clock_contact(KiClockCost *c, const KiClockContact *hit) {
             c->elapsed += 23 + 2 * (hit->orient != hit->facing) + 2 * (i == 3);
             for (unsigned j = 0; j < 4; j++) {
                 c->elapsed += j ? 7 : 100 + 3 * (a.u < a.x) + 3 * (a.v < a.y);
+                /* On the first edge, 90B4..9108 retires the two DIVs
+                 * together. For the descending X and Y case the 910C
+                 * boundary precedes the first crossing by 14 cycles.
+                 * Qualify only deadlines wholly inside that group. */
+                if (!i && !j && c->timer && !c->prior_sound && a.u < a.x && a.v < a.y) {
+                    const unsigned period = 2 * 0xcb735u;
+                    uint64_t boundary = c->base + c->elapsed - 14;
+                    if (c->timer->earliest + period + 86 > boundary &&
+                        c->timer->latest + period < boundary) {
+                        c->divide_sample = boundary + 30;
+                    }
+                }
                 if (clock_cross(c, a, clock_edge(hit->polygons + 8, j))) {
                     if (hit->reject) {
                         /* A720 resumes the inner walk without reloading
@@ -851,12 +863,16 @@ static inline bool castle_measure_samples(const KiGame *game, const KiCpuAiClock
     return true;
 }
 
-static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
-                                           const KiClockWork *work, KiArcadeAiSamples *samples,
-                                           unsigned *render, const KiCpuAiTimerWindow *timer) {
+static inline bool castle_copy_samples(const KiGame *game, const KiCpuAiClock *engine,
+                                       const KiClockWork *work, KiArcadeAiSamples *samples,
+                                       unsigned *render, const KiCpuAiTimerWindow *timer,
+                                       uint64_t *divide_sample) {
     KiClockCost cost;
     if (!samples || !castle_measure_samples(game, engine, work, &cost, render, timer)) {
         return false;
+    }
+    if (divide_sample) {
+        *divide_sample = cost.divide_sample;
     }
     *samples = (KiArcadeAiSamples){0};
     const unsigned n = cost.samples.count;
@@ -864,4 +880,10 @@ static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiCloc
            offsetof(KiArcadeAiSamples, offsets) + n * sizeof samples->offsets[0]);
     memcpy(samples->damage, cost.samples.damage, n * sizeof samples->damage[0]);
     return true;
+}
+
+static inline bool ki_castle_clock_measure(const KiGame *game, const KiCpuAiClock *engine,
+                                           const KiClockWork *work, KiArcadeAiSamples *samples,
+                                           unsigned *render, const KiCpuAiTimerWindow *timer) {
+    return castle_copy_samples(game, engine, work, samples, render, timer, NULL);
 }

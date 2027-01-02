@@ -13,6 +13,7 @@ typedef struct {
     KiActorWorkHooks actors;
     const KiCastleBanks *banks;
     unsigned render;
+    uint64_t divide_sample;
     const KiCpuAiTimerWindow *timer;
 } KiCastleProvider;
 
@@ -86,9 +87,14 @@ static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGa
     }
     KiClockCost *cost = p->banks->observation;
     if (cost && samples == &cost->samples) {
-        return castle_measure_samples(game, engine, &p->clock.work, cost, &p->render, p->timer);
+        if (!castle_measure_samples(game, engine, &p->clock.work, cost, &p->render, p->timer)) {
+            return false;
+        }
+        p->divide_sample = cost->divide_sample;
+        return true;
     }
-    return ki_castle_clock_measure(game, engine, &p->clock.work, samples, &p->render, p->timer);
+    return castle_copy_samples(game, engine, &p->clock.work, samples, &p->render, p->timer,
+                               &p->divide_sample);
 }
 
 static bool castle_finish(void *context, const KiGame *before, const KiGame *after,
@@ -138,11 +144,104 @@ static inline bool ki_castle_clock_model(KiCastleProvider *provider, const KiCas
            clock_pair_model(provider, banks, game, model, entry);
 }
 
+/* 1460 draws six zeroes at B898, followed by both Castle nameplates.
+ * The optional prompt precedes all eight calls. Resolve a deadline from
+ * the end of the pass so either prompt phase uses the same spans. */
+static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
+    unsigned index, offset;
+    if (back <= 3024) {
+        index = 22;
+        offset = 3024 - back;
+    } else if (back <= 5410) {
+        index = 10;
+        offset = 5410 - back;
+    } else if (back <= 10709) {
+        index = 0;
+        offset = (10709 - back) % 888;
+    } else {
+        return 0;
+    }
+    unsigned pos = ki_hud_offsets[index];
+    return altar_sprite_delay(banks->hud.data + pos, KI_HUD_BYTES - pos, false, offset);
+}
+
+/* B4AC unrolls four filled pixels. Each load or branch terminates a
+ * group. B5D4 shades the gap with a seven-cycle loop. Only full-height
+ * bars with no flashing tip enter this model. */
+static unsigned castle_bar_delay(const KiGame *g, unsigned t, unsigned offset) {
+    unsigned start = 87;
+    for (unsigned i = 0; i < 2; ++i) {
+        const KiHudPlayer *h = &g->hud.players[i];
+        start += 2 * h->second_bar;
+        if (h->life_q8 <= 8192) {
+            start += 5 + 3 * !!(t & 4);
+        }
+        unsigned n = (h->display_q8 + 128) >> 8;
+        if (!n || n > 120 || h->flash_tip || offset < start) {
+            return 0;
+        }
+        static const unsigned suffix[] = {0, 10, 17, 24};
+        unsigned fill = 34 * (n / 4) + suffix[n % 4];
+        unsigned gap = 120 - n;
+        unsigned row = 22 + fill + (gap ? 1 + 7 * gap : 0);
+        if (offset < start + 7 * row - 12) {
+            unsigned x = (offset - start) % row;
+            if (x < fill) {
+                unsigned k = x % 34;
+                if (!k || k == 10 || k == 17 || k == 24) {
+                    return 30;
+                }
+                unsigned last = k < 10 ? 9 : k < 17 ? 16 : k < 24 ? 23 : k < 31 ? 30 : 33;
+                return 30 + last - k;
+            }
+            if (x >= fill + 11 && x < fill + 11 + 7 * gap) {
+                unsigned k = (x - fill - 11) % 7;
+                return 30 + (!k ? 0 : k < 4 ? 3 - k : 6 - k);
+            }
+            return 0;
+        }
+        start += 7 * row + 78;
+    }
+    return 0;
+}
+
+static unsigned castle_hud_delay(const KiGame *g, const KiCastleBanks *banks,
+                                 const KiClockWork *w, unsigned offset) {
+    if (offset < w->intro) {
+        /* At full scale C450 uses the regular colour loop. Exclude
+         * voice, shrinking and alternate label paths. */
+        if (w->intro != 22463 || offset < 280) {
+            return 0;
+        }
+        const KiComboGlyph *label = &ki_combo_ready[0];
+        return altar_sprite_delay(banks->combo.data + label->offset, label->bytes, false,
+                                  offset - 280);
+    }
+    offset -= w->intro;
+    if (offset < w->scores) {
+        return w->scores == 14526 || w->scores == 11096
+                   ? castle_label_delay(banks, w->scores - offset)
+                   : 0;
+    }
+    unsigned t = g->simulation.tick - 1;
+    return t < 32 ? 0 : castle_bar_delay(g, t, offset - w->scores);
+}
+
 /* 1A84 reads the priority array backwards. Walk from 1308 to the
  * colour call containing the deadline, after the terminal 2424 pass. */
 static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *b,
                                           const KiClockWork *w, uint64_t end, uint64_t due) {
-    if (due > end || end - due < 1863) {
+    if (due >= end) {
+        return castle_hud_delay(g, b, w, due - end);
+    }
+    /* 1B04 calls 2424 with 200 inactive records. Each iteration
+     * consists of a load and two branches, ending 19 cycles before
+     * 1308 after the final iteration. */
+    if (end - due > 19 && end - due <= 1819) {
+        unsigned x = (1819 - (end - due)) % 9;
+        return 30 + (!x ? 0 : x < 3 ? 2 - x : 8 - x);
+    }
+    if (end - due < 1863) {
         return 0;
     }
     uint64_t back = end - due - 1863;
@@ -228,7 +327,7 @@ static inline unsigned castle_color_delay(const KiGame *g, const KiCastleBanks *
 
 /* A decoder deadline rounds monotonically to the next instruction
  * group. For the unmasked Castle sprite and HUD pass, use the empirical
- * 30..42 envelope for sprites and 30..36 for HUD (13 cycles including the multiply and delay slot in
+ * 30..42 envelope (13 cycles including the multiply and delay slot in
  * the full-scale run at 110A0). Keep the generic window at transitions.
  * READY excludes the masked voice interval. */
 static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow prior,
@@ -243,14 +342,18 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
     /* 1300..1844 starts with a short prologue, then the first fighter
      * lookup. No divide or sprite inner loop is reachable here. */
     if (lo >= end && hi < end + 128) {
-        timer->latest = hi + 40;
+        /* At the 17E4 entry boundary the call group is complete. */
+        timer->latest = hi + (hi == end + 4 ? 30 : 40);
         return;
     }
     if (lo > end + 320 && hi + 320 < end + display) {
         unsigned lower = castle_color_delay(game, banks, work, end + work->display, lo);
         unsigned upper = castle_color_delay(game, banks, work, end + work->display, hi);
         lower = lower ? lower : 30;
-        upper = upper ? upper : hi < end + work->display ? 42 : 36;
+        /* Retain the shorter empirical bound only in the HUD tail,
+         * outside the unrolled health bars and score sprites. */
+        bool tail = hi >= end + work->display + work->intro + work->scores + 14800;
+        upper = upper ? upper : tail ? 36 : 42;
         if (lo + lower <= hi + upper && hi + upper <= timer->latest) {
             timer->earliest = lo + lower;
             timer->latest = hi + upper;
@@ -273,6 +376,23 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
     }
 }
 
+/* A second service in the wait rounds the refined first sample to
+ * the next six-cycle poll. Keep the original bounds on any mismatch. */
+static inline void castle_wait_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow mid,
+                                     uint64_t gate) {
+    const unsigned period = 2 * 0xcb735u;
+    uint64_t phase = gate + 18;
+    if (mid.earliest + period < phase) {
+        return;
+    }
+    uint64_t a = phase + 6 * ((mid.earliest + period + 30 - phase + 5) / 6);
+    uint64_t b = phase + 6 * ((mid.latest + period + 30 - phase + 5) / 6);
+    if (a >= timer->earliest && b <= timer->latest && a <= b) {
+        timer->earliest = a;
+        timer->latest = b;
+    }
+}
+
 static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTimerWindow *timer,
                                           KiCpuAiTimerWindow prior, KiArcadeAiTrial *trial) {
     if (trial->next.gate_before == trial->next.gate_after) {
@@ -280,6 +400,13 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         const unsigned period = 2 * 0xcb735u;
         const KiClockWork *work = &p->clock.work;
         bool twice = timer->tick == (prior.tick + 2) % 60;
+        if (twice && trial->samples.serviced_contact && p->divide_sample) {
+            KiCpuAiTimerWindow contact = {p->divide_sample, p->divide_sample,
+                                          (prior.tick + 1) % 60};
+            castle_wait_timer(timer, contact, trial->next.gate_before);
+            trial->next.timer = *timer;
+            return;
+        }
         if (twice && (trial->samples.serviced_contact || trial->samples.serviced_sound)) {
             return;
         }
@@ -301,16 +428,7 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
             mid.latest = prior.latest + period + 40;
         }
         if (twice) {
-            uint64_t phase = trial->next.gate_before + 18;
-            if (mid.earliest + period < phase) {
-                return;
-            }
-            uint64_t a = phase + 6 * ((mid.earliest + period + 30 - phase + 5) / 6);
-            uint64_t b = phase + 6 * ((mid.latest + period + 30 - phase + 5) / 6);
-            if (a >= timer->earliest && b <= timer->latest && a <= b) {
-                timer->earliest = a;
-                timer->latest = b;
-            }
+            castle_wait_timer(timer, mid, trial->next.gate_before);
         }
         trial->next.timer = *timer;
     }
