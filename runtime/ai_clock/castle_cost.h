@@ -611,6 +611,23 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
         c->failed = true;
         return;
     }
+    if (slot >= 2 && slot < 6 && w->front_start[slot - 2] && c->timer &&
+        c->timer->earliest == c->timer->latest) {
+        /* 6350 inserts at the front without advancing the input.
+         * Each later entry takes nine cycles. Skipping the old
+         * position at 6340 adds a four-cycle load and branch. */
+        uint64_t first = c->base + c->elapsed + w->front_start[slot - 2] + 11;
+        uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+        if (due >= first && due < first + 31 * 9 + 4 &&
+            (!c->prior_sound || due >= c->prior_sound + 10249)) {
+            uint64_t remove = first + 9 * w->front_remove[slot - 2];
+            if (due < remove || due >= remove + 4) {
+                unsigned phase = (due - first - 4 * (due >= remove)) % 9;
+                unsigned lag = 30 + (!phase ? 0 : phase < 6 ? 5 - phase : 8 - phase);
+                c->work_sample = clock_service(c->base, due + lag, due + lag);
+            }
+        }
+    }
     if ((w->stopped_trails & (1u << slot)) && c->timer && !c->prior_sound) {
         /* Dispatch to 04D90 takes ten cycles. The call, zero
          * impulse and speed tests and return take ten more.
@@ -645,6 +662,13 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
     }
 }
 
+/* 1094..10EC and 21E8..2204 scan the 200 inactive records. The load,
+ * test branch and loop branch end after one, three and six cycles. */
+static unsigned castle_scan_delay(unsigned offset) {
+    unsigned phase = offset % 6;
+    return 30 + (!phase ? 0 : phase < 3 ? 2 - phase : 5 - phase);
+}
+
 static void clock_actors(KiClockCost *c, const KiClockWork *w) {
     clock_fighters(c, w, false);
     if (c->failed) {
@@ -654,6 +678,18 @@ static void clock_actors(KiClockCost *c, const KiClockWork *w) {
         clock_effect_slot(c, w, slot);
         if (c->failed) {
             return;
+        }
+    }
+    if (c->timer && !w->particles && !c->prior_sound) {
+        /* 21DC to 2208 is 1205 cycles on the empty path.
+         * Back up over the final three cycles and 199 full rows.
+         * The first load can share work with the preceding slot. */
+        uint64_t first = c->base + c->elapsed + 1205 - 3 - 199 * 6;
+        uint64_t lo = c->timer->earliest + 2 * 0xcb735u;
+        uint64_t hi = c->timer->latest + 2 * 0xcb735u;
+        if (lo >= first && hi < first + 199 * 6) {
+            c->work_sample = clock_service(c->base, lo + castle_scan_delay(lo - first),
+                                           hi + castle_scan_delay(hi - first));
         }
     }
     c->elapsed += 1229 + w->particles + w->turn + w->world;
@@ -944,13 +980,6 @@ static uint64_t castle_projection_time(uint64_t start, uint64_t due) {
     unsigned end = phase < 3 ? phase + 1 : phase < 21 ? 21 : phase < 51 ? 51 :
                    phase < 53 ? 53 : 56;
     return due + end - phase + 29;
-}
-
-/* 1094..10EC scans the 200 inactive records. The load,
- * test branch and loop branch end after one, three and six cycles. */
-static unsigned castle_scan_delay(unsigned offset) {
-    unsigned phase = offset % 6;
-    return 30 + (!phase ? 0 : phase < 3 ? 2 - phase : 5 - phase);
 }
 
 /* The accounting total includes 16 cycles after 1238. Accept only

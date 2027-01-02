@@ -376,6 +376,11 @@ static unsigned castle_regular(KiCastleDisplay *profile, const KiCastleSprite *o
         if (y < skip) {
             continue;
         }
+        /* 10D34..10D44 tests the vertical phase, with the row
+         * address update in the delay slot. 10D48 advances the source. */
+        if (m && clip && !skip && y && profile->target > c - 5 && profile->target <= c + 2) {
+            profile->lag = 30 + c + 2 - profile->target;
+        }
         c += 19 - 2 * (j == end);
         int x = left;
         while (j < end) {
@@ -1188,6 +1193,9 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                     unsigned tail = cursor + run - 25;
                     /* 1159C..115B0 blends the leading pixel. The
                      * final store at 11618 precedes the row test. */
+                    if (due == cursor - 23) {
+                        profile->lag = 30; /* 11598 loads the first pixel. */
+                    }
                     if (due > cursor - 23 && due <= cursor - 17) {
                         profile->lag = 30 + cursor - 17 - due;
                     }
@@ -1206,6 +1214,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
                      * dispatcher, then 116DC reads the leading pixel. */
                     if (first && due > cursor - 43 && due <= cursor - 33) {
                         profile->lag = 30 + cursor - 33 - due;
+                    }
+                    /* 11734 finishes a mirrored run with a partial
+                     * word load followed by four cycles to 11748. */
+                    unsigned finish = cursor + run - 31;
+                    if (due > finish - 4 && due <= finish) {
+                        profile->lag = 30 + finish - due;
                     }
                     if (due >= cursor - 24 && due <= cursor - 8) {
                         unsigned at = cursor - 25, delay;

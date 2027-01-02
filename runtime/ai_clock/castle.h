@@ -184,6 +184,11 @@ static unsigned castle_label_delay(const KiCastleBanks *banks, unsigned back) {
     } else {
         return 0;
     }
+    /* 107A8 checks the sprite pointer before saving the caller.
+     * The score digit call starts one cycle into this interval. */
+    if (!index && offset >= 1 && offset < 14) {
+        return 30 + 13 - offset;
+    }
     /* 1091C reads the width. B898 resumes after the zero glyph. */
     if (!index && offset >= 50 && offset < 59) {
         return 30 + 58 - offset;
@@ -650,6 +655,19 @@ static inline void castle_work_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWind
     }
 }
 
+/* 1358 clears each row in three stores followed by the branch.
+ * Only the first add and the branch leave a second cycle pending.
+ * Use the gate without the handler itself when measuring backwards. */
+static inline void castle_clear_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow prior,
+                                      uint64_t gate) {
+    uint64_t lo = prior.earliest + 2 * 0xcb735u, hi = prior.latest + 2 * 0xcb735u;
+    if (lo + 1400 > gate && hi + 48 < gate) {
+        unsigned a = (gate - lo) % 6, b = (gate - hi) % 6;
+        timer->earliest = lo + 30 + (a == 2 || a == 4);
+        timer->latest = hi + 30 + (b == 2 || b == 4);
+    }
+}
+
 /* A second service in the wait rounds the refined first sample to
  * the next six-cycle poll. Keep the original bounds on any mismatch. */
 static inline void castle_wait_timer(KiCpuAiTimerWindow *timer, KiCpuAiTimerWindow mid,
@@ -692,11 +710,8 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         castle_work_timer(twice ? &mid : timer, prior, p->banks, &trial->game,
                           end - work->background + 2, end, work->display + work->hud, work);
         uint64_t gate = trial->gate;
-        if (!twice && timer->tick == (prior.tick + 1) % 60 &&
-            prior.earliest + period + 1400 > gate && prior.latest + period + 48 < gate) {
-            /* 1358..136C clears a scanline in six instructions. */
-            unsigned phase = (gate - prior.latest - period) % 6;
-            timer->latest = prior.latest + period + 30 + (phase != 0);
+        if (!twice && timer->tick == (prior.tick + 1) % 60) {
+            castle_clear_timer(timer, prior, gate);
         }
         /* An unmasked first service entirely before the background
          * pass uses the shorter actor instruction groups. */
@@ -718,7 +733,8 @@ static inline void ki_castle_decode_timer(const KiCastleProvider *p, KiCpuAiTime
         if (timer->tick == (prior.tick + 1) % 60 && first + 1400 > gate) {
             uint64_t upper = timer->latest;
             if (last + 48 < gate) {
-                upper = last + 31;
+                castle_clear_timer(timer, prior, gate);
+                upper = timer->latest;
             } else if (last > gate + 48) {
                 uint64_t phase = gate + 18;
                 upper = phase + 6 * ((last + 30 - phase + 5) / 6);

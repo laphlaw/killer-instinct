@@ -425,6 +425,16 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
         unsigned before = elapsed;
         const KiEffect *e = &g->effects.actors[i];
         int x = e->sx >> 16;
+        if (e->variant == 1 && order[0] != i) {
+            unsigned removed = 1;
+            while (removed < 32 && order[removed] != i) {
+                ++removed;
+            }
+            /* 04EEC and 04F0C return from the same reorder call.
+             * The short dispatch skips the screen position work. */
+            profile->work.front_start[i - 2] = e->type == 24 ? 25 : 36;
+            profile->work.front_remove[i - 2] = removed;
+        }
         elapsed += castle_reorder(profile, order, i, e->variant);
         elapsed += e->type == 24 ? 36 : 46 + (x < 0 || x >= 319);
         intervals[i] = elapsed - before;

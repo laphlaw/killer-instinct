@@ -74,6 +74,7 @@ typedef struct {
     /* Display follows the completed actor measurement. */
     union {
         struct {
+            uint8_t front_start[4], front_remove[4]; /* Castle slots 2..5 at 6338. */
             uint32_t stopped_trails; /* 04D90 takes the short 4188 return. */
             uint16_t slot[32];
             uint8_t scan[32]; /* Unchanged entries before the first priority edit. */
