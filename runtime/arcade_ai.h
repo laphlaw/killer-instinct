@@ -129,6 +129,8 @@ bool ki_arcade_ai_bind_hud74_phase(KiArcadeAi *, KiPaletteRead64, void *);
  * Restore rebinds the HUD reader and trace, clears prior trace diagnostics,
  * and changes neither owner on failure. Session and presentation are external.
  * KAI2 includes the independent frame word. KAI1 did not store it.
+ * A pending result uses KAI3 at the same size, preserving the side
+ * that sets the camera on the next bout's first READY update.
  * Use only with trusted native checkpoints, like ki_game_load. */
 size_t ki_arcade_ai_save(const KiArcadeAi *, const KiGame *, void *out, size_t capacity);
 bool ki_arcade_ai_load(KiArcadeAi *, KiGame *, const void *, size_t, KiPaletteRead64, void *,
@@ -140,7 +142,7 @@ typedef struct {
     uint8_t clip[32 + KI_PARTICLES];
 } KiArcadeAiProjection;
 
-/* At the next single-pass frame boundary. KAC1 wraps a complete KAI2
+/* At the next single-pass frame boundary. KAC1 wraps a complete KAI2/KAI3
  * checkpoint and its Count phase, including both timer endpoints. The
  * caller must restore the same timing model and immutable game assets.
  * KAC2 includes projection history when that array is populated. */

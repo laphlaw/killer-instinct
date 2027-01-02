@@ -1815,6 +1815,23 @@ static void arcade_continuation(KiArcadeAi *e, KiGame *g, const uint8_t *bank, F
     assert(loaded.timer.earliest == phase.timer.earliest &&
            loaded.timer.latest == phase.timer.latest && loaded.timer.tick == phase.timer.tick);
     assert(!memcmp(image, "KAC1", 4));
+    if (!e->attract_profile) {
+        KiArcadeAi pending = *e;
+        for (unsigned winner = 1; winner <= 2; ++winner) {
+            pending.previous_result = winner;
+            assert(ki_arcade_ai_save(&pending, g, actual, size) == size &&
+                   !memcmp(actual, "KAI3", 4));
+            actual[3] = '2';
+            assert(!ki_arcade_ai_load(&resumed, &restored, actual, size, hud74_read, &row, trace));
+            assert(ki_arcade_ai_save_clocked(&pending, g, &phase, image, bytes) == bytes);
+            assert(ki_arcade_ai_load_clocked(&resumed, &restored, &loaded, image, bytes, hud74_read,
+                                             &row, trace));
+            assert(resumed.previous_result == winner &&
+                   resumed.arcade_human_on_right == e->arcade_human_on_right);
+        }
+        pending.previous_result = 3;
+        assert(!ki_arcade_ai_save_clocked(&pending, g, &phase, image, bytes));
+    }
     free(image);
     phase.projection.clip[0] = 2;
     phase.projection.clip[31 + KI_PARTICLES] = 7;

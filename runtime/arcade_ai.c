@@ -1289,8 +1289,9 @@ bool ki_arcade_ai_step_clocked(KiArcadeAi *s, KiGame *g, const uint8_t *bank,
     return step_active(s, g, bank, input, sound, sound_context, time, false);
 }
 
-/* KAI2 pairs the run-owned fields with one canonical game image. Trace-only
- * results describe a previous call and are never inputs to the next one. */
+/* KAI2 pairs run-owned fields with one canonical game image. KAI3
+ * also retains the winner that offsets the next READY camera. The
+ * side stays in bit zero of byte 46, with result A1 in bits 1 and 2. */
 enum { AI_HEADER_BYTES = 54 };
 
 static uint32_t checkpoint_digest(const uint8_t *data, size_t size) {
@@ -1308,7 +1309,7 @@ static bool checkpoint_ready(const KiArcadeAi *s, const KiGame *g) {
 }
 
 size_t ki_arcade_ai_save(const KiArcadeAi *s, const KiGame *g, void *out, size_t capacity) {
-    if (!checkpoint_ready(s, g)) {
+    if (!checkpoint_ready(s, g) || s->previous_result > 2) {
         return 0;
     }
     size_t size = AI_HEADER_BYTES + ki_game_save(g, NULL, 0);
@@ -1320,7 +1321,7 @@ size_t ki_arcade_ai_save(const KiArcadeAi *s, const KiGame *g, void *out, size_t
                                size - AI_HEADER_BYTES) {
         return 0;
     }
-    memcpy(p, "KAI2", 4);
+    memcpy(p, s->previous_result ? "KAI3" : "KAI2", 4);
     put32(p + 8, s->rng_state);
     put32(p + 12, s->experimental_count);
     put32(p + 16, s->draws);
@@ -1335,7 +1336,7 @@ size_t ki_arcade_ai_save(const KiArcadeAi *s, const KiGame *g, void *out, size_t
     p[43] = s->arcade_human_character;
     p[44] = s->arcade_palette[0];
     p[45] = s->arcade_palette[1];
-    p[46] = s->arcade_human_on_right;
+    p[46] = s->arcade_human_on_right | (s->previous_result << 1);
     p[47] = s->attract_profile;
     p[48] = s->trail_ticks[0];
     p[49] = s->trail_ticks[1];
@@ -1348,8 +1349,12 @@ bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
                        KiPaletteRead64 reader, void *context, FILE *trace) {
     const uint8_t *p = data;
     if (!s || !g || !reader || !p || size != AI_HEADER_BYTES + ki_game_save(g, NULL, 0) ||
-        memcmp(p, "KAI2", 4) || word(p + 4) != checkpoint_digest(p + 8, size - 8) || p[46] > 1 ||
-        p[47] > 1 || (p[46] && p[47])) {
+        word(p + 4) != checkpoint_digest(p + 8, size - 8) || p[47] > 1 ||
+        ((p[46] & 1) && p[47])) {
+        return false;
+    }
+    unsigned previous = p[46] >> 1;
+    if (previous > 2 || memcmp(p, previous ? "KAI3" : "KAI2", 4)) {
         return false;
     }
     KiArcadeAi next = {
@@ -1368,7 +1373,8 @@ bool ki_arcade_ai_load(KiArcadeAi *s, KiGame *g, const void *data, size_t size,
         .config = {p[40], p[41], p[42]},
         .arcade_human_character = p[43],
         .arcade_palette = {p[44], p[45]},
-        .arcade_human_on_right = p[46],
+        .arcade_human_on_right = p[46] & 1,
+        .previous_result = previous,
         .attract_profile = p[47],
         .trail_ticks = {p[48], p[49]},
         .read_hud74 = reader,
