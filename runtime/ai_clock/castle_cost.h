@@ -888,6 +888,13 @@ static uint64_t castle_projection_time(uint64_t start, uint64_t due) {
     return due + end - phase + 29;
 }
 
+/* 1094..10EC scans the 200 inactive records. The load,
+ * test branch and loop branch end after one, three and six cycles. */
+static unsigned castle_scan_delay(unsigned offset) {
+    unsigned phase = offset % 6;
+    return 30 + (!phase ? 0 : phase < 3 ? 2 - phase : 5 - phase);
+}
+
 /* The accounting total includes 16 cycles after 1238. Accept only
  * a fully bounded interval inside one unmasked projection pass. */
 static KiClockService castle_projection_sample(const KiClockCost *cost, const KiClockWork *work) {
@@ -918,6 +925,28 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
     unsigned count = 2 + (work->order_cycles - 348) / 21;
     if (count <= 32 && camera >= 251 + 56 * count) {
         uint64_t start = camera - 251 - 56 * count;
+        /* 10F0 reaches the first transform loop 297 cycles later.
+         * Its preceding scan falls through the last loop branch,
+         * leaving 199 full iterations and the final load and test. */
+        if (start >= 297 + 1197) {
+            uint64_t scan = start - 297 - 1197;
+            /* 1024 precedes this scan with 32 slots and five setup
+             * instructions. Each occupied slot adds 15 cycles to
+             * the eight-cycle test and advance. Bound only the dense
+             * prefix whose occupancy follows from the last index. */
+            if (count == work->last_projected + 1 && scan >= 32 * 8 + count * 15 + 5) {
+                uint64_t first = scan - (32 * 8 + count * 15 + 5);
+                if (hi >= first && hi < first + 23 * count && (hi - first) % 23 == 19) {
+                    /* The component store at 1070 completes the
+                     * group. No lower sample can precede due + 30. */
+                    return clock_service(cost->base, lo + 30, hi + 30);
+                }
+            }
+            if (lo >= scan && hi < scan + 1197) {
+                return clock_service(cost->base, lo + castle_scan_delay(lo - scan),
+                                     hi + castle_scan_delay(hi - scan));
+            }
+        }
         if (lo >= start && hi < camera - 253) {
             return clock_service(cost->base, castle_projection_time(start, lo),
                                  castle_projection_time(start, hi));
