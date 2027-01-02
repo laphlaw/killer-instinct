@@ -57,8 +57,9 @@ typedef struct {
     unsigned confirmed[2], selection_held[2]; /* Per-slot locks and color release edges. */
     unsigned selection_repeat[2];             /* Ticks until the next held carousel move. */
     KiSelectionSpin spin[2];
-    /* Optional measured Arcade cadence. Bit i adds a video interval
-     * before sampling frame i. Zero keeps the ordinary two-tick player. */
+    /* Low bits mark Arcade portrait frames spanning at least three
+     * videos. Bit 63 identifies a timed pair with only two-tick spans.
+     * The shared pair table gives four-tick spans and early polls. */
     uint64_t portrait_long;
     uint16_t portrait_held[2];
     bool portrait_press, portrait_skip;
@@ -134,6 +135,7 @@ void ki_session_cabinet_input(KiSession *, unsigned coins, unsigned starts);
 bool ki_session_can_join(const KiSession *, unsigned human_port, unsigned starts);
 void ki_session_join(KiSession *, unsigned human_port, const unsigned held[2]);
 /* Zero remaining means the player samples both ports on this tick. */
+bool ki_session_portrait_poll(const KiSession *, unsigned frame, unsigned remaining);
 unsigned ki_session_portrait_tick(const KiSession *);
 unsigned ki_session_portrait_logo(const KiSession *);
 bool ki_session_portrait_logo_start(const KiSession *);

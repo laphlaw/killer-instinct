@@ -5,6 +5,11 @@
 #include "attract.h"
 #include "records_ui.h"
 #include "build/generated/records_ui_data.h"
+#if __has_include("build/generated/portrait_timing.h")
+#include "build/generated/portrait_timing.h"
+#else
+#define KI_PORTRAIT_TIMING_AVAILABLE 0
+#endif
 #include "core/stages.h"
 #include <math.h>
 #include <string.h>
@@ -588,7 +593,28 @@ static void step_selection(KiSession *session, const unsigned held[2], const uns
     }
 }
 
-static void step_ladder(KiSession *session, bool skip) {
+/* Mirroring adds two cycles to the decoder and removes two on
+ * return from the name draw. The combined duration is symmetric. */
+static const uint64_t *portrait_timing(const KiSession *s) {
+#if KI_PORTRAIT_TIMING_AVAILABLE
+    unsigned a = s->characters[0], b = s->characters[1];
+    if (a < KI_CHARACTER_COUNT && b < KI_CHARACTER_COUNT) {
+        unsigned lo = a < b ? a : b, hi = a < b ? b : a;
+        return ki_portrait_timing[hi * (hi + 1) / 2 + lo];
+    }
+#else
+    (void)s;
+#endif
+    return NULL;
+}
+
+static unsigned portrait_span(const KiSession *s, unsigned i) {
+    const uint64_t *timing = portrait_timing(s);
+    return 2 + ((s->portrait_long >> i) & 1) +
+           (s->portrait_long && timing && ((timing[1] >> i) & 1));
+}
+
+static void step_ladder(KiSession *session, bool skip, bool arcade_clock) {
     /* Original selection loop2b3cc..2b3ec exits straight to2b6b8 on
      * button confirmation, bypassing both the column and versus decoders.
      * Use fresh presses so the character-lock button cannot skip by holding. */
@@ -603,12 +629,14 @@ static void step_ladder(KiSession *session, bool skip) {
         session->ladder_scroll -= 4;
     } else if (--session->ladder_hold == 0) {
         enter_phase(session, KI_SESSION_VERSUS_MOVIE);
-        /* In the verified opening the last three paired decodes cross a
-         * second video edge. Sample options after each decode, including
-         * the one preceding a skip. Other clip pairs have different costs. */
-        if (session->mode == KI_SESSION_ARCADE && !session->bout && !session->input_player &&
-            session->characters[0] == KI_CHARACTER_COMBO &&
-            session->characters[1] == KI_CHARACTER_SABREWULF) {
+        /* Arcade hosts sample options after decoding both portraits.
+         * Bit 63 marks a timed pair with no extended frames. */
+        const uint64_t *timing = portrait_timing(session);
+        if (session->mode == KI_SESSION_ARCADE && arcade_clock && timing) {
+            session->portrait_long = timing[0] ? timing[0] : UINT64_C(1) << 63;
+        } else if (session->mode == KI_SESSION_ARCADE && !session->bout && !session->input_player &&
+                   session->characters[0] == KI_CHARACTER_COMBO &&
+                   session->characters[1] == KI_CHARACTER_SABREWULF) {
             session->portrait_long = UINT64_C(7) << (KI_PORTRAIT_FRAMES - 3);
         }
     }
@@ -617,7 +645,7 @@ static void step_ladder(KiSession *session, bool skip) {
 unsigned ki_session_portrait_frame(const KiSession *s, unsigned *remaining) {
     unsigned tick = s->phase_ticks;
     for (unsigned i = 0; i < KI_PORTRAIT_FRAMES; ++i) {
-        unsigned span = 2 + ((s->portrait_long >> i) & 1);
+        unsigned span = portrait_span(s, i);
         if (tick < span) {
             *remaining = span - tick - 1;
             return i;
@@ -651,7 +679,14 @@ unsigned ki_session_portrait_logo(const KiSession *s) {
  * A skip latched on the preceding poll exits before the next draw. */
 bool ki_session_portrait_logo_start(const KiSession *s) {
     return s->phase == KI_SESSION_VERSUS_MOVIE && s->portrait_long && !s->portrait_skip &&
-           s->phase_ticks == 8;
+           s->phase_ticks == portrait_span(s, 0) + portrait_span(s, 1) + portrait_span(s, 2) +
+                                 portrait_span(s, 3);
+}
+
+bool ki_session_portrait_poll(const KiSession *session, unsigned frame, unsigned remaining) {
+    const uint64_t *timing = portrait_timing(session);
+    unsigned early = timing && frame < KI_PORTRAIT_FRAMES ? (timing[2] >> frame) & 1 : 0;
+    return remaining == early;
 }
 
 static void portrait_inputs(KiSession *session, const unsigned held[2], unsigned starts) {
@@ -673,12 +708,14 @@ static void step_clocked_portrait(KiSession *session, const unsigned held[2], un
         enter_phase(session, KI_SESSION_MATCH_LOAD);
         return;
     }
-    if (remaining == 1 + ((session->portrait_long >> frame) & 1)) {
+    if (remaining + 1 == portrait_span(session, frame)) {
         /* 24EA0 tests the prior press before the two decodes.
          * Even a skip performs one last option poll. */
         session->portrait_press &= !((held[0] | held[1]) & 15);
     }
-    if (remaining) {
+    /* On a few frames the overlay crosses a video edge after the
+     * input read. Keep that extra display tick without polling twice. */
+    if (!ki_session_portrait_poll(session, frame, remaining)) {
         return;
     }
     portrait_inputs(session, held, starts);
@@ -689,7 +726,9 @@ static void step_clocked_portrait(KiSession *session, const unsigned held[2], un
         session->portrait_press |= (buttons & ~session->portrait_held[p]) != 0;
         session->portrait_held[p] = buttons;
     }
-    if (frame + 1 == KI_PORTRAIT_FRAMES) {
+    /* 29E04 sets the exit latch when either clip is exhausted. */
+    if (frame + 1 == ki_movie_versus_frames(session->characters[0]) ||
+        frame + 1 == ki_movie_versus_frames(session->characters[1])) {
         enter_phase(session, KI_SESSION_MATCH_LOAD);
     }
 }
@@ -1368,7 +1407,7 @@ static bool step_phase(KiSession *session, const KiGame *game, const unsigned he
         }
         break;
     case KI_SESSION_LADDER:
-        step_ladder(session, confirm);
+        step_ladder(session, confirm, arcade_clock);
         break;
     case KI_SESSION_VERSUS_MOVIE:
         /* 25E54 checks each port independently during the portraits.

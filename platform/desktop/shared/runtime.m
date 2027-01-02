@@ -1436,7 +1436,7 @@ static bool sessionAdvance(unsigned effective[2]) {
         !ki_desktop.session.portrait_skip) {
         unsigned remaining;
         unsigned frame = ki_session_portrait_frame(&ki_desktop.session, &remaining);
-        if (!remaining) {
+        if (ki_session_portrait_poll(&ki_desktop.session, frame, remaining)) {
             fprintf(stderr, "CASTLE_POLL %u %u\n", frame, ki_desktop.session.phase_ticks);
         }
     }
