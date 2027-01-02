@@ -563,6 +563,15 @@ static void clock_fighter_pass(KiClockCost *c, const KiClockWork *w, bool extra,
             c->failed = true;
             return;
         }
+        /* The LUI and LBU at 3100 form a pair ending at 3108. */
+        if (f->result_load && !prefix && !extra && !c->prior_sound && c->timer &&
+            c->timer->earliest == c->timer->latest) {
+            uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+            uint64_t load = c->base + c->elapsed + f->result_load;
+            if (due >= load && due < load + 2) {
+                c->work_sample = clock_service(c->base, load + 31, load + 31);
+            }
+        }
         clock_before_queue(c, p, f);
         clock_dispatch(c, f);
         if (current && f->n && !f->tail) {
@@ -664,16 +673,33 @@ static void clock_effect_slot(KiClockCost *c, const KiClockWork *w, unsigned slo
          * impulse and speed tests and return take ten more.
          * A deadline on the following load resumes at 04D9C. */
         uint64_t load = c->base + c->elapsed + 20;
-        if (c->timer->earliest == c->timer->latest &&
-            c->timer->earliest + 2 * 0xcb735u == load) {
-            c->work_sample = clock_service(c->base, load + 30, load + 30);
+        if (c->timer->earliest == c->timer->latest) {
+            uint64_t due = c->timer->earliest + 2 * 0xcb735u;
+            if (due == load) {
+                c->work_sample = clock_service(c->base, load + 30, load + 30);
+            } else if (w->slot[slot] == 129 && due >= load + 28 && due < load + 31) {
+                /* The short grounded 842C return resumes at 04DDC. */
+                c->work_sample = clock_service(c->base, load + 60, load + 60);
+            }
+        }
+    }
+    if (slot >= 6 && slot <= 8 && w->orbit_skip[slot - 6] && c->timer && !c->prior_sound &&
+        c->timer->earliest == c->timer->latest) {
+        /* 51B8 loads the owner's flag before the branch at 51BC.
+         * Both this and the priority reload at 6338 take one cycle. */
+        uint64_t first = c->base + c->elapsed, due = c->timer->earliest + 2 * 0xcb735u;
+        unsigned skip = w->orbit_skip[slot - 6];
+        if (due == first + 61 || (skip > 1 && due == first + skip)) {
+            c->work_sample = clock_service(c->base, due + 30, due + 30);
         }
     }
     if (w->scan[slot] && c->timer && !c->prior_sound) {
         /* 4434..4474 selects position 28. After dispatch and
          * 6314 setup, 6338 loads the byte, 634C branches to
          * the 6358 store loop, then 6360 advances the cursor. */
-        uint64_t first = c->base + c->elapsed + 36;
+        /* The short 04F0C variant reaches the load eleven cycles earlier. */
+        unsigned start = slot < 6 && w->slot[slot] == 367 ? 25 : 36;
+        uint64_t first = c->base + c->elapsed + start;
         uint64_t hi = c->timer->latest + 2 * 0xcb735u;
         if (hi >= first && hi < first + 9 * w->scan[slot]) {
             unsigned phase = (hi - first) % 9;
@@ -1082,6 +1108,10 @@ static KiClockService castle_projection_sample(const KiClockCost *cost, const Ki
     /* The second camera transform reaches 1A034 before final ordering.
      * 1A018..1A030 ends at the store of the transformed X component. */
     uint64_t camera = end - 944 - work->order_cycles;
+    /* The 19EB0 arithmetic group ends three cycles later at 19EBC. */
+    if (lo + 44 >= camera && hi + 41 < camera) {
+        return clock_service(cost->base, camera - 12, camera - 12);
+    }
     /* The second transform visits 32 empty entries. Each depth
      * rejection at 1A13C takes the short 29-cycle path. The three
      * loads and first arithmetic group still end at 1A138. */

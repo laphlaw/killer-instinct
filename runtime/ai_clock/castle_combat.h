@@ -346,6 +346,9 @@ static void castle_observe_entry(KiCastleClock *profile, const KiSimulation *s,
     }
     /* 3108 skips both flags and life tests once a result is published. */
     if (!stun && !danger) {
+        if (prefix <= UINT16_MAX && !first_bar) {
+            work->result_load = prefix;
+        }
         prefix += r->finishing.result_owner ? 4 : (flags & 20 ? 8 : 11);
     }
     prefix += (air ? 61 : 65) + delta + (air ? 3 : ground);

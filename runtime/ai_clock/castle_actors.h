@@ -435,6 +435,15 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
             profile->work.front_start[i - 2] = e->type == 24 ? 25 : 36;
             profile->work.front_remove[i - 2] = removed;
         }
+        /* Non-front moves use the unchanged prefix of the same
+         * nine-cycle copy loop as the position-28 actor path. */
+        if (e->variant > 1 && e->variant <= 32 && order[e->variant - 1] != i) {
+            unsigned prefix = 0;
+            while (prefix < (unsigned)e->variant - 1 && order[prefix] != i) {
+                ++prefix;
+            }
+            profile->work.scan[i] = prefix;
+        }
         elapsed += castle_reorder(profile, order, i, e->variant);
         elapsed += e->type == 24 ? 36 : 46 + (x < 0 || x >= 319);
         intervals[i] = elapsed - before;
@@ -455,6 +464,10 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
             continue;
         }
         bool close = e->scale > (int32_t)owner->projection_scale;
+        unsigned removed = 0;
+        while (removed < 32 && order[removed] != i) {
+            ++removed;
+        }
         elapsed += castle_reorder(profile, order, i, close ? 1 : 30) + !close;
         /* 6670 pose load including the script loop at the final frame. */
         if (e->timer < 256) {
@@ -500,6 +513,16 @@ static unsigned castle_object_cost(KiCastleClock *profile, const KiGame *g, uint
             elapsed - before == 331 + (unsigned)rise && vy > -768 && vy < 768 &&
             dx > -2048 && dx < 2048 && dz > -2048 && dz < 2048) {
             profile->work.orbit_load[i - 6] = 91 + rise;
+        }
+        /* A far orbit inserts at position 30. Until that insertion,
+         * each copy takes nine cycles, and removing the old slot
+         * branches back to 6338 in four. */
+        if (!returning && e->timer >= 256 && e->stretch_x == 2048 &&
+            elapsed - before >= 331 && vy > -768 && vy < 768) {
+            profile->work.orbit_skip[i - 6] = 1;
+            if (!close && removed < 29) {
+                profile->work.orbit_skip[i - 6] = 126 + rise + 9 * removed + 4;
+            }
         }
         unsigned quadrant = (uint16_t)(e->orbit_phase + e->orbit_delta) >> 14;
         elapsed += 287 + (quadrant == 1 ? 4 : 0) - (quadrant == 3);

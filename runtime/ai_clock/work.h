@@ -33,6 +33,7 @@ typedef struct {
 typedef struct {
     unsigned reaction_sample, jump_sample, character, opponent;
     bool redirect, victory_read;
+    uint16_t result_load; /* 3100, before the finishing-state tests. */
     unsigned admit, before_land, after_land, match, action, action_draw, motion, tail, movement,
         frozen;
     bool landed, landing_recorded, short_landing;
@@ -74,6 +75,7 @@ typedef struct {
     /* Display follows the completed actor measurement. */
     union {
         struct {
+            uint16_t orbit_skip[3]; /* 6338 after removal, or one for 51B8 alone. */
             uint8_t orbit_load[3]; /* 84C0 in the ordinary unscaled orbit. */
             uint8_t front_start[4], front_remove[4]; /* Castle slots 2..5 at 6338. */
             uint32_t stopped_trails; /* 04D90 takes the short 4188 return. */

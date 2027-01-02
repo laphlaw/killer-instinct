@@ -660,6 +660,10 @@ static unsigned castle_add_cost(KiCastleDisplay *profile, const KiCastleSprite *
                     profile->target > (unsigned)c - 7 && profile->target <= (unsigned)c - 5) {
                     profile->lag = 30 + c - 5 - profile->target;
                 }
+                if (!m && !clip && count && j < end && r[j] &&
+                    profile->target == (unsigned)c - 3) {
+                    profile->lag = 30;
+                }
                 p = to;
                 if (j == end) {
                     break;
@@ -803,6 +807,12 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
         /* The mirrored shrinking contact trail enters 12044 with
          * two fewer setup cycles than the growing variant. */
         c += (grow ? 5 : 3) - (right > 320);
+    }
+    /* The unclipped mirrored shrink setup reaches 10C04 after
+     * the branch and delay slot at the end of the first row setup. */
+    if (o->mirror && !grow && left > 0 && right <= 320 && (y >> 12) < 240 &&
+        profile->target > 150 && profile->target <= 152) {
+        profile->lag = 30 + 152 - profile->target;
     }
     int phase = (y & 4095) ^ 4095;
     size_t end = 8, j = 0, start = 0;
@@ -997,6 +1007,13 @@ static unsigned castle_scaled_body(KiCastleDisplay *profile, const KiCastleSprit
                 profile->lag = 30; /* 1209C jumps to the first run at 120A4. */
             }
             from += 19 * tested;
+            /* 120D0 and 120D4 subtract the gap twice before the same
+             * 120D8 source loop used in the non-mirrored case. */
+            if (!grow && o->mirror && left > 0 && right <= 320 && !profile->lag &&
+                profile->target > from + 16) {
+                profile->lag = castle_run_delay(profile->target - from - 2, grow, start_phase, s,
+                                                 n, flags >> 1 & 3, flags >> 4 & 3, j != end);
+            }
             if (profile->target > from + 14 * tested && !profile->lag && !o->mirror &&
                 left >= 0 && (right <= 320 || grow) && s < 8192) {
                 profile->lag = castle_run_delay(profile->target - from, grow, start_phase, s, n,
@@ -1140,6 +1157,12 @@ static unsigned castle_shade_cost(KiCastleDisplay *profile, const KiCastleSprite
             j = castle_next_row(profile, r, bytes, &end);
             if (profile->failed) {
                 return 0;
+            }
+            /* 113F4..1140C enters the next mirrored shadow row. */
+            if (fighter && unit && !world && !repeated && m && !clip && row &&
+                profile->target > c - 30 &&
+                profile->target <= c - 23) {
+                profile->lag = 30 + c - 23 - profile->target;
             }
             /* 11418 reads the row size and branches on the source
              * phase before advancing to the first visible span. */
