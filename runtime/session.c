@@ -1228,7 +1228,8 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
     }
     bool open_title =
         session->cabinet_title_menu && ki_session_attract(session) && (starts || *confirm);
-    bool start = (starts || *confirm) && (session->cabinet_freeplay || session->credits);
+    unsigned price = ki_session_credit_price(session);
+    bool start = (starts || *confirm) && (session->cabinet_freeplay || session->credits >= price);
     session->coin_edges = session->start_edges = 0;
     if (open_title) {
         restore_attract_players(session, held);
@@ -1244,7 +1245,7 @@ static bool step_cabinet(KiSession *session, const unsigned held[2], const unsig
             set_ladder_player(session, (starts & 1) ? 0 : 1);
         }
         if (!session->cabinet_freeplay) {
-            --session->credits;
+            session->credits -= price;
         }
         if (ki_session_attract(session)) {
             exit_attract(session, held);

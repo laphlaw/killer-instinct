@@ -100,6 +100,7 @@ typedef struct {
     bool fixed_arena;         /* Fixed-match retries retain arena; no stage RNG draw. */
     bool cabinet, continuing; /* Cabinet flow; continue reselects at the same ladder position. */
     uint8_t submitted_record_flags; /* Record categories committed on this step. */
+    bool cabinet_two_credits;       /* Price for both Start and Continue. */
     unsigned credits, coin_edges, start_edges, cabinet_coin_serial, input_player;
     unsigned attract_resume_tick, attract_demos;
     unsigned attract_volume, attract_volume_ticks;
@@ -113,6 +114,10 @@ typedef struct {
     bool attract_media_available;
     bool eyedol_victory_available; /* Set by hosts with the optional victory clip. */
 } KiSession;
+
+static inline unsigned ki_session_credit_price(const KiSession *session) {
+    return session->cabinet_two_credits ? 2 : 1;
+}
 
 static inline bool ki_session_has_ladder_initials(const KiSession *session) {
     return session->mode == KI_SESSION_ARCADE && session->ladder_initials[0];

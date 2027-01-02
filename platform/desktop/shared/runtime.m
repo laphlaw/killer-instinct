@@ -1031,6 +1031,7 @@ static void refillPracticeInPlace(bool skipPose) {
 
 static void initDesktopSession(unsigned p1, unsigned p2) {
     ki_session_init(&ki_desktop.session, p1, p2);
+    ki_desktop.session.cabinet_two_credits = ki_desktop.options.cabinetPrice == 2;
 #ifdef KI_CASTLE_CLOCK
     castleSession();
 #elif defined(KI_CABINET_CLOCK)
@@ -1039,7 +1040,7 @@ static void initDesktopSession(unsigned p1, unsigned p2) {
     ki_desktop.session.eyedol_victory_available =
         ki_movies_has_victory(&victoryMovies, KI_CHARACTER_EYEDOL);
     if (!ki_desktop.options.replay && !ki_desktop.options.headless &&
-        !ki_desktop.options.windowTest) {
+        !ki_desktop.options.windowTest && !ki_desktop.options.cabinetPrice) {
         ki_desktop.session.cabinet_freeplay = true;
         uint32_t seed = ki_desktop_random_seed();
         if (seed) {
@@ -1511,7 +1512,8 @@ static void sessionPhaseChanges(SessionStep *step) {
             drawTitleMenu(titleBreak.texture);
         } else {
             assert(ki_cabinet_title_draw(&ki_desktop.selection, titleBreak.texture,
-                                         step->oldPhaseTicks + 1, ki_desktop.session.credits, 1));
+                                         step->oldPhaseTicks + 1, ki_desktop.session.credits,
+                                         ki_session_credit_price(&ki_desktop.session)));
         }
         ki_title_break_begin(&titleBreak);
     } else if (ki_desktop.session.phase != KI_SESSION_SELECT &&
@@ -2457,7 +2459,8 @@ static void drawCabinetResult(uint16_t *p) {
         } else {
             ki_cabinet_continue_draw(&ki_desktop.selection, p,
                                      ki_cabinet_continue_counter(ki_desktop.session.phase_ticks),
-                                     ki_desktop.session.credits, 1, 0,
+                                     ki_desktop.session.credits,
+                                     ki_session_credit_price(&ki_desktop.session), 0,
                                      (int)ki_desktop.session.phase_ticks - 1);
         }
     } else {
@@ -2472,7 +2475,8 @@ static void drawCabinetTitle(uint16_t *p) {
         assert(ki_cabinet_home_title_draw(p));
     } else {
         assert(ki_cabinet_title_draw(&ki_desktop.selection, p, ki_desktop.session.phase_ticks + 1,
-                                     ki_desktop.session.credits, 1));
+                                     ki_desktop.session.credits,
+                                     ki_session_credit_price(&ki_desktop.session)));
     }
 }
 
@@ -2512,8 +2516,9 @@ static void drawAttractMovie(uint16_t *p) {
                                     ki_desktop.session.phase_ticks);
         } else {
             ki_attract_arcade_overlay(&ki_desktop.selection, p, ki_desktop.session.attract_cycle,
-                                      ki_desktop.session.phase_ticks, ki_desktop.session.credits, 1,
-                                      1);
+                                      ki_desktop.session.phase_ticks, ki_desktop.session.credits,
+                                      ki_session_credit_price(&ki_desktop.session),
+                                      ki_session_credit_price(&ki_desktop.session));
         }
     } else {
         assert(ki_attract_media_draw(&attractMedia, ki_desktop.session.attract_cycle,
@@ -2639,7 +2644,9 @@ static void drawDemoPrompt(uint16_t *p, KiSurface *surface) {
     uint16_t prompt[320 * 240] = {0};
     if (ki_desktop.session.cabinet) {
         ki_cabinet_demo_draw(p, ki_desktop.session.phase_ticks,
-                             ki_desktop.session.cabinet_freeplay || ki_desktop.session.credits);
+                             ki_desktop.session.cabinet_freeplay ||
+                                 ki_desktop.session.credits >=
+                                     ki_session_credit_price(&ki_desktop.session));
     } else if ((ki_desktop.session.phase_ticks / 30) % 2 == 0) {
         ki_selection_text(&ki_desktop.selection, prompt, "PRESS ANY BUTTON", 160, 220, 2, 0);
     }

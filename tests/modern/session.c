@@ -610,6 +610,25 @@ static void cabinet_challenge(void) {
          "ownership and ladder resume");
 }
 
+static void cabinet_price(void) {
+    clear();
+    session.cabinet = session.cabinet_two_credits = true;
+    session.phase = KI_SESSION_TITLE;
+    ki_session_cabinet_input(&session, 1, 1);
+    assert(!step(false, false) && session.phase == KI_SESSION_TITLE && session.credits == 1);
+    ki_session_cabinet_input(&session, 2, 1);
+    assert(!step(false, false) && session.phase == KI_SESSION_SELECT && !session.credits);
+    session.bout = 3;
+    session.phase = KI_SESSION_CONTINUE;
+    ki_session_cabinet_input(&session, 0, 1);
+    assert(!step(false, false) && session.phase == KI_SESSION_CONTINUE);
+    ki_session_cabinet_input(&session, 1, 1);
+    assert(!step(false, false) && session.phase == KI_SESSION_CONTINUE && session.credits == 1);
+    ki_session_cabinet_input(&session, 3, 1);
+    assert(!step(false, false) && session.phase == KI_SESSION_SELECT && session.credits == 1);
+    assert(session.continuing && session.bout == 3);
+}
+
 static void cabinet_title_menu(void) {
     clear();
     session.cabinet = true;
@@ -885,6 +904,7 @@ int main(void) {
     credits_skip();
     arcade_clock_timeout();
     cabinet_title_menu();
+    cabinet_price();
     cabinet_freeplay();
     cabinet_challenge();
     selection_repeat();
