@@ -37,6 +37,27 @@ static bool castle_begin(void *context, const KiCpuAiClock *engine, const KiGame
     return engine && trails && game;
 }
 
+/* Sabrewulf reaches the trail draw after both actors' tails and
+ * before his movement is recorded. Use that much of the ordinary cost
+ * walk to seed the trial. The full walk still verifies every draw,
+ * including any allocation and subsequent contact samples. */
+static unsigned castle_predict(void *context, const KiCpuAiClock *engine, unsigned index) {
+    KiCastleProvider *p = context;
+    const KiClockWork *w = &p->clock.work;
+    const KiClockFighter *f = &w->fighters[1];
+    if (index > 1 || p->clock.failed || !f->tail || f->movement || f->frozen ||
+        f->character != KI_CHARACTER_SABREWULF || (index && !w->allocation)) {
+        return 0;
+    }
+    KiClockCost *cost = p->banks->observation;
+    memset(cost, 0, offsetof(KiClockCost, samples.offsets));
+    cost->failed = false;
+    cost->base = engine->return_cycles;
+    cost->timer = p->timer;
+    clock_fighter_pass(cost, w, false, true);
+    return !cost->failed && cost->samples.count == index + 1 ? cost->samples.offsets[index] : 0;
+}
+
 static bool castle_measure(void *context, const KiCpuAiClock *engine, const KiGame *game,
                            KiArcadeAiSamples *samples) {
     KiCastleProvider *p = context;
@@ -76,15 +97,18 @@ static inline bool clock_pair_model(KiCastleProvider *provider, const KiCastleBa
     provider->timer = NULL;
     provider->actors = ki_castle_actor_hooks(&provider->clock);
     provider->combat = ki_castle_combat_hooks(&provider->clock);
-    *model =
-        (KiArcadeAiModel){.context = provider,
-                          .work = &provider->actors,
-                          .combat = &provider->combat,
-                          .begin = castle_begin,
-                          .measure = castle_measure,
-                          .finish = castle_finish,
-                          .max_delay = 64,
-                          .observation = banks->observation ? &banks->observation->samples : NULL};
+    *model = (KiArcadeAiModel){
+        .context = provider,
+        .work = &provider->actors,
+        .combat = &provider->combat,
+        .begin = castle_begin,
+        .measure = castle_measure,
+        .finish = castle_finish,
+        .max_delay = 64,
+        .predict = banks->observation && game->simulation.stage == KI1_STAGE_CASTLE_INTERIOR
+                       ? castle_predict
+                       : NULL,
+        .observation = banks->observation ? &banks->observation->samples : NULL};
     return true;
 }
 

@@ -1488,7 +1488,11 @@ static uint64_t predict_sample(void *context, const KiCpuAiClock *engine, bool d
     /* Newly reached draws need a tentative Count until the complete pass
      * has revealed their cost. Never commit an unmeasured offset. */
     if (i >= plan->count) {
-        plan->offsets[i] = i ? plan->offsets[i - 1] + 1 : 1;
+        unsigned last = i ? plan->offsets[i - 1] : 0;
+        unsigned observed = pass->model->predict && !damage
+                                ? pass->model->predict(pass->model->context, engine, i)
+                                : 0;
+        plan->offsets[i] = observed > last ? observed : last + 1;
     }
     return engine->return_cycles + plan->offsets[i];
 }

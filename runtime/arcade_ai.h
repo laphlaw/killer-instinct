@@ -235,6 +235,9 @@ typedef struct {
     /* Optional separate scratch owned by measure, which then writes
      * the header and active entries without assuming an initial clear. */
     KiArcadeAiSamples *observation;
+    /* Optional already observed actor prefix. A zero result retains
+     * the tentative draw. The full pass must still verify every offset. */
+    unsigned (*predict)(void *, const KiCpuAiClock *, unsigned);
 } KiArcadeAiModel;
 
 /* Caller-owned, separate from the live game. Results valid on success only.

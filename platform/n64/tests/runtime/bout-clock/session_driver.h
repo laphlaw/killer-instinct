@@ -13,7 +13,7 @@ static KiCastleBanks castle_banks;
  * renderer's current bank and share its decompressed page cache. */
 static KiN64ClockWindow castle_window;
 static uint64_t castle_read_ticks, castle_step_ticks;
-static unsigned castle_reads;
+static unsigned castle_reads, castle_attempts;
 
 static const uint8_t *castle_bank_span(void *context, size_t offset, size_t bytes) {
     const KiN64FighterBank *bank = *(const KiN64FighterBank **)context;
@@ -201,6 +201,9 @@ static bool castle_update(KiTickInput *record, bool trace) {
     castle_step_ticks += get_ticks() - start;
     if (ok) {
         KiArcadeAiTrial *trial = &scratch->flat.update;
+        if (t >= 80) {
+            castle_attempts += trial->attempts;
+        }
         debugf("BOUT %u %x %x %x %x %x %lx ", t, frame,
                t < 80 ? 0 : (unsigned)trial->engine.entry_cycles,
                t < 80 ? 0 : (unsigned)trial->engine.return_cycles,
@@ -218,10 +221,10 @@ static bool castle_update(KiTickInput *record, bool trace) {
     if (ok && (t == 79 || t == 817)) {
         heap_stats_t heap;
         sys_get_heap_stats(&heap);
-        debugf("CASTLE_COST end=%u heap_free=%d step_us=%u reads=%u read_us=%u\n", t, heap.free,
-               (unsigned)TIMER_MICROS(castle_step_ticks), castle_reads,
-               (unsigned)TIMER_MICROS(castle_read_ticks));
-        castle_read_ticks = castle_step_ticks = castle_reads = 0;
+        debugf("CASTLE_COST end=%u heap_free=%d step_us=%u reads=%u read_us=%u attempts=%u\n", t,
+               heap.free, (unsigned)TIMER_MICROS(castle_step_ticks), castle_reads,
+               (unsigned)TIMER_MICROS(castle_read_ticks), castle_attempts);
+        castle_read_ticks = castle_step_ticks = castle_reads = castle_attempts = 0;
     }
     return ok;
 }
